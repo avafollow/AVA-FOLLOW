@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { ScreenId } from '../../types';
 import { useTikTokApp } from '../../context/TikTokAppContext';
+import { preloadScreen } from '../../utils/screenPreloader';
 
 interface SidebarProps {
   currentScreen: ScreenId;
@@ -27,7 +28,7 @@ interface NavItem {
   badge?: string;
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({
+export const Sidebar: React.FC<SidebarProps> = React.memo(({
   currentScreen,
   onSelectScreen,
   darkMode
@@ -50,9 +51,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <aside
-      className={`w-16 lg:w-64 shrink-0 hidden md:flex flex-col justify-between border-r p-2.5 lg:p-4 transition-all duration-300 ${
+      className={`w-16 lg:w-64 shrink-0 hidden md:flex flex-col justify-between border-r p-2.5 lg:p-4 transition-colors duration-200 ${
         darkMode
-          ? 'bg-[#090D16]/95 border-white/10 text-slate-300 backdrop-blur-xl'
+          ? 'bg-[#090D16] border-white/10 text-slate-300'
           : 'bg-white border-slate-200 text-slate-700'
       }`}
     >
@@ -79,6 +80,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             return (
               <button
                 key={item.id}
+                onMouseEnter={() => preloadScreen(item.id)}
+                onTouchStart={() => preloadScreen(item.id)}
                 onClick={() => onSelectScreen(item.id)}
                 title={item.label}
                 className={`w-full flex items-center justify-center lg:justify-between p-2.5 lg:px-3.5 lg:py-2.5 rounded-xl text-xs font-bold transition-all duration-200 group relative cursor-pointer hover:scale-[1.03] active:scale-95 ${
@@ -130,4 +133,4 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
     </aside>
   );
-};
+});

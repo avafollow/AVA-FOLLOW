@@ -222,7 +222,7 @@ const LandingPageCore: React.FC = () => {
   return (
     <div className="min-h-[100dvh] max-w-full bg-[#06080F] text-slate-100 font-sans selection:bg-rose-500 selection:text-white overflow-x-hidden fast-scroll">
       {/* 1. LUXURY STICKY NAVBAR (TINH GỌN 5 CHỨC NĂNG CỐT LÕI + KHÔNG BAO GIỜ CHE NÚT ĐĂNG NHẬP TRÊN MOBILE) */}
-      <header className="sticky top-0 z-40 w-full pt-[env(safe-area-inset-top,0px)] bg-[#06080F]/90 backdrop-blur-2xl border-b border-white/10 transition-all shadow-2xl">
+      <header className="sticky top-0 z-40 w-full pt-[env(safe-area-inset-top,0px)] bg-[#06080F]/98 border-b border-white/10 shadow-xl">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 sm:h-[72px] flex items-center justify-between gap-2 sm:gap-4">
           {/* Brand Logo (Compact on Mobile so Login & CTA never overflow or get covered) */}
           <a
@@ -340,7 +340,7 @@ const LandingPageCore: React.FC = () => {
           </div>
 
           {/* LUXURY 1-TAP QUICK CONNECT PANEL (LUÔN RÕ RÀNG, KHÔNG BỊ CHE TRÊN MỌI ĐIỆN THOẠI & MÁY TÍNH) */}
-          <div className="max-w-2xl mx-auto p-4 sm:p-5 rounded-3xl bg-white/[0.04] border border-white/15 backdrop-blur-2xl shadow-[0_20px_60px_rgba(0,0,0,0.45)] space-y-3.5">
+          <div className="max-w-2xl mx-auto p-4 sm:p-5 rounded-3xl bg-[#0D1220]/95 border border-white/15 shadow-[0_20px_50px_rgba(0,0,0,0.45)] space-y-3.5">
             <div className="flex items-center justify-between gap-2 flex-wrap px-1">
               <span className="text-[11px] sm:text-xs font-black text-white font-display uppercase tracking-wide flex items-center gap-1.5">
                 <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0" />

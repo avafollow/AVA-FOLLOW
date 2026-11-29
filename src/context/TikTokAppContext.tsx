@@ -972,23 +972,37 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return ADMIN_USERS_LIST.map(u => ({ ...u, status: 'active' as const }));
   });
 
-  // TỰ ĐỘNG LƯU LOCALSTORAGE (DEBOUNCE 1.2s) & ĐỒNG BỘ SUPABASE (DEBOUNCE 5s) — CHỐNG KHÓA MAIN THREAD & ĐỨNG TRANG!
+  // TỰ ĐỘNG LƯU LOCALSTORAGE (IDLE + DEBOUNCE 1.8s) & ĐỒNG BỘ SUPABASE (DEBOUNCE 6s) — TUYỆT ĐỐI KHÔNG KHÓA MAIN THREAD!
   useEffect(() => {
+    const scheduleIdle = (fn: () => void) => {
+      if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+        (window as any).requestIdleCallback(fn, { timeout: 2500 });
+      } else {
+        setTimeout(fn, 0);
+      }
+    };
+
     const localTimer = setTimeout(() => {
-      try {
-        if (typeof window !== 'undefined') {
-          localStorage.setItem('ava_user_profile', JSON.stringify(user));
-          if (user.email) localStorage.setItem('ava_user_email', user.email);
-          if (user.tiktokConnected) localStorage.setItem('ava_tiktok_connected', user.tiktokConnected);
-        }
-      } catch {}
-    }, 1200);
+      scheduleIdle(() => {
+        try {
+          if (typeof window !== 'undefined') {
+            // Giới hạn lịch sử giao dịch tối đa 150 dòng trên localStorage để JSON.stringify luôn siêu nhanh (<2ms)
+            const compactUser = Array.isArray(user.transactions) && user.transactions.length > 150
+              ? { ...user, transactions: user.transactions.slice(0, 150) }
+              : user;
+            localStorage.setItem('ava_user_profile', JSON.stringify(compactUser));
+            if (user.email) localStorage.setItem('ava_user_email', user.email);
+            if (user.tiktokConnected) localStorage.setItem('ava_tiktok_connected', user.tiktokConnected);
+          }
+        } catch {}
+      });
+    }, 1800);
 
     const cloudTimer = setTimeout(() => {
       if (user.email) {
         syncUserProfileToSupabase(user);
       }
-    }, 5000);
+    }, 6000);
 
     return () => {
       clearTimeout(localTimer);
@@ -1535,10 +1549,14 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
     };
 
-    // Chỉ đồng bộ Cloud 1 lần duy nhất lúc khởi động app (bỏ polling nền tải toàn bộ snapshot lặp lại gây đứng hình!)
+    // Chỉ đồng bộ Cloud 1 lần lúc rảnh sau khởi động app (1.8s + requestIdleCallback -> UI mở lên 0ms cực mượt!)
     const bootTimer = setTimeout(() => {
-      loadCloudData();
-    }, 600);
+      if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+        (window as any).requestIdleCallback(() => loadCloudData(), { timeout: 3000 });
+      } else {
+        loadCloudData();
+      }
+    }, 1800);
     return () => {
       isMounted = false;
       clearTimeout(bootTimer);

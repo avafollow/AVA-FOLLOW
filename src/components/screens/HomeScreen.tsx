@@ -255,10 +255,14 @@ export const HomeScreen: React.FC<{
             ? 'bg-gradient-to-br from-[#1E0916] via-[#120824] to-[#080B1A] border-rose-500/40 shadow-[0_0_60px_rgba(255,0,80,0.22)]' 
             : 'bg-gradient-to-br from-rose-50 via-purple-50 to-pink-50 border-rose-300 shadow-xl'
         }`}>
-          {/* Ambient Glows */}
-          <div className="absolute -top-24 -left-24 w-96 h-96 bg-rose-600/15 rounded-full blur-3xl pointer-events-none" />
-          <div className="absolute -bottom-24 -right-24 w-96 h-96 bg-cyan-600/15 rounded-full blur-3xl pointer-events-none" />
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-80 bg-purple-600/10 rounded-full blur-3xl pointer-events-none" />
+          {/* Ambient Glows (Lightweight radial gradients — 0ms GPU blur, không lag/tràn RAM mobile) */}
+          <div
+            className="absolute inset-0 pointer-events-none"
+            style={{
+              background:
+                'radial-gradient(circle at 12% 15%, rgba(225,29,72,0.18), transparent 45%), radial-gradient(circle at 88% 85%, rgba(6,182,212,0.16), transparent 45%)'
+            }}
+          />
 
           <div className="relative z-10 space-y-6">
             {/* 1. TIÊU ĐỀ CHÍNH */}

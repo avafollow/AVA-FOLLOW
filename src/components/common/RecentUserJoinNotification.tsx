@@ -20,37 +20,32 @@ export const RecentUserJoinNotification: React.FC = () => {
   useEffect(() => {
     if (!RECENT_JOINED_USERS_100 || RECENT_JOINED_USERS_100.length === 0) return;
 
-    // Initial display after 3.5 seconds
-    const initialTimer = setTimeout(() => {
-      showNextUser();
-    }, 3500);
+    // Trên mobile component này đã ẩn (hidden md:block) -> KHÔNG chạy interval/timer ngầm tốn pin & CPU trên điện thoại!
+    if (typeof window !== 'undefined' && window.innerWidth < 768) return;
 
-    // Every 20 seconds: trigger a new notification
-    const intervalTimer = setInterval(() => {
-      showNextUser();
-    }, 20000);
+    let idx = 0;
+    let hideTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const showNextUser = () => {
+      idx = (idx + 1) % RECENT_JOINED_USERS_100.length;
+      setCurrentIndex(idx);
+      setCurrentUser(RECENT_JOINED_USERS_100[idx]);
+      setIsVisible(true);
+      if (hideTimer) clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => {
+        setIsVisible(false);
+      }, 6000);
+    };
+
+    const initialTimer = setTimeout(showNextUser, 5000);
+    const intervalTimer = setInterval(showNextUser, 25000);
 
     return () => {
       clearTimeout(initialTimer);
       clearInterval(intervalTimer);
+      if (hideTimer) clearTimeout(hideTimer);
     };
   }, []);
-
-  const showNextUser = () => {
-    if (!RECENT_JOINED_USERS_100 || RECENT_JOINED_USERS_100.length === 0) return;
-    setCurrentIndex(prev => {
-      const nextIdx = (prev + 1) % RECENT_JOINED_USERS_100.length;
-      setCurrentUser(RECENT_JOINED_USERS_100[nextIdx]);
-      setIsVisible(true);
-
-      // Auto hide after 6 seconds
-      setTimeout(() => {
-        setIsVisible(false);
-      }, 6000);
-
-      return nextIdx;
-    });
-  };
 
   if (
     !currentUser ||

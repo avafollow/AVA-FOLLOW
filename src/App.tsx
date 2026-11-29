@@ -1,6 +1,7 @@
-import React, { useState, useEffect, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useCallback, startTransition, Suspense, lazy } from 'react';
 import { ScreenId } from './types';
 import { TikTokAppProvider, useTikTokApp } from './context/TikTokAppContext';
+import { SCREEN_LOADERS, preloadScreen, preloadCoreScreensIdle } from './utils/screenPreloader';
 
 // Landing Page Outside (Lazy-loaded to shrink initial bundle)
 const LandingPage = lazy(() => import('./components/landing/LandingPage').then(m => ({ default: m.LandingPage })));
@@ -11,21 +12,21 @@ import { Header } from './components/layout/Header';
 import { Sidebar } from './components/layout/Sidebar';
 import { MobileNav } from './components/layout/MobileNav';
 
-// Dedicated Screens (Code-split per route so mobile loads ultra-fast)
-const HomeScreen = lazy(() => import('./components/screens/HomeScreen').then(m => ({ default: m.HomeScreen })));
-const TasksScreen = lazy(() => import('./components/screens/TasksScreen').then(m => ({ default: m.TasksScreen })));
-const CreateCampaignScreen = lazy(() => import('./components/screens/CreateCampaignScreen').then(m => ({ default: m.CreateCampaignScreen })));
-const MarketplaceScreen = lazy(() => import('./components/screens/MarketplaceScreen').then(m => ({ default: m.MarketplaceScreen })));
-const AffiliateScreen = lazy(() => import('./components/screens/AffiliateScreen').then(m => ({ default: m.AffiliateScreen })));
-const CommunityScreen = lazy(() => import('./components/screens/CommunityScreen').then(m => ({ default: m.CommunityScreen })));
-const ProfileWalletScreen = lazy(() => import('./components/screens/ProfileWalletScreen').then(m => ({ default: m.ProfileWalletScreen })));
-const AdminScreen = lazy(() => import('./components/screens/AdminScreen').then(m => ({ default: m.AdminScreen })));
-const AnalyticsScreen = lazy(() => import('./components/screens/AnalyticsScreen').then(m => ({ default: m.AnalyticsScreen })));
-const TokenomicsScreen = lazy(() => import('./components/screens/TokenomicsScreen').then(m => ({ default: m.TokenomicsScreen })));
-const BookingEscrowScreen = lazy(() => import('./components/screens/BookingEscrowScreen').then(m => ({ default: m.BookingEscrowScreen })));
-const BusinessPortalScreen = lazy(() => import('./components/screens/BusinessPortalScreen').then(m => ({ default: m.BusinessPortalScreen })));
-const AppMarketplaceScreen = lazy(() => import('./components/screens/AppMarketplaceScreen').then(m => ({ default: m.AppMarketplaceScreen })));
-const PolicyGuideScreen = lazy(() => import('./components/screens/PolicyGuideScreen').then(m => ({ default: m.PolicyGuideScreen })));
+// Dedicated Screens (Code-split + Preloaded via SCREEN_LOADERS -> Chuyển tab 0ms tức thì!)
+const HomeScreen = lazy(() => SCREEN_LOADERS.home().then(m => ({ default: m.HomeScreen })));
+const TasksScreen = lazy(() => SCREEN_LOADERS.tasks().then(m => ({ default: m.TasksScreen })));
+const CreateCampaignScreen = lazy(() => SCREEN_LOADERS.create_campaign().then(m => ({ default: m.CreateCampaignScreen })));
+const MarketplaceScreen = lazy(() => SCREEN_LOADERS.marketplace().then(m => ({ default: m.MarketplaceScreen })));
+const AffiliateScreen = lazy(() => SCREEN_LOADERS.affiliate().then(m => ({ default: m.AffiliateScreen })));
+const CommunityScreen = lazy(() => SCREEN_LOADERS.community().then(m => ({ default: m.CommunityScreen })));
+const ProfileWalletScreen = lazy(() => SCREEN_LOADERS.profile_wallet().then(m => ({ default: m.ProfileWalletScreen })));
+const AdminScreen = lazy(() => SCREEN_LOADERS.admin().then(m => ({ default: m.AdminScreen })));
+const AnalyticsScreen = lazy(() => SCREEN_LOADERS.analytics().then(m => ({ default: m.AnalyticsScreen })));
+const TokenomicsScreen = lazy(() => SCREEN_LOADERS.tokenomics().then(m => ({ default: m.TokenomicsScreen })));
+const BookingEscrowScreen = lazy(() => SCREEN_LOADERS.booking_escrow().then(m => ({ default: m.BookingEscrowScreen })));
+const BusinessPortalScreen = lazy(() => SCREEN_LOADERS.business_portal().then(m => ({ default: m.BusinessPortalScreen })));
+const AppMarketplaceScreen = lazy(() => SCREEN_LOADERS.app_marketplace().then(m => ({ default: m.AppMarketplaceScreen })));
+const PolicyGuideScreen = lazy(() => SCREEN_LOADERS.policy_guide().then(m => ({ default: m.PolicyGuideScreen })));
 
 // Modals (Lazy-loaded & mounted ONLY when open — eliminates 20+ idle modal re-renders!)
 const CommandPalette = lazy(() => import('./components/layout/CommandPalette').then(m => ({ default: m.CommandPalette })));
@@ -119,9 +120,27 @@ class ScreenErrorBoundary extends React.Component<
 
 function AppContent() {
   const [currentScreen, setCurrentScreen] = useState<ScreenId>('home');
+  // Giữ ấm tối đa 3 tab vừa mở (LRU Keep-Alive) -> Chuyển tab qua lại 0ms tức thì, không đứng hình & tiết kiệm RAM tối đa!
+  const [warmScreens, setWarmScreens] = useState<ScreenId[]>(['home']);
   const [darkMode, setDarkMode] = useState<boolean>(true);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [showLandingDirectly, setShowLandingDirectly] = useState(false);
+
+  const navigateToScreen = useCallback((scr: ScreenId) => {
+    preloadScreen(scr);
+    startTransition(() => {
+      setCurrentScreen(scr);
+      setWarmScreens(prev => {
+        // Không giữ Admin quá nặng trong cache ngầm khi thoát ra để giải phóng RAM tức thì
+        const filtered = prev.filter(s => s !== scr && s !== 'admin');
+        const next = [...filtered, scr];
+        return next.length > 3 ? next.slice(next.length - 3) : next;
+      });
+    });
+    if (mainContentRef.current) {
+      mainContentRef.current.scrollTop = 0;
+    }
+  }, []);
 
   const { 
     user,
@@ -204,16 +223,21 @@ function AppContent() {
     }
   }, [darkMode]);
 
+  // Nạp ngầm 5 tab cốt lõi trong lúc CPU rảnh ngay khi vào app -> Chuyển tab 0ms!
+  useEffect(() => {
+    if (isAuthenticated) {
+      preloadCoreScreensIdle();
+    }
+  }, [isAuthenticated]);
+
   // Admin routing check: if admin logs in, show Admin screen directly; if non-admin tries to view admin, redirect to home
   useEffect(() => {
     if (isAuthenticated && user?.email === 'quocthiencr90@gmail.com') {
-      // Auto display admin screen for admin
-      setCurrentScreen('admin');
+      navigateToScreen('admin');
     } else if (currentScreen === 'admin' && user?.email !== 'quocthiencr90@gmail.com') {
-      // Protect admin screen against unauthorized users
-      setCurrentScreen('home');
+      navigateToScreen('home');
     }
-  }, [isAuthenticated, user?.email]);
+  }, [isAuthenticated, user?.email, navigateToScreen]);
 
   // Check SePay Payment return query params (?payment=success / ?payment=cancel)
   useEffect(() => {
@@ -304,15 +328,15 @@ function AppContent() {
       {/* Top Header */}
       <Header
         darkMode={darkMode}
-        onToggleDarkMode={() => setDarkMode(!darkMode)}
+        onToggleDarkMode={() => setDarkMode(d => !d)}
         onOpenSearch={() => setIsCommandPaletteOpen(true)}
-        onNavigateToProfile={() => setCurrentScreen('profile_wallet')}
-        onNavigateToAdmin={() => setCurrentScreen('admin')}
-        onOpenCreateCampaign={() => setCurrentScreen('create_campaign')}
+        onNavigateToProfile={() => navigateToScreen('profile_wallet')}
+        onNavigateToAdmin={() => navigateToScreen('admin')}
+        onOpenCreateCampaign={() => navigateToScreen('create_campaign')}
         onOpenPolicy={openPolicy}
         onNavigateToLanding={() => setShowLandingDirectly(true)}
-        onNavigateToAffiliate={() => setCurrentScreen('affiliate')}
-        onNavigateToPolicyGuide={() => setCurrentScreen('policy_guide')}
+        onNavigateToAffiliate={() => navigateToScreen('affiliate')}
+        onNavigateToPolicyGuide={() => navigateToScreen('policy_guide')}
       />
 
       {/* Main Container */}
@@ -320,7 +344,7 @@ function AppContent() {
         {/* Left Sidebar (Desktop) */}
         <Sidebar
           currentScreen={currentScreen}
-          onSelectScreen={(scr) => setCurrentScreen(scr)}
+          onSelectScreen={navigateToScreen}
           darkMode={darkMode}
           onNavigateToLanding={() => setShowLandingDirectly(true)}
         />
@@ -329,9 +353,9 @@ function AppContent() {
         <main ref={mainContentRef} className="flex-1 overflow-y-auto overflow-x-hidden min-h-0 p-2.5 sm:p-6 lg:p-8 pb-32 md:pb-8 space-y-3.5 sm:space-y-6 max-w-full overscroll-y-contain">
           {/* Quick Exit / Back to Home Bar (Hiển thị trên tất cả thiết bị khi đi sâu vào trang con) */}
           {currentScreen !== 'home' && (
-            <div className="flex items-center justify-between p-3 px-4 rounded-2xl bg-[#0D111E]/95 border border-rose-500/30 shadow-lg backdrop-blur-md">
+            <div className="flex items-center justify-between p-3 px-4 rounded-2xl bg-[#0D111E]/95 border border-rose-500/30 shadow-lg">
               <button
-                onClick={() => setCurrentScreen('home')}
+                onClick={() => navigateToScreen('home')}
                 className="flex items-center gap-2 text-xs sm:text-sm font-bold text-slate-200 hover:text-white transition-all active:scale-95 cursor-pointer py-1.5 px-3 rounded-xl bg-white/5 hover:bg-white/10"
               >
                 <ArrowLeft className="w-4 h-4 text-rose-500 shrink-0" />
@@ -339,7 +363,7 @@ function AppContent() {
               </button>
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => setCurrentScreen('marketplace')}
+                  onClick={() => navigateToScreen('marketplace')}
                   className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 text-black font-black text-xs font-mono shadow-sm flex items-center gap-1 active:scale-95 transition-transform cursor-pointer"
                 >
                   <span>🔥 MUA GÓI 1+1</span>
@@ -348,103 +372,79 @@ function AppContent() {
             </div>
           )}
 
-          <ScreenErrorBoundary key={currentScreen} onReset={() => setCurrentScreen('home')}>
+          <ScreenErrorBoundary onReset={() => navigateToScreen('home')}>
           <Suspense fallback={<ScreenFallback />}>
-          {currentScreen === 'home' && (
-            <HomeScreen
-              darkMode={darkMode}
-              onNavigate={(scr) => setCurrentScreen(scr)}
-              onOpenDeposit={openDeposit}
-              onOpenWithdraw={openWithdraw}
-              onOpenCreateCampaign={() => setCurrentScreen('create_campaign')}
-            />
-          )}
-
-          {currentScreen === 'business_portal' && (
-            <BusinessPortalScreen darkMode={darkMode} />
-          )}
-
-          {currentScreen === 'app_marketplace' && (
-            <AppMarketplaceScreen darkMode={darkMode} />
-          )}
-
-          {currentScreen === 'booking_escrow' && (
-            <BookingEscrowScreen />
-          )}
-
-          {currentScreen === 'tasks' && (
-            <TasksScreen 
-              darkMode={darkMode} 
-              onNavigate={(scr) => setCurrentScreen(scr)}
-              onOpenCreateCampaign={() => setCurrentScreen('create_campaign')}
-            />
-          )}
-
-          {currentScreen === 'create_campaign' && (
-            <CreateCampaignScreen darkMode={darkMode} />
-          )}
-
-          {currentScreen === 'marketplace' && (
-            <MarketplaceScreen
-              darkMode={darkMode}
-              onOrderService={() => {}}
-              onNavigate={(scr) => setCurrentScreen(scr)}
-            />
-          )}
-
-          {currentScreen === 'analytics' && (
-            <AnalyticsScreen darkMode={darkMode} />
-          )}
-
-          {currentScreen === 'tokenomics' && (
-            <TokenomicsScreen darkMode={darkMode} onNavigate={(scr) => setCurrentScreen(scr)} />
-          )}
-
-          {currentScreen === 'affiliate' && (
-            <AffiliateScreen
-              darkMode={darkMode}
-              onOpenWithdraw={openWithdraw}
-              onNavigate={(scr) => setCurrentScreen(scr)}
-            />
-          )}
-
-          {currentScreen === 'community' && (
-            <CommunityScreen darkMode={darkMode} />
-          )}
-
-          {currentScreen === 'profile_wallet' && (
-            <ProfileWalletScreen darkMode={darkMode} />
-          )}
-
-          {currentScreen === 'admin' && (
-            user.email === 'quocthiencr90@gmail.com' ? (
-              <AdminScreen darkMode={darkMode} />
-            ) : (
-              <HomeScreen
-                darkMode={darkMode}
-                onNavigate={(scr) => setCurrentScreen(scr)}
-                onOpenDeposit={openDeposit}
-                onOpenWithdraw={openWithdraw}
-                onOpenCreateCampaign={() => setCurrentScreen('create_campaign')}
-              />
-            )
-          )}
-
-          {currentScreen === 'policy_guide' && (
-            <PolicyGuideScreen darkMode={darkMode} />
-          )}
+            {warmScreens.map((scr) => {
+              const isVisible = currentScreen === scr;
+              return (
+                <div key={scr} className={isVisible ? 'block' : 'hidden'}>
+                  {scr === 'home' && (
+                    <HomeScreen
+                      darkMode={darkMode}
+                      onNavigate={navigateToScreen}
+                      onOpenDeposit={openDeposit}
+                      onOpenWithdraw={openWithdraw}
+                      onOpenCreateCampaign={() => navigateToScreen('create_campaign')}
+                    />
+                  )}
+                  {scr === 'business_portal' && <BusinessPortalScreen darkMode={darkMode} />}
+                  {scr === 'app_marketplace' && <AppMarketplaceScreen darkMode={darkMode} />}
+                  {scr === 'booking_escrow' && <BookingEscrowScreen />}
+                  {scr === 'tasks' && (
+                    <TasksScreen
+                      darkMode={darkMode}
+                      onNavigate={navigateToScreen}
+                      onOpenCreateCampaign={() => navigateToScreen('create_campaign')}
+                    />
+                  )}
+                  {scr === 'create_campaign' && <CreateCampaignScreen darkMode={darkMode} />}
+                  {scr === 'marketplace' && (
+                    <MarketplaceScreen
+                      darkMode={darkMode}
+                      onOrderService={() => {}}
+                      onNavigate={navigateToScreen}
+                    />
+                  )}
+                  {scr === 'analytics' && <AnalyticsScreen darkMode={darkMode} />}
+                  {scr === 'tokenomics' && <TokenomicsScreen darkMode={darkMode} onNavigate={navigateToScreen} />}
+                  {scr === 'affiliate' && (
+                    <AffiliateScreen
+                      darkMode={darkMode}
+                      onOpenWithdraw={openWithdraw}
+                      onNavigate={navigateToScreen}
+                    />
+                  )}
+                  {scr === 'community' && <CommunityScreen darkMode={darkMode} />}
+                  {scr === 'profile_wallet' && <ProfileWalletScreen darkMode={darkMode} />}
+                  {scr === 'admin' && (
+                    user.email === 'quocthiencr90@gmail.com' ? (
+                      <AdminScreen darkMode={darkMode} />
+                    ) : (
+                      <HomeScreen
+                        darkMode={darkMode}
+                        onNavigate={navigateToScreen}
+                        onOpenDeposit={openDeposit}
+                        onOpenWithdraw={openWithdraw}
+                        onOpenCreateCampaign={() => navigateToScreen('create_campaign')}
+                      />
+                    )
+                  )}
+                  {scr === 'policy_guide' && <PolicyGuideScreen darkMode={darkMode} />}
+                </div>
+              );
+            })}
           </Suspense>
           </ScreenErrorBoundary>
         </main>
       </div>
 
       {/* THANH CHỮ CẢNH BÁO BẢO MẬT & CHẾ TÀI PHÁP CHẾ (CHỈ HIỂN THỊ DESKTOP ĐỂ KHÔNG CHE MOBILE) */}
-      <AntiFraudMarqueeTicker className="hidden md:block" onOpenLegalModal={() => setCurrentScreen('profile_wallet')} />
+      <AntiFraudMarqueeTicker className="hidden md:block" onOpenLegalModal={() => navigateToScreen('profile_wallet')} />
 
       {/* Mobile Bottom Navigation Bar (Phone First) */}
       <MobileNav
         currentScreen={currentScreen}
-        onSelectScreen={(scr) => setCurrentScreen(scr)}
+        onSelectScreen={navigateToScreen}
       />
 
       {/* Interactive Modals (Chỉ mount vào DOM khi đang mở — tăng tốc giao diện gấp nhiều lần!) */}
@@ -499,7 +499,7 @@ function AppContent() {
             isOpen={isCommandPaletteOpen}
             onClose={() => setIsCommandPaletteOpen(false)}
             onNavigate={(screen) => {
-              setCurrentScreen(screen);
+              navigateToScreen(screen);
               setIsCommandPaletteOpen(false);
             }}
           />
@@ -511,7 +511,7 @@ function AppContent() {
             isOpen={isDepositOpen}
             onClose={closeDeposit}
             onDepositSuccess={handleDepositSuccess}
-            onNavigate={(scr) => setCurrentScreen(scr)}
+            onNavigate={navigateToScreen}
           />
         )}
 
@@ -522,7 +522,7 @@ function AppContent() {
             item={sepayCheckoutItem}
             onClose={closeSepayModal}
             onSuccess={handleSepaySuccess}
-            onNavigate={(scr) => setCurrentScreen(scr)}
+            onNavigate={navigateToScreen}
           />
         )}
 
@@ -530,7 +530,7 @@ function AppContent() {
         <RecentUserJoinNotification />
 
         {/* New User Onboarding Tour Guide */}
-        <OnboardingTourGuide onNavigate={(scr) => setCurrentScreen(scr)} />
+        <OnboardingTourGuide onNavigate={navigateToScreen} />
       </Suspense>
 
       {/* Bottom-Right Floating Zalo Community Button */}

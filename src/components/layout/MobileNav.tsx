@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { ScreenId } from '../../types';
 import { useTikTokApp } from '../../context/TikTokAppContext';
+import { preloadScreen } from '../../utils/screenPreloader';
 
 interface MobileNavProps {
   currentScreen: ScreenId;
@@ -62,13 +63,14 @@ export const MobileNav: React.FC<MobileNavProps> = ({
 
   return (
     <>
-      {/* 1. Thanh điều hướng đáy di động (Bottom Bar) */}
-      <div className="md:hidden fixed bottom-0 inset-x-0 z-50 bg-[#0A0D17]/95 backdrop-blur-2xl border-t border-white/10 px-2 py-1.5 pb-safe select-none shadow-2xl">
+      {/* 1. Thanh điều hướng đáy di động (Bottom Bar — bỏ backdrop-blur nặng để cuộn 60-120fps trên mobile!) */}
+      <div className="md:hidden fixed bottom-0 inset-x-0 z-50 bg-[#0A0D17]/98 border-t border-white/10 px-2 py-1.5 pb-safe select-none shadow-2xl">
         <div className="flex items-center justify-around">
           {/* Trang chủ */}
           <button
+            onTouchStart={() => preloadScreen('home')}
             onClick={() => onSelectScreen('home')}
-            className={`flex flex-col items-center py-1 px-2 rounded-xl transition-all ${
+            className={`flex flex-col items-center py-1 px-2 rounded-xl transition-colors ${
               currentScreen === 'home' ? 'text-rose-500 font-bold' : 'text-slate-400 hover:text-white'
             }`}
           >
@@ -78,8 +80,9 @@ export const MobileNav: React.FC<MobileNavProps> = ({
 
           {/* Nhiệm vụ */}
           <button
+            onTouchStart={() => preloadScreen('tasks')}
             onClick={() => onSelectScreen('tasks')}
-            className={`relative flex flex-col items-center py-1 px-2 rounded-xl transition-all ${
+            className={`relative flex flex-col items-center py-1 px-2 rounded-xl transition-colors ${
               currentScreen === 'tasks' ? 'text-rose-500 font-bold' : 'text-slate-400 hover:text-white'
             }`}
           >
@@ -96,6 +99,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({
 
           {/* Center: Lướt Kiếm Tiền Button (Phát tất cả Video & Live) */}
           <button
+            onTouchStart={() => preloadScreen('tasks')}
             onClick={() => {
               onSelectScreen('tasks');
               openFeedRunner('all');
@@ -103,7 +107,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({
             className="flex flex-col items-center -mt-5 group cursor-pointer"
             title="Lướt feed video & live kiếm Xu"
           >
-            <div className="p-3.5 rounded-full bg-gradient-to-tr from-[#FF0050] via-purple-600 to-[#00F2FE] text-white shadow-xl shadow-rose-600/40 group-active:scale-90 transition-transform animate-pulse">
+            <div className="p-3.5 rounded-full bg-gradient-to-tr from-[#FF0050] via-purple-600 to-[#00F2FE] text-white shadow-xl shadow-rose-600/40 group-active:scale-90 transition-transform">
               <Play className="h-5 w-5 fill-white" />
             </div>
             <span className="text-[10px] font-black text-rose-400 mt-0.5">LƯỚT FEED</span>
@@ -111,8 +115,9 @@ export const MobileNav: React.FC<MobileNavProps> = ({
 
           {/* Mua Gói Tăng Trưởng (Marketplace) */}
           <button
+            onTouchStart={() => preloadScreen('marketplace')}
             onClick={() => onSelectScreen('marketplace')}
-            className={`relative flex flex-col items-center py-1 px-2 rounded-xl transition-all ${
+            className={`relative flex flex-col items-center py-1 px-2 rounded-xl transition-colors ${
               currentScreen === 'marketplace' ? 'text-rose-500 font-bold' : 'text-slate-400 hover:text-white'
             }`}
           >
@@ -193,8 +198,10 @@ export const MobileNav: React.FC<MobileNavProps> = ({
                   return (
                     <div
                       key={scr.id}
+                      onTouchStart={() => preloadScreen(scr.id)}
+                      onMouseEnter={() => preloadScreen(scr.id)}
                       onClick={() => handleSelect(scr.id)}
-                      className={`p-3 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
+                      className={`p-3 rounded-2xl border transition-colors cursor-pointer flex items-center justify-between gap-3 ${
                         isCurrent 
                           ? 'bg-rose-600/20 border-rose-500 text-white ring-1 ring-rose-500/50' 
                           : `bg-[#13192B] hover:bg-white/5 border-white/5 hover:border-white/20 text-slate-300`

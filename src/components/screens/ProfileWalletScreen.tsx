@@ -176,7 +176,24 @@ export const ProfileWalletScreen: React.FC<{
     if (user.kycData?.frontIdCardUrl) setFrontCardPreview(user.kycData.frontIdCardUrl);
     if (user.kycData?.backIdCardUrl) setBackCardPreview(user.kycData.backIdCardUrl);
     if (user.kycData?.selfiePhotoUrl || user.selfiePhotoUrl) setSelfiePreview(user.kycData?.selfiePhotoUrl || user.selfiePhotoUrl || '');
-  }, [user]);
+  }, [
+    user.email,
+    user.name,
+    user.avatar,
+    user.citizenId,
+    user.kycStatus,
+    user.tiktokConnected,
+    user.tiktokProfileUrl,
+    user.bankInfo?.bankName,
+    user.bankInfo?.accountNumber,
+    user.bankInfo?.accountHolder,
+    user.kycData?.idNumber,
+    user.kycData?.dateOfBirth,
+    user.kycData?.frontIdCardUrl,
+    user.kycData?.backIdCardUrl,
+    user.kycData?.selfiePhotoUrl,
+    user.selfiePhotoUrl
+  ]);
 
   const handleKycSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1317,7 +1334,7 @@ export const ProfileWalletScreen: React.FC<{
                     {item.type === 'image' ? (
                       <img src={item.url} alt={item.name} className="w-full h-full object-cover" />
                     ) : (
-                      <video src={item.url} className="w-full h-full object-cover" />
+                      <video src={item.url} preload="none" muted playsInline className="w-full h-full object-cover" />
                     )}
                     <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-all flex flex-col items-center justify-center gap-1">
                       <span className="text-[9px] text-white font-mono text-center px-1 line-clamp-2">{item.name}</span>

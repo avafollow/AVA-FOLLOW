@@ -149,8 +149,8 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <header className={`sticky top-0 z-40 w-full max-w-full overflow-visible border-b transition-colors pt-[env(safe-area-inset-top,0px)] ${
       darkMode 
-        ? 'bg-[#0B0F19]/95 border-white/10 text-white backdrop-blur-xl' 
-        : 'bg-white/95 border-slate-200 text-slate-900 backdrop-blur-xl shadow-sm'
+        ? 'bg-[#0B0F19]/98 border-white/10 text-white' 
+        : 'bg-white/98 border-slate-200 text-slate-900 shadow-sm'
     }`}>
       {/* BẢNG ĐIỆN LED CHẠY CHỮ TOÀN SÀN NỐI LIỀN NHAU (100% Full-width Continuous Slow LED Marquee Ticker) */}
       {marqueeTickerList.length > 0 && (

@@ -350,18 +350,62 @@ export async function signInWithFacebookOAuth(_includeEngagementScopes = false) 
 }
 
 /**
+ * Tải lười Facebook JS SDK (xfbml=0) CHỈ KHI người dùng bấm kết nối Facebook.
+ * Tránh tải 300KB SDK & chạy DOM MutationObserver toàn trang gây giật lag khi chuyển tab!
+ */
+let fbSdkLoadPromise: Promise<any> | null = null;
+function ensureFacebookSDKLoaded(): Promise<any> {
+  if (typeof window === 'undefined') return Promise.resolve(null);
+  if ((window as any).FB) return Promise.resolve((window as any).FB);
+  if (fbSdkLoadPromise) return fbSdkLoadPromise;
+
+  fbSdkLoadPromise = new Promise((resolve) => {
+    const timeout = setTimeout(() => resolve((window as any).FB || null), 3500);
+    const existing = document.getElementById('ava-fb-jssdk');
+    if (existing) {
+      const check = setInterval(() => {
+        if ((window as any).FB) {
+          clearInterval(check);
+          clearTimeout(timeout);
+          resolve((window as any).FB);
+        }
+      }, 100);
+      setTimeout(() => clearInterval(check), 3500);
+      return;
+    }
+    const script = document.createElement('script');
+    script.id = 'ava-fb-jssdk';
+    script.async = true;
+    script.defer = true;
+    script.crossOrigin = 'anonymous';
+    script.src = 'https://connect.facebook.net/vi_VN/sdk.js#xfbml=0&version=v19.0';
+    script.onload = () => {
+      clearTimeout(timeout);
+      resolve((window as any).FB || null);
+    };
+    script.onerror = () => {
+      clearTimeout(timeout);
+      resolve(null);
+    };
+    document.body.appendChild(script);
+  });
+  return fbSdkLoadPromise;
+}
+
+/**
  * Kiểm tra ngầm phiên Facebook đã kết nối trên trình duyệt qua Facebook JS SDK (`FB.getLoginStatus`)
  * Hoàn toàn KHÔNG bật popup & KHÔNG chuyển hướng sang màn hình xác nhận "Bạn từng đăng nhập vào AVA FOLLOW..."
  */
-export function checkFacebookSDKSilentSession(): Promise<{
+export async function checkFacebookSDKSilentSession(): Promise<{
   connected: boolean;
   accessToken?: string;
   userId?: string;
   name?: string;
   avatar?: string;
 }> {
+  const FB = await ensureFacebookSDKLoaded();
   return new Promise((resolve) => {
-    if (typeof window === 'undefined' || !(window as any).FB) {
+    if (typeof window === 'undefined' || !FB) {
       resolve({ connected: false });
       return;
     }
@@ -380,7 +424,6 @@ export function checkFacebookSDKSilentSession(): Promise<{
     const timer = setTimeout(() => finish({ connected: false }), 2500);
 
     try {
-      const FB = (window as any).FB;
       FB.init({
         appId,
         cookie: true,
@@ -423,7 +466,7 @@ export function checkFacebookSDKSilentSession(): Promise<{
  * Kết nối Facebook JS SDK trực tiếp trong trình duyệt (không làm đăng xuất phiên Google hiện tại)
  * Chỉ xin quyền cơ bản public_profile,email để đảm bảo 1 chạm không bị Meta chặn.
  */
-export function loginFacebookWithSDK(_includeEngagementScopes = false): Promise<{
+export async function loginFacebookWithSDK(_includeEngagementScopes = false): Promise<{
   success: boolean;
   accessToken?: string;
   userId?: string;
@@ -431,8 +474,9 @@ export function loginFacebookWithSDK(_includeEngagementScopes = false): Promise<
   avatar?: string;
   error?: string;
 }> {
+  const FB = await ensureFacebookSDKLoaded();
   return new Promise((resolve) => {
-    if (typeof window === 'undefined' || !(window as any).FB) {
+    if (typeof window === 'undefined' || !FB) {
       resolve({ success: false, error: 'Facebook SDK chưa sẵn sàng trên trình duyệt.' });
       return;
     }
@@ -442,11 +486,10 @@ export function loginFacebookWithSDK(_includeEngagementScopes = false): Promise<
       '1574154307820968';
 
     try {
-      const FB = (window as any).FB;
       FB.init({
         appId,
         cookie: true,
-        xfbml: true,
+        xfbml: false,
         version: 'v19.0'
       });
 
@@ -525,11 +568,15 @@ export async function syncUserProfileToSupabase(userProfile: any) {
 
     if (!dbError) return { success: true };
 
-    // Fallback lưu file an toàn lên Supabase Storage bucket ava_data_sync
+    // Fallback lưu file an toàn lên Supabase Storage bucket ava_data_sync (compact JSON siêu nhẹ)
     const cleanEmail = userProfile.email.replace(/[^a-zA-Z0-9_.-]/g, '_');
+    const slimProfile = {
+      ...userProfile,
+      transactions: Array.isArray(userProfile.transactions) ? userProfile.transactions.slice(0, 60) : []
+    };
     await supabaseAdmin.storage
       .from('ava_data_sync')
-      .upload(`profiles/${cleanEmail}.json`, JSON.stringify(userProfile, null, 2), {
+      .upload(`profiles/${cleanEmail}.json`, JSON.stringify(slimProfile), {
         contentType: 'application/json',
         upsert: true
       });
@@ -574,10 +621,10 @@ export async function syncCampaignsToSupabase(campaigns: any[]) {
       if (!dbError) return { success: true };
     }
 
-    // Fallback lưu snapshot toàn bộ chiến dịch lên Storage
+    // Fallback lưu snapshot toàn bộ chiến dịch lên Storage (compact JSON)
     await supabaseAdmin.storage
       .from('ava_data_sync')
-      .upload('campaigns/all_campaigns.json', JSON.stringify(campaigns, null, 2), {
+      .upload('campaigns/all_campaigns.json', JSON.stringify(campaigns), {
         contentType: 'application/json',
         upsert: true
       });
@@ -602,7 +649,7 @@ export async function syncTasksToSupabase(tasks: any[], livestreamTasks: any[]) 
 
     await supabaseAdmin.storage
       .from('ava_data_sync')
-      .upload('tasks/all_tasks.json', JSON.stringify(payload, null, 2), {
+      .upload('tasks/all_tasks.json', JSON.stringify(payload), {
         contentType: 'application/json',
         upsert: true
       });
@@ -621,7 +668,7 @@ export async function syncAffiliateToSupabase(affiliateData: any) {
   try {
     await supabaseAdmin.storage
       .from('ava_data_sync')
-      .upload('affiliate/affiliate_stats.json', JSON.stringify(affiliateData, null, 2), {
+      .upload('affiliate/affiliate_stats.json', JSON.stringify(affiliateData), {
         contentType: 'application/json',
         upsert: true
       });
@@ -633,8 +680,23 @@ export async function syncAffiliateToSupabase(affiliateData: any) {
   }
 }
 
+function withFetchTimeout<T>(promise: Promise<T>, ms = 4000, fallbackValue: T): Promise<T> {
+  return new Promise<T>((resolve) => {
+    const timer = setTimeout(() => resolve(fallbackValue), ms);
+    promise
+      .then((res) => {
+        clearTimeout(timer);
+        resolve(res);
+      })
+      .catch(() => {
+        clearTimeout(timer);
+        resolve(fallbackValue);
+      });
+  });
+}
+
 /**
- * 11. ĐỒNG BỘ BẢN SAO LƯU MASTER SNAPSHOT TOÀN HỆ THỐNG
+ * 11. ĐỒNG BỘ BẢN SAO LƯU MASTER SNAPSHOT TOÀN HỆ THỐNG (COMPACT & LỌC BỚT ẢNH BASE64 NẶNG)
  */
 export async function syncMasterSnapshotToSupabase(snapshot: {
   user?: any;
@@ -648,15 +710,33 @@ export async function syncMasterSnapshotToSupabase(snapshot: {
   [key: string]: any;
 }) {
   try {
+    // Nén nhẹ snapshot: bỏ ảnh base64 KYC nặng và giới hạn lịch sử giao dịch để KHÔNG làm đứng main thread
+    const slimUser = snapshot.user
+      ? {
+          ...snapshot.user,
+          transactions: Array.isArray(snapshot.user.transactions) ? snapshot.user.transactions.slice(0, 30) : [],
+          kycData: snapshot.user.kycData
+            ? {
+                ...snapshot.user.kycData,
+                frontIdCardUrl: snapshot.user.kycData.frontIdCardUrl?.startsWith('data:') ? '' : snapshot.user.kycData.frontIdCardUrl,
+                backIdCardUrl: snapshot.user.kycData.backIdCardUrl?.startsWith('data:') ? '' : snapshot.user.kycData.backIdCardUrl,
+                selfiePhotoUrl: snapshot.user.kycData.selfiePhotoUrl?.startsWith('data:') ? '' : snapshot.user.kycData.selfiePhotoUrl
+              }
+            : undefined
+        }
+      : undefined;
+
     const masterPayload = {
       ...snapshot,
+      user: slimUser,
+      adminUsers: Array.isArray(snapshot.adminUsers) ? snapshot.adminUsers.slice(0, 150) : [],
       backupTimestamp: new Date().toISOString(),
-      systemVersion: 'AVA_GROWTH_OS_3.0_PERMANENT'
+      systemVersion: 'AVA_GROWTH_OS_3.1_TURBO'
     };
 
     await supabaseAdmin.storage
       .from('ava_data_sync')
-      .upload('system/master_snapshot.json', JSON.stringify(masterPayload, null, 2), {
+      .upload('system/master_snapshot.json', JSON.stringify(masterPayload), {
         contentType: 'application/json',
         upsert: true
       });
@@ -669,60 +749,75 @@ export async function syncMasterSnapshotToSupabase(snapshot: {
 }
 
 /**
- * 12. TẢI TOÀN BỘ MASTER SNAPSHOT TỪ CLOUD (ĐỒNG BỘ ĐA THIẾT BỊ MÁY TÍNH & ĐIỆN THOẠI)
+ * 12. TẢI TOÀN BỘ MASTER SNAPSHOT TỪ CLOUD (CÓ TIMEOUT 4s KHÔNG BAO GIỜ TREO MẠNG)
  */
 export async function fetchMasterSnapshotFromSupabase(): Promise<{ success: boolean; data?: any; error?: string }> {
-  try {
-    const { data, error } = await supabaseAdmin.storage
-      .from('ava_data_sync')
-      .download('system/master_snapshot.json');
+  return withFetchTimeout(
+    (async () => {
+      try {
+        const { data, error } = await supabaseAdmin.storage
+          .from('ava_data_sync')
+          .download('system/master_snapshot.json');
 
-    if (error || !data) {
-      return { success: false, error: error?.message || 'Chưa có bản sao lưu trên Cloud' };
-    }
+        if (error || !data) {
+          return { success: false, error: error?.message || 'Chưa có bản sao lưu trên Cloud' };
+        }
 
-    const text = await data.text();
-    const parsed = JSON.parse(text);
-    return { success: true, data: parsed };
-  } catch (err: any) {
-    return { success: false, error: err.message };
-  }
+        const text = await data.text();
+        // Bảo vệ chống tràn RAM nếu file snapshot cũ trên cloud quá lớn (> 2MB)
+        if (text.length > 2_000_000) {
+          return { success: false, error: 'Snapshot quá lớn, bỏ qua để giữ tốc độ mượt' };
+        }
+        const parsed = JSON.parse(text);
+        return { success: true, data: parsed };
+      } catch (err: any) {
+        return { success: false, error: err.message };
+      }
+    })(),
+    4000,
+    { success: false, error: 'Timeout tải snapshot' }
+  );
 }
 
 /**
- * 13. TẢI HỒ SƠ NGƯỜI DÙNG CỤ THỂ TỪ SUPABASE CLOUD THEO EMAIL
+ * 13. TẢI HỒ SƠ NGƯỜI DÙNG CỤ THỂ TỪ SUPABASE CLOUD THEO EMAIL (ƯU TIÊN POSTGRES NHANH HƠN STORAGE)
  */
 export async function fetchUserProfileFromSupabase(email: string): Promise<{ success: boolean; data?: any; error?: string }> {
-  try {
-    if (!email) return { success: false, error: 'Email trống' };
-    const cleanEmail = email.toLowerCase().replace(/[^a-zA-Z0-9_.-]/g, '_');
+  if (!email) return { success: false, error: 'Email trống' };
+  return withFetchTimeout(
+    (async () => {
+      try {
+        // 1. Ưu tiên truy vấn bảng user_profiles Postgres siêu nhanh (<100ms)
+        const { data: dbData, error: dbError } = await supabaseAdmin
+          .from('user_profiles')
+          .select('*')
+          .eq('email', email.toLowerCase())
+          .single();
 
-    // 1. Tải từ Storage
-    const { data: storageData, error: storageErr } = await supabaseAdmin.storage
-      .from('ava_data_sync')
-      .download(`profiles/${cleanEmail}.json`);
+        if (dbData) {
+          return { success: true, data: dbData };
+        }
 
-    if (storageData) {
-      const text = await storageData.text();
-      const parsed = JSON.parse(text);
-      return { success: true, data: parsed };
-    }
+        // 2. Fallback Storage nếu chưa có trong bảng Postgres
+        const cleanEmail = email.toLowerCase().replace(/[^a-zA-Z0-9_.-]/g, '_');
+        const { data: storageData, error: storageErr } = await supabaseAdmin.storage
+          .from('ava_data_sync')
+          .download(`profiles/${cleanEmail}.json`);
 
-    // 2. Thử truy vấn bảng user_profiles Postgres
-    const { data: dbData, error: dbError } = await supabaseAdmin
-      .from('user_profiles')
-      .select('*')
-      .eq('email', email.toLowerCase())
-      .single();
+        if (storageData) {
+          const text = await storageData.text();
+          const parsed = JSON.parse(text);
+          return { success: true, data: parsed };
+        }
 
-    if (dbData) {
-      return { success: true, data: dbData };
-    }
-
-    return { success: false, error: storageErr?.message || dbError?.message || 'Không tìm thấy hồ sơ trên Cloud' };
-  } catch (err: any) {
-    return { success: false, error: err.message };
-  }
+        return { success: false, error: dbError?.message || storageErr?.message || 'Không tìm thấy hồ sơ trên Cloud' };
+      } catch (err: any) {
+        return { success: false, error: err.message };
+      }
+    })(),
+    4000,
+    { success: false, error: 'Timeout tải hồ sơ' }
+  );
 }
 
 /**

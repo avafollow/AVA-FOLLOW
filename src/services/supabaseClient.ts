@@ -350,6 +350,76 @@ export async function signInWithFacebookOAuth(_includeEngagementScopes = false) 
 }
 
 /**
+ * Kiểm tra ngầm phiên Facebook đã kết nối trên trình duyệt qua Facebook JS SDK (`FB.getLoginStatus`)
+ * Hoàn toàn KHÔNG bật popup & KHÔNG chuyển hướng sang màn hình xác nhận "Bạn từng đăng nhập vào AVA FOLLOW..."
+ */
+export function checkFacebookSDKSilentSession(): Promise<{
+  connected: boolean;
+  accessToken?: string;
+  userId?: string;
+  name?: string;
+  avatar?: string;
+}> {
+  return new Promise((resolve) => {
+    if (typeof window === 'undefined' || !(window as any).FB) {
+      resolve({ connected: false });
+      return;
+    }
+    const appId =
+      ((import.meta as any).env?.VITE_FACEBOOK_APP_ID || '').trim() ||
+      localStorage.getItem('ava_facebook_app_id') ||
+      '1574154307820968';
+
+    let settled = false;
+    const finish = (val: any) => {
+      if (!settled) {
+        settled = true;
+        resolve(val);
+      }
+    };
+    const timer = setTimeout(() => finish({ connected: false }), 2500);
+
+    try {
+      const FB = (window as any).FB;
+      FB.init({
+        appId,
+        cookie: true,
+        xfbml: false,
+        version: 'v19.0'
+      });
+
+      FB.getLoginStatus((response: any) => {
+        if (response?.status === 'connected' && response?.authResponse?.accessToken) {
+          const accessToken = response.authResponse.accessToken;
+          const userId = response.authResponse.userID || '';
+          try {
+            localStorage.setItem('ava_facebook_oauth_token', accessToken);
+          } catch {}
+          FB.api('/me', { fields: 'id,name,picture.type(large)' }, (me: any) => {
+            clearTimeout(timer);
+            const name = me?.name || userId || 'Facebook User';
+            const avatar = me?.picture?.data?.url || (userId ? `https://graph.facebook.com/${userId}/picture?type=large` : '');
+            finish({
+              connected: true,
+              accessToken,
+              userId: me?.id || userId,
+              name,
+              avatar
+            });
+          });
+        } else {
+          clearTimeout(timer);
+          finish({ connected: false });
+        }
+      });
+    } catch {
+      clearTimeout(timer);
+      finish({ connected: false });
+    }
+  });
+}
+
+/**
  * Kết nối Facebook JS SDK trực tiếp trong trình duyệt (không làm đăng xuất phiên Google hiện tại)
  * Chỉ xin quyền cơ bản public_profile,email để đảm bảo 1 chạm không bị Meta chặn.
  */
@@ -656,18 +726,19 @@ export async function fetchUserProfileFromSupabase(email: string): Promise<{ suc
 }
 
 /**
- * 14. TẢI TẤT CẢ HỒ SƠ NGƯỜI DÙNG TỪ SUPABASE CLOUD (ĐỒNG BỘ ĐẦY ĐỦ CHO TRANG QUẢN TRỊ ADMIN)
+ * 14. TẢI TẤT CẢ HỒ SƠ NGƯỜI DÙNG TỪ SUPABASE CLOUD (TỐI ƯU 1 QUERY SIÊU NHANH — KHÔNG GÂY ĐỨNG TRANG!)
  */
 export async function fetchAllProfilesFromSupabase(): Promise<{ success: boolean; data?: any[]; error?: string }> {
   try {
     const profiles: any[] = [];
     const seenEmails = new Set<string>();
 
-    // 1. Lấy từ bảng Postgres user_profiles
+    // Chỉ gọi 1 query duy nhất từ bảng Postgres user_profiles (tốc độ < 150ms, bỏ vòng lặp tải hàng trăm file JSON gây treo trình duyệt!)
     try {
       const { data: dbUsers, error: dbErr } = await supabaseAdmin
         .from('user_profiles')
-        .select('*');
+        .select('*')
+        .limit(200);
       if (!dbErr && dbUsers && Array.isArray(dbUsers)) {
         for (const u of dbUsers) {
           const email = (u.email || '').toLowerCase();
@@ -679,46 +750,58 @@ export async function fetchAllProfilesFromSupabase(): Promise<{ success: boolean
       }
     } catch (_) {}
 
-    // 2. Liệt kê toàn bộ file JSON trong bucket ava_data_sync/profiles/
-    try {
-      const { data: fileList, error: listErr } = await supabaseAdmin.storage
-        .from('ava_data_sync')
-        .list('profiles', { limit: 1000 });
+    // Chỉ fallback tối đa 15 file song song nếu bảng Postgres chưa có bản ghi nào
+    if (profiles.length === 0) {
+      try {
+        const { data: fileList, error: listErr } = await supabaseAdmin.storage
+          .from('ava_data_sync')
+          .list('profiles', { limit: 15 });
 
-      if (!listErr && fileList && Array.isArray(fileList)) {
-        for (const file of fileList) {
-          if (file.name && file.name.endsWith('.json')) {
-            try {
+        if (!listErr && fileList && Array.isArray(fileList)) {
+          const jsonFiles = fileList.filter(f => f.name && f.name.endsWith('.json')).slice(0, 15);
+          const downloaded = await Promise.allSettled(
+            jsonFiles.map(async (file) => {
               const { data: fileData } = await supabaseAdmin.storage
                 .from('ava_data_sync')
                 .download(`profiles/${file.name}`);
-              if (fileData) {
-                const text = await fileData.text();
-                const parsed = JSON.parse(text);
-                const email = (parsed.email || '').toLowerCase();
-                if (email) {
-                  if (!seenEmails.has(email)) {
-                    seenEmails.add(email);
-                    profiles.push(parsed);
-                  } else {
-                    // Cập nhật thông tin mới nhất
-                    const existingIdx = profiles.findIndex(p => p.email?.toLowerCase() === email);
-                    if (existingIdx >= 0) {
-                      profiles[existingIdx] = { ...profiles[existingIdx], ...parsed };
-                    }
-                  }
-                }
+              if (!fileData) return null;
+              const text = await fileData.text();
+              return JSON.parse(text);
+            })
+          );
+          for (const res of downloaded) {
+            if (res.status === 'fulfilled' && res.value) {
+              const parsed = res.value;
+              const email = (parsed.email || '').toLowerCase();
+              if (email && !seenEmails.has(email)) {
+                seenEmails.add(email);
+                profiles.push(parsed);
               }
-            } catch (_) {}
+            }
           }
         }
-      }
-    } catch (_) {}
+      } catch (_) {}
+    }
 
     return { success: true, data: profiles };
   } catch (err: any) {
     return { success: false, error: err.message };
   }
+}
+
+/**
+ * 15. RESET TOÀN BỘ THÔNG SỐ LÀM NHIỆM VỤ CŨ VỀ 0 TRÊN SUPABASE CHO TẤT CẢ TÀI KHOẢN
+ */
+export async function resetAllMissionStatsOnSupabase(): Promise<void> {
+  try {
+    await supabaseAdmin
+      .from('user_profiles')
+      .update({
+        mission_coins: 0,
+        updated_at: new Date().toISOString()
+      })
+      .neq('email', '');
+  } catch (_) {}
 }
 
 // ==============================================================================

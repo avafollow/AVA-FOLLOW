@@ -40,7 +40,7 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
                 </h4>
                 <FeatureGuideTooltip
                   title="Ví Xu Làm Nhiệm Vụ (Chỉ Từ Làm Nhiệm Vụ Thật — Rút Tiền Mặt)"
-                  description="Ví này CHỈ ghi nhận Xu bạn tự tay đi làm Nhiệm Vụ thật (TikTok, Facebook, YouTube, Livestream). Quy đổi 1 Xu = 1 VNĐ. Tuyệt đối KHÔNG cộng dồn 500.000 Xu quà tặng đăng ký hay Xu Follow chéo vào ví này."
+                  description="Ví này CHỈ ghi nhận Xu bạn tự tay đi làm Nhiệm Vụ thật (TikTok, Facebook, YouTube, Livestream). Quy đổi 1 Xu = 1 VNĐ. Tuyệt đối KHÔNG cộng dồn 50.000 Xu quà tặng đăng ký hay Xu Follow chéo vào ví này."
                   steps={[
                     'Đủ tối thiểu 500.000 Xu (= 500.000đ tiền Việt) kiếm từ làm nhiệm vụ là được rút tiền mặt về Ngân hàng / MoMo.',
                     'Tiền rút được giải ngân định kỳ lúc 10:00 Sáng Thứ Hai hàng tuần.',
@@ -115,10 +115,10 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
                   Ví Xu Follow Chéo &amp; Quà Tặng
                 </h4>
                 <FeatureGuideTooltip
-                  title="Ví Xu Follow Chéo & Quà Tặng 500.000 Xu (Chỉ Mua Gói — Không Rút Tiền)"
-                  description="Ví này chứa phần quà tặng đăng ký lần đầu (+500.000 Xu — chỉ tặng 1 lần duy nhất) và toàn bộ số Xu kiếm từ đi Follow chéo / tương tác chéo. Tách riêng hoàn toàn với Ví Xu Làm Nhiệm Vụ!"
+                  title="Ví Xu Follow Chéo & Quà Tặng 50.000 Xu (Chỉ Mua Gói — Không Rút Tiền)"
+                  description="Ví này chứa phần quà tặng đăng ký lần đầu (+50.000 Xu = 50.000đ — chỉ tặng 1 lần duy nhất) và toàn bộ số Xu kiếm từ đi Follow chéo / tương tác chéo. Tách riêng hoàn toàn với Ví Xu Làm Nhiệm Vụ!"
                   steps={[
-                    '500.000 Xu quà tặng và Xu Follow Chéo KHÔNG được cộng dồn vào Ví Nhiệm Vụ và KHÔNG được rút thành tiền mặt.',
+                    '50.000 Xu (= 50.000đ) quà tặng và Xu Follow Chéo KHÔNG được cộng dồn vào Ví Nhiệm Vụ và KHÔNG được rút thành tiền mặt.',
                     'Bạn được tự do dùng 100% số Xu trong ví này để MUA BẤT KỲ GÓI dịch vụ nào để người khác follow / tương tác cho kênh của bạn.',
                     'Khi mua gói bằng Xu, hệ thống tự ưu tiên trừ Ví Xu Follow Chéo này trước!'
                   ]}

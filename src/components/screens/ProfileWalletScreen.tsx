@@ -395,7 +395,7 @@ export const ProfileWalletScreen: React.FC<{
                     onClick={openConnect}
                     className="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] text-cyan-300 font-mono font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5 border border-white/10"
                   >
-                    <span>⚡ Quản Lý / Đổi Tài Khoản MXH (Thưởng +500.000 Xu 1 lần)</span>
+                    <span>⚡ Quản Lý / Đổi Tài Khoản MXH (Thưởng +50.000 Xu = 50.000đ 1 lần)</span>
                   </button>
                 </div>
               </div>

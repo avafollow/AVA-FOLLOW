@@ -402,6 +402,7 @@ export function parseMediaUrl(inputUrl: string, defaultHandle?: string): ParsedM
 // ===== BỘ PHÂN GIẢI TÊN KÊNH & LOGO KÊNH THẬT 100% ĐA NỀN TẢNG (YOUTUBE, FACEBOOK, TIKTOK) =====
 export interface ResolvedMediaChannelMeta {
   platform: 'tiktok' | 'facebook' | 'youtube' | 'direct';
+  hasRealChannel?: boolean;
   channelId?: string | null;
   videoId?: string | null;
   channelName: string;
@@ -463,6 +464,7 @@ export async function resolveRealMediaChannelMeta(rawUrl: string): Promise<Resol
         if (data && data.success && (data.channelName || data.channelHandle || data.channelAvatar || data.resolvedUrl)) {
           result = {
             platform: data.platform || platform,
+            hasRealChannel: data.hasRealChannel !== undefined ? Boolean(data.hasRealChannel) : undefined,
             channelId: data.channelId || null,
             videoId: data.videoId || null,
             channelName: data.channelName || data.channelHandle || '',

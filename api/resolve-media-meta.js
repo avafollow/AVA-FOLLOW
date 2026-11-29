@@ -255,6 +255,8 @@ async function resolveYouTube(targetUrl) {
     }
   }
 
+  const hasRealChannel = Boolean(channelId || (channelName && channelAvatar));
+
   // Ensure clean display values (NEVER truncate Unicode Vietnamese names!)
   const finalChannelName = channelName || (channelHandle ? channelHandle.replace(/^@+/, '') : 'Kênh YouTube');
   const finalHandle = channelHandle || (channelName ? `@${channelName.trim()}` : '@YouTube');
@@ -263,6 +265,7 @@ async function resolveYouTube(targetUrl) {
   return {
     success: true,
     platform: 'youtube',
+    hasRealChannel,
     channelId: channelId || null,
     channelName: finalChannelName,
     channelHandle: finalHandle,

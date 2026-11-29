@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { 
   UserProfileWallet, 
   TikTokTaskItem, 
@@ -102,6 +102,8 @@ import {
   signInWithGoogleOAuth,
   signInWithTikTokOAuth,
   signInWithFacebookOAuth,
+  checkFacebookSDKSilentSession,
+  resetAllMissionStatsOnSupabase,
   syncTokenLedgerToSupabase, 
   syncKycToSupabase, 
   syncOrderToSupabase,
@@ -970,21 +972,117 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return ADMIN_USERS_LIST.map(u => ({ ...u, status: 'active' as const }));
   });
 
-  // TỰ ĐỘNG LƯU VĨNH VIỄN VÀO LOCALSTORAGE VÀ ĐỒNG BỘ SUPABASE CLOUD (KHÔNG MẤT DỮ LIỆU)
+  // TỰ ĐỘNG LƯU LOCALSTORAGE (DEBOUNCE 1.2s) & ĐỒNG BỘ SUPABASE (DEBOUNCE 5s) — CHỐNG KHÓA MAIN THREAD & ĐỨNG TRANG!
   useEffect(() => {
-    try {
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('ava_user_profile', JSON.stringify(user));
-        if (user.email) {
-          localStorage.setItem('ava_user_email', user.email);
+    const localTimer = setTimeout(() => {
+      try {
+        if (typeof window !== 'undefined') {
+          localStorage.setItem('ava_user_profile', JSON.stringify(user));
+          if (user.email) localStorage.setItem('ava_user_email', user.email);
+          if (user.tiktokConnected) localStorage.setItem('ava_tiktok_connected', user.tiktokConnected);
         }
-        if (user.tiktokConnected) {
-          localStorage.setItem('ava_tiktok_connected', user.tiktokConnected);
-        }
+      } catch {}
+    }, 1200);
+
+    const cloudTimer = setTimeout(() => {
+      if (user.email) {
+        syncUserProfileToSupabase(user);
       }
-      syncUserProfileToSupabase(user);
+    }, 5000);
+
+    return () => {
+      clearTimeout(localTimer);
+      clearTimeout(cloudTimer);
+    };
+  }, [
+    user.email,
+    user.name,
+    user.avaliveCoins,
+    user.missionCoins,
+    user.crossFollowCoins,
+    user.affiliateBalanceVND,
+    user.tiktokConnected,
+    user.tiktokFollowers,
+    user.facebookConnected,
+    user.facebookFollowers,
+    user.youtubeConnected,
+    user.youtubeSubscribers,
+    user.completedTasksCount,
+    user.kycStatus,
+    user.bankInfo?.accountNumber
+  ]);
+
+  // ONE-TIME CLEAN RESET: ĐƯA TOÀN BỘ THÔNG SỐ LÀM NHIỆM VỤ CŨ CỦA TẤT CẢ TÀI KHOẢN VỀ 0 & ĐỒNG BỘ SUPABASE
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const RESET_KEY = 'AVA_RESET_MISSION_STATS_2026_11_29';
+    try {
+      if (localStorage.getItem(RESET_KEY) === 'done') return;
+      localStorage.setItem(RESET_KEY, 'done');
+
+      // 1. Xóa toàn bộ lịch sử & tiến độ làm nhiệm vụ cũ trên máy
+      [
+        'ava_user_completed_actions',
+        'ava_task_history_logs',
+        'ava_multiplatform_task_ledger',
+        'avalive_user_missions',
+        'avalive_mission_streak',
+        'ava_daily_bundle',
+        'ava_analytics_data'
+      ].forEach(k => localStorage.removeItem(k));
+
+      setUserCompletedActions({});
+      setUserMissions(prev => prev.map(m => ({ ...m, completedCount: 0, status: 'active' as const })));
+      setAnalytics(prev => ({
+        ...prev,
+        todayWatchMinutes: 0,
+        todayVideosWatched: 0,
+        completedToday: 0,
+        todayEarningsCoins: 0,
+        weeklyEarningsCoins: 0,
+        monthlyEarningsCoins: 0
+      }));
+
+      // 2. Đưa thông số làm nhiệm vụ của user hiện tại về 0 (giữ nguyên tài khoản kết nối thật & ví Follow chéo)
+      setUser(prev => {
+        const crossOnly = prev.crossFollowCoins ?? 0;
+        const cleaned: UserProfileWallet = {
+          ...prev,
+          missionCoins: 0,
+          avaliveCoins: crossOnly,
+          tokenBalance: crossOnly,
+          coinsValueVND: '0đ',
+          totalEarnedCoins: 0,
+          completedTasksCount: 0,
+          dailyTasksCompleted: 0,
+          firstTaskCompleted: false
+        };
+        try { localStorage.setItem('ava_user_profile', JSON.stringify(cleaned)); } catch {}
+        if (cleaned.email) syncUserProfileToSupabase(cleaned);
+        return cleaned;
+      });
+
+      // 3. Đưa thông số làm nhiệm vụ của TẤT CẢ tài khoản trong danh sách Admin về 0
+      setAdminUsers(prev => {
+        const cleanedList = prev.map(u => {
+          const crossOnly = u.crossFollowCoins ?? 0;
+          return {
+            ...u,
+            completedTasksCount: 0,
+            firstTaskCompleted: false,
+            missionCoins: 0,
+            coinsBalance: crossOnly,
+            tokenBalance: crossOnly
+          };
+        });
+        try { localStorage.setItem('ava_admin_users', JSON.stringify(cleanedList)); } catch {}
+        return cleanedList;
+      });
+
+      // 4. Đồng bộ reset lên Supabase Cloud cho toàn bộ tài khoản
+      resetAllMissionStatsOnSupabase();
     } catch {}
-  }, [user]);
+  }, []);
 
   // MỞ KHÓA TOÀN BỘ TÀI KHOẢN HIỆN TẠI THEO YÊU CẦU QUẢN TRỊ
   useEffect(() => {
@@ -1079,14 +1177,40 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       };
 
       if (existingIdx >= 0) {
+        const cur = prev[existingIdx];
+        if (
+          cur.coinsBalance === userAdminItem.coinsBalance &&
+          cur.completedTasksCount === userAdminItem.completedTasksCount &&
+          cur.tiktokConnected === userAdminItem.tiktokConnected &&
+          cur.facebookConnected === userAdminItem.facebookConnected &&
+          cur.youtubeConnected === userAdminItem.youtubeConnected &&
+          cur.tiktokFollowers === userAdminItem.tiktokFollowers &&
+          cur.facebookFollowers === userAdminItem.facebookFollowers &&
+          cur.youtubeSubscribers === userAdminItem.youtubeSubscribers &&
+          cur.kycStatus === userAdminItem.kycStatus
+        ) {
+          return prev;
+        }
         const next = [...prev];
-        next[existingIdx] = { ...next[existingIdx], ...userAdminItem };
+        next[existingIdx] = { ...cur, ...userAdminItem };
         return next;
       } else {
         return [userAdminItem, ...prev];
       }
     });
-  }, [user]);
+  }, [
+    user.email,
+    user.name,
+    user.avaliveCoins,
+    user.completedTasksCount,
+    user.tiktokConnected,
+    user.tiktokFollowers,
+    user.facebookConnected,
+    user.facebookFollowers,
+    user.youtubeConnected,
+    user.youtubeSubscribers,
+    user.kycStatus
+  ]);
 
   useEffect(() => {
     const activeCount = (campaigns || []).filter(c => c.status === 'running' || c.status === 'pending').length;
@@ -1103,7 +1227,17 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     });
   }, [campaigns.length]);
 
+  // Guard chống đứng trang khi mới tải: bỏ qua loạt ghi đè localStorage + upload Supabase đồng loạt ở lần render đầu tiên
+  const hasBootedSyncRef = useRef(false);
   useEffect(() => {
+    const bootTimer = setTimeout(() => {
+      hasBootedSyncRef.current = true;
+    }, 1800);
+    return () => clearTimeout(bootTimer);
+  }, []);
+
+  useEffect(() => {
+    if (!hasBootedSyncRef.current) return;
     const t = setTimeout(() => {
       try {
         if (typeof window !== 'undefined') {
@@ -1111,11 +1245,12 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
         syncCampaignsToSupabase(campaigns);
       } catch {}
-    }, 1200);
+    }, 1500);
     return () => clearTimeout(t);
   }, [campaigns]);
 
   useEffect(() => {
+    if (!hasBootedSyncRef.current) return;
     const t = setTimeout(() => {
       try {
         if (typeof window !== 'undefined') {
@@ -1124,33 +1259,36 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
         syncTasksToSupabase(tasks, livestreamTasks);
       } catch {}
-    }, 1200);
+    }, 1500);
     return () => clearTimeout(t);
   }, [tasks, livestreamTasks]);
 
   useEffect(() => {
+    if (!hasBootedSyncRef.current) return;
     const t = setTimeout(() => {
       try {
         if (typeof window !== 'undefined') {
           localStorage.setItem('ava_growth_packages', JSON.stringify(growthServices));
         }
       } catch {}
-    }, 1000);
+    }, 1500);
     return () => clearTimeout(t);
   }, [growthServices]);
 
   useEffect(() => {
+    if (!hasBootedSyncRef.current) return;
     const t = setTimeout(() => {
       try {
         if (typeof window !== 'undefined') {
           localStorage.setItem('ava_admin_users', JSON.stringify(adminUsers));
         }
       } catch {}
-    }, 1200);
+    }, 1500);
     return () => clearTimeout(t);
   }, [adminUsers]);
 
   useEffect(() => {
+    if (!hasBootedSyncRef.current) return;
     const t = setTimeout(() => {
       try {
         if (typeof window !== 'undefined') {
@@ -1162,46 +1300,49 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
         syncAffiliateToSupabase(affiliateData);
       } catch {}
-    }, 1500);
+    }, 2000);
     return () => clearTimeout(t);
   }, [affiliateData, user.email]);
 
   useEffect(() => {
+    if (!hasBootedSyncRef.current) return;
     const t = setTimeout(() => {
       try {
         if (typeof window !== 'undefined') {
           localStorage.setItem('ava_escrow_bookings', JSON.stringify(escrowBookings));
         }
       } catch {}
-    }, 1000);
+    }, 1500);
     return () => clearTimeout(t);
   }, [escrowBookings]);
 
   useEffect(() => {
+    if (!hasBootedSyncRef.current) return;
     const t = setTimeout(() => {
       try {
         if (typeof window !== 'undefined') {
           localStorage.setItem('ava_admin_data', JSON.stringify(adminData));
         }
       } catch {}
-    }, 1000);
+    }, 1500);
     return () => clearTimeout(t);
   }, [adminData]);
 
   useEffect(() => {
+    if (!hasBootedSyncRef.current) return;
     const t = setTimeout(() => {
       try {
         if (typeof window !== 'undefined') {
           localStorage.setItem('ava_tokenomics_data', JSON.stringify(tokenomics));
         }
       } catch {}
-    }, 1000);
+    }, 1500);
     return () => clearTimeout(t);
   }, [tokenomics]);
 
-  // Master Snapshot Backup Định kỳ lên Supabase (Debounce 15s tránh nghẽn mạng & đứng giao diện)
+  // Master Snapshot Backup Định kỳ lên Supabase (Debounce 20s tránh nghẽn mạng & đứng giao diện)
   useEffect(() => {
-    if (!user.email) return;
+    if (!hasBootedSyncRef.current || !user.email) return;
     const backupTimer = setTimeout(() => {
       syncMasterSnapshotToSupabase({
         user,
@@ -1213,7 +1354,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         affiliateData,
         adminData
       });
-    }, 15000);
+    }, 20000);
     return () => clearTimeout(backupTimer);
   }, [user.avaliveCoins, user.facebookConnected, user.youtubeConnected, user.tiktokConnected, adminUsers.length, campaigns.length, tasks.length]);
 
@@ -1332,8 +1473,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             });
           }
 
-          // 3. Đồng bộ thống kê Admin
-          if (cloudData.adminData) {
+          // 3. Đồng bộ thống kê Admin (kiểm tra an toàn cloudData trước để không crash)
+          if (cloudData && cloudData.adminData) {
             setAdminData(prev => ({
               ...prev,
               ...cloudData.adminData,
@@ -1342,7 +1483,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           }
 
           // 4. Đồng bộ hệ thống Affiliate
-          if (cloudData.affiliateData) {
+          if (cloudData && cloudData.affiliateData) {
             setAffiliateData(prev => ({
               ...prev,
               ...cloudData.affiliateData,
@@ -1394,16 +1535,13 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
     };
 
-    loadCloudData();
-
-    // Polling định kỳ mỗi 180 giây (3 phút) và tạm dừng khi ẩn tab để giải phóng tối đa CPU/RAM
-    const cloudInterval = setInterval(() => {
-      if (typeof document !== 'undefined' && document.hidden) return;
+    // Chỉ đồng bộ Cloud 1 lần duy nhất lúc khởi động app (bỏ polling nền tải toàn bộ snapshot lặp lại gây đứng hình!)
+    const bootTimer = setTimeout(() => {
       loadCloudData();
-    }, 180000);
+    }, 600);
     return () => {
       isMounted = false;
-      clearInterval(cloudInterval);
+      clearTimeout(bootTimer);
     };
   }, []);
 
@@ -3363,8 +3501,25 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       // 1. LƯU THÔNG TIN KẾT NỐI TRƯỚC KHI GỌI loginWithGoogle() để loginWithGoogle nạp sẵn dữ liệu mới (tránh ghi đè rỗng!)
       if (provider === 'facebook' || cachedLinkingPlatform === 'facebook') {
         const fbName = (meta.full_name || meta.name || meta.user_name || (rawSessionEmail ? rawSessionEmail.split('@')[0] : `fb_${fbSub.slice(0, 8)}`)).trim();
-        const fbAvatar = meta.avatar_url || meta.picture || `https://ui-avatars.com/api/?name=${encodeURIComponent(fbName)}&background=1877F2&color=fff&bold=true`;
+        const fbAvatar = meta.avatar_url || meta.picture || (fbSub ? `https://graph.facebook.com/${fbSub}/picture?type=large` : `https://ui-avatars.com/api/?name=${encodeURIComponent(fbName)}&background=1877F2&color=fff&bold=true`);
         const fbUrl = fbSub ? `https://www.facebook.com/${fbSub}` : `https://www.facebook.com/${encodeURIComponent(fbName)}`;
+
+        // Lưu phiên Facebook dài hạn trên thiết bị để lần sau kết nối 0ms KHÔNG hiện màn hình xác nhận ảnh số 1 nữa!
+        try {
+          localStorage.setItem('ava_fb_saved_session', JSON.stringify({
+            userId: fbSub,
+            name: fbName,
+            avatar: fbAvatar,
+            profileUrl: fbUrl,
+            email: bindEmail,
+            savedAt: Date.now()
+          }));
+          localStorage.setItem('ava_facebook_connected', fbName);
+          if (shouldReopenModal) {
+            localStorage.setItem('ava_oauth_reopen_tab', 'facebook');
+            localStorage.setItem('ava_oauth_reopen_msg', `✅ Đã kết nối trực tiếp Facebook chính chủ: ${fbName}`);
+          }
+        } catch {}
 
         saveConnectionsForUser(bindEmail, {
           facebookConnected: fbName,
@@ -3374,18 +3529,20 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           facebookAvatar: fbAvatar,
           isFacebookVerified: true
         });
-        try {
-          localStorage.setItem('ava_facebook_connected', fbName);
-          if (shouldReopenModal) {
-            localStorage.setItem('ava_oauth_reopen_tab', 'facebook');
-            localStorage.setItem('ava_oauth_reopen_msg', `✅ Đã xác thực & kết nối Facebook chính chủ: ${fbName}`);
-          }
-        } catch {}
 
         loginWithGoogle(bindEmail, true);
 
         setUser(prev => {
-          const next = {
+          // Tặng 50.000 Xu (= 50.000đ) duy nhất 1 lần vào Ví Follow Chéo nếu tài khoản mới chưa từng nhận
+          const shouldGrant50k = !prev.isNewUserBonusClaimed && !isWelcomeBonusEverClaimed(bindEmail, fbName);
+          if (shouldGrant50k) {
+            recordPermanentBinding(bindEmail, fbName, true, false, prev.referredBy);
+          }
+          const addBonus = shouldGrant50k ? 50000 : 0;
+          const curCross = prev.crossFollowCoins ?? 0;
+          const curMission = prev.missionCoins ?? 0;
+          const nextCross = curCross + addBonus;
+          const next: UserProfileWallet = {
             ...prev,
             email: prev.email || bindEmail,
             facebookConnected: fbName,
@@ -3394,6 +3551,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             facebookAvatar: fbAvatar,
             facebookName: fbName,
             isFacebookVerified: true,
+            isNewUserBonusClaimed: true,
+            crossFollowCoins: nextCross,
+            missionCoins: curMission,
+            avaliveCoins: curMission + nextCross,
             facebookLastSyncedAt: new Date().toISOString()
           };
           try { localStorage.setItem('ava_user_profile', JSON.stringify(next)); } catch {}
@@ -3409,34 +3570,21 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           shouldReopenModal = false;
           setIsConnectOpen(true);
         }
-        showToast(`✅ Đã đăng nhập & kết nối Facebook chính chủ: ${fbName}`);
+        showToast(`✅ Đã kết nối trực tiếp Facebook chính chủ: ${fbName}`);
         return;
       }
 
       if (provider === 'google' || cachedLinkingPlatform === 'youtube') {
-        const fallbackName = (meta.full_name || meta.name || (rawSessionEmail ? rawSessionEmail.split('@')[0] : 'youtube_creator')).trim();
-        const cleanFallbackHandle = fallbackName.replace(/\s+/g, '');
-        const formattedFallbackYt = `@${cleanFallbackHandle}`;
-        const fallbackAvatar = meta.avatar_url || meta.picture || `https://ui-avatars.com/api/?name=${encodeURIComponent(fallbackName)}&background=FF0000&color=fff&bold=true`;
-
-        // Gắn ngay kênh YouTube tức thì để user thấy đã kết nối 100%, không bị kẹt chờ API
-        const existingConn = getConnectionsForUser(bindEmail);
-        if (!existingConn?.youtubeConnected || cachedLinkingPlatform === 'youtube') {
-          saveConnectionsForUser(bindEmail, {
-            youtubeConnected: existingConn?.youtubeConnected || formattedFallbackYt,
-            youtubeProfileUrl: existingConn?.youtubeProfileUrl || `https://www.youtube.com/@${cleanFallbackHandle}`,
-            youtubeSubscribers: existingConn?.youtubeSubscribers || 0,
-            youtubeAvatar: existingConn?.youtubeAvatar || fallbackAvatar,
-            isYoutubeVerified: true
-          });
-          try {
-            localStorage.setItem('ava_youtube_connected', existingConn?.youtubeConnected || formattedFallbackYt);
-          } catch {}
-        }
+        const googleDisplayName = (meta.full_name || meta.name || (rawSessionEmail ? rawSessionEmail.split('@')[0] : 'Người Dùng')).trim();
+        const fallbackAvatar = meta.avatar_url || meta.picture || `https://ui-avatars.com/api/?name=${encodeURIComponent(googleDisplayName)}&background=FF0000&color=fff&bold=true`;
 
         loginWithGoogle(bindEmail, true);
 
+        // QUAN TRỌNG: KHÔNG tự bịa kênh YouTube từ tên Gmail!
+        // Bắt buộc kiểm tra xem Gmail này ĐÃ MỞ KÊNH YOUTUBE THẬT CHƯA qua YouTube API:
         const tokenForYt = session.provider_token || localStorage.getItem('ava_youtube_oauth_token') || '';
+        const isExplicitYtConnect = cachedLinkingPlatform === 'youtube';
+
         if (tokenForYt) {
           fetch('https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&mine=true', {
             headers: { Authorization: `Bearer ${tokenForYt}` }
@@ -3444,11 +3592,15 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             .then(r => (r.ok ? r.json() : null))
             .then(data => {
               const ch = data?.items?.[0];
-              if (ch?.snippet) {
+              if (ch?.snippet && ch?.id) {
                 const rawHandle = (ch.snippet.customUrl || ch.snippet.title || ch.id).replace(/^@+/, '');
                 const formattedYt = `@${rawHandle}`;
                 const subs = parseInt(ch.statistics?.subscriberCount || '0', 10) || 0;
-                const avatar = ch.snippet.thumbnails?.default?.url || fallbackAvatar;
+                const avatar =
+                  ch.snippet.thumbnails?.high?.url ||
+                  ch.snippet.thumbnails?.medium?.url ||
+                  ch.snippet.thumbnails?.default?.url ||
+                  fallbackAvatar;
                 const ytProfileUrl = ch.snippet.customUrl
                   ? `https://www.youtube.com/${ch.snippet.customUrl}`
                   : `https://www.youtube.com/channel/${ch.id}`;
@@ -3462,7 +3614,15 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                 });
 
                 setUser(prev => {
-                  const next = {
+                  const shouldGrant50k = !prev.isNewUserBonusClaimed && !isWelcomeBonusEverClaimed(bindEmail, formattedYt);
+                  if (shouldGrant50k) {
+                    recordPermanentBinding(bindEmail, formattedYt, true, false, prev.referredBy);
+                  }
+                  const addBonus = shouldGrant50k ? 50000 : 0;
+                  const curCross = prev.crossFollowCoins ?? 0;
+                  const curMission = prev.missionCoins ?? 0;
+                  const nextCross = curCross + addBonus;
+                  const next: UserProfileWallet = {
                     ...prev,
                     email: prev.email || bindEmail,
                     youtubeConnected: formattedYt,
@@ -3470,7 +3630,12 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                     youtubeSubscribers: subs,
                     youtubeAvatar: avatar,
                     youtubeChannelTitle: ch.snippet.title || rawHandle,
+                    youtubeVideoCount: parseInt(ch.statistics?.videoCount || '0', 10) || 0,
                     isYoutubeVerified: true,
+                    isNewUserBonusClaimed: true,
+                    crossFollowCoins: nextCross,
+                    missionCoins: curMission,
+                    avaliveCoins: curMission + nextCross,
                     youtubeLastSyncedAt: new Date().toISOString()
                   };
                   try {
@@ -3479,10 +3644,40 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   } catch {}
                   return next;
                 });
-                showToast(`✅ Đã đồng bộ Kênh YouTube thật từ Google API: ${formattedYt}`);
+                showToast(`✅ Đã xác minh Kênh YouTube thật: ${ch.snippet.title} (${subs.toLocaleString()} Subscribers)`);
+              } else if (isExplicitYtConnect) {
+                try {
+                  localStorage.setItem('ava_oauth_reopen_tab', 'youtube');
+                  localStorage.setItem(
+                    'ava_oauth_reopen_msg',
+                    '⚠️ Gmail này chưa tạo kênh YouTube! Vui lòng mở kênh YouTube hoặc dán link kênh YouTube thật của bạn để xác minh.'
+                  );
+                } catch {}
+                setIsConnectOpen(true);
+                showToast('⚠️ Gmail này chưa tạo kênh YouTube! Hãy tạo kênh YouTube hoặc dán link kênh YouTube thật của bạn.');
               }
             })
-            .catch(() => {});
+            .catch(() => {
+              if (isExplicitYtConnect) {
+                try {
+                  localStorage.setItem('ava_oauth_reopen_tab', 'youtube');
+                  localStorage.setItem(
+                    'ava_oauth_reopen_msg',
+                    '⚠️ Chưa tìm thấy kênh YouTube gắn với Gmail này. Vui lòng dán link kênh YouTube thật của bạn để hệ thống xác minh tên kênh, logo & số Subscribe!'
+                  );
+                } catch {}
+                setIsConnectOpen(true);
+              }
+            });
+        } else if (isExplicitYtConnect) {
+          try {
+            localStorage.setItem('ava_oauth_reopen_tab', 'youtube');
+            localStorage.setItem(
+              'ava_oauth_reopen_msg',
+              '⚠️ Đã đăng nhập Gmail! Vui lòng dán link hoặc @handle kênh YouTube của bạn để hệ thống kiểm tra kênh tồn tại thật và đồng bộ Logo + Số Subscribe.'
+            );
+          } catch {}
+          setIsConnectOpen(true);
         }
 
         try {
@@ -3490,15 +3685,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           localStorage.removeItem('ava_oauth_linking_platform');
         } catch {}
 
-        if (shouldReopenModal && cachedLinkingPlatform === 'youtube') {
-          shouldReopenModal = false;
-          try {
-            localStorage.setItem('ava_oauth_reopen_tab', 'youtube');
-            localStorage.setItem('ava_oauth_reopen_msg', `✅ Đã xác thực & kết nối Google / YouTube OAuth: ${existingConn?.youtubeConnected || formattedFallbackYt}`);
-          } catch {}
-          setIsConnectOpen(true);
-        }
-        showToast(`✅ Đã đăng nhập & kết nối Google / YouTube thành công!`);
+        showToast(`✅ Đã đăng nhập Google (${bindEmail}) thành công!`);
         return;
       }
 
@@ -3627,15 +3814,60 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const loginWithFacebookOAuth = async (customFb?: string, forceOAuth = false, _includeEngagementScopes = false) => {
     try {
       try { localStorage.removeItem('ava_logged_out'); } catch {}
+
       if (forceOAuth || !customFb) {
+        // LỚP 1 (0ms — KHÔNG HIỆN ẢNH SỐ 1): Nếu thiết bị đã lưu phiên Facebook trước đó -> kết nối thẳng tức thì!
+        try {
+          const savedRaw = localStorage.getItem('ava_fb_saved_session');
+          if (savedRaw) {
+            const saved = JSON.parse(savedRaw);
+            if (saved && saved.name) {
+              const targetEmail = (isAuthenticated && user.email) ? user.email : (saved.email || `fb_${(saved.userId || saved.name).replace(/[^a-zA-Z0-9]/g, '').slice(0, 12)}@facebook.avafollow.vn`);
+              if (!isAuthenticated) {
+                loginWithGoogle(targetEmail, true);
+              }
+              connectFacebook(saved.name, 'personal', saved.followers || user.facebookFollowers || 0, saved.avatar || '');
+              setIsAuthModalOpen(false);
+              setIsAuthenticated(true);
+              showToast(`⚡ Kết nối trực tiếp Facebook tức thì: ${saved.name}`);
+              return;
+            }
+          }
+        } catch {}
+
+        // LỚP 2 (NGẦM 0 DIALOG — KHÔNG HIỆN ẢNH SỐ 1): Kiểm tra trực tiếp phiên Facebook đang đăng nhập sẵn trên trình duyệt qua Facebook JS SDK
+        const silentFb = await checkFacebookSDKSilentSession();
+        if (silentFb.connected && silentFb.name) {
+          const fbUrl = silentFb.userId ? `https://www.facebook.com/${silentFb.userId}` : `https://www.facebook.com/${encodeURIComponent(silentFb.name)}`;
+          const targetEmail = (isAuthenticated && user.email) ? user.email : `fb_${(silentFb.userId || 'user').slice(0, 12)}@facebook.avafollow.vn`;
+          try {
+            localStorage.setItem('ava_fb_saved_session', JSON.stringify({
+              userId: silentFb.userId || '',
+              name: silentFb.name,
+              avatar: silentFb.avatar || '',
+              profileUrl: fbUrl,
+              email: targetEmail,
+              savedAt: Date.now()
+            }));
+          } catch {}
+          if (!isAuthenticated) {
+            loginWithGoogle(targetEmail, true);
+          }
+          connectFacebook(silentFb.name, 'personal', user.facebookFollowers || 0, silentFb.avatar || '');
+          setIsAuthModalOpen(false);
+          setIsAuthenticated(true);
+          showToast(`⚡ Đã kết nối trực tiếp Facebook từ trình duyệt: ${silentFb.name}`);
+          return;
+        }
+
+        // LỚP 3 (Lần đầu tiên duy nhất nếu trình duyệt chưa có phiên Facebook nào)
         try {
           if (isAuthenticated && user.email) localStorage.setItem('ava_oauth_linking_email', user.email);
           localStorage.setItem('ava_oauth_linking_platform', 'facebook');
           if (isConnectOpen) localStorage.setItem('ava_oauth_from_connect_modal', 'true');
         } catch {}
 
-        // Kết nối 1 chạm Facebook OAuth chỉ với quyền cơ bản public_profile (không xin quyền hạn chế của Meta)
-        showToast('⚡ Đang kết nối 1-chạm Facebook...');
+        showToast('⚡ Đang kết nối trực tiếp Facebook...');
         const { data, error } = await signInWithFacebookOAuth(false);
         if (!error && data?.url) {
           window.location.href = data.url;
@@ -6421,19 +6653,19 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     let addedWelcomeBonus = 0;
     let newTransactions = [...user.transactions];
 
-    // Kiểm tra xem Email hoặc tài khoản này đã từng nhận thưởng chào mừng 500.000 Xu chưa (CHỈ TẶNG 1 LẦN DUY NHẤT cho cả TikTok / Facebook / YouTube!)
+    // Kiểm tra xem Email hoặc tài khoản này đã từng nhận thưởng chào mừng 50.000 Xu chưa (CHỈ TẶNG 1 LẦN DUY NHẤT cho cả TikTok / Facebook / YouTube!)
     const isBonusEverClaimed = isWelcomeBonusEverClaimed(userEmail, cleanHandle);
 
     if (!user.isNewUserBonusClaimed && !isBonusEverClaimed) {
-      addedWelcomeBonus = 500000;
+      addedWelcomeBonus = 50000;
       const welcomeTx: TransactionRecord = {
         id: `tx_welcome_${Date.now()}`,
         type: 'earn',
-        title: 'Thưởng chào mừng đăng ký lần đầu (+500.000 Xu vào Ví Xu Follow Chéo — Chỉ dùng mua gói, không rút tiền)',
-        amount: '+500.000 Xu (Ví Follow Chéo)',
+        title: 'Thưởng chào mừng đăng ký lần đầu (+50.000 Xu = 50.000đ vào Ví Xu Follow Chéo — Chỉ dùng mua gói, không rút tiền)',
+        amount: '+50.000 Xu (Ví Follow Chéo)',
         isPositive: true,
         date: 'Vừa xong',
-        method: 'Quà Tặng Follow Chéo (1 Lần)',
+        method: 'Quà Tặng Đăng Ký (1 Lần)',
         status: 'success'
       };
       newTransactions = [welcomeTx, ...newTransactions];
@@ -6444,7 +6676,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     const curCrossTt = user.crossFollowCoins ?? 0;
     const curMissionTt = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - curCrossTt);
-    // 500.000 Xu thưởng đăng ký CHỈ cộng vào Ví Xu Follow Chéo (chỉ dùng mua gói kéo follow, KHÔNG cộng vào Ví Nhiệm Vụ rút tiền)
+    // 50.000 Xu (= 50.000đ) thưởng đăng ký CHỈ cộng vào Ví Xu Follow Chéo (chỉ dùng mua gói kéo follow, KHÔNG cộng vào Ví Nhiệm Vụ rút tiền)
     const nextCrossTt = curCrossTt + addedWelcomeBonus;
     const nextMissionTt = curMissionTt;
     const nextCoins = nextMissionTt + nextCrossTt;
@@ -6580,11 +6812,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (addedWelcomeBonus > 0) {
       triggerFireworks({
         type: 'mission',
-        badge: '🎁 QUÀ TẶNG FOLLOW CHÉO (1 LẦN)',
+        badge: '🎁 QUÀ TẶNG ĐĂNG KÝ (1 LẦN)',
         title: 'CHÀO MỪNG KẾT NỐI TIKTOK THÀNH CÔNG!',
-        subtitle: 'Tặng +500.000 Xu vào Ví Xu Follow Chéo!',
-        rewardText: `+${addedWelcomeBonus.toLocaleString()} XU (CHỈ MUA GÓI)`,
-        message: 'Bạn nhận được +500.000 Xu vào Ví Xu Follow Chéo để mua bất kỳ gói kéo follow/tương tác nào cho kênh (không quy đổi rút tiền mặt). Muốn rút tiền mặt, hãy đi làm Nhiệm Vụ!'
+        subtitle: 'Tặng +50.000 Xu (= 50.000đ) vào Ví Xu Follow Chéo!',
+        rewardText: `+${addedWelcomeBonus.toLocaleString()} XU (50.000đ)`,
+        message: 'Bạn nhận được +50.000 Xu (= 50.000đ) duy nhất 1 lần vào Ví Xu Follow Chéo để mua gói kéo follow/tương tác cho kênh (không quy đổi rút tiền mặt)!'
       });
     } else {
       showToast('✅ Kết nối tài khoản TikTok thành công! Đã đồng bộ lên hệ thống quản trị.');
@@ -6662,21 +6894,21 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     lockFacebookGmailBinding(userEmail, clean, clientIp);
 
-    // Thưởng chào mừng 500.000 Xu đúng 1 LẦN DUY NHẤT -> CHỈ cộng vào Ví Xu Follow Chéo (mua gói kéo follow, KHÔNG rút tiền)
+    // Thưởng chào mừng 50.000 Xu (= 50.000đ) đúng 1 LẦN DUY NHẤT -> CHỈ cộng vào Ví Xu Follow Chéo (mua gói kéo follow, KHÔNG rút tiền)
     let addedFbWelcome = 0;
     let nextFbTxs = [...user.transactions];
     if (!user.isNewUserBonusClaimed && !isWelcomeBonusEverClaimed(userEmail, clean)) {
-      addedFbWelcome = 500000;
+      addedFbWelcome = 50000;
       recordPermanentBinding(userEmail, clean, true, false, user.referredBy);
       nextFbTxs = [
         {
           id: `tx_welcome_fb_${Date.now()}`,
           type: 'earn',
-          title: 'Thưởng chào mừng kết nối Facebook đầu tiên (+500.000 Xu vào Ví Xu Follow Chéo — Chỉ mua gói, không rút tiền)',
-          amount: '+500.000 Xu (Ví Follow Chéo)',
+          title: 'Thưởng chào mừng kết nối Facebook đầu tiên (+50.000 Xu = 50.000đ vào Ví Xu Follow Chéo — Chỉ mua gói, không rút tiền)',
+          amount: '+50.000 Xu (Ví Follow Chéo)',
           isPositive: true,
           date: 'Vừa xong',
-          method: 'Quà Tặng Follow Chéo (1 Lần)',
+          method: 'Quà Tặng Đăng Ký (1 Lần)',
           status: 'success'
         },
         ...nextFbTxs
@@ -6818,11 +7050,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (addedFbWelcome > 0) {
       triggerFireworks({
         type: 'mission',
-        badge: '🎁 QUÀ TẶNG FOLLOW CHÉO (1 LẦN)',
+        badge: '🎁 QUÀ TẶNG ĐĂNG KÝ (1 LẦN)',
         title: 'CHÚC MỪNG KẾT NỐI FACEBOOK THÀNH CÔNG!',
-        subtitle: 'Tặng +500.000 Xu vào Ví Xu Follow Chéo (1 lần duy nhất)!',
-        rewardText: '+500.000 XU (CHỈ MUA GÓI)',
-        message: 'Số Xu thưởng đã cộng vào Ví Xu Follow Chéo để mua bất kỳ gói nào kéo follow cho kênh của bạn (không cộng vào Ví Nhiệm Vụ & không rút tiền mặt)!'
+        subtitle: 'Tặng +50.000 Xu (= 50.000đ) vào Ví Xu Follow Chéo (1 lần duy nhất)!',
+        rewardText: '+50.000 XU (50.000đ)',
+        message: 'Số Xu thưởng (+50.000 Xu) đã cộng vào Ví Xu Follow Chéo để mua bất kỳ gói nào kéo follow cho kênh của bạn (không rút tiền mặt)!'
       });
     } else {
       showToast('✅ Kết nối trực tiếp tài khoản Facebook thành công! Đã đồng bộ lên hệ thống.');
@@ -6902,21 +7134,21 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     lockYouTubeGmailBinding(userEmail, formattedYt, clientIp);
 
-    // Thưởng chào mừng 500.000 Xu đúng 1 LẦN DUY NHẤT -> CHỈ cộng vào Ví Xu Follow Chéo (mua gói kéo follow, KHÔNG rút tiền)
+    // Thưởng chào mừng 50.000 Xu (= 50.000đ) đúng 1 LẦN DUY NHẤT -> CHỈ cộng vào Ví Xu Follow Chéo (mua gói kéo follow, KHÔNG rút tiền)
     let addedYtWelcome = 0;
     let nextYtTxs = [...user.transactions];
     if (!user.isNewUserBonusClaimed && !isWelcomeBonusEverClaimed(userEmail, formattedYt)) {
-      addedYtWelcome = 500000;
+      addedYtWelcome = 50000;
       recordPermanentBinding(userEmail, formattedYt, true, false, user.referredBy);
       nextYtTxs = [
         {
           id: `tx_welcome_yt_${Date.now()}`,
           type: 'earn',
-          title: 'Thưởng chào mừng kết nối YouTube đầu tiên (+500.000 Xu vào Ví Xu Follow Chéo — Chỉ mua gói, không rút tiền)',
-          amount: '+500.000 Xu (Ví Follow Chéo)',
+          title: 'Thưởng chào mừng kết nối YouTube đầu tiên (+50.000 Xu = 50.000đ vào Ví Xu Follow Chéo — Chỉ mua gói, không rút tiền)',
+          amount: '+50.000 Xu (Ví Follow Chéo)',
           isPositive: true,
           date: 'Vừa xong',
-          method: 'Quà Tặng Follow Chéo (1 Lần)',
+          method: 'Quà Tặng Đăng Ký (1 Lần)',
           status: 'success'
         },
         ...nextYtTxs
@@ -7062,11 +7294,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (addedYtWelcome > 0) {
       triggerFireworks({
         type: 'mission',
-        badge: '🎁 QUÀ TẶNG FOLLOW CHÉO (1 LẦN)',
+        badge: '🎁 QUÀ TẶNG ĐĂNG KÝ (1 LẦN)',
         title: 'CHÚC MỪNG KẾT NỐI YOUTUBE THÀNH CÔNG!',
-        subtitle: 'Tặng +500.000 Xu vào Ví Xu Follow Chéo (1 lần duy nhất)!',
-        rewardText: '+500.000 XU (CHỈ MUA GÓI)',
-        message: 'Số Xu thưởng đã cộng vào Ví Xu Follow Chéo để mua bất kỳ gói nào kéo follow/sub cho kênh của bạn (không cộng vào Ví Nhiệm Vụ & không rút tiền mặt)!'
+        subtitle: 'Tặng +50.000 Xu (= 50.000đ) vào Ví Xu Follow Chéo (1 lần duy nhất)!',
+        rewardText: '+50.000 XU (50.000đ)',
+        message: 'Số Xu thưởng (+50.000 Xu) đã cộng vào Ví Xu Follow Chéo để mua bất kỳ gói nào kéo follow/sub cho kênh của bạn (không rút tiền mặt)!'
       });
     } else {
       showToast('✅ Kết nối trực tiếp Kênh YouTube thành công! Đã đồng bộ lên hệ thống.');
@@ -7764,7 +7996,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setIsDepositOpen(true);
       return false;
     }
-    // Ưu tiên trừ Ví Xu Follow Chéo (gồm 500.000 Xu quà tặng & Xu follow chéo) trước -> thiếu mới trừ sang Ví Xu Nhiệm Vụ
+    // Ưu tiên trừ Ví Xu Follow Chéo (gồm 50.000 Xu quà tặng & Xu follow chéo) trước -> thiếu mới trừ sang Ví Xu Nhiệm Vụ
     const campFromCross = Math.min(curCrossCamp, rawBudget);
     const campFromMission = rawBudget - campFromCross;
     const nextCrossCamp = Math.max(0, curCrossCamp - campFromCross);

@@ -229,7 +229,7 @@ export const BankWithdrawModal: React.FC = () => {
                     <span>Ví Xu Làm Nhiệm Vụ (Chỉ Từ Nhiệm Vụ Thật)</span>
                     <FeatureGuideTooltip
                       title="Quy Định Rút Từ Ví Xu Làm Nhiệm Vụ"
-                      description="CHỈ số Xu bạn tự tay làm Nhiệm Vụ thật mới được quy đổi rút tiền mặt (tối thiểu 500.000đ = 500.000 Xu). Quà tặng +500.000 Xu đăng ký và Xu Follow Chéo nằm ở Ví Follow Chéo, chỉ dùng để mua gói, không cộng dồn để rút tiền."
+                      description="CHỈ số Xu bạn tự tay làm Nhiệm Vụ thật mới được quy đổi rút tiền mặt (tối thiểu 500.000đ = 500.000 Xu). Quà tặng +50.000 Xu (= 50.000đ) đăng ký và Xu Follow Chéo nằm ở Ví Follow Chéo, chỉ dùng để mua gói, không cộng dồn để rút tiền."
                       size="xs"
                     />
                   </div>
@@ -280,7 +280,7 @@ export const BankWithdrawModal: React.FC = () => {
               <li>Lịch trả tiền hàng tuần: <strong className="text-white">{disbursementTime}</strong>.</li>
               <li>Rút từ Ví Xu Làm Nhiệm Vụ: <strong className="text-emerald-300">Tối thiểu 500.000đ (500.000 Xu)</strong>.</li>
               <li>Rút từ Hoa Hồng Affiliate: <strong className="text-amber-300">Tối thiểu 100.000đ</strong> (hoặc dùng mua bất kỳ gói nào).</li>
-              <li>Xu Follow Chéo &amp; 500.000 Xu quà tặng đăng ký: <strong className="text-purple-300">Chỉ dùng mua gói kéo follow, không cộng dồn rút tiền</strong>.</li>
+              <li>Xu Follow Chéo &amp; 50.000 Xu (= 50.000đ) quà tặng đăng ký: <strong className="text-purple-300">Chỉ dùng mua gói kéo follow, không cộng dồn rút tiền</strong>.</li>
             </ul>
           </div>
 

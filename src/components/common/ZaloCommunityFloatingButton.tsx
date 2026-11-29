@@ -27,7 +27,7 @@ export const ZaloCommunityFloatingButton: React.FC = () => {
   const handleCopyLink = () => {
     navigator.clipboard.writeText(zaloGroupLink).then(() => {
       setIsCopied(true);
-      showToast('✓ Đã sao chép link nhóm Zalo! Gửi cho bạn bè để cùng nhận 5.000 Xu!');
+      showToast('✓ Đã sao chép link nhóm Zalo! Gửi cho bạn bè để cùng nhận +50.000 Xu mua gói!');
       setTimeout(() => setIsCopied(false), 3000);
     });
   };
@@ -46,7 +46,7 @@ export const ZaloCommunityFloatingButton: React.FC = () => {
         <button
           onClick={() => setIsOpenModal(true)}
           className="relative w-11 h-11 sm:w-14 sm:h-14 rounded-2xl bg-[#0068FF] hover:bg-[#0055d4] p-0.5 shadow-[0_0_20px_rgba(0,104,255,0.5)] hover:scale-105 active:scale-95 transition-all flex items-center justify-center cursor-pointer group"
-          title="Kết nối cộng đồng qua Zalo - Nhận 5.000 Xu"
+          title="Kết nối cộng đồng qua Zalo - Nhận 50.000 Xu"
         >
           {/* Official Zalo Icon Graphics */}
           <div className="w-full h-full rounded-[14px] bg-[#0068FF] flex flex-col items-center justify-center text-white relative overflow-hidden">
@@ -59,14 +59,14 @@ export const ZaloCommunityFloatingButton: React.FC = () => {
             </span>
           </div>
 
-          {/* Top Badge: 5.000 Xu */}
+          {/* Top Badge: 50.000 Xu */}
           <span className="hidden sm:inline-block absolute -top-2 -right-2 px-1.5 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 text-[9px] font-mono font-black border border-white/50 shadow-md">
-            +5K
+            +50K
           </span>
         </button>
       </div>
 
-      {/* Modal: Kết Nối Cộng Đồng Zalo & Nhận 5.000 Xu */}
+      {/* Modal: Kết Nối Cộng Đồng Zalo & Nhận 50.000 Xu */}
       {isOpenModal && (
         <div
           onClick={() => setIsOpenModal(false)}
@@ -101,22 +101,22 @@ export const ZaloCommunityFloatingButton: React.FC = () => {
                   <span>CỘNG ĐỒNG CREATOR AVA FOLLOW</span>
                 </div>
                 <h3 className="text-lg sm:text-xl font-black text-white font-display mt-0.5">
-                  Gia Nhập Nhóm Zalo • Nhận 5.000 Xu
+                  Gia Nhập Nhóm Zalo • Nhận 50.000 Xu
                 </h3>
               </div>
             </div>
 
-            {/* Special 5.000 Xu Incentive Highlight */}
+            {/* Special 50.000 Xu Incentive Highlight */}
             <div className="p-4 rounded-2xl bg-gradient-to-r from-amber-500/20 via-blue-950/40 to-amber-500/20 border border-amber-400/50 space-y-1.5 text-center">
               <span className="text-[11px] font-mono font-bold text-amber-300 uppercase tracking-wider flex items-center justify-center gap-1">
                 <Coins className="w-4 h-4 text-amber-400 animate-bounce" />
-                <span>ĐẶC QUYỀN THÀNH VIÊN MỚI GIA NHẬP</span>
+                <span>ĐẶC QUYỀN THÀNH VIÊN MỚI &amp; GIỚI THIỆU</span>
               </span>
               <div className="text-2xl sm:text-3xl font-black font-mono text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400">
-                TẶNG NGAY +5.000 XU
+                TẶNG NGAY +50.000 XU MUA GÓI
               </div>
               <p className="text-xs text-slate-200">
-                Đổi lấy <strong>50 lượt follow người thật đầu tiên</strong> để bắt đầu xây kênh TikTok vững chắc!
+                Vào <strong>Ô Thưởng Mua Gói</strong> để chạy Follow, Thả Tim, Like cho kênh của bạn (không rút tiền mặt)!
               </p>
             </div>
 

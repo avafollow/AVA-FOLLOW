@@ -1187,26 +1187,26 @@ export const HomeScreen: React.FC<{
           </button>
         </div>
 
-        {/* Quick Shortcut: Cộng Đồng Creator & Nhận 5.000 Xu Song Phương */}
+        {/* Quick Shortcut: Cộng Đồng Creator & Nhận 50.000 Xu Song Phương (Vào Ô Thưởng Mua Gói) */}
         <div 
           onClick={() => onNavigate('affiliate')}
           className="cursor-pointer p-4 rounded-2xl bg-gradient-to-r from-amber-950/40 via-purple-950/30 to-[#0D111E] border-2 border-amber-500/40 hover:border-amber-400 transition-all space-y-2 shadow-xl group relative overflow-hidden"
         >
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-black text-amber-300 uppercase font-display flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-amber-400 animate-pulse" />
+              <Sparkles className="w-4 h-4 text-amber-400" />
               <span>CỘNG ĐỒNG CREATOR TIÊN PHONG</span>
             </span>
-            <span className="text-[10px] font-black text-slate-950 bg-gradient-to-r from-amber-300 to-yellow-400 px-2 py-0.5 rounded-full font-mono shadow">
-              🎁 NHẬN 5.000 XU ĐÔI
+            <span className="text-[10px] font-black text-slate-950 bg-gradient-to-r from-amber-300 to-yellow-400 px-2.5 py-0.5 rounded-full font-mono shadow shrink-0">
+              🎁 NHẬN 50.000 XU ĐÔI
             </span>
           </div>
           <p className="text-[11px] text-slate-200 leading-snug">
-            Rủ bạn bè gia nhập: <strong className="text-amber-300">Cả 2 cùng nhận +5.000 Xu</strong> để follow chéo, đẩy view thật xây kênh &amp; hưởng hoa hồng đại lý lên đến 35% an toàn trong ví!
+            Rủ bạn bè gia nhập: <strong className="text-amber-300">Cả 2 cùng nhận +50.000 Xu</strong> vào Ô Thưởng Mua Gói (bạn nhận ngay khi người mới hoàn thành ít nhất 1 nhiệm vụ) để chạy Follow, Thả Tim, Like xây kênh — không rút tiền mặt!
           </p>
           <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono pt-1 border-t border-white/5">
-            <span className="text-emerald-400 font-bold">✓ Ai đi trước hưởng quyền lợi trước</span>
-            <span className="text-amber-400 font-bold group-hover:translate-x-1 transition-transform flex items-center gap-0.5">
+            <span className="text-emerald-400 font-bold">✓ Theo dõi người mới chưa làm NV &amp; nhắn hỏi thăm</span>
+            <span className="text-amber-400 font-bold group-hover:translate-x-1 transition-transform flex items-center gap-0.5 shrink-0">
               <span>Mời bạn bè ngay</span>
               <ArrowRight className="w-3 h-3" />
             </span>

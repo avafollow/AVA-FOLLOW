@@ -209,7 +209,7 @@ export const AFFILIATE_DATA: AffiliateStats = {
   refLink: getDynamicRefLink('AVA_VIP'),
   totalClicks: 0,
   totalSignups: 0,
-  // 1. Quỹ Xu Tặng Giới Thiệu (5,000 Xu / bạn kích hoạt làm 1 nhiệm vụ)
+  // 1. Quỹ Xu Tặng Giới Thiệu (50.000 Xu / bạn hoàn thành ít nhất 1 nhiệm vụ -> Cộng vào Ô Thưởng Mua Gói, không rút tiền)
   referralBonusCoinsTotal: 0,
   referralPendingCoins: 0,
   referralActivatedCount: 0,

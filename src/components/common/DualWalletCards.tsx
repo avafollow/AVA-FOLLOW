@@ -112,24 +112,24 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">
                 <h4 className="text-xs sm:text-sm font-black text-white font-display uppercase tracking-wide">
-                  Ví Xu Follow Chéo &amp; Quà Tặng
+                  Ô Thưởng Người Mới &amp; Giới Thiệu (50K)
                 </h4>
                 <FeatureGuideTooltip
-                  title="Ví Xu Follow Chéo & Quà Tặng 50.000 Xu (Chỉ Mua Gói — Không Rút Tiền)"
-                  description="Ví này chứa phần quà tặng đăng ký lần đầu (+50.000 Xu = 50.000đ — chỉ tặng 1 lần duy nhất) và toàn bộ số Xu kiếm từ đi Follow chéo / tương tác chéo. Tách riêng hoàn toàn với Ví Xu Làm Nhiệm Vụ!"
+                  title="Ô Thưởng Người Mới, Giới Thiệu (+50.000 Xu) & Follow Chéo (Chỉ Mua Gói — Không Rút Tiền)"
+                  description="Ô này chứa: (1) Quà chào mừng người mới +50.000 Xu (tặng 1 lần), (2) Thưởng giới thiệu +50.000 Xu/người (cộng sau khi người mới hoàn thành ít nhất 1 nhiệm vụ), và (3) Xu đi Follow chéo. Tách riêng 100% với Ô Nhiệm Vụ!"
                   steps={[
-                    '50.000 Xu (= 50.000đ) quà tặng và Xu Follow Chéo KHÔNG được cộng dồn vào Ví Nhiệm Vụ và KHÔNG được rút thành tiền mặt.',
-                    'Bạn được tự do dùng 100% số Xu trong ví này để MUA BẤT KỲ GÓI dịch vụ nào để người khác follow / tương tác cho kênh của bạn.',
-                    'Khi mua gói bằng Xu, hệ thống tự ưu tiên trừ Ví Xu Follow Chéo này trước!'
+                    'Toàn bộ 50.000 Xu người mới và 50.000 Xu giới thiệu CHỈ nằm tại ô thưởng này — tuyệt đối KHÔNG rớt vào Ô Nhiệm Vụ và KHÔNG rút thành tiền mặt.',
+                    'Chỉ được dùng để nâng cấp / mua gói chạy dịch vụ Follow, Thả Tim, Like, View cho kênh của bạn.',
+                    'Người giới thiệu chỉ nhận +50.000 Xu khi người mới được giới thiệu đã hoàn thành ít nhất 1 nhiệm vụ thật.'
                   ]}
-                  tips="Muốn kiếm tiền rút về tài khoản ngân hàng (min 500.000đ), hãy đi làm Nhiệm Vụ chính thức để cộng vào Ví Xu Làm Nhiệm Vụ."
-                  badge="CHỈ MUA GÓI • KHÔNG RÚT"
+                  tips="Muốn rút tiền mặt (min 500.000đ), hãy tự đi làm Nhiệm Vụ chính thức để tích lũy vào Ví Xu Làm Nhiệm Vụ."
+                  badge="CHỈ NÂNG CẤP MUA GÓI"
                   size="sm"
                 />
               </div>
               <span className="text-[10px] font-mono text-purple-300 font-bold flex items-center gap-1">
                 <Lock className="w-3 h-3 text-amber-400 shrink-0" />
-                <span>Chỉ dùng mua gói • Không quy đổi rút tiền</span>
+                <span>Chỉ mua gói Follow / Tim / Like • Không rút tiền</span>
               </span>
             </div>
           </div>

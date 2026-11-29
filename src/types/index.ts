@@ -497,8 +497,8 @@ export const FLEXIBLE_LIVESTREAM_TIERS: LivestreamFlexibleDurationTier[] = [
 ];
 
 // Chính sách Tặng Thưởng Giới Thiệu Bạn Bè (Referral Economics)
-// Tặng 5,000 Xu cho người mời và 5,000 Xu cho người được mời (chống spam: yêu cầu người mới hoàn thành 1 nhiệm vụ)
-export const REFERRAL_BONUS_COINS = 5000; // 5,000 Xu (= 5,000 VNĐ)
+// Tặng 50.000 Xu cho người được mời (vào Ô Thưởng Người Mới / Mua Gói) & 50.000 Xu cho người giới thiệu SAU KHI người mới hoàn thành ít nhất 1 nhiệm vụ (CHỈ dùng mua gói Follow/Tim/Like, KHÔNG rút tiền mặt!)
+export const REFERRAL_BONUS_COINS = 50000; // 50.000 Xu (= 50.000 VNĐ dùng mua gói)
 
 // Thông báo Phát Live Cộng Đồng (Khi Người Mua Gói mở phòng Live & dán link)
 export interface LiveBroadcastNotification {
@@ -814,20 +814,25 @@ export interface KocContractPenaltyTier {
 }
 
 
-// Mục bạn bè được giới thiệu (Referral Item)
+// Mục bạn bè được giới thiệu (Referral Item — Tách riêng thưởng 50.000 Xu mua gói vs Hoa hồng Affiliate VNĐ)
 export interface ReferralItem {
   id: string;
   username: string;
+  email?: string;
+  phone?: string;
   avatar: string;
   joinedDate: string;
   tiktokHandle?: string;
-  hasCompletedTask: boolean; // Đã hoàn thành ít nhất 1 nhiệm vụ để kích hoạt chống spam
+  facebookHandle?: string;
+  youtubeHandle?: string;
+  completedTasksCount?: number;
+  hasCompletedTask: boolean; // Đã hoàn thành ít nhất 1 nhiệm vụ thì người giới thiệu mới được cộng 50.000 Xu
   taskCompletedType?: string; // vd: 'Follow kênh', 'Xem video 15s', 'Xem live 3m'
   status: string;
-  bonusCoins: number; // 5,000 Xu
+  bonusCoins: number; // 50.000 Xu (vào Ô Thưởng Mua Gói, không rút tiền)
   isClaimed: boolean;
-  packageSpentVND?: string; // Tổng tiền bạn bè đã mua gói / nạp tiền
-  earnedVND: string; // Hoa hồng 25% tiền mặt nhận được từ đơn hàng
+  packageSpentVND?: string; // Tổng tiền bạn bè đã mua gói / nạp tiền (tách riêng sang mục Tiếp thị liên kết)
+  earnedVND: string; // Hoa hồng tiền mặt từ đơn mua gói (tách riêng với 50.000 Xu giới thiệu)
 }
 
 // Cấp bậc hoa hồng Affiliate theo quy mô cộng đồng (20% - 35% • Nhận 1 lần duy nhất)

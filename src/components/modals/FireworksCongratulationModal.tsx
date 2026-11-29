@@ -480,7 +480,7 @@ export const FireworksCongratulationModal: React.FC<FireworksCongratulationModal
           </div>
 
           <p className="text-[11px] text-slate-300 leading-snug">
-            Chia sẻ chiến tích này để rủ bạn bè cùng tham gia. Mỗi người đăng ký bạn nhận ngay <strong>+5.000 Xu</strong> và hưởng hoa hồng đại lý ghi nhận an toàn vào ví!
+            Chia sẻ chiến tích này để rủ bạn bè cùng tham gia: cả 2 nhận <strong>+50.000 Xu</strong> vào Ô Thưởng Mua Gói (khi bạn mới hoàn thành 1 nhiệm vụ) và hưởng riêng hoa hồng bán gói 20%–35%!
           </p>
 
           <div className="flex gap-2">

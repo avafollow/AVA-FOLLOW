@@ -671,7 +671,7 @@ export const ProfileWalletScreen: React.FC<{
         >
           <Gift className="w-5 h-5 shrink-0 text-amber-300" />
           <span className="text-center leading-tight text-[10px]">Giới Thiệu & Hoa Hồng</span>
-          <span className="px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[9px] font-mono">+5,000 Xu</span>
+          <span className="px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[9px] font-mono">+50.000 Xu</span>
         </button>
 
         {/* 5 */}
@@ -1824,10 +1824,11 @@ export const ProfileWalletScreen: React.FC<{
                   <span>TẶNG 5,000 XU CHO MỖI BẠN KÍCH HOẠT • HOA HỒNG BÁN GÓI 25% TRỌN ĐỜI</span>
                 </div>
                 <h3 className="text-lg sm:text-xl font-black text-white font-display">
-                  Chương Trình Giới Thiệu Bạn Bè &amp; Tiếp Thị Đại Lý
+                  Chương Trình Giới Thiệu (+50.000 Xu Mua Gói) &amp; Tiếp Thị Liên Kết (Tách Riêng)
                 </h3>
                 <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
-                  <strong>Cơ chế Win - Win chống spam</strong>: Bạn chia sẻ link $\rightarrow$ Bạn bè đăng ký và <strong>làm 1 nhiệm vụ bất kỳ</strong> (xác thực người dùng thật) $\rightarrow$ Cả hai cùng nhận ngay <strong>+5,000 Xu</strong>! Nếu bạn bè mua gói dịch vụ, bạn hưởng thêm <strong>25% hoa hồng tiền mặt ghi nhận bảo lưu an toàn trong ví</strong>.
+                  <strong>1. Giới thiệu người mới (+50.000 Xu Đôi vào Ô Thưởng Mua Gói — không rút tiền)</strong>: Người mới nhận +50.000 Xu (1 lần); bạn nhận <strong>+50.000 Xu SAU KHI người mới làm ít nhất 1 nhiệm vụ</strong> (chỉ dùng mua gói chạy Follow/Tim/Like). <br />
+                  <strong>2. Tiếp thị liên kết bán gói (Tách riêng)</strong>: Hưởng <strong>20% – 35% hoa hồng VNĐ</strong> khi thành viên mua gói dịch vụ (rút tiền mặt min 100.000đ Thứ Hai hàng tuần).
                 </p>
               </div>
 
@@ -1868,28 +1869,28 @@ export const ProfileWalletScreen: React.FC<{
                     <Coins className="w-4 h-4" />
                   </div>
                   <div>
-                    <h4 className="text-xs font-black text-white uppercase font-mono">1. Quỹ Xu Tặng Giới Thiệu</h4>
-                    <span className="text-[10px] text-amber-300 font-mono">+5,000 Xu / bạn kích hoạt</span>
+                    <h4 className="text-xs font-black text-white uppercase font-mono">1. Ô Thưởng Giới Thiệu Người Mới (Chỉ Mua Gói)</h4>
+                    <span className="text-[10px] text-amber-300 font-mono">+50.000 Xu / bạn đã làm &gt;= 1 nhiệm vụ (Không rút tiền)</span>
                   </div>
                 </div>
-                <span className="px-2 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300 font-mono">
-                  KHÔNG GIỚI HẠN
+                <span className="px-2 py-0.5 rounded text-[9px] font-bold bg-purple-500/20 text-purple-300 font-mono">
+                  CHỈ MUA GÓI
                 </span>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div className="p-3 rounded-xl bg-black/40 border border-white/5">
-                  <span className="text-[10px] text-slate-400 font-mono block">Xu Đã Nhận (Ví Khả Dụng):</span>
+                  <span className="text-[10px] text-slate-400 font-mono block">Xu Giới Thiệu Đã Cộng (Ô Thưởng Mua Gói):</span>
                   <div className="text-xl font-black text-amber-400 font-mono font-mono-numbers mt-0.5">
                     {affiliateData.referralBonusCoinsTotal.toLocaleString()} Xu
                   </div>
                   <span className="text-[10px] text-emerald-400 font-mono">
-                    {affiliateData.referralActivatedCount} bạn đã kích hoạt
+                    {affiliateData.referralActivatedCount} bạn đã làm &gt;= 1 nhiệm vụ
                   </span>
                 </div>
 
                 <div className="p-3 rounded-xl bg-black/40 border border-white/5">
-                  <span className="text-[10px] text-slate-400 font-mono block">Xu Chờ Kích Hoạt (Tạm Giữ):</span>
+                  <span className="text-[10px] text-slate-400 font-mono block">Xu Chờ Mở Khóa (Chưa Làm NV):</span>
                   <div className="text-xl font-black text-slate-400 font-mono font-mono-numbers mt-0.5">
                     {affiliateData.referralPendingCoins.toLocaleString()} Xu
                   </div>
@@ -1900,7 +1901,7 @@ export const ProfileWalletScreen: React.FC<{
               </div>
 
               <p className="text-[10px] text-slate-400 leading-relaxed font-mono">
-                💡 Cứ mỗi bạn bè vào xem 1 video hoặc follow 1 kênh là cả hai cùng nhận ngay 5,000 Xu (tương đương 5,000đ rút ATM).
+                💡 Người mới phải hoàn thành ít nhất 1 nhiệm vụ thì bạn mới nhận +50.000 Xu vào Ô Thưởng Mua Gói (dùng chạy Follow, Tim, Like — không cộng vào Ô Nhiệm Vụ rút tiền).
               </p>
             </div>
 
@@ -1962,9 +1963,9 @@ export const ProfileWalletScreen: React.FC<{
                   <tr>
                     <th className="p-2.5">Bạn Bè Tuyến Dưới</th>
                     <th className="p-2.5">Ngày Đăng Ký</th>
-                    <th className="p-2.5">Trạng Thái Xác Thực (1 Nhiệm Vụ)</th>
-                    <th className="p-2.5 text-center">Xu Tặng (+5k)</th>
-                    <th className="p-2.5 text-right">Hoa Hồng Đơn Hàng (25%)</th>
+                    <th className="p-2.5">Trạng Thái Nhiệm Vụ (&gt;= 1 NV)</th>
+                    <th className="p-2.5 text-center">Ô Thưởng Mua Gói (+50K)</th>
+                    <th className="p-2.5 text-right">Hoa Hồng Mua Gói (Riêng)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5 text-slate-300 font-mono">
@@ -2000,9 +2001,9 @@ export const ProfileWalletScreen: React.FC<{
                       </td>
                       <td className="p-2.5 text-center">
                         {ref.hasCompletedTask ? (
-                          <span className="font-bold text-amber-400 font-mono-numbers">+5,000 Xu</span>
+                          <span className="font-bold text-purple-300 font-mono-numbers">+50.000 Xu (Mua gói)</span>
                         ) : (
-                          <span className="text-slate-500 font-mono-numbers">Chờ (+5,000 Xu)</span>
+                          <span className="text-amber-300 font-mono-numbers">Chờ làm 1 NV (+50K)</span>
                         )}
                       </td>
                       <td className="p-2.5 font-bold text-emerald-400 text-right font-mono-numbers">

@@ -105,6 +105,7 @@ import {
   signInWithFacebookOAuth,
   checkFacebookSDKSilentSession,
   resetAllMissionStatsOnSupabase,
+  creditReferrerCrossFollowBonusOnSupabase,
   syncTokenLedgerToSupabase, 
   syncKycToSupabase, 
   syncOrderToSupabase,
@@ -1135,6 +1136,150 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   }, [user.email]);
 
+  // ĐỒNG BỘ TỰ ĐỘNG DANH SÁCH NGƯỜI ĐƯỢC GIỚI THIỆU (F1) TỪ DỮ LIỆU THẬT & TỰ MỞ KHÓA +50.000 XU VÀO Ô THƯỞNG MUA GÓI KHI F1 LÀM >= 1 NHIỆM VỤ
+  useEffect(() => {
+    if (!user.email) return;
+    const myEmail = user.email.toLowerCase().trim();
+    const myPrefix = myEmail.split('@')[0].toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    const myCode = (affiliateData.refCode || myPrefix).toUpperCase().trim();
+    if (!myCode) return;
+
+    const matchedF1Users = adminUsers.filter(u => {
+      if (!u.referredBy) return false;
+      const uEmail = (u.email || '').toLowerCase().trim();
+      if (uEmail === myEmail) return false;
+      const refClean = u.referredBy.trim();
+      return (
+        refClean.toUpperCase() === myCode ||
+        refClean.toUpperCase() === myPrefix ||
+        refClean.toLowerCase() === myEmail
+      );
+    });
+
+    const rewardedKey = `ava_rewarded_f1_50k_${myEmail}`;
+    let rewardedIds: string[] = [];
+    try {
+      const raw = localStorage.getItem(rewardedKey);
+      rewardedIds = raw ? JSON.parse(raw) : [];
+    } catch {}
+
+    let newlyEarnedCrossBonus = 0;
+    const newlyActivatedNames: string[] = [];
+
+    setAffiliateData(prev => {
+      const existingMap = new Map<string, any>();
+      (prev.referralsList || []).forEach(item => {
+        existingMap.set(item.id, item);
+      });
+
+      let changed = false;
+      matchedF1Users.forEach(u => {
+        const cleanUEmail = (u.email || u.id).toLowerCase().trim();
+        const refId = `ref_${cleanUEmail.replace(/[^a-z0-9]/g, '_')}`;
+        const tasksDone = u.completedTasksCount || 0;
+        const isDone = tasksDone >= 1 || Boolean(u.firstTaskCompleted);
+        const existing = existingMap.get(refId);
+
+        if (isDone && !rewardedIds.includes(refId) && !(existing?.isClaimed && existing?.bonusCoins === 50000)) {
+          rewardedIds.push(refId);
+          newlyEarnedCrossBonus += REFERRAL_BONUS_COINS;
+          newlyActivatedNames.push(u.name || cleanUEmail);
+        }
+
+        const nextItem = {
+          id: refId,
+          username: u.name || cleanUEmail.split('@')[0],
+          email: u.email || '',
+          phone: u.phone || '',
+          avatar: u.avatar || u.tiktokAvatar || u.facebookAvatar || u.youtubeAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(u.name || 'F1')}&background=0f172a&color=fff&bold=true`,
+          joinedDate: existing?.joinedDate || u.joinedDate || 'Gần đây',
+          tiktokHandle: u.tiktokConnected || existing?.tiktokHandle || '',
+          facebookHandle: u.facebookConnected || existing?.facebookHandle || '',
+          youtubeHandle: u.youtubeConnected || existing?.youtubeHandle || '',
+          completedTasksCount: tasksDone,
+          hasCompletedTask: isDone,
+          taskCompletedType: isDone
+            ? (existing?.taskCompletedType && !existing.taskCompletedType.includes('Chờ') ? existing.taskCompletedType : `Đã hoàn thành ${tasksDone || 1} nhiệm vụ thật`)
+            : 'Chưa làm nhiệm vụ (Cần làm ít nhất 1 nhiệm vụ)',
+          status: isDone
+            ? '✅ Đã làm nhiệm vụ • Đã cộng +50.000 Xu vào Ô Thưởng Mua Gói'
+            : '⚠️ Đã tham gia — Chưa làm nhiệm vụ (Chờ làm 1 nhiệm vụ)',
+          bonusCoins: REFERRAL_BONUS_COINS,
+          isClaimed: isDone,
+          packageSpentVND: existing?.packageSpentVND || '0đ',
+          earnedVND: existing?.earnedVND || '0đ'
+        };
+
+        if (
+          !existing ||
+          existing.hasCompletedTask !== nextItem.hasCompletedTask ||
+          existing.completedTasksCount !== nextItem.completedTasksCount ||
+          existing.bonusCoins !== REFERRAL_BONUS_COINS ||
+          existing.tiktokHandle !== nextItem.tiktokHandle ||
+          existing.facebookHandle !== nextItem.facebookHandle ||
+          existing.youtubeHandle !== nextItem.youtubeHandle
+        ) {
+          existingMap.set(refId, nextItem);
+          changed = true;
+        }
+      });
+
+      if (!changed && prev.referralsList.every(r => r.bonusCoins === REFERRAL_BONUS_COINS)) {
+        return prev;
+      }
+
+      const finalList = Array.from(existingMap.values()).map(r => ({
+        ...r,
+        bonusCoins: REFERRAL_BONUS_COINS
+      }));
+      const activatedCount = finalList.filter(r => r.hasCompletedTask).length;
+      const pendingCount = finalList.filter(r => !r.hasCompletedTask).length;
+
+      return {
+        ...prev,
+        totalSignups: Math.max(prev.totalSignups || 0, finalList.length),
+        referralActivatedCount: activatedCount,
+        referralPendingCount: pendingCount,
+        referralBonusCoinsTotal: activatedCount * REFERRAL_BONUS_COINS,
+        referralPendingCoins: pendingCount * REFERRAL_BONUS_COINS,
+        referralsList: finalList
+      };
+    });
+
+    if (newlyEarnedCrossBonus > 0) {
+      try {
+        localStorage.setItem(rewardedKey, JSON.stringify(rewardedIds));
+      } catch {}
+      setUser(prev => {
+        const curCross = prev.crossFollowCoins ?? 0;
+        const curMission = prev.missionCoins ?? 0;
+        const nextCross = curCross + newlyEarnedCrossBonus;
+        const nextTotal = curMission + nextCross;
+        const bonusTx: TransactionRecord = {
+          id: `tx_ref_50k_${Date.now()}`,
+          type: 'earn',
+          title: `Thưởng giới thiệu thành viên mới (${newlyActivatedNames.join(', ')}) đã hoàn thành nhiệm vụ đầu tiên (+${newlyEarnedCrossBonus.toLocaleString()} Xu vào Ô Thưởng Mua Gói — Chỉ mua gói, không rút tiền)`,
+          amount: `+${newlyEarnedCrossBonus.toLocaleString()} Xu (Ô Thưởng Mua Gói)`,
+          isPositive: true,
+          date: 'Vừa xong',
+          method: 'Thưởng Giới Thiệu 50K',
+          status: 'success'
+        };
+        const updated = {
+          ...prev,
+          crossFollowCoins: nextCross,
+          missionCoins: curMission,
+          avaliveCoins: nextTotal,
+          coinsValueVND: `${curMission.toLocaleString()}đ`,
+          transactions: [bonusTx, ...(prev.transactions || [])]
+        };
+        syncUserProfileToSupabase(updated);
+        return updated;
+      });
+      showToast(`🎁 Chúc mừng! Thành viên bạn giới thiệu (${newlyActivatedNames.join(', ')}) đã làm nhiệm vụ đầu tiên -> Cộng ngay +${newlyEarnedCrossBonus.toLocaleString()} Xu vào Ô Thưởng Mua Gói!`);
+    }
+  }, [user.email, affiliateData.refCode, adminUsers]);
+
   // TỰ ĐỒNG BỘ DỮ LIỆU THỜI GIAN THỰC TỪ USER PROFILE VÀO TRANG ADMIN DASHBOARD & DANH SÁCH THÀNH VIÊN
   useEffect(() => {
     if (!user || !user.email) return;
@@ -1747,6 +1892,122 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const { taskId, newCompletedSlots } = msg.payload || {};
         if (taskId) {
           setTasks(prev => prev.map(t => t.id === taskId ? { ...t, completedSlots: newCompletedSlots || (t.completedSlots + 1) } : t));
+        }
+      } else if (msg.type === 'REFERRAL_USER_JOINED') {
+        const { sponsorRef, newUserEmail, newUserName } = msg.payload || {};
+        const myEmail = (user.email || '').toLowerCase().trim();
+        const myPrefix = myEmail ? myEmail.split('@')[0].toUpperCase().replace(/[^A-Z0-9_-]/g, '') : '';
+        const myCode = (affiliateData.refCode || myPrefix).toUpperCase().trim();
+        const cleanSponsor = (sponsorRef || '').trim();
+        if (
+          cleanSponsor &&
+          (cleanSponsor.toUpperCase() === myCode ||
+            cleanSponsor.toUpperCase() === myPrefix ||
+            cleanSponsor.toLowerCase() === myEmail)
+        ) {
+          const refId = `ref_${(newUserEmail || newUserName || Date.now().toString()).toLowerCase().replace(/[^a-z0-9]/g, '_')}`;
+          setAffiliateData(prev => {
+            if ((prev.referralsList || []).some(r => r.id === refId)) return prev;
+            const entry = {
+              id: refId,
+              username: newUserName || 'Thành viên mới',
+              email: newUserEmail || '',
+              avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(newUserName || 'F1')}&background=0f172a&color=fff&bold=true`,
+              joinedDate: 'Vừa xong',
+              completedTasksCount: 0,
+              hasCompletedTask: false,
+              taskCompletedType: 'Chưa làm nhiệm vụ (Cần làm ít nhất 1 nhiệm vụ)',
+              status: '⚠️ Đã tham gia — Chưa làm nhiệm vụ (Chờ làm 1 nhiệm vụ)',
+              bonusCoins: REFERRAL_BONUS_COINS,
+              isClaimed: false,
+              packageSpentVND: '0đ',
+              earnedVND: '0đ'
+            };
+            return {
+              ...prev,
+              totalSignups: (prev.totalSignups || 0) + 1,
+              referralPendingCount: (prev.referralPendingCount || 0) + 1,
+              referralPendingCoins: (prev.referralPendingCoins || 0) + REFERRAL_BONUS_COINS,
+              referralsList: [entry, ...(prev.referralsList || [])]
+            };
+          });
+        }
+      } else if (msg.type === 'REFERRAL_TASK_ACTIVATED') {
+        const { sponsorRef, f1Email, f1Name, taskLabel } = msg.payload || {};
+        const myEmail = (user.email || '').toLowerCase().trim();
+        const myPrefix = myEmail ? myEmail.split('@')[0].toUpperCase().replace(/[^A-Z0-9_-]/g, '') : '';
+        const myCode = (affiliateData.refCode || myPrefix).toUpperCase().trim();
+        const cleanSponsor = (sponsorRef || '').trim();
+        if (
+          cleanSponsor &&
+          myEmail &&
+          (cleanSponsor.toUpperCase() === myCode ||
+            cleanSponsor.toUpperCase() === myPrefix ||
+            cleanSponsor.toLowerCase() === myEmail)
+        ) {
+          const rewardedKey = `ava_rewarded_f1_50k_${myEmail}`;
+          const refId = `ref_${(f1Email || f1Name || '').toLowerCase().replace(/[^a-z0-9]/g, '_')}`;
+          let rewardedIds: string[] = [];
+          try {
+            const raw = localStorage.getItem(rewardedKey);
+            rewardedIds = raw ? JSON.parse(raw) : [];
+          } catch {}
+          if (!rewardedIds.includes(refId)) {
+            rewardedIds.push(refId);
+            try { localStorage.setItem(rewardedKey, JSON.stringify(rewardedIds)); } catch {}
+            setUser(prev => {
+              const curCross = prev.crossFollowCoins ?? 0;
+              const curMission = prev.missionCoins ?? 0;
+              const nextCross = curCross + REFERRAL_BONUS_COINS;
+              const nextTotal = curMission + nextCross;
+              const tx: TransactionRecord = {
+                id: `tx_ref_rt_${Date.now()}`,
+                type: 'earn',
+                title: `Thưởng giới thiệu F1 (${f1Name || f1Email}) vừa hoàn thành nhiệm vụ 1 (+50.000 Xu vào Ô Thưởng Mua Gói — Chỉ mua gói, không rút tiền)`,
+                amount: '+50.000 Xu (Ô Thưởng Mua Gói)',
+                isPositive: true,
+                date: 'Vừa xong',
+                method: 'Thưởng Giới Thiệu 50K',
+                status: 'success'
+              };
+              const updated = {
+                ...prev,
+                crossFollowCoins: nextCross,
+                missionCoins: curMission,
+                avaliveCoins: nextTotal,
+                coinsValueVND: `${curMission.toLocaleString()}đ`,
+                transactions: [tx, ...(prev.transactions || [])]
+              };
+              syncUserProfileToSupabase(updated);
+              return updated;
+            });
+            setAffiliateData(prev => {
+              const updatedList = (prev.referralsList || []).map(r =>
+                r.id === refId
+                  ? {
+                      ...r,
+                      hasCompletedTask: true,
+                      completedTasksCount: Math.max(1, r.completedTasksCount || 1),
+                      isClaimed: true,
+                      bonusCoins: REFERRAL_BONUS_COINS,
+                      taskCompletedType: taskLabel || 'Đã hoàn thành nhiệm vụ đầu tiên',
+                      status: '✅ Đã làm nhiệm vụ • Đã cộng +50.000 Xu vào Ô Thưởng Mua Gói'
+                    }
+                  : r
+              );
+              const act = updatedList.filter(r => r.hasCompletedTask).length;
+              const pend = updatedList.filter(r => !r.hasCompletedTask).length;
+              return {
+                ...prev,
+                referralActivatedCount: act,
+                referralPendingCount: pend,
+                referralBonusCoinsTotal: act * REFERRAL_BONUS_COINS,
+                referralPendingCoins: pend * REFERRAL_BONUS_COINS,
+                referralsList: updatedList
+              };
+            });
+            showToast(`🎁 Thành viên bạn giới thiệu (${f1Name || f1Email}) vừa hoàn thành nhiệm vụ đầu tiên -> Cộng ngay +50.000 Xu vào Ô Thưởng Mua Gói!`);
+          }
         }
       } else if (msg.type === 'FORCE_FULL_SYNC') {
         refreshAllData();
@@ -4321,7 +4582,15 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       u => (u.email && u.email.toLowerCase().trim() === targetEmail) || (u.id && u.id.toLowerCase().trim() === targetEmail)
     );
 
-    const nextCoins = matchedAdminUser?.coinsBalance !== undefined ? matchedAdminUser.coinsBalance : (isAdmin ? 50000 : 5000);
+    const cookieRef = (getReferralCookie() || '').trim().toUpperCase();
+    const myPrefixUpper = targetEmail.split('@')[0].toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    const safeCookieSponsor = cookieRef && cookieRef !== myPrefixUpper ? cookieRef : undefined;
+    const effectiveReferredBy = matchedAdminUser?.referredBy || safeCookieSponsor;
+    const isBrandNewReferredSignup = !matchedAdminUser && Boolean(effectiveReferredBy);
+
+    const curMissionInit = matchedAdminUser?.missionCoins ?? 0;
+    const curCrossInit = matchedAdminUser?.crossFollowCoins ?? (isAdmin ? 50000 : 0);
+    const nextCoins = curMissionInit + curCrossInit;
     const nextRank = matchedAdminUser?.rankLevel || (isAdmin ? 'Khởi Nghiệp Cấp 2' : 'Đồng');
     const hasAll = isAdmin || !!matchedAdminUser?.hasAllPermissions;
     const isWhite = isAdmin || !!matchedAdminUser?.isWhitelisted;
@@ -4359,7 +4628,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       isAdmin: isAdmin,
       rankLevel: nextRank,
       avaliveCoins: nextCoins,
-      coinsValueVND: `${nextCoins.toLocaleString()}đ`,
+      missionCoins: curMissionInit,
+      crossFollowCoins: curCrossInit,
+      coinsValueVND: `${curMissionInit.toLocaleString()}đ`,
+      registrationSource: matchedAdminUser?.registrationSource || (effectiveReferredBy ? 'link' : 'direct'),
+      referredBy: effectiveReferredBy,
       hasAllPermissions: hasAll,
       isWhitelisted: isWhite,
       canRunAnyCampaign: canRun,
@@ -4430,8 +4703,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         isWhitelisted: updatedUser.isWhitelisted,
         grantedCoinsTotal: updatedUser.grantedCoinsTotal,
         grantedPackagesTotal: updatedUser.grantedPackagesTotal,
-        registrationSource: matchedAdminUser?.registrationSource || 'direct',
-        referredBy: matchedAdminUser?.referredBy,
+        registrationSource: updatedUser.registrationSource || (effectiveReferredBy ? 'link' : 'direct'),
+        referredBy: effectiveReferredBy,
+        missionCoins: curMissionInit,
+        crossFollowCoins: curCrossInit,
         firstTaskCompleted: (updatedUser.completedTasksCount || 0) > 0,
         joinedDate: matchedAdminUser?.joinedDate || 'Hôm nay',
         orders: updatedUser.myOrders || []
@@ -4451,13 +4726,27 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return nextList;
     });
 
+    if (isBrandNewReferredSignup && effectiveReferredBy) {
+      trackAffiliateEvent({
+        type: 'signup',
+        refCode: effectiveReferredBy,
+        actorName: updatedUser.name,
+        actorEmail: targetEmail,
+        note: `Thành viên mới ${updatedUser.name} (${targetEmail}) đã tham gia qua link giới thiệu ?ref=${effectiveReferredBy} — Trạng thái: Chờ làm ít nhất 1 nhiệm vụ để cộng +50.000 Xu cho người giới thiệu`
+      });
+      broadcastRealtimeEvent('REFERRAL_USER_JOINED', {
+        sponsorRef: effectiveReferredBy,
+        newUserEmail: targetEmail,
+        newUserName: updatedUser.name
+      });
+    }
+
     // Đồng bộ user lên Supabase Cloud
-    const activeRefSponsor = getReferralCookie() || 'THIENVUAAPP88';
     registerUserToSupabase({
       email: targetEmail,
       name: updatedUser.name,
       tiktokHandle: updatedUser.tiktokConnected,
-      referredBy: activeRefSponsor
+      referredBy: effectiveReferredBy || ''
     });
 
     if (isAdmin) {
@@ -4499,8 +4788,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       u => (u.email && u.email.toLowerCase().trim() === cleanEmail) || (u.id && u.id.toLowerCase().trim() === cleanEmail)
     );
 
-    const bonusWelcome = 5000;
-    const baseCoins = matchedAdminUser?.coinsBalance !== undefined ? matchedAdminUser.coinsBalance : bonusWelcome;
+    const bonusWelcome = 50000; // +50.000 Xu chào mừng 1 lần duy nhất vào Ô Thưởng Mua Gói (crossFollowCoins)
+    const curMissionEmail = matchedAdminUser?.missionCoins ?? 0;
+    const curCrossEmail = matchedAdminUser?.crossFollowCoins ?? bonusWelcome;
+    const baseCoins = curMissionEmail + curCrossEmail;
     const nextRank = matchedAdminUser?.rankLevel || (isAdmin ? 'Khởi Nghiệp Cấp 2' : 'Đồng');
 
     const cleanDefault = { ...USER_PROFILE_WALLET };
@@ -4558,7 +4849,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       grantedCoinsTotal: matchedAdminUser?.grantedCoinsTotal || 0,
       grantedPackagesTotal: matchedAdminUser?.grantedPackagesTotal || (matchedAdminUser?.orders?.length || 0),
       avaliveCoins: baseCoins,
-      coinsValueVND: `${baseCoins.toLocaleString()}đ`,
+      missionCoins: curMissionEmail,
+      crossFollowCoins: curCrossEmail,
+      coinsValueVND: `${curMissionEmail.toLocaleString()}đ`,
       registrationSource: matchedAdminUser?.registrationSource || (activeRefSponsor ? 'link' : 'direct'),
       referredBy: matchedAdminUser?.referredBy || activeRefSponsor,
       isNewUserBonusClaimed: true,
@@ -4707,13 +5000,15 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             const newRefEntry = {
               id: refId,
               username: name || cleanEmail.split('@')[0],
+              email: cleanEmail,
               avatar: updatedUser.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(name || cleanEmail.split('@')[0])}&background=010101&color=fff&bold=true`,
               tiktokHandle: formattedHandle || `@${cleanEmail.split('@')[0]}`,
               joinedDate: 'Vừa xong',
+              completedTasksCount: 0,
               hasCompletedTask: false,
-              taskCompletedType: 'Chờ hoàn thành 1 nhiệm vụ để xác thực',
-              status: 'Chờ hoàn thành 1 nhiệm vụ',
-              bonusCoins: 5000,
+              taskCompletedType: 'Chưa làm nhiệm vụ (Cần làm ít nhất 1 nhiệm vụ)',
+              status: '⚠️ Đã tham gia — Chưa làm nhiệm vụ (Chờ làm 1 nhiệm vụ)',
+              bonusCoins: REFERRAL_BONUS_COINS,
               isClaimed: false,
               packageSpentVND: '0đ',
               earnedVND: '0đ'
@@ -4723,7 +5018,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               ...sponsorAffData,
               totalSignups: (sponsorAffData.totalSignups || 0) + 1,
               referralPendingCount: (sponsorAffData.referralPendingCount || 0) + 1,
-              referralPendingCoins: (sponsorAffData.referralPendingCoins || 0) + 5000,
+              referralPendingCoins: (sponsorAffData.referralPendingCoins || 0) + REFERRAL_BONUS_COINS,
               referralsList: [newRefEntry, ...(sponsorAffData.referralsList || [])]
             };
 
@@ -4736,7 +5031,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
     }
 
-    // Đồng bộ tài khoản và quà chào mừng 5.000 Xu lên Supabase
+    // Đồng bộ tài khoản và quà chào mừng +50.000 Xu (Ô Thưởng Mua Gói) lên Supabase
     registerUserToSupabase({
       email,
       name,
@@ -4748,12 +5043,12 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       userId: email,
       txType: 'signup_bonus',
       tokenAmount: 0,
-      tokenBalanceAfter: user.avaliveCoins + 5000,
-      vndEquivalent: 5000,
-      note: 'Thưởng chào mừng thành viên mới gia nhập AVA FOLLOW (+5.000 Xu)'
+      tokenBalanceAfter: baseCoins,
+      vndEquivalent: 50000,
+      note: 'Thưởng chào mừng thành viên mới gia nhập AVA FOLLOW (+50.000 Xu vào Ô Thưởng Mua Gói — Chỉ mua gói, không rút tiền)'
     });
 
-    showToast(`🎉 Xin chào ${name}! Đăng ký thành công, nhận ngay +5.000 Xu chào mừng và đồng bộ Supabase Cloud.`);
+    showToast(`🎉 Xin chào ${name}! Đăng ký thành công, nhận ngay +50.000 Xu vào Ô Thưởng Mua Gói và đồng bộ Supabase Cloud.`);
   };
 
   const logout = () => {
@@ -5346,16 +5641,37 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       syncMethod: 'api_direct'
     });
 
-    setUser(prev => ({
-      ...prev,
-      avaliveCoins: finalBalance,
-      coinsValueVND: `${finalBalance.toLocaleString()}đ`,
-      completedTasksCount: newCompletedCount,
-      dailyTasksCompleted: newDailyCompleted,
-      tiktokFollowers: newFollowers,
-      rankLevel: newRank,
-      transactions: [newTx, ...prev.transactions]
-    }));
+    const isFirstTaskComp = (user.completedTasksCount || 0) === 0 && !user.firstTaskCompleted;
+
+    setUser(prev => {
+      const curCross = prev.crossFollowCoins ?? 0;
+      const curMission = prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - curCross);
+      const nextMission = curMission + totalCoins + dailyFullBonusCoins;
+      const nextTotal = nextMission + curCross;
+      return {
+        ...prev,
+        missionCoins: nextMission,
+        crossFollowCoins: curCross,
+        avaliveCoins: nextTotal,
+        coinsValueVND: `${nextMission.toLocaleString()}đ`,
+        completedTasksCount: newCompletedCount,
+        dailyTasksCompleted: newDailyCompleted,
+        firstTaskCompleted: true,
+        tiktokFollowers: newFollowers,
+        rankLevel: newRank,
+        transactions: [newTx, ...prev.transactions]
+      };
+    });
+
+    if (isFirstTaskComp && user.referredBy) {
+      creditReferrerCrossFollowBonusOnSupabase(user.referredBy, REFERRAL_BONUS_COINS);
+      broadcastRealtimeEvent('REFERRAL_TASK_ACTIVATED', {
+        sponsorRef: user.referredBy,
+        f1Email: user.email,
+        f1Name: user.name,
+        taskLabel: `Đã hoàn thành nhiệm vụ 1 (${task.title})`
+      });
+    }
 
     setTasks(prev => prev.map(t => {
       if (t.id === taskId) {
@@ -5570,14 +5886,35 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       });
     });
 
-    setUser(prev => ({
-      ...prev,
-      avaliveCoins: newCoins,
-      coinsValueVND: `${newCoins.toLocaleString()}đ`,
-      completedTasksCount: prev.completedTasksCount + 1,
-      dailyTasksCompleted: prev.dailyTasksCompleted + 1,
-      transactions: [newTx, ...prev.transactions]
-    }));
+    const isFirstLiveComp = (user.completedTasksCount || 0) === 0 && !user.firstTaskCompleted;
+
+    setUser(prev => {
+      const curCross = prev.crossFollowCoins ?? 0;
+      const curMission = prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - curCross);
+      const nextMission = curMission + totalBonus;
+      const nextTotal = nextMission + curCross;
+      return {
+        ...prev,
+        missionCoins: nextMission,
+        crossFollowCoins: curCross,
+        avaliveCoins: nextTotal,
+        coinsValueVND: `${nextMission.toLocaleString()}đ`,
+        completedTasksCount: prev.completedTasksCount + 1,
+        dailyTasksCompleted: prev.dailyTasksCompleted + 1,
+        firstTaskCompleted: true,
+        transactions: [newTx, ...prev.transactions]
+      };
+    });
+
+    if (isFirstLiveComp && user.referredBy) {
+      creditReferrerCrossFollowBonusOnSupabase(user.referredBy, REFERRAL_BONUS_COINS);
+      broadcastRealtimeEvent('REFERRAL_TASK_ACTIVATED', {
+        sponsorRef: user.referredBy,
+        f1Email: user.email,
+        f1Name: user.name,
+        taskLabel: `Đã xem Livestream 1 (${live.channelHandle})`
+      });
+    }
 
     setAnalytics(prev => ({
       ...prev,
@@ -5809,18 +6146,46 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return u;
       });
 
-      // Nếu đây là nhiệm vụ đầu tiên và người dùng có người giới thiệu -> Tự động cộng 5.000 Xu cho người bảo trợ
+      // Nếu đây là nhiệm vụ đầu tiên và người dùng có người giới thiệu -> Tự động cộng +50.000 Xu vào Ô Thưởng Mua Gói (crossFollowCoins) cho người giới thiệu!
+      // Lưu ý: CHỈ cộng sau khi người mới hoàn thành ít nhất 1 nhiệm vụ & CHỈ cộng vào Ô Thưởng Mua Gói (KHÔNG cộng vào Ví Nhiệm Vụ rút tiền!)
       if (isFirstTask && user.referredBy) {
-        const sponsorRef = user.referredBy.toLowerCase();
+        const sponsorRef = user.referredBy.toLowerCase().trim();
+        const sponsorPrefix = sponsorRef.split('@')[0].toLowerCase();
         copy = copy.map(u => {
-          if (u.email.toLowerCase() === sponsorRef || u.handle.toLowerCase() === sponsorRef || u.id.toLowerCase() === sponsorRef) {
+          const uEmail = (u.email || '').toLowerCase().trim();
+          const uPrefix = uEmail.split('@')[0];
+          const uHandle = (u.handle || '').toLowerCase().replace(/^@/, '');
+          if (
+            uEmail === sponsorRef ||
+            uPrefix === sponsorRef ||
+            uPrefix === sponsorPrefix ||
+            uHandle === sponsorRef ||
+            u.id.toLowerCase() === sponsorRef
+          ) {
+            const curCrossSponsor = u.crossFollowCoins ?? 0;
+            const curMissionSponsor = u.missionCoins ?? 0;
+            const nextCrossSponsor = curCrossSponsor + REFERRAL_BONUS_COINS;
+            const nextTotalSponsor = curMissionSponsor + nextCrossSponsor;
             return {
               ...u,
-              coinsBalance: u.coinsBalance + 5000,
-              tokenBalance: u.tokenBalance + 5000
+              crossFollowCoins: nextCrossSponsor,
+              missionCoins: curMissionSponsor,
+              coinsBalance: nextTotalSponsor,
+              tokenBalance: nextTotalSponsor
             };
           }
           return u;
+        });
+
+        // Cộng trực tiếp +50.000 Xu vào cross_follow_coins của người giới thiệu trên Supabase Cloud
+        creditReferrerCrossFollowBonusOnSupabase(user.referredBy, REFERRAL_BONUS_COINS);
+
+        // Phát sự kiện realtime cho người giới thiệu nếu đang online
+        broadcastRealtimeEvent('REFERRAL_TASK_ACTIVATED', {
+          sponsorRef: user.referredBy,
+          f1Email: user.email,
+          f1Name: user.name,
+          taskLabel: `Đã hoàn thành nhiệm vụ 1 (${label})`
         });
 
         // Ghi sổ cái Supabase cho người bảo trợ
@@ -5829,8 +6194,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           txType: 'referral_bonus',
           tokenAmount: 0,
           tokenBalanceAfter: 0,
-          vndEquivalent: 5000,
-          note: `Thưởng giới thiệu (+5.000 Xu) khi thành viên F1 (${user.name} - ${user.tiktokConnected || user.email}) hoàn thành nhiệm vụ 1`
+          vndEquivalent: REFERRAL_BONUS_COINS,
+          note: `Thưởng giới thiệu (+50.000 Xu vào Ô Thưởng Mua Gói — Không rút tiền) khi thành viên F1 (${user.name} - ${user.tiktokConnected || user.email}) hoàn thành nhiệm vụ 1`
         });
       }
 
@@ -5842,62 +6207,76 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return copy;
     });
 
-    // Nếu là nhiệm vụ đầu tiên của người được giới thiệu -> Cập nhật affiliateData toàn diện
+    // Nếu là nhiệm vụ đầu tiên của người được giới thiệu -> Cập nhật hồ sơ người giới thiệu trên máy nếu cùng trình duyệt
     if (isFirstTask && user.referredBy) {
-      setAffiliateData(prev => {
-        let matched = false;
-        const refId = `ref_${(user.email || '').replace(/[^a-z0-9]/g, '_')}`;
-        const updatedList = prev.referralsList.map(r => {
-          if (
-            r.id === refId || 
-            r.tiktokHandle === user.tiktokConnected || 
-            r.username === user.name
-          ) {
-            matched = true;
-            return { 
-              ...r, 
-              hasCompletedTask: true, 
-              isClaimed: true,
-              taskCompletedType: `Đã hoàn thành nhiệm vụ 1 (${label})`,
-              status: 'Đã xác thực (+5.000 Xu)' 
-            };
+      try {
+        const sponsorKey = user.referredBy.toLowerCase().trim();
+        const refId = `ref_${(user.email || '').toLowerCase().replace(/[^a-z0-9]/g, '_')}`;
+        // Cập nhật tất cả các kho lưu affiliate_data trên trình duyệt khớp với người giới thiệu
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith('ava_affiliate_data_')) {
+            const rawAff = localStorage.getItem(k);
+            if (!rawAff) continue;
+            const parsedAff: AffiliateStats = JSON.parse(rawAff);
+            const affCode = (parsedAff.refCode || '').toLowerCase().trim();
+            const keyOwner = k.replace('ava_affiliate_data_', '').toLowerCase();
+            if (affCode === sponsorKey || keyOwner === sponsorKey || keyOwner.split('@')[0] === sponsorKey) {
+              let matched = false;
+              const nextRefs = (parsedAff.referralsList || []).map(r => {
+                if (r.id === refId || r.email?.toLowerCase() === (user.email || '').toLowerCase() || r.username === user.name) {
+                  matched = true;
+                  return {
+                    ...r,
+                    hasCompletedTask: true,
+                    completedTasksCount: 1,
+                    isClaimed: true,
+                    bonusCoins: REFERRAL_BONUS_COINS,
+                    taskCompletedType: `Đã hoàn thành nhiệm vụ 1 (${label})`,
+                    status: '✅ Đã làm nhiệm vụ • Đã cộng +50.000 Xu vào Ô Thưởng Mua Gói'
+                  };
+                }
+                return r;
+              });
+              const finalRefs = matched
+                ? nextRefs
+                : [
+                    {
+                      id: refId,
+                      username: user.name || 'Thành viên F1',
+                      email: user.email || '',
+                      avatar: user.avatar || '',
+                      tiktokHandle: user.tiktokConnected || '',
+                      facebookHandle: user.facebookConnected || '',
+                      youtubeHandle: user.youtubeConnected || '',
+                      joinedDate: 'Hôm nay',
+                      completedTasksCount: 1,
+                      hasCompletedTask: true,
+                      taskCompletedType: `Đã hoàn thành nhiệm vụ 1 (${label})`,
+                      status: '✅ Đã làm nhiệm vụ • Đã cộng +50.000 Xu vào Ô Thưởng Mua Gói',
+                      bonusCoins: REFERRAL_BONUS_COINS,
+                      isClaimed: true,
+                      packageSpentVND: '0đ',
+                      earnedVND: '0đ'
+                    },
+                    ...nextRefs
+                  ];
+              const act = finalRefs.filter(r => r.hasCompletedTask).length;
+              const pend = finalRefs.filter(r => !r.hasCompletedTask).length;
+              const updatedSponsorAff: AffiliateStats = {
+                ...parsedAff,
+                referralActivatedCount: act,
+                referralPendingCount: pend,
+                referralBonusCoinsTotal: act * REFERRAL_BONUS_COINS,
+                referralPendingCoins: pend * REFERRAL_BONUS_COINS,
+                referralsList: finalRefs
+              };
+              localStorage.setItem(k, JSON.stringify(updatedSponsorAff));
+              syncAffiliateToSupabase(updatedSponsorAff);
+            }
           }
-          return r;
-        });
-
-        const updated = {
-          ...prev,
-          referralActivatedCount: prev.referralActivatedCount + 1,
-          referralPendingCount: Math.max(0, prev.referralPendingCount - 1),
-          referralBonusCoinsTotal: prev.referralBonusCoinsTotal + 5000,
-          referralPendingCoins: Math.max(0, prev.referralPendingCoins - 5000),
-          referralsList: matched ? updatedList : [
-            {
-              id: refId,
-              username: user.name || 'Thành viên F1',
-              avatar: user.avatar || '',
-              tiktokHandle: user.tiktokConnected || '@f1_user',
-              joinedDate: 'Hôm nay',
-              hasCompletedTask: true,
-              taskCompletedType: `Đã hoàn thành nhiệm vụ 1 (${label})`,
-              status: 'Đã xác thực (+5.000 Xu)',
-              bonusCoins: 5000,
-              isClaimed: true,
-              packageSpentVND: '0đ',
-              earnedVND: '0đ'
-            },
-            ...prev.referralsList
-          ]
-        };
-
-        try {
-          if (typeof window !== 'undefined') {
-            localStorage.setItem('ava_affiliate_data', JSON.stringify(updated));
-          }
-        } catch {}
-        syncAffiliateToSupabase(updated);
-        return updated;
-      });
+        }
+      } catch {}
     }
 
     setAnalytics(prev => ({
@@ -6018,7 +6397,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         title: 'CHÚC MỪNG HOÀN THÀNH NHIỆM VỤ ĐẦU TIÊN!',
         subtitle: 'Khởi đầu thuận lợi cùng AVA FOLLOW!',
         rewardText: `+${finalReward.toLocaleString()} XU`,
-        message: `Bạn đã nhận thưởng +${finalReward.toLocaleString()} Xu! ${user.referredBy ? `Người bảo trợ (${user.referredBy}) của bạn cũng được cộng ngay +5.000 Xu tri ân.` : 'Hãy tiếp tục làm nhiệm vụ để nhân đôi thu nhập.'}`
+        message: `Bạn đã nhận thưởng +${finalReward.toLocaleString()} Xu vào Ví Nhiệm Vụ! ${user.referredBy ? `Người giới thiệu (${user.referredBy}) của bạn cũng vừa được mở khóa +50.000 Xu vào Ô Thưởng Mua Gói khi bạn hoàn thành nhiệm vụ đầu tiên.` : 'Hãy tiếp tục làm nhiệm vụ để tích lũy rút tiền mặt.'}`
       });
     } else {
       showToast(`✓ +${finalReward.toLocaleString()} Xu! Đã ghi nhận 1 lượt ${label}.`);
@@ -10116,7 +10495,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
 
 
-  // Referral bonus claim & task verification
+  // Referral bonus claim & task verification (50.000 Xu CHỈ cộng vào Ô Thưởng Mua Gói crossFollowCoins — KHÔNG cộng vào Ví Nhiệm Vụ rút tiền!)
   const claimReferralReward = (refId: string): boolean => {
     let claimed = false;
     setAffiliateData(prev => {
@@ -10124,7 +10503,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (!item || !item.hasCompletedTask || item.isClaimed) return prev;
 
       claimed = true;
-      const updatedList = prev.referralsList.map(r => r.id === refId ? { ...r, isClaimed: true } : r);
+      const updatedList = prev.referralsList.map(r => r.id === refId ? { ...r, isClaimed: true, bonusCoins: REFERRAL_BONUS_COINS } : r);
       return {
         ...prev,
         referralBonusCoinsTotal: prev.referralBonusCoinsTotal + REFERRAL_BONUS_COINS,
@@ -10133,32 +10512,40 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     });
 
     if (claimed) {
-      const nextCoins = user.avaliveCoins + REFERRAL_BONUS_COINS;
       const now = new Date();
       const exactTime = `${now.toLocaleDateString('vi-VN')} ${now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
 
-      const newTx: TransactionRecord = {
-        id: `tx_ref_${Date.now()}`,
-        type: 'earn',
-        title: `Nhận thưởng Xu giới thiệu bạn bè hoàn thành nhiệm vụ`,
-        amount: `+${REFERRAL_BONUS_COINS.toLocaleString()} Xu (+${REFERRAL_BONUS_COINS.toLocaleString()}đ)`,
-        isPositive: true,
-        date: exactTime,
-        exactTime,
-        balanceAfter: nextCoins,
-        missionType: 'referral',
-        missionName: 'Thưởng Giới Thiệu Bạn Bè',
-        method: 'Tiếp Thị Liên Kết',
-        status: 'success'
-      };
-
       setUser(prev => {
-        return {
+        const curCross = prev.crossFollowCoins ?? 0;
+        const curMission = prev.missionCoins ?? 0;
+        const nextCross = curCross + REFERRAL_BONUS_COINS;
+        const nextTotal = curMission + nextCross;
+
+        const newTx: TransactionRecord = {
+          id: `tx_ref_${Date.now()}`,
+          type: 'earn',
+          title: `Thưởng giới thiệu bạn mới đã làm nhiệm vụ (+${REFERRAL_BONUS_COINS.toLocaleString()} Xu vào Ô Thưởng Mua Gói — Chỉ mua gói, không rút tiền)`,
+          amount: `+${REFERRAL_BONUS_COINS.toLocaleString()} Xu (Ô Thưởng Mua Gói)`,
+          isPositive: true,
+          date: exactTime,
+          exactTime,
+          balanceAfter: nextTotal,
+          missionType: 'referral',
+          missionName: 'Thưởng Giới Thiệu 50K',
+          method: 'Ô Thưởng Mua Gói',
+          status: 'success'
+        };
+
+        const updated = {
           ...prev,
-          avaliveCoins: nextCoins,
-          coinsValueVND: `${nextCoins.toLocaleString()}đ`,
+          crossFollowCoins: nextCross,
+          missionCoins: curMission,
+          avaliveCoins: nextTotal,
+          coinsValueVND: `${curMission.toLocaleString()}đ`,
           transactions: [newTx, ...prev.transactions]
         };
+        syncUserProfileToSupabase(updated);
+        return updated;
       });
 
       // Đồng bộ biến động thưởng giới thiệu vào Supabase Cloud
@@ -10168,16 +10555,16 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         tokenAmount: 0,
         tokenBalanceAfter: user.avaliveCoins + REFERRAL_BONUS_COINS,
         vndEquivalent: REFERRAL_BONUS_COINS,
-        note: `Nhận thưởng Xu giới thiệu bạn bè (${refId}) hoàn thành nhiệm vụ (+${REFERRAL_BONUS_COINS.toLocaleString()} Xu)`
+        note: `Nhận thưởng Xu giới thiệu bạn bè (${refId}) hoàn thành nhiệm vụ (+${REFERRAL_BONUS_COINS.toLocaleString()} Xu vào Ô Thưởng Mua Gói)`
       });
 
-      showToast(`🎉 Nhận thành công +${REFERRAL_BONUS_COINS.toLocaleString()} Xu thưởng giới thiệu & đồng bộ Supabase!`);
+      showToast(`🎉 Nhận thành công +${REFERRAL_BONUS_COINS.toLocaleString()} Xu vào Ô Thưởng Mua Gói (chỉ dùng chạy Follow/Tim/Like)!`);
       return true;
     }
     return false;
   };
 
-  const simulateFriendTaskAction = (refId: string, taskType = 'Follow kênh @zenskin & Xem video 15s') => {
+  const simulateFriendTaskAction = (refId: string, taskType = 'Hoàn thành nhiệm vụ đầu tiên') => {
     let activated = false;
     setAffiliateData(prev => {
       const item = prev.referralsList.find(r => r.id === refId);
@@ -10189,8 +10576,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           return {
             ...r,
             hasCompletedTask: true,
+            completedTasksCount: Math.max(1, r.completedTasksCount || 1),
             taskCompletedType: taskType,
-            status: 'Đã kích hoạt • Đã nhận +5,000 Xu',
+            bonusCoins: REFERRAL_BONUS_COINS,
+            status: '✅ Đã làm nhiệm vụ • Đã cộng +50.000 Xu vào Ô Thưởng Mua Gói',
             isClaimed: true
           };
         }
@@ -10208,37 +10597,44 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     });
 
     if (activated) {
-      const newTx: TransactionRecord = {
-        id: `tx_ref_auto_${Date.now()}`,
-        type: 'earn',
-        title: `Thưởng giới thiệu: Bạn bè đã hoàn thành nhiệm vụ (${taskType})`,
-        amount: `+${REFERRAL_BONUS_COINS.toLocaleString()} Xu (+${REFERRAL_BONUS_COINS.toLocaleString()}đ)`,
-        isPositive: true,
-        date: 'Vừa xong',
-        status: 'success'
-      };
-
       setUser(prev => {
-        const nextCoins = prev.avaliveCoins + REFERRAL_BONUS_COINS;
-        return {
+        const curCross = prev.crossFollowCoins ?? 0;
+        const curMission = prev.missionCoins ?? 0;
+        const nextCross = curCross + REFERRAL_BONUS_COINS;
+        const nextTotal = curMission + nextCross;
+
+        const newTx: TransactionRecord = {
+          id: `tx_ref_auto_${Date.now()}`,
+          type: 'earn',
+          title: `Thưởng giới thiệu: Thành viên mới đã hoàn thành nhiệm vụ (${taskType}) — Cộng vào Ô Thưởng Mua Gói (không rút tiền)`,
+          amount: `+${REFERRAL_BONUS_COINS.toLocaleString()} Xu (Ô Thưởng Mua Gói)`,
+          isPositive: true,
+          date: 'Vừa xong',
+          status: 'success'
+        };
+
+        const updated = {
           ...prev,
-          avaliveCoins: nextCoins,
-          coinsValueVND: `${nextCoins.toLocaleString()}đ`,
+          crossFollowCoins: nextCross,
+          missionCoins: curMission,
+          avaliveCoins: nextTotal,
+          coinsValueVND: `${curMission.toLocaleString()}đ`,
           transactions: [newTx, ...prev.transactions]
         };
+        syncUserProfileToSupabase(updated);
+        return updated;
       });
 
-      // Đồng bộ biến động vào Supabase Cloud
       syncTokenLedgerToSupabase({
         userId: user.email || user.name,
         txType: 'referral_activated',
         tokenAmount: 0,
         tokenBalanceAfter: user.avaliveCoins + REFERRAL_BONUS_COINS,
         vndEquivalent: REFERRAL_BONUS_COINS,
-        note: `Bạn bè kích hoạt nhiệm vụ (${taskType}) -> Nhận thưởng +${REFERRAL_BONUS_COINS.toLocaleString()} Xu`
+        note: `Thành viên F1 hoàn thành nhiệm vụ (${taskType}) -> Cộng +${REFERRAL_BONUS_COINS.toLocaleString()} Xu vào Ô Thưởng Mua Gói`
       });
 
-      showToast(`🎉 Xác thực thành công: Bạn bè đã làm 1 nhiệm vụ thật! Cộng ngay +${REFERRAL_BONUS_COINS.toLocaleString()} Xu vào ví & đồng bộ Supabase!`);
+      showToast(`🎉 Đã xác nhận thành viên hoàn thành nhiệm vụ! Cộng +${REFERRAL_BONUS_COINS.toLocaleString()} Xu vào Ô Thưởng Mua Gói & đồng bộ Supabase!`);
     }
   };
 

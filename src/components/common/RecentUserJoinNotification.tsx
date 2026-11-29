@@ -116,14 +116,14 @@ export const RecentUserJoinNotification: React.FC = () => {
             </div>
 
             <div className="text-[10px] sm:text-[11px] text-slate-300 font-sans leading-tight">
-              {currentUser.action.includes('5.000 Xu') ? (
+              {currentUser.action.includes('50.000 Xu') ? (
                 <span>
-                  {currentUser.action.split('5.000 Xu')[0]}
-                  <strong className="text-amber-400 font-bold font-mono">5.000 Xu</strong>
-                  {currentUser.action.split('5.000 Xu')[1]}
+                  {currentUser.action.split('50.000 Xu')[0]}
+                  <strong className="text-amber-400 font-bold font-mono">50.000 Xu</strong>
+                  {currentUser.action.split('50.000 Xu')[1]}
                 </span>
               ) : (
-                <span>{currentUser.action}</span>
+                <span>{currentUser.action.replace(/5\.000 Xu/g, '50.000 Xu')}</span>
               )}
             </div>
 
@@ -131,7 +131,7 @@ export const RecentUserJoinNotification: React.FC = () => {
               <span className="text-emerald-400 font-medium">● {currentUser.timeAgo}</span>
               <span className="text-amber-400 font-bold group-hover:underline flex items-center gap-1">
                 <Coins className="w-3 h-3 text-amber-400" />
-                <span>Nhận 5.000 Xu ngay →</span>
+                <span>Nhận 50.000 Xu mua gói →</span>
               </span>
             </div>
           </div>

@@ -4342,28 +4342,28 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                   <Gift className="w-5 h-5" />
                 </div>
                 <h3 className="text-sm font-bold text-white uppercase font-mono tracking-wider">
-                  Trung Tâm Kiểm Soát Tiếp Thị &amp; Chống Gian Lận Thưởng Xu (+5,000 Xu)
+                  Trung Tâm Kiểm Soát Giới Thiệu (+50.000 Xu Ô Thưởng Mua Gói) &amp; Tiếp Thị Liên Kết (Riêng Biệt)
                 </h3>
                 <FeatureGuideTooltip
-                  title="Cơ Chế Chống Gian Lận Giới Thiệu Của Admin"
-                  description="Để tránh tình trạng tạo nick ảo trục lợi Xu, người mới đăng ký BẮT BUỘC phải hoàn thành ít nhất 1 nhiệm vụ thật (follow hoặc xem video 15s) thì hệ thống mới cộng 5,000 Xu cho người mời."
+                  title="Cơ Chế Tách Biệt Giới Thiệu 50K Xu & Tiếp Thị Liên Kết Của Admin"
+                  description="Người mới đăng ký nhận +50.000 Xu (1 lần) vào Ô Thưởng Mua Gói. Người giới thiệu BẮT BUỘC chỉ nhận +50.000 Xu SAU KHI người mới hoàn thành ít nhất 1 nhiệm vụ thật (cộng vào crossFollowCoins — chỉ mua gói Follow/Tim/Like, không rút tiền). Tách riêng hoàn toàn với Hoa hồng Affiliate VNĐ bán gói!"
                   steps={[
-                    "Hệ thống kiểm tra ID thiết bị và liên kết kênh TikTok thật",
-                    "Người mới hoàn thành nhiệm vụ -> Trạng thái chuyển thành 'Đã Xác Thực Người Thật'",
-                    "Admin có quyền duyệt tay hoặc hủy bỏ các tài khoản bot nghi vấn"
+                    "Kiểm tra người bấm link, người mới chưa làm nhiệm vụ và người đã làm >= 1 nhiệm vụ",
+                    "50.000 Xu giới thiệu chỉ vào Ô Thưởng Mua Gói (crossFollowCoins), không cộng vào Ví Nhiệm Vụ rút tiền",
+                    "Hoa hồng 20% - 35% bán gói hạch toán riêng bằng VNĐ (rút min 100K lúc 10:00 Sáng Thứ Hai)"
                   ]}
-                  badge="Chống Spam Bot 100%"
+                  badge="Tách Riêng 100%"
                   placement="bottom"
                 />
               </div>
               <p className="text-xs text-slate-400 mt-1">
-                Giám sát toàn bộ lưu lượng mời bạn bè, trạng thái hoàn thành nhiệm vụ xác minh người thật và dòng tiền hoa hồng 25%.
+                Giám sát tách biệt lưu lượng giới thiệu người mới (+50.000 Xu mua gói khi làm &gt;= 1 NV) và doanh số tiếp thị liên kết bán gói (20%–35% VNĐ).
               </p>
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="px-3 py-1 rounded-xl bg-emerald-500/10 text-emerald-300 font-mono text-xs font-bold border border-emerald-500/20">
-                Tỷ Giá Thưởng: 5,000 Xu / User Thật
+              <span className="px-3 py-1 rounded-xl bg-purple-500/15 text-purple-300 font-mono text-xs font-bold border border-purple-500/30">
+                Thưởng Giới Thiệu: +50.000 Xu Mua Gói (Khi F1 làm &gt;= 1 NV)
               </span>
             </div>
           </div>
@@ -4489,9 +4489,9 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                   <tr>
                     <th className="p-2.5">Thành Viên Tuyến Dưới</th>
                     <th className="p-2.5">Ngày Tham Gia</th>
-                    <th className="p-2.5">Trạng Thái Xác Minh (1 Nhiệm Vụ)</th>
-                    <th className="p-2.5 text-center">Xu Tặng (+5,000)</th>
-                    <th className="p-2.5 text-right">Hoa Hồng Đơn Hàng</th>
+                    <th className="p-2.5">Trạng Thái Nhiệm Vụ (&gt;= 1 NV)</th>
+                    <th className="p-2.5 text-center">Ô Thưởng Mua Gói (+50.000)</th>
+                    <th className="p-2.5 text-right">Hoa Hồng Mua Gói (Riêng)</th>
                     <th className="p-2.5 text-center">Hành Động Admin</th>
                   </tr>
                 </thead>
@@ -4503,7 +4503,7 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                           <img src={ref.avatar} alt="" className="w-7 h-7 rounded-full object-cover shrink-0" />
                           <div>
                             <span className="font-bold text-white block">{ref.username}</span>
-                            <span className="text-[10px] text-slate-400">{ref.tiktokHandle || '@tiktok_user'}</span>
+                            <span className="text-[10px] text-slate-400">{ref.email || ref.tiktokHandle || '@member'}</span>
                           </div>
                         </div>
                       </td>
@@ -4513,24 +4513,24 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                           <div>
                             <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 inline-flex items-center gap-1">
                               <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-                              <span>Đã Xác Thực (Người Thật)</span>
+                              <span>Đã Làm Nhiệm Vụ</span>
                             </span>
                             <span className="text-[9px] text-slate-400 block mt-0.5">{ref.taskCompletedType}</span>
                           </div>
                         ) : (
                           <div>
                             <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 inline-flex items-center gap-1">
-                              <Clock className="w-3 h-3 text-amber-400 animate-spin" />
-                              <span>Chưa làm nhiệm vụ (Chờ)</span>
+                              <Clock className="w-3 h-3 text-amber-400" />
+                              <span>Đã tham gia • Chưa làm nhiệm vụ</span>
                             </span>
                           </div>
                         )}
                       </td>
                       <td className="p-2.5 text-center">
                         {ref.hasCompletedTask ? (
-                          <span className="font-bold text-amber-400 font-mono-numbers">+5,000 Xu</span>
+                          <span className="font-bold text-purple-300 font-mono-numbers">+50.000 Xu (Mua gói)</span>
                         ) : (
-                          <span className="text-slate-500 font-mono-numbers">Tạm giữ</span>
+                          <span className="text-amber-300 font-mono-numbers">Chờ làm 1 NV</span>
                         )}
                       </td>
                       <td className="p-2.5 text-right font-bold text-emerald-400 font-mono-numbers">
@@ -4539,14 +4539,14 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                       <td className="p-2.5 text-center">
                         {!ref.hasCompletedTask ? (
                           <button
-                            onClick={() => simulateFriendTaskAction(ref.id, 'Admin duyệt tay xác minh')}
-                            className="px-2 py-1 rounded bg-emerald-600/30 hover:bg-emerald-600 text-emerald-300 hover:text-white text-[10px] font-bold transition-all"
-                            title="Admin duyệt tay và cộng +5,000 Xu cho tài khoản"
+                            onClick={() => simulateFriendTaskAction(ref.id, 'Admin duyệt xác minh hoàn thành nhiệm vụ')}
+                            className="px-2 py-1 rounded bg-purple-600/30 hover:bg-purple-600 text-purple-200 hover:text-white text-[10px] font-bold transition-all"
+                            title="Admin xác nhận đã làm nhiệm vụ và cộng +50.000 Xu vào Ô Thưởng Mua Gói"
                           >
-                            Duyệt Thưởng Tay
+                            Xác Nhận Đã Làm NV (+50K)
                           </button>
                         ) : (
-                          <span className="text-[10px] text-emerald-400 font-bold">✓ Đã Hoàn Tất</span>
+                          <span className="text-[10px] text-emerald-400 font-bold">✓ Đã Cộng 50K Mua Gói</span>
                         )}
                       </td>
                     </tr>

@@ -251,7 +251,7 @@ export async function syncOrderToSupabase(order: {
 
 /**
  * 5. TẠO HOẶC ĐỒNG BỘ TÀI KHOẢN NGƯỜI DÙNG MỚI LÊN SUPABASE AUTH
- * Tự động cấp 5.000 Xu chào mừng và lưu mã giới thiệu người mời
+ * Tự động cấp 50.000 Xu chào mừng vào Ô Thưởng Mua Gói và lưu mã giới thiệu người mời
  */
 export async function registerUserToSupabase(user: {
   email: string;
@@ -269,8 +269,8 @@ export async function registerUserToSupabase(user: {
         data: {
           name: user.name,
           tiktokHandle: user.tiktokHandle || '',
-          coins: 5000, // +5.000 Xu chào mừng gia nhập
-          referredBy: user.referredBy || 'THIENVUAAPP88'
+          coins: 50000, // +50.000 Xu chào mừng vào Ô Thưởng Mua Gói (1 lần duy nhất)
+          referredBy: user.referredBy || ''
         }
       }
     });
@@ -903,6 +903,48 @@ export async function resetAllMissionStatsOnSupabase(): Promise<void> {
   } catch (_) {}
 }
 
+/**
+ * 16. CỘNG +50.000 XU GIỚI THIỆU VÀO Ô THƯỞNG MUA GÓI (cross_follow_coins) CỦA NGƯỜI BẢO TRỢ TRÊN SUPABASE
+ * CHỈ chạy sau khi người mới được giới thiệu hoàn thành ít nhất 1 nhiệm vụ thật!
+ */
+export async function creditReferrerCrossFollowBonusOnSupabase(
+  sponsorRefOrEmail: string,
+  bonusCoins: number = 50000
+): Promise<void> {
+  try {
+    const cleanRef = (sponsorRefOrEmail || '').trim();
+    if (!cleanRef) return;
+    const lowerRef = cleanRef.toLowerCase();
+
+    const { data: rows } = await supabaseAdmin
+      .from('user_profiles')
+      .select('email, avalive_coins, mission_coins, cross_follow_coins')
+      .limit(200);
+
+    if (rows && Array.isArray(rows)) {
+      const target = rows.find((r: any) => {
+        const em = (r.email || '').toLowerCase().trim();
+        const prefix = em.split('@')[0];
+        return em === lowerRef || prefix === lowerRef;
+      });
+      if (target?.email) {
+        const curCross = Number(target.cross_follow_coins) || 0;
+        const curMission = Number(target.mission_coins) || 0;
+        const nextCross = curCross + bonusCoins;
+        const nextTotal = curMission + nextCross;
+        await supabaseAdmin
+          .from('user_profiles')
+          .update({
+            cross_follow_coins: nextCross,
+            avalive_coins: nextTotal,
+            updated_at: new Date().toISOString()
+          })
+          .eq('email', target.email);
+      }
+    }
+  } catch (_) {}
+}
+
 // ==============================================================================
 // 10. REALTIME SYNCHRONIZATION BUS (BROADCASTCHANNEL & SUPABASE REALTIME)
 // ==============================================================================
@@ -920,6 +962,8 @@ export type RealtimeEventType =
   | 'USER_PURCHASE_PACKAGE'
   | 'USER_PROFILE_SYNC'
   | 'USER_LOGGED_OUT'
+  | 'REFERRAL_USER_JOINED'
+  | 'REFERRAL_TASK_ACTIVATED'
   | 'MASTER_SNAPSHOT_SYNC'
   | 'FORCE_FULL_SYNC';
 

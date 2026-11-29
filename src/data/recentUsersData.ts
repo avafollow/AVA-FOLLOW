@@ -16,7 +16,7 @@ export const RECENT_JOINED_USERS_100: RecentJoinedUser[] = [
     "name": "Nguyễn Hoàng Long",
     "handle": "@hoanglong.creator",
     "location": "Hà Nội",
-    "action": "Vừa đăng ký nhận +5.000 Xu & 1 lượt quay",
+    "action": "Vừa đăng ký nhận +50.000 Xu vào Ô Thưởng Mua Gói",
     "timeAgo": "Vừa xong",
     "initial": "L",
     "colorClass": "from-rose-500 to-amber-500 text-rose-300 border-rose-500/30"
@@ -66,7 +66,7 @@ export const RECENT_JOINED_USERS_100: RecentJoinedUser[] = [
     "name": "Hoàng Diệu Linh",
     "handle": "@linh_official",
     "location": "Bình Dương",
-    "action": "Vừa đăng ký nhận +5.000 Xu & 1 lượt quay",
+    "action": "Vừa đăng ký nhận +50.000 Xu vào Ô Thưởng Mua Gói",
     "timeAgo": "1 phút trước",
     "initial": "L",
     "colorClass": "from-rose-500 to-amber-500 text-rose-300 border-rose-500/30"
@@ -116,7 +116,7 @@ export const RECENT_JOINED_USERS_100: RecentJoinedUser[] = [
     "name": "Võ Ngọc Hân",
     "handle": "@ngochan.bap",
     "location": "Nghệ An",
-    "action": "Vừa đăng ký nhận +5.000 Xu & 1 lượt quay",
+    "action": "Vừa đăng ký nhận +50.000 Xu vào Ô Thưởng Mua Gói",
     "timeAgo": "45 giây trước",
     "initial": "H",
     "colorClass": "from-rose-500 to-amber-500 text-rose-300 border-rose-500/30"
@@ -166,7 +166,7 @@ export const RECENT_JOINED_USERS_100: RecentJoinedUser[] = [
     "name": "Hồ Cẩm Tú",
     "handle": "@camtu.food",
     "location": "Kiên Giang",
-    "action": "Vừa đăng ký nhận +5.000 Xu & 1 lượt quay",
+    "action": "Vừa đăng ký nhận +50.000 Xu vào Ô Thưởng Mua Gói",
     "timeAgo": "38 giây trước",
     "initial": "T",
     "colorClass": "from-rose-500 to-amber-500 text-rose-300 border-rose-500/30"
@@ -216,7 +216,7 @@ export const RECENT_JOINED_USERS_100: RecentJoinedUser[] = [
     "name": "Trương Thành Đạt",
     "handle": "@thanhdat.auto",
     "location": "Bình Phước",
-    "action": "Vừa đăng ký nhận +5.000 Xu & 1 lượt quay",
+    "action": "Vừa đăng ký nhận +50.000 Xu vào Ô Thưởng Mua Gói",
     "timeAgo": "25 giây trước",
     "initial": "Đ",
     "colorClass": "from-rose-500 to-amber-500 text-rose-300 border-rose-500/30"
@@ -266,7 +266,7 @@ export const RECENT_JOINED_USERS_100: RecentJoinedUser[] = [
     "name": "Phạm Minh Khôi",
     "handle": "@khoiminh.tech",
     "location": "Sóc Trăng",
-    "action": "Vừa đăng ký nhận +5.000 Xu & 1 lượt quay",
+    "action": "Vừa đăng ký nhận +50.000 Xu vào Ô Thưởng Mua Gói",
     "timeAgo": "12 giây trước",
     "initial": "K",
     "colorClass": "from-rose-500 to-amber-500 text-rose-300 border-rose-500/30"
@@ -316,7 +316,7 @@ export const RECENT_JOINED_USERS_100: RecentJoinedUser[] = [
     "name": "Ngô Thị Thu Hà",
     "handle": "@thuha.baking",
     "location": "Thái Bình",
-    "action": "Vừa đăng ký nhận +5.000 Xu & 1 lượt quay",
+    "action": "Vừa đăng ký nhận +50.000 Xu vào Ô Thưởng Mua Gói",
     "timeAgo": "Vừa xong",
     "initial": "H",
     "colorClass": "from-rose-500 to-amber-500 text-rose-300 border-rose-500/30"
@@ -366,7 +366,7 @@ export const RECENT_JOINED_USERS_100: RecentJoinedUser[] = [
     "name": "Trịnh Bích Phương",
     "handle": "@bichphuong.cosmetic",
     "location": "Bắc Giang",
-    "action": "Vừa đăng ký nhận +5.000 Xu & 1 lượt quay",
+    "action": "Vừa đăng ký nhận +50.000 Xu vào Ô Thưởng Mua Gói",
     "timeAgo": "1 phút trước",
     "initial": "P",
     "colorClass": "from-rose-500 to-amber-500 text-rose-300 border-rose-500/30"
@@ -416,7 +416,7 @@ export const RECENT_JOINED_USERS_100: RecentJoinedUser[] = [
     "name": "Tạ Phương Thảo",
     "handle": "@phuongthao.trek",
     "location": "Hòa Bình",
-    "action": "Vừa đăng ký nhận +5.000 Xu & 1 lượt quay",
+    "action": "Vừa đăng ký nhận +50.000 Xu vào Ô Thưởng Mua Gói",
     "timeAgo": "45 giây trước",
     "initial": "T",
     "colorClass": "from-rose-500 to-amber-500 text-rose-300 border-rose-500/30"
@@ -466,7 +466,7 @@ export const RECENT_JOINED_USERS_100: RecentJoinedUser[] = [
     "name": "Trần Bảo Long",
     "handle": "@baolong.peak",
     "location": "Lai Châu",
-    "action": "Vừa đăng ký nhận +5.000 Xu & 1 lượt quay",
+    "action": "Vừa đăng ký nhận +50.000 Xu vào Ô Thưởng Mua Gói",
     "timeAgo": "38 giây trước",
     "initial": "L",
     "colorClass": "from-rose-500 to-amber-500 text-rose-300 border-rose-500/30"
@@ -516,7 +516,7 @@ export const RECENT_JOINED_USERS_100: RecentJoinedUser[] = [
     "name": "Đỗ Anh Tuấn",
     "handle": "@anhtuan.river",
     "location": "Quảng Trị",
-    "action": "Vừa đăng ký nhận +5.000 Xu & 1 lượt quay",
+    "action": "Vừa đăng ký nhận +50.000 Xu vào Ô Thưởng Mua Gói",
     "timeAgo": "25 giây trước",
     "initial": "T",
     "colorClass": "from-rose-500 to-amber-500 text-rose-300 border-rose-500/30"
@@ -566,7 +566,7 @@ export const RECENT_JOINED_USERS_100: RecentJoinedUser[] = [
     "name": "Đinh Trọng Nghĩa",
     "handle": "@trongnghia.coffee",
     "location": "Gia Lai",
-    "action": "Vừa đăng ký nhận +5.000 Xu & 1 lượt quay",
+    "action": "Vừa đăng ký nhận +50.000 Xu vào Ô Thưởng Mua Gói",
     "timeAgo": "12 giây trước",
     "initial": "N",
     "colorClass": "from-rose-500 to-amber-500 text-rose-300 border-rose-500/30"
@@ -616,7 +616,7 @@ export const RECENT_JOINED_USERS_100: RecentJoinedUser[] = [
     "name": "Lương Gia Huy",
     "handle": "@giahuy.stream",
     "location": "Hà Nội",
-    "action": "Vừa đăng ký nhận +5.000 Xu & 1 lượt quay",
+    "action": "Vừa đăng ký nhận +50.000 Xu vào Ô Thưởng Mua Gói",
     "timeAgo": "Vừa xong",
     "initial": "H",
     "colorClass": "from-rose-500 to-amber-500 text-rose-300 border-rose-500/30"
@@ -666,7 +666,7 @@ export const RECENT_JOINED_USERS_100: RecentJoinedUser[] = [
     "name": "Đặng Kim Ngân",
     "handle": "@kimngan.shine",
     "location": "Bình Dương",
-    "action": "Vừa đăng ký nhận +5.000 Xu & 1 lượt quay",
+    "action": "Vừa đăng ký nhận +50.000 Xu vào Ô Thưởng Mua Gói",
     "timeAgo": "1 phút trước",
     "initial": "N",
     "colorClass": "from-rose-500 to-amber-500 text-rose-300 border-rose-500/30"
@@ -716,7 +716,7 @@ export const RECENT_JOINED_USERS_100: RecentJoinedUser[] = [
     "name": "Vũ Hoàng Sơn",
     "handle": "@hoangson.lotus",
     "location": "Nghệ An",
-    "action": "Vừa đăng ký nhận +5.000 Xu & 1 lượt quay",
+    "action": "Vừa đăng ký nhận +50.000 Xu vào Ô Thưởng Mua Gói",
     "timeAgo": "45 giây trước",
     "initial": "S",
     "colorClass": "from-rose-500 to-amber-500 text-rose-300 border-rose-500/30"
@@ -766,7 +766,7 @@ export const RECENT_JOINED_USERS_100: RecentJoinedUser[] = [
     "name": "Dương Thanh Mai",
     "handle": "@thanhmai.island",
     "location": "Kiên Giang",
-    "action": "Vừa đăng ký nhận +5.000 Xu & 1 lượt quay",
+    "action": "Vừa đăng ký nhận +50.000 Xu vào Ô Thưởng Mua Gói",
     "timeAgo": "38 giây trước",
     "initial": "M",
     "colorClass": "from-rose-500 to-amber-500 text-rose-300 border-rose-500/30"
@@ -816,7 +816,7 @@ export const RECENT_JOINED_USERS_100: RecentJoinedUser[] = [
     "name": "Mai Ngọc Bích",
     "handle": "@ngocbich.cashew",
     "location": "Bình Phước",
-    "action": "Vừa đăng ký nhận +5.000 Xu & 1 lượt quay",
+    "action": "Vừa đăng ký nhận +50.000 Xu vào Ô Thưởng Mua Gói",
     "timeAgo": "25 giây trước",
     "initial": "B",
     "colorClass": "from-rose-500 to-amber-500 text-rose-300 border-rose-500/30"
@@ -866,7 +866,7 @@ export const RECENT_JOINED_USERS_100: RecentJoinedUser[] = [
     "name": "Cao Thị Kim Oanh",
     "handle": "@kimoanh.moon",
     "location": "Sóc Trăng",
-    "action": "Vừa đăng ký nhận +5.000 Xu & 1 lượt quay",
+    "action": "Vừa đăng ký nhận +50.000 Xu vào Ô Thưởng Mua Gói",
     "timeAgo": "12 giây trước",
     "initial": "O",
     "colorClass": "from-rose-500 to-amber-500 text-rose-300 border-rose-500/30"
@@ -916,7 +916,7 @@ export const RECENT_JOINED_USERS_100: RecentJoinedUser[] = [
     "name": "Lê Hoàng Bách",
     "handle": "@hoangbach.dev",
     "location": "Đà Nẵng",
-    "action": "Vừa đăng ký nhận +5.000 Xu & 1 lượt quay",
+    "action": "Vừa đăng ký nhận +50.000 Xu vào Ô Thưởng Mua Gói",
     "timeAgo": "Vừa xong",
     "initial": "B",
     "colorClass": "from-rose-500 to-amber-500 text-rose-300 border-rose-500/30"
@@ -966,7 +966,7 @@ export const RECENT_JOINED_USERS_100: RecentJoinedUser[] = [
     "name": "Bùi Thị Mai",
     "handle": "@thimai.folk",
     "location": "Bắc Ninh",
-    "action": "Vừa đăng ký nhận +5.000 Xu & 1 lượt quay",
+    "action": "Vừa đăng ký nhận +50.000 Xu vào Ô Thưởng Mua Gói",
     "timeAgo": "1 phút trước",
     "initial": "M",
     "colorClass": "from-rose-500 to-amber-500 text-rose-300 border-rose-500/30"

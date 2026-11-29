@@ -71,9 +71,9 @@ export const TikTokConnectModal: React.FC = () => {
 
   if (!isConnectOpen) return null;
 
-  const isTtConnected = Boolean(user.isTikTokVerified && user.tiktokConnected && user.tiktokConnected !== 'Chưa kết nối' && user.tiktokConnected !== '@chưa_kết_nối');
-  const isFbConnected = Boolean(user.isFacebookVerified && user.facebookConnected && user.facebookConnected !== 'Chưa kết nối');
-  const isYtConnected = Boolean(user.isYoutubeVerified && user.youtubeConnected && user.youtubeConnected !== 'Chưa kết nối');
+  const isTtConnected = Boolean(user.tiktokConnected && user.tiktokConnected.trim() && user.tiktokConnected !== 'Chưa kết nối' && user.tiktokConnected !== '@chưa_kết_nối');
+  const isFbConnected = Boolean(user.facebookConnected && user.facebookConnected.trim() && user.facebookConnected !== 'Chưa kết nối');
+  const isYtConnected = Boolean(user.youtubeConnected && user.youtubeConnected.trim() && user.youtubeConnected !== 'Chưa kết nối');
 
   const cleanTikTok = (user.tiktokConnected || '').replace(/^@+/, '');
   const currentTikTokUrl = user.tiktokProfileUrl || (cleanTikTok ? `https://www.tiktok.com/@${cleanTikTok}` : 'https://www.tiktok.com');
@@ -194,7 +194,7 @@ export const TikTokConnectModal: React.FC = () => {
         }
         const finalHandle = `@${clean}`;
         const finalAvatar = resolvedAvatar || getTikTokAvatar(clean);
-        connectTikTok(finalHandle, resolvedFollowers > 0 ? resolvedFollowers : (user.tiktokFollowers || 0), finalAvatar);
+        connectTikTok(finalHandle, resolvedFollowers > 0 ? resolvedFollowers : (user.tiktokFollowers || 0), finalAvatar, resolvedName || undefined);
         setSuccessBanner(`⚡ Đã xác minh & kết nối TikTok thật ${resolvedName ? `${resolvedName} (${finalHandle})` : finalHandle}${resolvedFollowers > 0 ? ` • ${resolvedFollowers.toLocaleString()} Follower` : ''}!`);
       } else if (activeTab === 'facebook') {
         const clean = (resolvedHandle || raw)
@@ -250,7 +250,7 @@ export const TikTokConnectModal: React.FC = () => {
         const finalAvatar =
           resolvedAvatar ||
           `https://ui-avatars.com/api/?name=${encodeURIComponent(resolvedName || finalYt)}&background=FF0000&color=fff&bold=true`;
-        connectYoutube(finalYt, resolvedFollowers > 0 ? resolvedFollowers : (user.youtubeSubscribers || 0), finalAvatar);
+        connectYoutube(finalYt, resolvedFollowers > 0 ? resolvedFollowers : (user.youtubeSubscribers || 0), finalAvatar, resolvedName || undefined);
         setSuccessBanner(`⚡ Đã xác thực & kết nối kênh YouTube thật: ${resolvedName ? `${resolvedName} (@${finalYt})` : `@${finalYt}`}${resolvedFollowers > 0 ? ` • ${resolvedFollowers.toLocaleString()} Subscribe` : ''}!`);
       }
 

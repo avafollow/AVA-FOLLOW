@@ -309,30 +309,30 @@ export function buildMissionSubMilestones(
 export const TIER_DAILY_MISSIONS_MAP: Record<number, WeeklyMissionDef[]> = {
   // 🥉 CẤP 1 - TẬP SỰ (2 NV cực dễ • Thu nhập: 10.000 Xu/ngày • Làm trong 5-10 phút)
   1: [
-    { id: 't1_w3', title: 'Xem 3 video FYP (15s/video)', description: 'Xem đủ 15 giây 3 video trên For You Page. Siêu đơn giản, dành cho người mới.', category: 'daily', type: 'watch', difficulty: 'easy', source: 'platform', minRank: 'Cấp 1 - Tập Sự', baseRewardXu: 4000, targetCount: 3, icon: '🎬', tags: ['video', 'dễ'] },
-    { id: 't1_f1', title: 'Theo dõi 1 kênh TikTok chỉ định', description: 'Follow 1 kênh TikTok được hệ thống phân công. Chỉ cần 1 cú bấm!', category: 'daily', type: 'follow', difficulty: 'easy', source: 'platform', minRank: 'Cấp 1 - Tập Sự', baseRewardXu: 3000, targetCount: 1, icon: '👤', tags: ['follow', 'dễ'] }
+    { id: 't1_w3', title: 'Xem 3 video đề xuất (15s/video)', description: 'Xem đủ 15 giây 3 video TikTok / Facebook Reels / YouTube. Siêu đơn giản cho người mới.', category: 'daily', type: 'watch', difficulty: 'easy', source: 'platform', minRank: 'Cấp 1 - Tập Sự', baseRewardXu: 4000, targetCount: 3, icon: '🎬', tags: ['video', 'dễ'] },
+    { id: 't1_f1', title: 'Theo dõi / Sub 1 kênh chỉ định', description: 'Follow / Đăng ký 1 kênh được hệ thống phân công đều hôm nay (TikTok, Facebook hoặc YouTube).', category: 'daily', type: 'follow', difficulty: 'easy', source: 'platform', minRank: 'Cấp 1 - Tập Sự', baseRewardXu: 3000, targetCount: 1, icon: '👤', tags: ['follow', 'dễ'] }
   ],
 
   // 🥉 CẤP 2 - KHỞI NGHIỆP (3 NV dễ • Thu nhập: 20.000 Xu/ngày • Làm trong 15-20 phút)
   2: [
-    { id: 't2_w5',  title: 'Xem 5 video FYP đề xuất',      description: 'Xem đủ 15 giây 5 video trên dòng đề xuất sàn.',       category: 'daily', type: 'watch',  difficulty: 'easy', source: 'platform', minRank: 'Cấp 2 - Khởi Nghiệp', baseRewardXu: 5000, targetCount: 5, icon: '🎬', tags: ['video'] },
-    { id: 't2_f2',  title: 'Follow 2 kênh TikTok chất lượng', description: 'Theo dõi 2 kênh được hệ thống phân bổ hôm nay.',   category: 'daily', type: 'follow', difficulty: 'easy', source: 'platform', minRank: 'Cấp 2 - Khởi Nghiệp', baseRewardXu: 5000, targetCount: 2, icon: '👥', tags: ['follow'] },
-    { id: 't2_l3',  title: 'Thả tim 3 video chiến dịch',    description: 'Thả tim tương tác 3 video trên dòng tin hiện tại.', category: 'daily', type: 'like',   difficulty: 'easy', source: 'platform', minRank: 'Cấp 2 - Khởi Nghiệp', baseRewardXu: 4000, targetCount: 3, icon: '❤️', tags: ['tim'] }
+    { id: 't2_w5',  title: 'Xem 5 video đề xuất đa nền tảng', description: 'Xem đủ 15 giây 5 video trên dòng phân phối sàn.',       category: 'daily', type: 'watch',  difficulty: 'easy', source: 'platform', minRank: 'Cấp 2 - Khởi Nghiệp', baseRewardXu: 5000, targetCount: 5, icon: '🎬', tags: ['video'] },
+    { id: 't2_f2',  title: 'Follow / Sub 2 kênh chất lượng',  description: 'Theo dõi 2 kênh được hệ thống phân bổ hôm nay.',        category: 'daily', type: 'follow', difficulty: 'easy', source: 'platform', minRank: 'Cấp 2 - Khởi Nghiệp', baseRewardXu: 5000, targetCount: 2, icon: '👥', tags: ['follow'] },
+    { id: 't2_l3',  title: 'Thả Tim / Like 3 bài viết & video', description: 'Thả tim / Like tương tác 3 video trên dòng tin hiện tại.', category: 'daily', type: 'like',   difficulty: 'easy', source: 'platform', minRank: 'Cấp 2 - Khởi Nghiệp', baseRewardXu: 4000, targetCount: 3, icon: '❤️', tags: ['tim'] }
   ],
 
   // 🥈 CẤP 3 - NĂNG ĐỘNG (4 NV vừa • Thu nhập: 40.000 Xu/ngày • Làm trong 30-40 phút)
   3: [
-    { id: 't3_w8',  title: 'Xem 8 video FYP đề xuất',       description: 'Xem đủ 15 giây 8 video chiến dịch sàn.',            category: 'daily', type: 'watch',   difficulty: 'easy',   source: 'platform', minRank: 'Cấp 3 - Năng Động', baseRewardXu: 7000,  targetCount: 8, icon: '📺', tags: ['video'] },
-    { id: 't3_f4',  title: 'Follow 4 kênh TikTok',          description: 'Theo dõi 4 kênh TikTok được phân công hôm nay.',    category: 'daily', type: 'follow',  difficulty: 'easy',   source: 'platform', minRank: 'Cấp 3 - Năng Động', baseRewardXu: 7000,  targetCount: 4, icon: '🌟', tags: ['follow'] },
-    { id: 't3_l5',  title: 'Thả tim 5 video chiến dịch',    description: 'Thả tim 5 video TikTok trên bảng tin hôm nay.',     category: 'daily', type: 'like',    difficulty: 'easy',   source: 'platform', minRank: 'Cấp 3 - Năng Động', baseRewardXu: 7000,  targetCount: 5, icon: '💖', tags: ['tim'] },
-    { id: 't3_c1',  title: 'Bình luận 1 video tích cực',    description: 'Để lại 1 bình luận có nội dung tốt trên video.',   category: 'daily', type: 'comment', difficulty: 'medium', source: 'platform', minRank: 'Cấp 3 - Năng Động', baseRewardXu: 6000,  targetCount: 1, icon: '💬', tags: ['comment'] }
+    { id: 't3_w8',  title: 'Xem 8 video đề xuất sàn',        description: 'Xem đủ 15 giây 8 video chiến dịch sàn.',            category: 'daily', type: 'watch',   difficulty: 'easy',   source: 'platform', minRank: 'Cấp 3 - Năng Động', baseRewardXu: 7000,  targetCount: 8, icon: '📺', tags: ['video'] },
+    { id: 't3_f4',  title: 'Follow / Sub 4 kênh chiến dịch', description: 'Theo dõi 4 kênh được phân công đồng đều hôm nay.',  category: 'daily', type: 'follow',  difficulty: 'easy',   source: 'platform', minRank: 'Cấp 3 - Năng Động', baseRewardXu: 7000,  targetCount: 4, icon: '🌟', tags: ['follow'] },
+    { id: 't3_l5',  title: 'Thả Tim / Like 5 video',         description: 'Thả tim / Like 5 video trên bảng tin hôm nay.',     category: 'daily', type: 'like',    difficulty: 'easy',   source: 'platform', minRank: 'Cấp 3 - Năng Động', baseRewardXu: 7000,  targetCount: 5, icon: '💖', tags: ['tim'] },
+    { id: 't3_c1',  title: 'Bình luận 1 video tích cực',     description: 'Để lại 1 bình luận có nội dung tốt trên video.',   category: 'daily', type: 'comment', difficulty: 'medium', source: 'platform', minRank: 'Cấp 3 - Năng Động', baseRewardXu: 6000,  targetCount: 1, icon: '💬', tags: ['comment'] }
   ],
 
   // 🥈 CẤP 4 - TƯƠNG TÁC (5 NV trung bình • Thu nhập: 60.000 Xu/ngày • Làm trong ~1 giờ)
   4: [
-    { id: 't4_w12', title: 'Xem 12 video FYP liên tiếp',    description: 'Xem đủ 15 giây 12 video chiến dịch sàn.',           category: 'daily', type: 'watch',   difficulty: 'easy',   source: 'platform', minRank: 'Cấp 4 - Tương Tác', baseRewardXu: 9000,  targetCount: 12, icon: '🔥', tags: ['video'] },
-    { id: 't4_f6',  title: 'Follow 6 kênh TikTok',          description: 'Theo dõi 6 kênh đối soát sàn chỉ định hôm nay.',   category: 'daily', type: 'follow',  difficulty: 'easy',   source: 'platform', minRank: 'Cấp 4 - Tương Tác', baseRewardXu: 9000,  targetCount: 6,  icon: '🌟', tags: ['follow'] },
-    { id: 't4_l10', title: 'Thả tim 10 video chiến dịch',   description: 'Thả tim tương tác 10 video trên luồng phân phối.', category: 'daily', type: 'like',    difficulty: 'easy',   source: 'platform', minRank: 'Cấp 4 - Tương Tác', baseRewardXu: 8000,  targetCount: 10, icon: '❤️‍🔥', tags: ['tim'] },
+    { id: 't4_w12', title: 'Xem 12 video chiến dịch liên tiếp', description: 'Xem đủ 15 giây 12 video chiến dịch sàn.',        category: 'daily', type: 'watch',   difficulty: 'easy',   source: 'platform', minRank: 'Cấp 4 - Tương Tác', baseRewardXu: 9000,  targetCount: 12, icon: '🔥', tags: ['video'] },
+    { id: 't4_f6',  title: 'Follow / Sub 6 kênh đối soát',   description: 'Theo dõi 6 kênh đối soát sàn chỉ định hôm nay.',   category: 'daily', type: 'follow',  difficulty: 'easy',   source: 'platform', minRank: 'Cấp 4 - Tương Tác', baseRewardXu: 9000,  targetCount: 6,  icon: '🌟', tags: ['follow'] },
+    { id: 't4_l10', title: 'Thả Tim / Like 10 video',        description: 'Thả tim / Like tương tác 10 video trên luồng phân phối.', category: 'daily', type: 'like',    difficulty: 'easy',   source: 'platform', minRank: 'Cấp 4 - Tương Tác', baseRewardXu: 8000,  targetCount: 10, icon: '❤️‍🔥', tags: ['tim'] },
     { id: 't4_c2',  title: 'Bình luận 2 video tích cực',    description: 'Để lại 2 bình luận ý nghĩa trên video sàn.',       category: 'daily', type: 'comment', difficulty: 'easy',   source: 'platform', minRank: 'Cấp 4 - Tương Tác', baseRewardXu: 8000,  targetCount: 2,  icon: '💬', tags: ['comment'] },
     { id: 't4_v5',  title: 'Xem live giữ mắt 5 phút',       description: 'Xem ít nhất 1 phiên livestream liên tục 5 phút.',  category: 'daily', type: 'live',    difficulty: 'medium', source: 'platform', minRank: 'Cấp 4 - Tương Tác', baseRewardXu: 8000,  targetCount: 5,  icon: '🔴', tags: ['live'] }
   ],
@@ -563,5 +563,29 @@ export function generateWeeklyMissions(
     ...pickedWeekly.map(w => toUserMission(w, false)),
     ...pickedSpecial.map(s => toUserMission(s, false)),
   ];
+}
+
+/**
+ * Phân bổ đồng đều danh sách nhiệm vụ công khai trên toàn hệ thống cho từng thành viên theo từng ngày.
+ * Mỗi thành viên nhận thứ tự xoay vòng riêng dựa trên seed (ngày + mã thành viên), giúp các chiến dịch
+ * được chia đều cho toàn bộ thành viên trong ngày thay vì dồn vào cùng 1 nhiệm vụ đầu tiên.
+ */
+export function allocateTasksFairlyForMember<T extends { id: string; isBoosted?: boolean; isUrgent?: boolean }>(
+  items: T[],
+  memberKey: string,
+  dateKey: string = new Date().toISOString().split('T')[0]
+): T[] {
+  if (!items || items.length <= 1) return items;
+  const seedStr = `${dateKey}__${(memberKey || 'guest').toLowerCase().trim()}`;
+  let seed = 2166136261;
+  for (let i = 0; i < seedStr.length; i++) {
+    seed ^= seedStr.charCodeAt(i);
+    seed = Math.imul(seed, 16777619);
+  }
+  const boosted = items.filter(t => t.isBoosted || t.isUrgent);
+  const regular = items.filter(t => !t.isBoosted && !t.isUrgent);
+  const rotatedBoosted = boosted.length > 1 ? shuffleWithSeed(boosted, seed >>> 0) : boosted;
+  const rotatedRegular = regular.length > 1 ? shuffleWithSeed(regular, (seed ^ 0x9e3779b9) >>> 0) : regular;
+  return [...rotatedBoosted, ...rotatedRegular];
 }
 

@@ -26,10 +26,10 @@ export const LuckyWheelModal: React.FC = () => {
     consumeFreeSpin,
     grantFreeSpin,
     awardLuckyWheelPrize,
+    isDailyChainCompleted,
+    userMissions,
     user, 
     showToast, 
-    completeTask, 
-    tasks,
     openDeposit
   } = useTikTokApp();
 
@@ -38,26 +38,27 @@ export const LuckyWheelModal: React.FC = () => {
   const [wonPrize, setWonPrize] = useState<{ text: string; coins: number; followers?: number; isJackpot?: boolean } | null>(null);
   const [showOddsDetails, setShowOddsDetails] = useState<boolean>(false);
 
-  if (!isLuckyWheelOpen) return null;
+  // Vòng quay may mắn CHỈ MỞ sau khi người dùng hoàn thành 100% nguyên chuỗi nhiệm vụ của ngày hôm nay
+  if (!isLuckyWheelOpen || !isDailyChainCompleted) return null;
 
-  // Constants
-  const DAILY_TASK_GOAL = 15;
+  const dailyMissions = userMissions.filter(m => m.category === 'daily');
+  const DAILY_TASK_GOAL = Math.max(1, dailyMissions.length);
+  const dailyDoneCount = dailyMissions.filter(m => m.completedCount >= m.targetCount || m.status === 'claimed' || m.status === 'completed').length;
   const SPIN_COST = 1000; // 1.000 Xu / lượt quay
-  const isDailyCompleted = user.dailyTasksCompleted >= DAILY_TASK_GOAL;
-  const freeSpinsAvailable = (user.luckyWheelFreeSpins || 0) + (isDailyCompleted ? 1 : 0);
-  const tasksRemaining = Math.max(0, DAILY_TASK_GOAL - user.dailyTasksCompleted);
+  const isDailyCompleted = isDailyChainCompleted;
+  const freeSpinsAvailable = Math.max(0, user.luckyWheelFreeSpins || 0);
+  const tasksRemaining = Math.max(0, DAILY_TASK_GOAL - dailyDoneCount);
   const canAffordWithCoins = user.avaliveCoins >= SPIN_COST;
 
   // Prize Definitions & Exact Target Angles
-  // 4 Quadrants:
-  // Index 0: 500 Xu (Top-Left) -> 45 deg
-  // Index 1: 1,000 Xu (Top-Right) -> 315 deg
-  // Index 2: 2,000 Xu (Bottom-Left) -> 135 deg
-  // Index 3: Gói 50 Follow (5.000 Xu) (Bottom-Right) -> 225 deg
+  // Index 0: 500 Xu (40%)
+  // Index 1: 1,000 Xu (35%)
+  // Index 2: 5,000 Xu (15%)  <-- Nâng từ 2.000 lên 5.000 Xu, xác suất 15%
+  // Index 3: Gói 50 Follow = 5.000 Xu (10%)
   const PRIZES = [
     { index: 0, text: '+500 Xu', targetAngle: 45, type: 'coins' as const, value: 500, odds: '40%' },
     { index: 1, text: '+1,000 Xu', targetAngle: 315, type: 'coins' as const, value: 1000, odds: '35%' },
-    { index: 2, text: '+2,000 Xu', targetAngle: 135, type: 'coins' as const, value: 2000, odds: '15%' },
+    { index: 2, text: '+5,000 Xu', targetAngle: 135, type: 'coins' as const, value: 5000, odds: '15%' },
     { index: 3, text: 'Gói 50 Follow (5.000 Xu)', targetAngle: 225, type: 'follow' as const, value: 5000, followers: 50, odds: '10%' },
   ];
 
@@ -126,19 +127,6 @@ export const LuckyWheelModal: React.FC = () => {
     showToast('🎉 Đã sao chép link giới thiệu! Tặng ngay +1 lượt quay may mắn miễn phí!');
   };
 
-  const handleSimulateFinishDailyTasks = () => {
-    const openTask = tasks.find(t => t.status === 'open') || tasks[0];
-    if (openTask) {
-      completeTask(openTask.id, {
-        followed: true,
-        liked: true,
-        commented: true,
-        shared: false
-      });
-    }
-    showToast(`✅ Đã hoàn thành thêm nhiệm vụ! Tiến độ hôm nay: ${Math.min(DAILY_TASK_GOAL, user.dailyTasksCompleted + 1)}/${DAILY_TASK_GOAL}`);
-  };
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-xl animate-in fade-in duration-200 overflow-y-auto">
       <div 
@@ -194,7 +182,7 @@ export const LuckyWheelModal: React.FC = () => {
               <div className="text-emerald-400 font-bold text-xs">
                 {freeSpinsAvailable > 0 ? `${freeSpinsAvailable} Lượt Free` : '0 Lượt (Làm đủ NV)'}
               </div>
-              <div className="text-[9px] text-slate-500">Tặng khi đủ 15 nv ngày</div>
+              <div className="text-[9px] text-slate-500">Mở khóa khi xong 100% chuỗi ngày</div>
             </div>
 
             <div className="p-2 rounded-xl bg-black/40 border border-white/5 space-y-0.5">
@@ -227,7 +215,7 @@ export const LuckyWheelModal: React.FC = () => {
               <div className="grid grid-cols-2 gap-1 text-slate-300">
                 <div>• 500 Xu: <span className="text-amber-400 font-bold">40%</span></div>
                 <div>• 1.000 Xu: <span className="text-emerald-400 font-bold">35%</span> (Hoàn vốn)</div>
-                <div>• 2.000 Xu: <span className="text-purple-400 font-bold">15%</span> (Lãi x2)</div>
+                <div>• 5.000 Xu: <span className="text-purple-400 font-bold">15%</span> (Thưởng lớn)</div>
                 <div>• Gói 50 Follow: <span className="text-neonGold font-bold">10%</span> (Jackpot)</div>
               </div>
               <p className="text-[9px] text-slate-400 leading-tight pt-1">
@@ -253,7 +241,7 @@ export const LuckyWheelModal: React.FC = () => {
               {isDailyCompleted ? 'ĐÃ HOÀN THÀNH NHIỆM VỤ HÔM NAY' : 'TIẾN ĐỘ NHẬN LƯỢT QUAY FREE'}
             </span>
             <span className="text-white">
-              {user.dailyTasksCompleted}/{DAILY_TASK_GOAL} NV
+              {dailyDoneCount}/{DAILY_TASK_GOAL} NV
             </span>
           </div>
 
@@ -265,21 +253,13 @@ export const LuckyWheelModal: React.FC = () => {
                   ? 'bg-gradient-to-r from-emerald-500 to-teal-400' 
                   : 'bg-gradient-to-r from-amber-500 to-orange-500'
               }`}
-              style={{ width: `${Math.min(100, (user.dailyTasksCompleted / DAILY_TASK_GOAL) * 100)}%` }}
+              style={{ width: `${Math.min(100, (dailyDoneCount / DAILY_TASK_GOAL) * 100)}%` }}
             />
           </div>
 
           {!isDailyCompleted ? (
-            <div className="flex items-center justify-between text-[11px] text-slate-400 pt-0.5">
-              <span>Thiếu {tasksRemaining} nv để nhận lượt Free (hoặc quay ngay bằng 1.000 Xu)</span>
-              <button
-                type="button"
-                onClick={handleSimulateFinishDailyTasks}
-                className="text-amber-400 hover:underline font-bold font-mono inline-flex items-center gap-1 cursor-pointer"
-              >
-                <span>Làm 1 nv</span>
-                <ArrowRight className="w-3 h-3" />
-              </button>
+            <div className="text-[11px] text-slate-400 pt-0.5">
+              <span>Cần hoàn thành thêm {tasksRemaining} nhiệm vụ trong chuỗi hôm nay để mở khóa Vòng Quay May Mắn.</span>
             </div>
           ) : (
             <p className="text-[11px] text-emerald-300 font-mono">
@@ -317,11 +297,11 @@ export const LuckyWheelModal: React.FC = () => {
                   <span className="text-[8px] text-emerald-300/80 font-normal">Hoàn vốn (35%)</span>
                 </div>
 
-                {/* Quadrant 3: Bottom-Left -> 2,000 Xu (Target 135 deg) */}
+                {/* Quadrant 3: Bottom-Left -> 5,000 Xu (Target 135 deg) */}
                 <div className="flex flex-col items-center justify-center p-2 bg-purple-500/15">
                   <Coins className="w-4 h-4 text-amber-300 mb-0.5" />
-                  <span>2,000 Xu</span>
-                  <span className="text-[8px] text-purple-300/80 font-normal">Lãi x2 (15%)</span>
+                  <span>5,000 Xu</span>
+                  <span className="text-[8px] text-purple-300/80 font-normal">Tỷ lệ 15%</span>
                 </div>
 
                 {/* Quadrant 4: Bottom-Right -> Gói 50 Follow (5.000 Xu) (Target 225 deg) */}
@@ -422,9 +402,9 @@ export const LuckyWheelModal: React.FC = () => {
             )}
           </button>
 
-          {/* Secondary Actions: Deposit if not enough coins + Share link for free spin */}
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            {!canAffordWithCoins && freeSpinsAvailable <= 0 ? (
+          {/* Secondary Actions */}
+          <div className="grid grid-cols-1 gap-2 pt-1">
+            {!canAffordWithCoins && freeSpinsAvailable <= 0 && (
               <button
                 onClick={() => {
                   closeLuckyWheel();
@@ -434,14 +414,6 @@ export const LuckyWheelModal: React.FC = () => {
               >
                 <CreditCard className="h-3.5 w-3.5" />
                 <span>Nạp Xu Ngay</span>
-              </button>
-            ) : (
-              <button
-                onClick={handleSimulateFinishDailyTasks}
-                className="py-2.5 px-3 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-mono flex items-center justify-center gap-1.5 transition-all border border-white/10 cursor-pointer"
-              >
-                <TrendingUp className="h-3.5 w-3.5 text-amber-400" />
-                <span>+1 NV Ngày ({user.dailyTasksCompleted}/15)</span>
               </button>
             )}
 

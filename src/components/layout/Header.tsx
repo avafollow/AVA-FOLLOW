@@ -63,6 +63,7 @@ export const Header: React.FC<HeaderProps> = ({
     openPolicy, 
     openFeedRunner, 
     openLuckyWheel, 
+    isDailyChainCompleted,
     tokenomics,
     logout,
     activeBroadcastNotification,
@@ -227,26 +228,28 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Center: Live Token Ticker & Quick Actions */}
         <div className="hidden md:flex items-center gap-2 lg:gap-3">
 
-          {/* Lucky Wheel Quick Button */}
-          <div className="flex items-center gap-1">
-            <button
-              onClick={openLuckyWheel}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500/20 to-orange-500/20 border border-amber-500/40 text-amber-300 text-xs font-bold hover:scale-105 transition-transform font-display"
-            >
-              <Gift className="w-3.5 h-3.5 text-amber-400" />
-              <span>Vòng Quay May Mắn</span>
-            </button>
-            <FeatureGuideTooltip 
-              title="Vòng Quay May Mắn Tri Ân Thành Viên"
-              description="Mỗi ngày đăng nhập hoặc hoàn thành nhiệm vụ xem video, người dùng được tặng lượt quay miễn phí trúng từ 500 Xu đến 100,000 Xu và Gói VIP."
-              steps={[
-                'Bấm vào nút Vòng Quay May Mắn.',
-                'Nhấn QUAY NGAY để nhận phần thưởng ngẫu nhiên.',
-                'Phần thưởng Xu hoặc Token sẽ cộng thẳng vào Ví Khả Dụng lập tức.'
-              ]}
-              size="xs"
-            />
-          </div>
+          {/* Lucky Wheel Quick Button (Chỉ hiển thị khi hoàn thành 100% chuỗi nhiệm vụ ngày) */}
+          {isDailyChainCompleted && (
+            <div className="flex items-center gap-1">
+              <button
+                onClick={openLuckyWheel}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500/20 to-orange-500/20 border border-amber-500/40 text-amber-300 text-xs font-bold hover:scale-105 transition-transform font-display cursor-pointer"
+              >
+                <Gift className="w-3.5 h-3.5 text-amber-400" />
+                <span>Vòng Quay May Mắn</span>
+              </button>
+              <FeatureGuideTooltip 
+                title="Vòng Quay May Mắn Tri Ân Thành Viên"
+                description="Mở khóa sau khi hoàn thành 100% chuỗi nhiệm vụ của ngày hôm nay. Cơ hội trúng thưởng lớn +5.000 Xu (15%) và Gói 50 Follow!"
+                steps={[
+                  'Hoàn thành 100% chuỗi nhiệm vụ trong ngày để mở khóa.',
+                  'Nhấn QUAY NGAY để nhận phần thưởng ngẫu nhiên.',
+                  'Phần thưởng Xu được cộng thẳng vào Ví Nhiệm Vụ lập tức.'
+                ]}
+                size="xs"
+              />
+            </div>
+          )}
 
           {/* Quick Create Campaign Button */}
           <div className="flex items-center gap-1">
@@ -310,61 +313,6 @@ export const Header: React.FC<HeaderProps> = ({
           >
             <Search className="h-4 w-4" />
           </button>
-
-          {/* Kênh Đa Nền Tảng Đã Kết Nối (Compact trên Mobile, Đầy Đủ trên Desktop) */}
-          <div className="flex items-center gap-1">
-            <button
-              onClick={openConnect}
-              className={`flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all shadow-sm group border cursor-pointer ${
-                user.tiktokConnected || user.youtubeConnected || user.facebookConnected ? (
-                  darkMode 
-                    ? 'bg-black/60 hover:bg-white/10 border-emerald-500/40 text-white hover:border-emerald-400' 
-                    : 'bg-emerald-50/80 hover:bg-emerald-100 border-emerald-200 text-slate-900'
-                ) : (
-                  'bg-gradient-to-r from-rose-600 via-pink-600 to-purple-600 hover:opacity-90 text-white border-rose-400/50'
-                )
-              }`}
-              title="Kết nối 1-chạm TikTok, Facebook & YouTube"
-            >
-              <div className="w-4 h-4 sm:w-5 sm:h-5 rounded-md sm:rounded-lg bg-black flex items-center justify-center text-rose-500 text-[10px] font-black shrink-0 shadow-sm ring-1 ring-white/15">
-                <svg className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-current" viewBox="0 0 24 24">
-                  <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 3 15.67 6.34 6.34 0 0 0 9.34 22a6.34 6.34 0 0 0 6.34-6.33V9.05a8.28 8.28 0 0 0 4.91 1.6v-3.46a4.8 4.8 0 0 1-1-.5z"/>
-                </svg>
-              </div>
-
-              {user.tiktokConnected || user.youtubeConnected || user.facebookConnected ? (
-                <div className="flex flex-col text-left leading-tight">
-                  <div className="flex items-center gap-1">
-                    <span className="font-mono font-black text-[11px] sm:text-xs text-white max-w-[68px] sm:max-w-[125px] truncate group-hover:text-emerald-300 transition-colors">
-                      {user.tiktokConnected || user.youtubeConnected || user.facebookConnected}
-                    </span>
-                    <CheckCircle2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-400 shrink-0" />
-                  </div>
-                  <div className="hidden sm:flex text-[9px] text-emerald-300 font-mono items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block" />
-                    <span>Đã kết nối 1-chạm</span>
-                  </div>
-                </div>
-              ) : (
-                <span className="whitespace-nowrap font-display text-[11px] sm:text-xs">
-                  <span className="sm:hidden">+ Kết Nối</span>
-                  <span className="hidden sm:inline">+ Kết Nối Kênh</span>
-                </span>
-              )}
-            </button>
-            <div className="hidden xl:block">
-              <FeatureGuideTooltip 
-                title="Kết Nối 1-Chạm Đa Nền Tảng"
-                description="Kết nối nhanh tài khoản TikTok, Facebook và YouTube chính chủ để nhận thưởng làm nhiệm vụ tự động."
-                steps={[
-                  'Bấm vào nút Kết Nối để mở bảng 1-chạm.',
-                  'Chọn TikTok, Facebook hoặc YouTube để đồng bộ tức thì.',
-                  'Tự động lưu trên điện thoại & máy tính.'
-                ]}
-                size="xs"
-              />
-            </div>
-          </div>
 
           {/* Coin Balance Pill (Compact on Mobile) */}
           <div className="flex items-center gap-1">

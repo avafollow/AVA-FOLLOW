@@ -70,6 +70,7 @@ export const HomeScreen: React.FC<{
     openFeedRunner, 
     openLiveRunner, 
     openLuckyWheel, 
+    isDailyChainCompleted,
     openPolicy,
     openShareModal,
     openConnect,
@@ -106,6 +107,11 @@ export const HomeScreen: React.FC<{
             </span>
           </div>
 
+          {(() => {
+            const isTtConnected = Boolean(user.tiktokConnected && user.tiktokConnected.trim() && user.tiktokConnected !== '@chưa_kết_nối' && user.tiktokConnected !== 'Chưa kết nối');
+            const isYtConnected = Boolean(user.youtubeConnected && user.youtubeConnected.trim() && user.youtubeConnected !== 'Chưa kết nối');
+            const isFbConnected = Boolean(user.facebookConnected && user.facebookConnected.trim() && user.facebookConnected !== 'Chưa kết nối');
+            return (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             {/* TikTok Chip */}
             <button
@@ -115,15 +121,16 @@ export const HomeScreen: React.FC<{
                 openConnect();
               }}
               className={`p-2.5 rounded-xl border text-left transition-all active:scale-[0.98] cursor-pointer flex items-center gap-2.5 min-w-0 ${
-                user.isTikTokVerified && user.tiktokConnected
+                isTtConnected
                   ? 'bg-emerald-950/35 border-emerald-500/40 hover:border-emerald-400'
                   : 'bg-black/60 border-rose-500/40 hover:border-rose-400'
               }`}
             >
-              {user.isTikTokVerified && user.tiktokConnected ? (
+              {isTtConnected ? (
                 <img
                   src={user.tiktokAvatar || getTikTokAvatar(user.tiktokConnected.replace(/^@+/, ''))}
                   alt="TikTok"
+                  referrerPolicy="no-referrer"
                   onError={(e) => {
                     (e.currentTarget as HTMLImageElement).src = `https://ui-avatars.com/api/?name=${encodeURIComponent(user.tiktokNickname || user.tiktokConnected || 'TT')}&background=010101&color=fff&bold=true`;
                   }}
@@ -135,16 +142,21 @@ export const HomeScreen: React.FC<{
                 </div>
               )}
               <div className="min-w-0 flex-1">
-                <div className="text-xs font-black text-white truncate">
-                  {user.isTikTokVerified && user.tiktokConnected
-                    ? (user.tiktokNickname || user.tiktokConnected)
-                    : 'TikTok'}
+                <div className="flex items-center gap-1">
+                  <span className="text-xs font-black text-white truncate">
+                    {isTtConnected
+                      ? (user.tiktokNickname || user.tiktokConnected)
+                      : 'TikTok'}
+                  </span>
+                  {isTtConnected && (
+                    <span className="px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-mono font-bold shrink-0">✓ Đã nối</span>
+                  )}
                 </div>
                 <div className={`text-[10px] font-mono truncate ${
-                  user.isTikTokVerified && user.tiktokConnected ? 'text-emerald-300' : 'text-rose-300'
+                  isTtConnected ? 'text-emerald-300' : 'text-rose-300'
                 }`}>
-                  {user.isTikTokVerified && user.tiktokConnected
-                    ? `${user.tiktokConnected} • ${(user.tiktokFollowers || 0).toLocaleString()} FL`
+                  {isTtConnected
+                    ? `${user.tiktokConnected} • ${(user.tiktokFollowers || 0).toLocaleString()} Follow`
                     : '⚡ Kết nối 1-chạm để làm NV TikTok'}
                 </div>
               </div>
@@ -158,15 +170,16 @@ export const HomeScreen: React.FC<{
                 openConnect();
               }}
               className={`p-2.5 rounded-xl border text-left transition-all active:scale-[0.98] cursor-pointer flex items-center gap-2.5 min-w-0 ${
-                user.isYoutubeVerified && user.youtubeConnected
+                isYtConnected
                   ? 'bg-emerald-950/35 border-emerald-500/40 hover:border-emerald-400'
                   : 'bg-red-950/30 border-red-500/40 hover:border-red-400'
               }`}
             >
-              {user.isYoutubeVerified && user.youtubeConnected ? (
+              {isYtConnected ? (
                 <img
-                  src={user.youtubeAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.youtubeChannelTitle || user.youtubeConnected)}&background=FF0000&color=fff&bold=true`}
+                  src={user.youtubeAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.youtubeChannelTitle || user.youtubeConnected || 'YT')}&background=FF0000&color=fff&bold=true`}
                   alt="YouTube"
+                  referrerPolicy="no-referrer"
                   onError={(e) => {
                     (e.currentTarget as HTMLImageElement).src = `https://ui-avatars.com/api/?name=${encodeURIComponent(user.youtubeChannelTitle || 'YT')}&background=FF0000&color=fff&bold=true`;
                   }}
@@ -178,16 +191,21 @@ export const HomeScreen: React.FC<{
                 </div>
               )}
               <div className="min-w-0 flex-1">
-                <div className="text-xs font-black text-white truncate">
-                  {user.isYoutubeVerified && user.youtubeConnected
-                    ? (user.youtubeChannelTitle || user.youtubeConnected)
-                    : 'YouTube'}
+                <div className="flex items-center gap-1">
+                  <span className="text-xs font-black text-white truncate">
+                    {isYtConnected
+                      ? (user.youtubeChannelTitle || user.youtubeConnected)
+                      : 'YouTube'}
+                  </span>
+                  {isYtConnected && (
+                    <span className="px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-mono font-bold shrink-0">✓ Đã nối</span>
+                  )}
                 </div>
                 <div className={`text-[10px] font-mono truncate ${
-                  user.isYoutubeVerified && user.youtubeConnected ? 'text-emerald-300' : 'text-red-300'
+                  isYtConnected ? 'text-emerald-300' : 'text-red-300'
                 }`}>
-                  {user.isYoutubeVerified && user.youtubeConnected
-                    ? `${user.youtubeConnected} • ${(user.youtubeSubscribers || 0).toLocaleString()} Sub`
+                  {isYtConnected
+                    ? `${user.youtubeConnected} • ${(user.youtubeSubscribers || 0).toLocaleString()} Subscribe`
                     : '⚡ Kết nối 1-chạm để làm NV YouTube'}
                 </div>
               </div>
@@ -201,15 +219,16 @@ export const HomeScreen: React.FC<{
                 openConnect();
               }}
               className={`p-2.5 rounded-xl border text-left transition-all active:scale-[0.98] cursor-pointer flex items-center gap-2.5 min-w-0 ${
-                user.isFacebookVerified && user.facebookConnected
+                isFbConnected
                   ? 'bg-emerald-950/35 border-emerald-500/40 hover:border-emerald-400'
                   : 'bg-blue-950/30 border-blue-500/40 hover:border-blue-400'
               }`}
             >
-              {user.isFacebookVerified && user.facebookConnected ? (
+              {isFbConnected ? (
                 <img
-                  src={user.facebookAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.facebookName || user.facebookConnected)}&background=1877F2&color=fff&bold=true`}
+                  src={user.facebookAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.facebookName || user.facebookConnected || 'FB')}&background=1877F2&color=fff&bold=true`}
                   alt="Facebook"
+                  referrerPolicy="no-referrer"
                   onError={(e) => {
                     (e.currentTarget as HTMLImageElement).src = `https://ui-avatars.com/api/?name=${encodeURIComponent(user.facebookName || 'FB')}&background=1877F2&color=fff&bold=true`;
                   }}
@@ -221,21 +240,28 @@ export const HomeScreen: React.FC<{
                 </div>
               )}
               <div className="min-w-0 flex-1">
-                <div className="text-xs font-black text-white truncate">
-                  {user.isFacebookVerified && user.facebookConnected
-                    ? (user.facebookName || user.facebookConnected)
-                    : 'Facebook'}
+                <div className="flex items-center gap-1">
+                  <span className="text-xs font-black text-white truncate">
+                    {isFbConnected
+                      ? (user.facebookName || user.facebookConnected)
+                      : 'Facebook'}
+                  </span>
+                  {isFbConnected && (
+                    <span className="px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-mono font-bold shrink-0">✓ Đã nối</span>
+                  )}
                 </div>
                 <div className={`text-[10px] font-mono truncate ${
-                  user.isFacebookVerified && user.facebookConnected ? 'text-emerald-300' : 'text-blue-300'
+                  isFbConnected ? 'text-emerald-300' : 'text-blue-300'
                 }`}>
-                  {user.isFacebookVerified && user.facebookConnected
-                    ? `fb.com/${user.facebookConnected} • ${(user.facebookFollowers || 0).toLocaleString()} FL`
+                  {isFbConnected
+                    ? `fb.com/${user.facebookConnected} • ${(user.facebookFollowers || 0).toLocaleString()} Follow`
                     : '⚡ Kết nối 1-chạm để làm NV Facebook'}
                 </div>
               </div>
             </button>
           </div>
+            );
+          })()}
         </div>
 
         {/* ========================================================================= */}
@@ -393,26 +419,28 @@ export const HomeScreen: React.FC<{
                   </div>
                 </button>
 
-                {/* Tab 7: Vòng Quay May Mắn */}
-                <button
-                  type="button"
-                  onClick={openLuckyWheel}
-                  className="p-3.5 rounded-2xl bg-gradient-to-br from-emerald-950/40 via-black to-[#0D111E] border border-emerald-500/40 hover:border-emerald-400 hover:scale-[1.03] active:scale-[0.98] transition-all text-left flex flex-col justify-between space-y-2 shadow-lg group cursor-pointer"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="p-2 rounded-xl bg-emerald-500/20 text-emerald-400 group-hover:bg-emerald-500 group-hover:text-black transition-all">
-                      <Gift className="w-4 h-4" />
+                {/* Tab 7: Vòng Quay May Mắn (Chỉ hiển thị khi đã hoàn thành 100% chuỗi nhiệm vụ ngày hôm nay) */}
+                {isDailyChainCompleted && (
+                  <button
+                    type="button"
+                    onClick={openLuckyWheel}
+                    className="p-3.5 rounded-2xl bg-gradient-to-br from-emerald-950/40 via-black to-[#0D111E] border border-emerald-500/40 hover:border-emerald-400 hover:scale-[1.03] active:scale-[0.98] transition-all text-left flex flex-col justify-between space-y-2 shadow-lg group cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="p-2 rounded-xl bg-emerald-500/20 text-emerald-400 group-hover:bg-emerald-500 group-hover:text-black transition-all">
+                        <Gift className="w-4 h-4" />
+                      </div>
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[9px] font-mono font-bold">Đã Mở Khóa</span>
                     </div>
-                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[9px] font-mono font-bold">100% Trúng</span>
-                  </div>
-                  <div>
-                    <div className="text-xs font-black text-white font-display group-hover:text-emerald-300 transition-colors">
-                      Vòng Quay
+                    <div>
+                      <div className="text-xs font-black text-white font-display group-hover:text-emerald-300 transition-colors">
+                        Vòng Quay
+                      </div>
+                      <div className="text-[10px] text-emerald-300 font-mono font-bold mt-0.5">Thưởng Tới 5.000 Xu</div>
+                      <div className="text-[9px] text-slate-400 line-clamp-1 mt-0.5">Quà chuỗi nhiệm vụ ngày</div>
                     </div>
-                    <div className="text-[10px] text-emerald-300 font-mono font-bold mt-0.5">Nổ Quà Tự Động</div>
-                    <div className="text-[9px] text-slate-400 line-clamp-1 mt-0.5">Nhận Xu &amp; Follow free</div>
-                  </div>
-                </button>
+                  </button>
+                )}
               </div>
             </div>
 

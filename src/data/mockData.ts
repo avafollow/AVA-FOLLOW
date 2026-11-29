@@ -90,7 +90,7 @@ export const USER_PROFILE_WALLET: UserProfileWallet = {
   completedTasksCount: 0,
   dailyTasksCompleted: 0,
   dailyTasksLimit: 100,
-  luckyWheelFreeSpins: 1,
+  luckyWheelFreeSpins: 0,
   createdCampaignsCount: 0,
   rankLevel: 'Đồng',
   kycStatus: 'unverified',

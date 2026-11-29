@@ -46,6 +46,7 @@ import { TokenSinkStrategyModal } from "../modals/TokenSinkStrategyModal";
 import { parseMediaUrl, getTikTokAvatar, getPlatformAvatar } from "../../data/videoSources";
 import { SmartMediaThumbnail } from "../common/SmartMediaThumbnail";
 import { validateRealAccountName, verifyPlatformAccountForTask } from "../../services/platformProfileSyncService";
+import { allocateTasksFairlyForMember } from "../../data/weeklyMissions";
 
 export const TasksScreen: React.FC<{ 
   darkMode: boolean; 
@@ -324,18 +325,23 @@ export const TasksScreen: React.FC<{
     livestream_viewers: 6
   };
 
-  const sortedPartnerTasks = [...filteredPartnerTasks].sort((a, b) => {
-    if (a.isBoosted && !b.isBoosted) return -1;
-    if (!a.isBoosted && b.isBoosted) return 1;
-    const orderA = TASK_TYPE_ORDER[a.type] || 99;
-    const orderB = TASK_TYPE_ORDER[b.type] || 99;
-    if (orderA !== orderB) return orderA - orderB;
-    if (a.isHot && !b.isHot) return -1;
-    if (!a.isHot && b.isHot) return 1;
-    if (a.isUrgent && !b.isUrgent) return -1;
-    if (!a.isUrgent && b.isUrgent) return 1;
-    return 0;
-  });
+  // Phân bổ công bằng danh sách nhiệm vụ theo từng thành viên mỗi ngày
+  const memberAllocKey = user.email || user.id || user.handle || 'guest';
+  const sortedPartnerTasks = allocateTasksFairlyForMember(
+    [...filteredPartnerTasks].sort((a, b) => {
+      if (a.isBoosted && !b.isBoosted) return -1;
+      if (!a.isBoosted && b.isBoosted) return 1;
+      const orderA = TASK_TYPE_ORDER[a.type] || 99;
+      const orderB = TASK_TYPE_ORDER[b.type] || 99;
+      if (orderA !== orderB) return orderA - orderB;
+      if (a.isHot && !b.isHot) return -1;
+      if (!a.isHot && b.isHot) return 1;
+      if (a.isUrgent && !b.isUrgent) return -1;
+      if (!a.isUrgent && b.isUrgent) return 1;
+      return 0;
+    }),
+    memberAllocKey
+  );
 
   // Filtered Livestream Rooms (Lọc theo đúng nền tảng & chỉ hiển thị phòng Live đang phát sóng)
   const filteredLiveTasks = livestreamTasks
@@ -549,8 +555,8 @@ export const TasksScreen: React.FC<{
     });
   };
 
-  // Unified all feed cards: CHỈ HIỂN THỊ 100% CHIẾN DỊCH THẬT ĐÃ TẠO & ĐANG CHẠY
-  const allUnifiedCards = deduplicateAndSortCards(createdFeedCards);
+  // Unified all feed cards: CHỈ HIỂN THỊ 100% CHIẾN DỊCH THẬT ĐÃ TẠO & PHÂN BỔ ĐỀU THEO NGÀY CHO TỪNG THÀNH VIÊN
+  const allUnifiedCards = allocateTasksFairlyForMember(deduplicateAndSortCards(createdFeedCards), memberAllocKey);
 
   // Counts for watch_feed categories
   const feedCountAll = allUnifiedCards.length;
@@ -996,12 +1002,24 @@ export const TasksScreen: React.FC<{
                   href={youtubeUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="w-8 h-8 rounded-xl bg-black border border-red-500/60 flex items-center justify-center text-red-500 shrink-0 p-1.5 shadow hover:scale-105 transition-transform cursor-pointer"
+                  className="w-8 h-8 rounded-xl bg-black border border-red-500/60 flex items-center justify-center text-red-500 shrink-0 overflow-hidden shadow hover:scale-105 transition-transform cursor-pointer"
                   title="Mở kênh YouTube"
                 >
-                  <svg className="w-full h-full fill-current" viewBox="0 0 24 24">
-                    <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
-                  </svg>
+                  {isYoutubeConnected && user.youtubeAvatar ? (
+                    <img
+                      src={user.youtubeAvatar}
+                      alt={user.youtubeChannelTitle || user.youtubeConnected}
+                      referrerPolicy="no-referrer"
+                      onError={(e) => {
+                        (e.currentTarget as HTMLImageElement).src = `https://ui-avatars.com/api/?name=${encodeURIComponent(user.youtubeChannelTitle || user.youtubeConnected || 'YT')}&background=FF0000&color=fff&bold=true`;
+                      }}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <svg className="w-5 h-5 fill-current p-0.5" viewBox="0 0 24 24">
+                      <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
+                    </svg>
+                  )}
                 </a>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5 flex-wrap">
@@ -1065,7 +1083,7 @@ export const TasksScreen: React.FC<{
                         className="text-xs font-black text-white hover:text-red-400 transition-colors truncate cursor-pointer max-w-[120px] sm:max-w-[150px]"
                         title={isYoutubeConnected ? `Mở ${youtubeUrl}` : 'Chưa kết nối'}
                       >
-                        {isYoutubeConnected ? user.youtubeConnected : "Chưa kết nối"}
+                        {isYoutubeConnected ? (user.youtubeChannelTitle || user.youtubeConnected) : "Chưa kết nối"}
                       </a>
                       {isYoutubeConnected && <CheckCircle2 className="w-3 h-3 text-red-400 shrink-0" />}
                       <span 

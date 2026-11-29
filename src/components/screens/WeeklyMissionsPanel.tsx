@@ -49,6 +49,8 @@ export const WeeklyMissionsPanel: React.FC<{ darkMode?: boolean }> = () => {
     showToast, 
     openDeposit, 
     openFeedRunner,
+    openLuckyWheel,
+    isDailyChainCompleted,
     userMissions,
     missionStreak,
     claimAllCategoryMissions,
@@ -527,18 +529,34 @@ export const WeeklyMissionsPanel: React.FC<{ darkMode?: boolean }> = () => {
                   </span>
                 </button>
               ) : isCurrentAllClaimed ? (
-                <div className="px-4 py-3 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-bold text-xs font-mono flex items-center justify-center gap-2">
-                  <Check className="w-4 h-4" />
-                  <span>
-                    {activeTab === 'daily'
-                      ? `✓ ĐÃ TẤT TOÁN TRỌN GÓI NGÀY (+${currentTierCfg.dailyEstimatedEarningsXu.toLocaleString()} XU)`
-                      : `✓ ĐÃ NHẬN TRỌN BỘ (+${currentPoolXu.toLocaleString()} XU & +${currentTierCfg.wheelSpinsBonus} LƯỢT QUAY)`}
-                  </span>
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                  <div className="px-4 py-3 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-bold text-xs font-mono flex items-center justify-center gap-2">
+                    <Check className="w-4 h-4" />
+                    <span>
+                      {activeTab === 'daily'
+                        ? `✓ ĐÃ TẤT TOÁN TRỌN GÓI NGÀY (+${currentTierCfg.dailyEstimatedEarningsXu.toLocaleString()} XU)`
+                        : `✓ ĐÃ NHẬN TRỌN BỘ (+${currentPoolXu.toLocaleString()} XU & +${currentTierCfg.wheelSpinsBonus} LƯỢT QUAY)`}
+                    </span>
+                  </div>
+                  {activeTab === 'daily' && isDailyChainCompleted && (
+                    <button
+                      type="button"
+                      onClick={openLuckyWheel}
+                      className="px-4 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-rose-500 hover:opacity-95 text-black font-black text-xs font-mono shadow-lg flex items-center justify-center gap-1.5 cursor-pointer animate-pulse"
+                    >
+                      <Gift className="w-4 h-4" />
+                      <span>🎡 MỞ VÒNG QUAY MAY MẮN (+5.000 XU)</span>
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div className="px-4 py-3 rounded-2xl bg-white/5 border border-white/10 text-slate-400 font-mono text-xs flex items-center justify-center gap-2 text-center">
                   <Lock className="w-4 h-4 text-slate-500" />
-                  <span>Chưa hoàn tất (Còn {currentCategoryMissions.length - currentDoneCount} nhiệm vụ)</span>
+                  <span>
+                    {activeTab === 'daily'
+                      ? `Chưa xong chuỗi ngày (Còn ${currentCategoryMissions.length - currentDoneCount} NV mới mở Vòng Quay)`
+                      : `Chưa hoàn tất (Còn ${currentCategoryMissions.length - currentDoneCount} nhiệm vụ)`}
+                  </span>
                 </div>
               )}
             </div>

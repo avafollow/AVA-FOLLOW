@@ -8,6 +8,7 @@ export const ZaloCommunityFloatingButton: React.FC = () => {
     showToast,
     isAuthenticated,
     openLuckyWheel,
+    isDailyChainCompleted,
     isAuthModalOpen,
     isConnectOpen,
     isFeedRunnerOpen,
@@ -178,20 +179,22 @@ export const ZaloCommunityFloatingButton: React.FC = () => {
                   <span>{isCopied ? 'Đã copy link nhóm' : 'Copy link nhóm Zalo'}</span>
                 </button>
 
-                <button
-                  onClick={() => {
-                    setIsOpenModal(false);
-                    if (!isAuthenticated && openAuthModal) {
-                      openAuthModal();
-                    } else if (openLuckyWheel) {
-                      openLuckyWheel();
-                    }
-                  }}
-                  className="flex-1 py-2.5 px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-xs font-mono font-bold flex items-center justify-center gap-1.5 border border-amber-500/30 transition-colors"
-                >
-                  <Coins className="w-3.5 h-3.5 text-amber-400" />
-                  <span>{isAuthenticated ? '🎁 Quay Vòng May Mắn' : 'Đăng ký nhận 5K Xu'}</span>
-                </button>
+                {(!isAuthenticated || isDailyChainCompleted) && (
+                  <button
+                    onClick={() => {
+                      setIsOpenModal(false);
+                      if (!isAuthenticated && openAuthModal) {
+                        openAuthModal();
+                      } else if (isDailyChainCompleted && openLuckyWheel) {
+                        openLuckyWheel();
+                      }
+                    }}
+                    className="flex-1 py-2.5 px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-xs font-mono font-bold flex items-center justify-center gap-1.5 border border-amber-500/30 transition-colors"
+                  >
+                    <Coins className="w-3.5 h-3.5 text-amber-400" />
+                    <span>{isAuthenticated ? '🎁 Quay Vòng May Mắn' : 'Đăng ký nhận 50K Xu'}</span>
+                  </button>
+                )}
               </div>
             </div>
 

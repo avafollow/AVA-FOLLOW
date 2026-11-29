@@ -267,6 +267,7 @@ interface TikTokAppContextType {
   closeLiveRunner: () => void;
 
   isLuckyWheelOpen: boolean;
+  isDailyChainCompleted: boolean;
   openLuckyWheel: () => void;
   closeLuckyWheel: () => void;
   spinLuckyWheel: () => { prizeText: string; coins: number };
@@ -365,11 +366,11 @@ interface TikTokAppContextType {
   endMarqueeItem: (id: string, reason?: 'livestream_ended' | 'campaign_completed' | 'user_ended') => void;
 
   checkInDaily: () => void;
-  connectTikTok: (handle: string, followers?: number, avatarUrl?: string) => void;
+  connectTikTok: (handle: string, followers?: number, avatarUrl?: string, nickname?: string) => void;
   disconnectTikTok: () => void;
   connectFacebook: (urlOrHandle: string, fbType?: 'personal' | 'fanpage' | 'group', followers?: number, avatarUrl?: string) => void;
   disconnectFacebook: () => void;
-  connectYoutube: (urlOrHandle: string, subscribers?: number, avatarUrl?: string) => void;
+  connectYoutube: (urlOrHandle: string, subscribers?: number, avatarUrl?: string, channelTitle?: string) => void;
   disconnectYoutube: () => void;
   deposit: (amountVND: number, method: string) => void;
   withdraw: (amountVND: number, bankInfo: BankAccountInfo) => boolean;
@@ -576,6 +577,7 @@ interface TikTokAppContextType {
 
 export interface StoredUserConnections {
   tiktokConnected: string;
+  tiktokNickname?: string;
   tiktokHandle?: string;
   tiktokProfileUrl?: string;
   tiktokFollowers: number;
@@ -583,6 +585,7 @@ export interface StoredUserConnections {
   isTikTokVerified: boolean;
 
   facebookConnected: string;
+  facebookName?: string;
   facebookProfileUrl?: string;
   facebookType?: 'personal' | 'fanpage' | 'group';
   facebookFollowers: number;
@@ -590,6 +593,7 @@ export interface StoredUserConnections {
   isFacebookVerified: boolean;
 
   youtubeConnected: string;
+  youtubeChannelTitle?: string;
   youtubeProfileUrl?: string;
   youtubeSubscribers: number;
   youtubeAvatar: string;
@@ -649,11 +653,13 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const effFbUrl = userConn?.facebookProfileUrl || parsed.facebookProfileUrl || (effFb ? (effFb.startsWith('http') ? effFb : `https://facebook.com/${effFb}`) : '');
 
         const savedYt = (typeof window !== 'undefined' ? localStorage.getItem('ava_youtube_connected') : null);
+        const savedYtTitle = (typeof window !== 'undefined' ? localStorage.getItem('ava_youtube_title') : null);
         const savedYtUrl = (typeof window !== 'undefined' ? localStorage.getItem('ava_youtube_url') : null);
         const savedYtSubs = (typeof window !== 'undefined' ? localStorage.getItem('ava_youtube_subs') : null);
         const effYt = userConn?.youtubeConnected !== undefined ? userConn.youtubeConnected : (savedYt !== null ? savedYt : (parsed.youtubeConnected || ''));
+        const effYtTitle = userConn?.youtubeChannelTitle || savedYtTitle || parsed.youtubeChannelTitle || effYt;
         const effYtSubs = userConn?.youtubeSubscribers !== undefined ? userConn.youtubeSubscribers : (savedYtSubs !== null ? (parseInt(savedYtSubs, 10) || 0) : (parsed.youtubeSubscribers || 0));
-        const effYtAvatar = userConn?.youtubeAvatar || (effYt ? `https://ui-avatars.com/api/?name=${encodeURIComponent(effYt.replace(/^@/, ''))}&background=FF0000&color=fff&bold=true` : (parsed.youtubeAvatar || ''));
+        const effYtAvatar = userConn?.youtubeAvatar || (effYt ? `https://ui-avatars.com/api/?name=${encodeURIComponent((effYtTitle || effYt).replace(/^@/, ''))}&background=FF0000&color=fff&bold=true` : (parsed.youtubeAvatar || ''));
         const effYtUrl = userConn?.youtubeProfileUrl || parsed.youtubeProfileUrl || savedYtUrl || (effYt ? (effYt.startsWith('http') ? effYt : `https://youtube.com/@${effYt.replace(/^@/, '')}`) : '');
 
         const cleanAvatar = (parsed.avatar && !parsed.avatar.includes('unsplash')) 
@@ -668,15 +674,18 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           email: savedEmail || parsed.email || '',
           avatar: cleanAvatar,
           tiktokConnected: effTiktok,
+          tiktokNickname: userConn?.tiktokNickname || parsed.tiktokNickname || effTiktok.replace(/^@/, ''),
           tiktokFollowers: effTiktokFollowers,
           tiktokAvatar: effTiktokAvatar,
           isTikTokVerified: Boolean(effTiktok),
           facebookConnected: effFb,
+          facebookName: userConn?.facebookName || parsed.facebookName || effFb,
           facebookFollowers: effFbFollowers,
           facebookAvatar: effFbAvatar,
           facebookProfileUrl: effFbUrl,
           isFacebookVerified: Boolean(effFb),
           youtubeConnected: effYt,
+          youtubeChannelTitle: effYtTitle,
           youtubeSubscribers: effYtSubs,
           youtubeAvatar: effYtAvatar,
           youtubeProfileUrl: effYtUrl,
@@ -701,8 +710,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const effFbUrl = userConn?.facebookProfileUrl || (effFb ? (effFb.startsWith('http') ? effFb : `https://facebook.com/${effFb}`) : '');
 
         const effYt = userConn?.youtubeConnected || '';
+        const effYtTitle = userConn?.youtubeChannelTitle || (typeof window !== 'undefined' ? localStorage.getItem('ava_youtube_title') : '') || effYt;
         const effYtSubs = userConn?.youtubeSubscribers || 0;
-        const effYtAvatar = userConn?.youtubeAvatar || (effYt ? `https://ui-avatars.com/api/?name=${encodeURIComponent(effYt.replace(/^@/, ''))}&background=FF0000&color=fff&bold=true` : '');
+        const effYtAvatar = userConn?.youtubeAvatar || (effYt ? `https://ui-avatars.com/api/?name=${encodeURIComponent((effYtTitle || effYt).replace(/^@/, ''))}&background=FF0000&color=fff&bold=true` : '');
         const effYtUrl = userConn?.youtubeProfileUrl || (effYt ? (effYt.startsWith('http') ? effYt : `https://youtube.com/@${effYt.replace(/^@/, '')}`) : '');
 
         const cleanAvatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(isAdmin ? 'Quoc Thien Admin' : savedEmail.split('@')[0])}&background=0284C7&color=fff&bold=true`;
@@ -715,15 +725,18 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           isAdmin,
           avatar: cleanAvatar,
           tiktokConnected: effTiktok,
+          tiktokNickname: userConn?.tiktokNickname || effTiktok.replace(/^@/, ''),
           tiktokFollowers: effTiktokFollowers,
           tiktokAvatar: effTiktokAvatar,
           isTikTokVerified: Boolean(effTiktok),
           facebookConnected: effFb,
+          facebookName: userConn?.facebookName || effFb,
           facebookFollowers: effFbFollowers,
           facebookAvatar: effFbAvatar,
           facebookProfileUrl: effFbUrl,
           isFacebookVerified: Boolean(effFb),
           youtubeConnected: effYt,
+          youtubeChannelTitle: effYtTitle,
           youtubeSubscribers: effYtSubs,
           youtubeAvatar: effYtAvatar,
           youtubeProfileUrl: effYtUrl,
@@ -2368,7 +2381,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const taskRewardTotal = tier.dailyTaskRewardTotal || 65000;
     const bundleClearBonus = tier.dailyBundleRewardXu || 35000;
 
-    const count = Math.max(5, Math.min(10, tier.dailyMissionsCount));
+    const count = Math.max(2, Math.min(12, tier.dailyMissionsCount));
     const basePerTask = Math.floor(taskRewardTotal / count);
     const remainder = taskRewardTotal - (basePerTask * count);
 
@@ -2453,9 +2466,14 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     try {
       if (typeof window !== 'undefined') {
         localStorage.setItem('avalive_user_missions', JSON.stringify(userMissions));
+        const uKey = (user?.email || '').toLowerCase().trim();
+        if (uKey && userMissions.length > 0) {
+          const todayKey = new Date().toISOString().split('T')[0];
+          localStorage.setItem(`avalive_user_missions_${uKey}_${todayKey}`, JSON.stringify(userMissions));
+        }
       }
     } catch {}
-  }, [userMissions]);
+  }, [userMissions, user?.email]);
 
   useEffect(() => {
     try {
@@ -2774,7 +2792,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setUserMissions(prev => prev.map(m => m.defId === defId ? { ...m, status: 'claimed' as const } : m));
 
     const reward = mission.rewardXu;
-    const newCoins = user.avaliveCoins + reward;
+    const curCross = user.crossFollowCoins ?? 0;
+    const curMission = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - curCross);
+    const nextMission = curMission + reward;
+    const newCoins = nextMission + curCross;
     const now = new Date();
     const exactTime = `${now.toLocaleDateString('vi-VN')} ${now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
 
@@ -2793,12 +2814,18 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       status: 'success'
     };
 
-    setUser(prev => ({
-      ...prev,
-      avaliveCoins: newCoins,
-      coinsValueVND: `${newCoins.toLocaleString()}đ`,
-      transactions: [newTx, ...prev.transactions]
-    }));
+    setUser(prev => {
+      const pCross = prev.crossFollowCoins ?? 0;
+      const pMission = (prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - pCross)) + reward;
+      const pTotal = pMission + pCross;
+      return {
+        ...prev,
+        avaliveCoins: pTotal,
+        missionCoins: pMission,
+        coinsValueVND: `${pMission.toLocaleString()}đ`,
+        transactions: [newTx, ...prev.transactions]
+      };
+    });
 
     setAnalytics(prev => ({
       ...prev,
@@ -2863,12 +2890,18 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       status: 'success'
     };
 
-    setUser(prev => ({
-      ...prev,
-      avaliveCoins: newCoins,
-      coinsValueVND: `${newCoins.toLocaleString()}đ`,
-      transactions: [newTx, ...prev.transactions]
-    }));
+    setUser(prev => {
+      const pCross = prev.crossFollowCoins ?? 0;
+      const pMission = (prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - pCross)) + totalPayout;
+      const pTotal = pMission + pCross;
+      return {
+        ...prev,
+        avaliveCoins: pTotal,
+        missionCoins: pMission,
+        coinsValueVND: `${pMission.toLocaleString()}đ`,
+        transactions: [newTx, ...prev.transactions]
+      };
+    });
 
     setAnalytics(prev => ({
       ...prev,
@@ -2956,13 +2989,19 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       status: 'success'
     };
 
-    setUser(prev => ({
-      ...prev,
-      avaliveCoins: newCoins,
-      coinsValueVND: `${newCoins.toLocaleString()}đ`,
-      luckyWheelFreeSpins: (prev.luckyWheelFreeSpins || 0) + spinsBonus,
-      transactions: [newTx, ...prev.transactions]
-    }));
+    setUser(prev => {
+      const pCross = prev.crossFollowCoins ?? 0;
+      const pMission = (prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - pCross)) + totalPayout;
+      const pTotal = pMission + pCross;
+      return {
+        ...prev,
+        avaliveCoins: pTotal,
+        missionCoins: pMission,
+        coinsValueVND: `${pMission.toLocaleString()}đ`,
+        luckyWheelFreeSpins: (prev.luckyWheelFreeSpins || 0) + spinsBonus,
+        transactions: [newTx, ...prev.transactions]
+      };
+    });
 
     setAnalytics(prev => ({
       ...prev,
@@ -3361,6 +3400,62 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   });
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
 
+  // Đồng bộ phân bổ nhiệm vụ theo cấp bậc từng thành viên & làm mới mỗi ngày (kể cả khi vừa đăng nhập lại hoặc thăng cấp)
+  useEffect(() => {
+    if (!isAuthenticated || !user?.email) return;
+    const uKey = user.email.toLowerCase().trim();
+    const todayKey = new Date().toISOString().split('T')[0];
+    const hasPaidPkg = !!(user.myOrders && user.myOrders.length > 0);
+    const tierCfg = getRankTierConfig(user.rankLevel);
+    const expectedDailyCount = tierCfg.dailyMissionsCount;
+
+    const currentDaily = userMissions.filter(m => m.category === 'daily');
+    const isSameDay = currentDaily.length > 0 && currentDaily[0]?.expiresAt?.startsWith(todayKey);
+    const isSameTierCount = currentDaily.length === expectedDailyCount;
+
+    if (userMissions.length === 0 || !isSameDay || !isSameTierCount) {
+      try {
+        const savedForUserToday = localStorage.getItem(`avalive_user_missions_${uKey}_${todayKey}`);
+        if (savedForUserToday) {
+          const parsedUserMissions: UserWeeklyMission[] = JSON.parse(savedForUserToday);
+          const parsedDaily = parsedUserMissions.filter(m => m.category === 'daily');
+          if (Array.isArray(parsedUserMissions) && parsedDaily.length === expectedDailyCount) {
+            setUserMissions(parsedUserMissions);
+            return;
+          }
+        }
+      } catch {}
+
+      const fresh = generateWeeklyMissions(
+        user.rankLevel,
+        uKey,
+        hasPaidPkg,
+        user.myOrders?.[0]?.category
+      );
+
+      const existingByDef = new Map(userMissions.map(m => [m.defId, m]));
+      const merged = fresh.map(m => {
+        const prevM = existingByDef.get(m.defId);
+        if (prevM && prevM.expiresAt?.startsWith(todayKey)) {
+          return {
+            ...m,
+            completedCount: Math.min(m.targetCount, prevM.completedCount || 0),
+            status: prevM.status,
+            subMilestones: prevM.subMilestones || m.subMilestones
+          };
+        }
+        return m;
+      });
+      setUserMissions(merged);
+    }
+  }, [isAuthenticated, user?.email, user?.rankLevel, user?.myOrders?.length]);
+
+  const isDailyChainCompleted = React.useMemo(() => {
+    if (!isAuthenticated) return false;
+    const dailyList = userMissions.filter(m => m.category === 'daily');
+    return dailyList.length > 0 && dailyList.every(m => m.completedCount >= m.targetCount || m.status === 'claimed' || m.status === 'completed');
+  }, [isAuthenticated, userMissions]);
+
   // Modal states
   const [runnerTask, setRunnerTask] = useState<TikTokTaskItem | null>(null);
   const [isRunnerOpen, setIsRunnerOpen] = useState(false);
@@ -3639,9 +3734,15 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const isLoggingOutRef = useRef(false);
 
   // Dọn phiên đăng nhập cục bộ trong 0ms — KHÔNG gọi supabase.auth.signOut() để tránh vòng lặp vô hạn SIGNED_OUT!
-  const clearLocalSessionState = () => {
+  const clearLocalSessionState = (explicitLogout = false) => {
     try {
+      const prevEmail = (localStorage.getItem('ava_user_email') || user?.email || '').toLowerCase().trim();
       localStorage.setItem('ava_logged_out', 'true');
+      if (explicitLogout && prevEmail) {
+        // Khi người dùng bấm Đăng Xuất thủ công: yêu cầu kết nối lại các kênh khi đăng nhập lại
+        localStorage.removeItem(`ava_connections_${prevEmail}`);
+        localStorage.setItem(`ava_require_reconnect_${prevEmail}`, 'true');
+      }
       [
         'tiktok_pro_auth',
         'ava_user_email',
@@ -3649,6 +3750,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         'ava_tiktok_connected',
         'ava_facebook_connected',
         'ava_youtube_connected',
+        'ava_youtube_title',
+        'ava_youtube_url',
+        'ava_youtube_subs',
         'ava_user_wallet',
         'ava_fb_saved_session',
         'ava_youtube_oauth_token',
@@ -3942,9 +4046,24 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const googleDisplayName = (meta.full_name || meta.name || (rawSessionEmail ? rawSessionEmail.split('@')[0] : 'Người Dùng')).trim();
         const googleAvatar = meta.avatar_url || meta.picture || '';
 
-        loginWithGoogle(bindEmail, true);
+        const existingConn = getConnectionsForUser(bindEmail);
+        let existingSavedProfile: Partial<UserProfileWallet> | null = null;
+        try {
+          const rawP = localStorage.getItem('ava_user_profile');
+          if (rawP) {
+            const parsedP = JSON.parse(rawP);
+            if (parsedP?.email && parsedP.email.toLowerCase().trim() === bindEmail) {
+              existingSavedProfile = parsedP;
+            }
+          }
+        } catch {}
 
-        // Cập nhật ngay Tên thật & Avatar thật từ Google
+        const alreadyAuthenticatedSameUser = Boolean(existingSavedProfile && !isExplicitSignIn && !isFreshOAuthReturn);
+        if (!alreadyAuthenticatedSameUser) {
+          loginWithGoogle(bindEmail, true);
+        }
+
+        // Cập nhật ngay Tên thật & Avatar thật từ Google (không ghi đè kênh YouTube đã kết nối!)
         setUser(prev => ({
           ...prev,
           name: prev.isAdmin ? prev.name : (googleDisplayName || prev.name),
@@ -3960,8 +4079,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           subs: number,
           videoCount = 0
         ) => {
+          try { localStorage.removeItem(`ava_require_reconnect_${bindEmail}`); } catch {}
           saveConnectionsForUser(bindEmail, {
             youtubeConnected: formattedYt,
+            youtubeChannelTitle: channelTitle,
             youtubeProfileUrl: ytProfileUrl,
             youtubeSubscribers: subs,
             youtubeAvatar: avatar,
@@ -3996,6 +4117,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             try {
               localStorage.setItem('ava_user_profile', JSON.stringify(next));
               localStorage.setItem('ava_youtube_connected', formattedYt);
+              localStorage.setItem('ava_youtube_title', channelTitle);
+              localStorage.setItem('ava_youtube_url', ytProfileUrl);
+              localStorage.setItem('ava_youtube_subs', String(subs));
             } catch {}
             syncUserProfileToSupabase(next);
             return next;
@@ -4014,8 +4138,16 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               : u
           )));
 
-          showToast(`✅ Đã đồng bộ Kênh YouTube thật: ${channelTitle} (${subs.toLocaleString()} Subscribe)`);
+          if (isExplicitSignIn || isFreshOAuthReturn) {
+            showToast(`✅ Đã đồng bộ Kênh YouTube thật: ${channelTitle} (${subs.toLocaleString()} Subscribe)`);
+          }
         };
+
+        // Nếu tài khoản đã kết nối YouTube rồi và đang giữ phiên hợp lệ -> tuyệt đối KHÔNG yêu cầu kết nối lại nữa!
+        const hasVerifiedYtAlready = Boolean(
+          (existingConn?.youtubeConnected && existingConn.youtubeConnected !== 'Chưa kết nối') ||
+          (existingSavedProfile?.youtubeConnected && existingSavedProfile.youtubeConnected !== 'Chưa kết nối')
+        );
 
         // KIỂM TRA CHÍNH XÁC KÊNH YOUTUBE THẬT TỪ GOOGLE OAUTH TOKEN (youtube.readonly)
         const tokenForYt = session.provider_token || localStorage.getItem('ava_youtube_oauth_token') || '';
@@ -4042,7 +4174,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           return false;
         };
 
-        if (tokenForYt) {
+        if (hasVerifiedYtAlready && !isExplicitYtConnect) {
+          // Đã kết nối rồi -> đảm bảo trạng thái isYoutubeVerified luôn bật & không bao giờ hỏi kết nối lại
+          setUser(prev => prev.youtubeConnected ? ({ ...prev, isYoutubeVerified: true }) : prev);
+        } else if (tokenForYt) {
           fetch('https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&mine=true', {
             headers: { Authorization: `Bearer ${tokenForYt}` }
           })
@@ -4073,8 +4208,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   );
                   return;
                 }
-                // HTTP 200 nhưng items rỗng -> Gmail này thật sự CHƯA tạo kênh YouTube!
-                if (isExplicitYtConnect) {
+                if (isExplicitYtConnect && !hasVerifiedYtAlready) {
                   try {
                     localStorage.setItem('ava_oauth_reopen_tab', 'youtube');
                     localStorage.setItem(
@@ -4085,8 +4219,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   setIsConnectOpen(true);
                   showToast('⚠️ Gmail này chưa có kênh YouTube! Vui lòng mở kênh YouTube thật trước khi kết nối.');
                 }
-              } else {
-                // Token cũ chưa có quyền youtube.readonly -> thử kiểm tra trực tiếp kênh thật của Gmail
+              } else if (!hasVerifiedYtAlready) {
                 const matched = await tryResolveYoutubeFallbackByGmail();
                 if (!matched && isExplicitYtConnect) {
                   try {
@@ -4101,12 +4234,14 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               }
             })
             .catch(async () => {
-              const matched = await tryResolveYoutubeFallbackByGmail();
-              if (!matched && isExplicitYtConnect) {
-                setIsConnectOpen(true);
+              if (!hasVerifiedYtAlready) {
+                const matched = await tryResolveYoutubeFallbackByGmail();
+                if (!matched && isExplicitYtConnect) {
+                  setIsConnectOpen(true);
+                }
               }
             });
-        } else {
+        } else if (!hasVerifiedYtAlready) {
           tryResolveYoutubeFallbackByGmail().then((matched) => {
             if (!matched && isExplicitYtConnect) {
               try {
@@ -4126,7 +4261,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           localStorage.removeItem('ava_oauth_linking_platform');
         } catch {}
 
-        showToast(`✅ Đã đăng nhập Google (${bindEmail}) thành công!`);
+        if (isExplicitSignIn || isFreshOAuthReturn) {
+          showToast(`✅ Đã đăng nhập Google (${bindEmail}) thành công!`);
+        }
         return;
       }
 
@@ -4523,8 +4660,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const ytUrl = ytMeta.channelUrl || probeYtUrl;
       const targetEmail = (isAuthenticated && user.email) ? user.email : `${cleanYt}@gmail.com`;
 
+      try { localStorage.removeItem(`ava_require_reconnect_${targetEmail.toLowerCase().trim()}`); } catch {}
       saveConnectionsForUser(targetEmail, {
         youtubeConnected: targetYt,
+        youtubeChannelTitle: ytTitle,
         youtubeProfileUrl: ytUrl,
         youtubeSubscribers: ytSubs,
         youtubeAvatar: ytAvatar,
@@ -4623,21 +4762,25 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const canRun = isAdmin || !!matchedAdminUser?.canRunAnyCampaign;
     const canFollow = isAdmin || !!matchedAdminUser?.canFollowCrossUnrestricted;
     const userEmailKey = targetEmail.toLowerCase().trim();
-    const storedConn = getConnectionsForUser(userEmailKey);
+    const requireReconnect = typeof window !== 'undefined' && localStorage.getItem(`ava_require_reconnect_${userEmailKey}`) === 'true';
+    const storedConn = requireReconnect ? null : getConnectionsForUser(userEmailKey);
 
-    const connectedTiktok = storedConn?.tiktokConnected !== undefined ? storedConn.tiktokConnected : (matchedAdminUser?.tiktokConnected || '');
-    const tiktokFollowers = storedConn?.tiktokFollowers !== undefined ? storedConn.tiktokFollowers : (matchedAdminUser?.tiktokFollowers || 0);
-    const tiktokAvatar = storedConn?.tiktokAvatar || (connectedTiktok ? `https://ui-avatars.com/api/?name=${encodeURIComponent(connectedTiktok.replace(/^@/, ''))}&background=010101&color=fff&bold=true` : (matchedAdminUser?.tiktokAvatar || ''));
+    const connectedTiktok = requireReconnect ? '' : (storedConn?.tiktokConnected !== undefined ? storedConn.tiktokConnected : (matchedAdminUser?.tiktokConnected || ''));
+    const tiktokNickname = requireReconnect ? '' : (storedConn?.tiktokNickname || connectedTiktok.replace(/^@/, ''));
+    const tiktokFollowers = requireReconnect ? 0 : (storedConn?.tiktokFollowers !== undefined ? storedConn.tiktokFollowers : (matchedAdminUser?.tiktokFollowers || 0));
+    const tiktokAvatar = requireReconnect ? '' : (storedConn?.tiktokAvatar || (connectedTiktok ? `https://ui-avatars.com/api/?name=${encodeURIComponent(connectedTiktok.replace(/^@/, ''))}&background=010101&color=fff&bold=true` : (matchedAdminUser?.tiktokAvatar || '')));
 
-    const connectedFacebook = storedConn?.facebookConnected !== undefined ? storedConn.facebookConnected : (matchedAdminUser?.facebookConnected || '');
-    const facebookFollowers = storedConn?.facebookFollowers !== undefined ? storedConn.facebookFollowers : (matchedAdminUser?.facebookFollowers || 0);
-    const facebookAvatar = storedConn?.facebookAvatar || (connectedFacebook ? `https://ui-avatars.com/api/?name=${encodeURIComponent(connectedFacebook)}&background=1877F2&color=fff&bold=true` : (matchedAdminUser?.facebookAvatar || ''));
-    const facebookProfileUrl = storedConn?.facebookProfileUrl || (connectedFacebook ? (connectedFacebook.startsWith('http') ? connectedFacebook : `https://facebook.com/${connectedFacebook}`) : '');
+    const connectedFacebook = requireReconnect ? '' : (storedConn?.facebookConnected !== undefined ? storedConn.facebookConnected : (matchedAdminUser?.facebookConnected || ''));
+    const facebookName = requireReconnect ? '' : (storedConn?.facebookName || connectedFacebook);
+    const facebookFollowers = requireReconnect ? 0 : (storedConn?.facebookFollowers !== undefined ? storedConn.facebookFollowers : (matchedAdminUser?.facebookFollowers || 0));
+    const facebookAvatar = requireReconnect ? '' : (storedConn?.facebookAvatar || (connectedFacebook ? `https://ui-avatars.com/api/?name=${encodeURIComponent(connectedFacebook)}&background=1877F2&color=fff&bold=true` : (matchedAdminUser?.facebookAvatar || '')));
+    const facebookProfileUrl = requireReconnect ? '' : (storedConn?.facebookProfileUrl || (connectedFacebook ? (connectedFacebook.startsWith('http') ? connectedFacebook : `https://facebook.com/${connectedFacebook}`) : ''));
 
-    const connectedYoutube = storedConn?.youtubeConnected !== undefined ? storedConn.youtubeConnected : (matchedAdminUser?.youtubeConnected || '');
-    const youtubeSubscribers = storedConn?.youtubeSubscribers !== undefined ? storedConn.youtubeSubscribers : (matchedAdminUser?.youtubeSubscribers || 0);
-    const youtubeAvatar = storedConn?.youtubeAvatar || (connectedYoutube ? `https://ui-avatars.com/api/?name=${encodeURIComponent(connectedYoutube.replace(/^@/, ''))}&background=FF0000&color=fff&bold=true` : (matchedAdminUser?.youtubeAvatar || ''));
-    const youtubeProfileUrl = storedConn?.youtubeProfileUrl || (connectedYoutube ? (connectedYoutube.startsWith('http') ? connectedYoutube : `https://youtube.com/@${connectedYoutube.replace(/^@/, '')}`) : '');
+    const connectedYoutube = requireReconnect ? '' : (storedConn?.youtubeConnected !== undefined ? storedConn.youtubeConnected : (matchedAdminUser?.youtubeConnected || ''));
+    const youtubeChannelTitle = requireReconnect ? '' : (storedConn?.youtubeChannelTitle || (matchedAdminUser as any)?.youtubeChannelTitle || connectedYoutube);
+    const youtubeSubscribers = requireReconnect ? 0 : (storedConn?.youtubeSubscribers !== undefined ? storedConn.youtubeSubscribers : (matchedAdminUser?.youtubeSubscribers || 0));
+    const youtubeAvatar = requireReconnect ? '' : (storedConn?.youtubeAvatar || (connectedYoutube ? `https://ui-avatars.com/api/?name=${encodeURIComponent((youtubeChannelTitle || connectedYoutube).replace(/^@/, ''))}&background=FF0000&color=fff&bold=true` : (matchedAdminUser?.youtubeAvatar || '')));
+    const youtubeProfileUrl = requireReconnect ? '' : (storedConn?.youtubeProfileUrl || (connectedYoutube ? (connectedYoutube.startsWith('http') ? connectedYoutube : `https://youtube.com/@${connectedYoutube.replace(/^@/, '')}`) : ''));
 
     const cleanDefault = { ...USER_PROFILE_WALLET };
 
@@ -4666,15 +4809,18 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       grantedCoinsTotal: matchedAdminUser?.grantedCoinsTotal || 0,
       grantedPackagesTotal: matchedAdminUser?.grantedPackagesTotal || (matchedAdminUser?.orders?.length || 0),
       tiktokConnected: connectedTiktok,
+      tiktokNickname: tiktokNickname,
       tiktokFollowers: tiktokFollowers,
       tiktokAvatar: tiktokAvatar,
       isTikTokVerified: !!connectedTiktok,
       facebookConnected: connectedFacebook,
+      facebookName: facebookName,
       facebookFollowers: facebookFollowers,
       facebookAvatar: facebookAvatar,
       facebookProfileUrl: facebookProfileUrl,
       isFacebookVerified: !!connectedFacebook,
       youtubeConnected: connectedYoutube,
+      youtubeChannelTitle: youtubeChannelTitle,
       youtubeSubscribers: youtubeSubscribers,
       youtubeAvatar: youtubeAvatar,
       youtubeProfileUrl: youtubeProfileUrl,
@@ -4823,21 +4969,25 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const cleanDefault = { ...USER_PROFILE_WALLET };
 
     const userEmailKey = cleanEmail.toLowerCase().trim();
-    const storedConn = getConnectionsForUser(userEmailKey);
+    const requireReconnect = typeof window !== 'undefined' && localStorage.getItem(`ava_require_reconnect_${userEmailKey}`) === 'true';
+    const storedConn = requireReconnect ? null : getConnectionsForUser(userEmailKey);
 
-    const effTiktok = formattedHandle || storedConn?.tiktokConnected || matchedAdminUser?.tiktokConnected || '';
-    const effTiktokFollowers = storedConn?.tiktokFollowers !== undefined ? storedConn.tiktokFollowers : (matchedAdminUser?.tiktokFollowers || 0);
-    const effTiktokAvatar = storedConn?.tiktokAvatar || (effTiktok ? `https://ui-avatars.com/api/?name=${encodeURIComponent(effTiktok.replace(/^@/, ''))}&background=010101&color=fff&bold=true` : (matchedAdminUser?.tiktokAvatar || ''));
+    const effTiktok = formattedHandle || (requireReconnect ? '' : (storedConn?.tiktokConnected || matchedAdminUser?.tiktokConnected || ''));
+    const effTiktokNick = requireReconnect ? '' : (storedConn?.tiktokNickname || effTiktok.replace(/^@/, ''));
+    const effTiktokFollowers = requireReconnect ? 0 : (storedConn?.tiktokFollowers !== undefined ? storedConn.tiktokFollowers : (matchedAdminUser?.tiktokFollowers || 0));
+    const effTiktokAvatar = requireReconnect ? '' : (storedConn?.tiktokAvatar || (effTiktok ? `https://ui-avatars.com/api/?name=${encodeURIComponent(effTiktok.replace(/^@/, ''))}&background=010101&color=fff&bold=true` : (matchedAdminUser?.tiktokAvatar || '')));
 
-    const effFb = storedConn?.facebookConnected !== undefined ? storedConn.facebookConnected : (matchedAdminUser?.facebookConnected || '');
-    const effFbFollowers = storedConn?.facebookFollowers !== undefined ? storedConn.facebookFollowers : (matchedAdminUser?.facebookFollowers || 0);
-    const effFbAvatar = storedConn?.facebookAvatar || (effFb ? `https://ui-avatars.com/api/?name=${encodeURIComponent(effFb)}&background=1877F2&color=fff&bold=true` : (matchedAdminUser?.facebookAvatar || ''));
-    const effFbUrl = storedConn?.facebookProfileUrl || (effFb ? (effFb.startsWith('http') ? effFb : `https://facebook.com/${effFb}`) : '');
+    const effFb = requireReconnect ? '' : (storedConn?.facebookConnected !== undefined ? storedConn.facebookConnected : (matchedAdminUser?.facebookConnected || ''));
+    const effFbName = requireReconnect ? '' : (storedConn?.facebookName || effFb);
+    const effFbFollowers = requireReconnect ? 0 : (storedConn?.facebookFollowers !== undefined ? storedConn.facebookFollowers : (matchedAdminUser?.facebookFollowers || 0));
+    const effFbAvatar = requireReconnect ? '' : (storedConn?.facebookAvatar || (effFb ? `https://ui-avatars.com/api/?name=${encodeURIComponent(effFb)}&background=1877F2&color=fff&bold=true` : (matchedAdminUser?.facebookAvatar || '')));
+    const effFbUrl = requireReconnect ? '' : (storedConn?.facebookProfileUrl || (effFb ? (effFb.startsWith('http') ? effFb : `https://facebook.com/${effFb}`) : ''));
 
-    const effYt = storedConn?.youtubeConnected !== undefined ? storedConn.youtubeConnected : (matchedAdminUser?.youtubeConnected || '');
-    const effYtSubs = storedConn?.youtubeSubscribers !== undefined ? storedConn.youtubeSubscribers : (matchedAdminUser?.youtubeSubscribers || 0);
-    const effYtAvatar = storedConn?.youtubeAvatar || (effYt ? `https://ui-avatars.com/api/?name=${encodeURIComponent(effYt.replace(/^@/, ''))}&background=FF0000&color=fff&bold=true` : (matchedAdminUser?.youtubeAvatar || ''));
-    const effYtUrl = storedConn?.youtubeProfileUrl || (effYt ? (effYt.startsWith('http') ? effYt : `https://youtube.com/@${effYt.replace(/^@/, '')}`) : '');
+    const effYt = requireReconnect ? '' : (storedConn?.youtubeConnected !== undefined ? storedConn.youtubeConnected : (matchedAdminUser?.youtubeConnected || ''));
+    const effYtTitle = requireReconnect ? '' : (storedConn?.youtubeChannelTitle || (matchedAdminUser as any)?.youtubeChannelTitle || effYt);
+    const effYtSubs = requireReconnect ? 0 : (storedConn?.youtubeSubscribers !== undefined ? storedConn.youtubeSubscribers : (matchedAdminUser?.youtubeSubscribers || 0));
+    const effYtAvatar = requireReconnect ? '' : (storedConn?.youtubeAvatar || (effYt ? `https://ui-avatars.com/api/?name=${encodeURIComponent((effYtTitle || effYt).replace(/^@/, ''))}&background=FF0000&color=fff&bold=true` : (matchedAdminUser?.youtubeAvatar || '')));
+    const effYtUrl = requireReconnect ? '' : (storedConn?.youtubeProfileUrl || (effYt ? (effYt.startsWith('http') ? effYt : `https://youtube.com/@${effYt.replace(/^@/, '')}`) : ''));
 
     const cleanUserAvatar = (matchedAdminUser?.avatar && !matchedAdminUser.avatar.includes('unsplash'))
       ? matchedAdminUser.avatar
@@ -4852,17 +5002,20 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       isAdmin: isAdmin,
       avatar: cleanUserAvatar,
       tiktokConnected: effTiktok,
+      tiktokNickname: effTiktokNick,
       tiktokHandle: effTiktok || `@${cleanEmail.split('@')[0]}`,
       tiktokProfileUrl: effTiktok ? `https://www.tiktok.com/${effTiktok}` : '',
       tiktokFollowers: effTiktokFollowers,
       tiktokAvatar: effTiktokAvatar,
       isTikTokVerified: !!effTiktok,
       facebookConnected: effFb,
+      facebookName: effFbName,
       facebookFollowers: effFbFollowers,
       facebookAvatar: effFbAvatar,
       facebookProfileUrl: effFbUrl,
       isFacebookVerified: !!effFb,
       youtubeConnected: effYt,
+      youtubeChannelTitle: effYtTitle,
       youtubeSubscribers: effYtSubs,
       youtubeAvatar: effYtAvatar,
       youtubeProfileUrl: effYtUrl,
@@ -5080,7 +5233,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const logout = () => {
     if (isLoggingOutRef.current) return;
     isLoggingOutRef.current = true;
-    clearLocalSessionState();
+    clearLocalSessionState(true);
     try {
       supabase.auth.signOut({ scope: 'local' }).catch(() => {});
       broadcastRealtimeEvent('USER_LOGGED_OUT', {});
@@ -5515,7 +5668,13 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setActiveLiveTask(null);
   };
 
-  const openLuckyWheel = () => setIsLuckyWheelOpen(true);
+  const openLuckyWheel = () => {
+    if (!isDailyChainCompleted) {
+      showToast('🔒 Vòng Quay May Mắn chỉ mở sau khi bạn hoàn thành 100% nguyên chuỗi nhiệm vụ của ngày hôm nay!');
+      return;
+    }
+    setIsLuckyWheelOpen(true);
+  };
   const closeLuckyWheel = () => setIsLuckyWheelOpen(false);
 
   const openConnect = () => setIsConnectOpen(true);
@@ -7269,7 +7428,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   // Trao quà nổ thưởng 100% tự động theo đúng tỷ lệ:
-  // 500 Xu (40%), 1.000 Xu (35%), 2.000 Xu (15%), Gói 50 Follow = 5.000 Xu (10%)
+  // 500 Xu (40%), 1.000 Xu (35%), 5.000 Xu (15%), Gói 50 Follow = 5.000 Xu (10%)
   const awardLuckyWheelPrize = (prizeIdx: number) => {
     const now = new Date();
     const exactTime = `${now.toLocaleDateString('vi-VN')} ${now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
@@ -7278,7 +7437,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       // Gói Follow: Tổng quà là 5.000 Xu, từ Xu đổi thành 50 Follower thật (100 Xu/follow)
       const prizeXu = 5000;
       const followGain = 50;
-      const newCoins = user.avaliveCoins + prizeXu;
+      const curCross = user.crossFollowCoins ?? 0;
+      const curMission = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - curCross);
+      const nextMission = curMission + prizeXu;
+      const newCoins = nextMission + curCross;
       const newFollowers = user.tiktokFollowers + followGain;
 
       const prizeTx: TransactionRecord = {
@@ -7296,13 +7458,18 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         status: 'success'
       };
 
-      setUser(prev => ({
-        ...prev,
-        avaliveCoins: newCoins,
-        coinsValueVND: `${newCoins.toLocaleString()}đ`,
-        tiktokFollowers: newFollowers,
-        transactions: [prizeTx, ...prev.transactions]
-      }));
+      setUser(prev => {
+        const pCross = prev.crossFollowCoins ?? 0;
+        const pMission = (prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - pCross)) + prizeXu;
+        return {
+          ...prev,
+          avaliveCoins: pMission + pCross,
+          missionCoins: pMission,
+          coinsValueVND: `${pMission.toLocaleString()}đ`,
+          tiktokFollowers: (prev.tiktokFollowers || 0) + followGain,
+          transactions: [prizeTx, ...prev.transactions]
+        };
+      });
 
       triggerFireworks({
         type: 'lucky_wheel',
@@ -7316,17 +7483,20 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       showToast('🎰 JACKPOT: Đã nổ quà +5.000 Xu và tự động quy đổi thành 50 Follower thật vào kênh!');
       return { prizeText: 'Gói 50 Follow (5.000 Xu)', coins: 5000, followers: 50, index: 3 };
     } else {
-      const prizeCoinsMap = [500, 1000, 2000];
+      const prizeCoinsMap = [500, 1000, 5000];
       const coinsWon = prizeCoinsMap[prizeIdx] || 500;
-      const newCoins = user.avaliveCoins + coinsWon;
+      const curCross = user.crossFollowCoins ?? 0;
+      const curMission = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - curCross);
+      const nextMission = curMission + coinsWon;
+      const newCoins = nextMission + curCross;
 
       const isBreakEven = coinsWon === 1000;
-      const isProfit = coinsWon === 2000;
+      const isProfit = coinsWon === 5000;
 
       const prizeTx: TransactionRecord = {
         id: `tx_wheel_${Date.now()}`,
         type: 'wheel',
-        title: `Trúng thưởng Vòng Quay May Mắn (+${coinsWon.toLocaleString()} Xu)${isBreakEven ? ' [Hoàn vốn 1.000 Xu]' : isProfit ? ' [Lãi x2 vốn]' : ''}`,
+        title: `Trúng thưởng Vòng Quay May Mắn (+${coinsWon.toLocaleString()} Xu)${isBreakEven ? ' [Hoàn vốn 1.000 Xu]' : isProfit ? ' [Thưởng Lớn 15%]' : ''}`,
         amount: `+${coinsWon.toLocaleString()} Xu`,
         isPositive: true,
         date: exactTime,
@@ -7338,21 +7508,26 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         status: 'success'
       };
 
-      setUser(prev => ({
-        ...prev,
-        avaliveCoins: newCoins,
-        coinsValueVND: `${newCoins.toLocaleString()}đ`,
-        transactions: [prizeTx, ...prev.transactions]
-      }));
+      setUser(prev => {
+        const pCross = prev.crossFollowCoins ?? 0;
+        const pMission = (prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - pCross)) + coinsWon;
+        return {
+          ...prev,
+          avaliveCoins: pMission + pCross,
+          missionCoins: pMission,
+          coinsValueVND: `${pMission.toLocaleString()}đ`,
+          transactions: [prizeTx, ...prev.transactions]
+        };
+      });
 
       triggerFireworks({
         type: 'lucky_wheel',
-        badge: isProfit ? '🔥 LÃI GẤP ĐÔI X2 • VÒNG QUAY MAY MẮN' : isBreakEven ? '⚡ HOÀN VỐN 100% • VÒNG QUAY MAY MẮN' : '🎉 NỔ QUÀ MAY MẮN TIKTOK',
+        badge: isProfit ? '🔥 THƯỞNG LỚN +5.000 XU (15%) • VÒNG QUAY MAY MẮN' : isBreakEven ? '⚡ HOÀN VỐN 100% • VÒNG QUAY MAY MẮN' : '🎉 NỔ QUÀ MAY MẮN',
         title: `NỔ QUÀ: +${coinsWon.toLocaleString()} XU!`,
         subtitle: `Số Xu thưởng +${coinsWon.toLocaleString()} Xu đã được hệ thống tự động cộng trực tiếp vào số dư ví của bạn!`,
         rewardText: `+${coinsWon.toLocaleString()} XU`,
         message: isProfit 
-          ? 'Quá may mắn! Bạn đã nhân đôi số Xu của mình chỉ sau một lượt quay may mắn.' 
+          ? 'Quá may mắn! Bạn đã trúng giải thưởng +5.000 Xu (tỷ lệ 15%) từ Vòng Quay May Mắn!' 
           : isBreakEven 
           ? 'Hoàn vốn 100%! Bạn bảo toàn nguyên vẹn số Xu và sẵn sàng cho lượt quay bùng nổ tiếp theo.'
           : 'Chúc mừng bạn đã nhận được quà tặng Xu tri ân từ hệ thống Vòng Quay May Mắn!'
@@ -7363,13 +7538,13 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   };
 
-  // Spin Lucky Wheel (Quà tặng sau khi hoàn thành nhiệm vụ mỗi ngày hoặc quay bằng Xu)
+  // Spin Lucky Wheel (Quà tặng sau khi hoàn thành nguyên chuỗi nhiệm vụ trong ngày)
   const spinLuckyWheel = () => {
     const rand = Math.random();
     let idx = 0;
     if (rand < 0.40) idx = 0;       // 500 Xu (40%)
     else if (rand < 0.75) idx = 1;  // 1,000 Xu (35%)
-    else if (rand < 0.90) idx = 2;  // 2,000 Xu (15%)
+    else if (rand < 0.90) idx = 2;  // 5,000 Xu (15%)
     else idx = 3;                   // Gói 50 Follow = 5,000 Xu (10%)
     const res = awardLuckyWheelPrize(idx);
     return { prizeText: res.prizeText, coins: res.coins };
@@ -7394,9 +7569,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   // Connect TikTok (Lưu danh sách tài khoản liên kết & hiển thị số liệu thật)
-  const connectTikTok = (handle: string, followers?: number, avatarUrl?: string) => {
+  const connectTikTok = (handle: string, followers?: number, avatarUrl?: string, nickname?: string) => {
     const cleanHandle = handle.startsWith('@') ? handle : `@${handle}`;
-    const userEmail = (user.email || '').toLowerCase();
+    const userEmail = (user.email || '').toLowerCase().trim();
+    try { if (userEmail) localStorage.removeItem(`ava_require_reconnect_${userEmail}`); } catch {}
 
     // Lưu kênh vào danh sách thiết bị mà không chặn hay khóa người dùng kết nối 1 chạm
     const currentList = ipAccountsMap[clientIp] || [];
@@ -7447,6 +7623,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     saveConnectionsForUser(userEmail, {
       tiktokConnected: cleanHandle,
+      tiktokNickname: nickname || cleanHandle.replace(/^@/, ''),
       tiktokHandle: cleanHandle,
       tiktokProfileUrl: finalProfileUrl,
       tiktokFollowers: followers !== undefined ? followers : (user.tiktokFollowers || 0),
@@ -7462,7 +7639,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       isTikTokVerified: true,
       tiktokFollowers: followers !== undefined ? followers : (user.tiktokFollowers || 0),
       tiktokAvatar: finalAvatar,
-      tiktokNickname: cleanHandle.replace(/^@/, ''),
+      tiktokNickname: nickname || cleanHandle.replace(/^@/, ''),
       tiktokLikes: user.tiktokLikes || 0,
       tiktokFollowingCount: user.tiktokFollowingCount || 0,
       tiktokBio: `Kênh TikTok chính chủ ${cleanHandle} đã xác thực trực tiếp trên AVA FOLLOW.`,
@@ -7688,12 +7865,14 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     saveConnectionsForUser(userEmail, {
       facebookConnected: clean,
+      facebookName: clean.replace(/[._]/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
       facebookProfileUrl: finalFbUrl,
       facebookType: fbType,
       facebookFollowers: followers !== undefined ? followers : (user.facebookFollowers || 0),
       facebookAvatar: finalFbAvatar,
       isFacebookVerified: true
     });
+    try { if (userEmail) localStorage.removeItem(`ava_require_reconnect_${userEmail}`); } catch {}
 
     const updatedUser: UserProfileWallet = {
       ...user,
@@ -7867,7 +8046,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   // Connect YouTube (Kênh YouTube — Kết nối 1 chạm không chặn rào cản)
-  const connectYoutube = (urlOrHandle: string, subscribers?: number, avatarUrl?: string) => {
+  const connectYoutube = (urlOrHandle: string, subscribers?: number, avatarUrl?: string, channelTitle?: string) => {
     const clean = (urlOrHandle || '')
       .replace(/^https?:\/\/(www\.|m\.)?youtube\.com\/(channel\/|c\/|user\/|@)?/i, '')
       .replace(/^https?:\/\/youtu\.be\//i, '')
@@ -7877,7 +8056,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       .trim();
 
     const formattedYt = clean ? `@${clean}` : `@${user.name?.replace(/\s+/g, '').toLowerCase() || 'youtube_channel'}`;
-    const userEmail = (user.email || '').toLowerCase();
+    const userEmail = (user.email || '').toLowerCase().trim();
+    try { if (userEmail) localStorage.removeItem(`ava_require_reconnect_${userEmail}`); } catch {}
 
     // Lưu danh sách kênh YouTube trên thiết bị không chặn giới hạn
     const ipYtKey = `ava_ip_yt_${clientIp}`;
@@ -7923,12 +8103,14 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const nextMissionYt = curMissionYt;
     const nextTotalYtCoins = nextMissionYt + nextCrossYt;
 
-    const finalYtAvatar = avatarUrl || user.youtubeAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(clean || 'YT')}&background=FF0000&color=fff&bold=true`;
+    const finalYtTitle = channelTitle?.trim() || (clean || 'Kênh YouTube').replace(/[._]/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+    const finalYtAvatar = avatarUrl || user.youtubeAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(finalYtTitle || clean || 'YT')}&background=FF0000&color=fff&bold=true`;
     const finalYtUrl = urlOrHandle && urlOrHandle.startsWith('http') ? urlOrHandle : `https://youtube.com/@${clean || 'channel'}`;
     const finalSubs = subscribers !== undefined ? subscribers : (user.youtubeSubscribers || 0);
 
     saveConnectionsForUser(userEmail, {
       youtubeConnected: formattedYt,
+      youtubeChannelTitle: finalYtTitle,
       youtubeProfileUrl: finalYtUrl,
       youtubeSubscribers: finalSubs,
       youtubeAvatar: finalYtAvatar,
@@ -7942,7 +8124,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       isYoutubeVerified: true,
       youtubeSubscribers: finalSubs,
       youtubeAvatar: finalYtAvatar,
-      youtubeChannelTitle: (clean || 'Kênh YouTube').replace(/[._]/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
+      youtubeChannelTitle: finalYtTitle,
       youtubeVideoCount: user.youtubeVideoCount || 0,
       youtubeDescription: `Kênh YouTube chính chủ ${formattedYt} đã xác thực trực tiếp trên AVA FOLLOW.`,
       youtubeLastSyncedAt: new Date().toISOString(),
@@ -7958,6 +8140,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     try {
       if (typeof window !== 'undefined') {
         localStorage.setItem('ava_youtube_connected', formattedYt);
+        localStorage.setItem('ava_youtube_title', finalYtTitle);
         localStorage.setItem('ava_youtube_url', finalYtUrl);
         localStorage.setItem('ava_youtube_subs', String(finalSubs));
         localStorage.setItem('ava_user_profile', JSON.stringify(updatedUser));
@@ -10949,6 +11132,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         switchActiveFacebookAccount,
         removeFacebookAccountFromIp,
         // Hệ Thống Nhiệm Vụ Sàn & Chuỗi Streak (Ngày - Tuần - Tháng)
+        isDailyChainCompleted,
         userMissions,
         missionStreak,
         recordMissionProgress,

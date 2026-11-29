@@ -21,7 +21,7 @@ import {
 import { useTikTokApp } from '../../context/TikTokAppContext';
 
 export const AnalyticsScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
-  const { analytics, checkInDaily, user, openWithdraw, openLuckyWheel, getUserLiveQuota } = useTikTokApp();
+  const { analytics, checkInDaily, user, openWithdraw, openLuckyWheel, getUserLiveQuota, isDailyChainCompleted } = useTikTokApp();
 
   const quota = getUserLiveQuota();
   const [workingHours, setWorkingHours] = useState<number>(2);
@@ -108,13 +108,15 @@ export const AnalyticsScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) =
           </div>
 
           <div className="flex items-center gap-2.5">
-            <button
-              onClick={openLuckyWheel}
-              className="px-4 py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-bold font-mono flex items-center gap-1.5 transition-all"
-            >
-              <Gift className="h-4 w-4 text-neonGold" />
-              <span>Vòng Quay May Mắn</span>
-            </button>
+            {isDailyChainCompleted && (
+              <button
+                onClick={openLuckyWheel}
+                className="px-4 py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-bold font-mono flex items-center gap-1.5 transition-all"
+              >
+                <Gift className="h-4 w-4 text-neonGold" />
+                <span>Vòng Quay May Mắn</span>
+              </button>
+            )}
             <button
               onClick={openWithdraw}
               className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold font-mono transition-all shadow-md"

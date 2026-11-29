@@ -391,6 +391,7 @@ async function resolveTikTok(targetUrl) {
 
   // 4. Official TikTok Live/User JSON API (/api-live/user/room) — returns exact 1080px avatarLarger, nickname & followerCount!
   let followerCount = 0;
+  let tiktokApiConfirmed = Boolean(channelName && channelAvatar);
   const cleanHandleForApi = (channelHandle || '').replace(/^@+/, '').trim();
   if (cleanHandleForApi) {
     try {
@@ -411,7 +412,8 @@ async function resolveTikTok(targetUrl) {
         if (st && typeof st.followerCount === 'number') {
           followerCount = st.followerCount;
         }
-        if (u) {
+        if (u && (u.uniqueId || u.nickname)) {
+          tiktokApiConfirmed = true;
           if (u.nickname) channelName = u.nickname;
           if (u.uniqueId) {
             channelHandle = `@${u.uniqueId}`;
@@ -425,20 +427,55 @@ async function resolveTikTok(targetUrl) {
     } catch {
       // Ignore
     }
+
+    // 5. Fallback: Fetch TikTok profile HTML to extract __UNIVERSAL_DATA_FOR_REHYDRATION__ real userInfo + followerCount
+    if (!tiktokApiConfirmed || !channelAvatar) {
+      try {
+        const profRes = await fetchWithTimeout(
+          `https://www.tiktok.com/@${encodeURIComponent(cleanHandleForApi)}`,
+          {
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+              'Accept-Language': 'vi-VN,vi;q=0.9,en;q=0.8'
+            }
+          },
+          6000
+        );
+        if (profRes.ok) {
+          const html = await profRes.text();
+          const uidMatch = html.match(/"uniqueId":"([^"]+)"/i);
+          const nickMatch = html.match(/"nickname":"([^"]+)"/i);
+          const avaMatch = html.match(/"avatarLarger":"([^"]+)"/i) || html.match(/"avatarMedium":"([^"]+)"/i);
+          const flMatch = html.match(/"followerCount":(\d+)/i);
+          if (uidMatch && uidMatch[1] && uidMatch[1].toLowerCase() === cleanHandleForApi.toLowerCase()) {
+            tiktokApiConfirmed = true;
+            channelHandle = `@${uidMatch[1]}`;
+            channelUrl = `https://www.tiktok.com/@${uidMatch[1]}`;
+            if (nickMatch && nickMatch[1]) channelName = decodeHtmlEntities(nickMatch[1]);
+            if (avaMatch && avaMatch[1]) channelAvatar = decodeHtmlEntities(avaMatch[1]);
+            if (flMatch && flMatch[1] && followerCount === 0) followerCount = parseInt(flMatch[1], 10) || 0;
+          }
+        }
+      } catch {
+        // Ignore
+      }
+    }
   }
 
   const cleanHandle = (channelHandle || '').replace(/^@+/, '');
-  const finalChannelName = channelName || (cleanHandle ? `@${cleanHandle}` : 'Kênh TikTok');
-  const finalHandle = channelHandle || '@tiktok_creator';
+  const hasRealChannel = Boolean(tiktokApiConfirmed && cleanHandle);
+  const finalChannelName = channelName || (cleanHandle ? `@${cleanHandle}` : '');
+  const finalHandle = cleanHandle ? `@${cleanHandle}` : '';
 
   return {
     success: true,
     platform: 'tiktok',
+    hasRealChannel,
     videoId: videoId || null,
     channelName: finalChannelName,
     channelHandle: finalHandle,
     channelUrl: channelUrl || finalUrl,
-    channelAvatar: channelAvatar || (cleanHandle ? `https://unavatar.io/tiktok/${encodeURIComponent(cleanHandle)}` : null),
+    channelAvatar: channelAvatar || null,
     followerCount: followerCount || 0,
     videoTitle: videoTitle || null,
     resolvedUrl: finalUrl
@@ -610,22 +647,23 @@ async function resolveFacebook(targetUrl) {
     }
   }
 
-  // Fallback avatar using Facebook Graph picture or unavatar/facebook (NEVER tiktok!)
-  if (!channelAvatar) {
-    if (ownerId) {
-      channelAvatar = `https://graph.facebook.com/${ownerId}/picture?type=large`;
-    } else if (channelHandle) {
-      const slug = channelHandle.replace(/^@+/, '');
-      channelAvatar = `https://unavatar.io/facebook/${encodeURIComponent(slug)}`;
-    }
+  const hasRealChannel = Boolean(
+    ownerId ||
+    (channelName && channelName !== 'Fanpage Facebook' && !/^(log in|đăng nhập|facebook)$/i.test(channelName))
+  );
+
+  // Fallback avatar using Facebook Graph picture (NEVER fabricate tiktok avatar!)
+  if (!channelAvatar && ownerId) {
+    channelAvatar = `https://graph.facebook.com/${ownerId}/picture?type=large`;
   }
 
-  const finalChannelName = channelName || (channelHandle ? channelHandle.replace(/^@+/, '') : 'Fanpage Facebook');
-  const finalHandle = channelHandle || (channelName ? `@${channelName.trim()}` : '@Facebook');
+  const finalChannelName = channelName || (channelHandle ? channelHandle.replace(/^@+/, '') : '');
+  const finalHandle = channelHandle || (channelName ? `@${channelName.trim()}` : '');
 
   return {
     success: true,
     platform: 'facebook',
+    hasRealChannel,
     channelName: finalChannelName,
     channelHandle: finalHandle,
     channelUrl: channelUrl || (ownerId ? `https://www.facebook.com/${ownerId}` : finalUrl),

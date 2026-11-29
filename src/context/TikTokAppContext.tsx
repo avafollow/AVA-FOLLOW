@@ -89,11 +89,12 @@ import {
   COMPREHENSIVE_GROWTH_PACKAGES, 
   PLATFORM_COMMISSION_DEFAULTS 
 } from '../data/growthPackages';
-import { getTikTokAvatar, getPlatformAvatar } from '../data/videoSources';
+import { getTikTokAvatar, getPlatformAvatar, resolveRealMediaChannelMeta } from '../data/videoSources';
 import { 
   fetchRealTikTokProfile, 
   fetchRealFacebookProfile, 
   fetchRealYouTubeProfile,
+  validateRealAccountName,
   recordMultiPlatformTaskAction,
   verifyPlatformAccountForTask
 } from '../services/platformProfileSyncService';
@@ -3348,6 +3349,36 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     });
   };
 
+  const isLoggingOutRef = useRef(false);
+
+  // Dọn phiên đăng nhập cục bộ trong 0ms — KHÔNG gọi supabase.auth.signOut() để tránh vòng lặp vô hạn SIGNED_OUT!
+  const clearLocalSessionState = () => {
+    try {
+      localStorage.setItem('ava_logged_out', 'true');
+      [
+        'tiktok_pro_auth',
+        'ava_user_email',
+        'ava_user_profile',
+        'ava_tiktok_connected',
+        'ava_facebook_connected',
+        'ava_youtube_connected',
+        'ava_user_wallet',
+        'ava_fb_saved_session',
+        'ava_youtube_oauth_token',
+        'ava_facebook_oauth_token',
+        'ava_tiktok_oauth_token',
+        'ava_oauth_linking_email',
+        'ava_oauth_linking_platform',
+        'ava_oauth_from_connect_modal'
+      ].forEach(k => localStorage.removeItem(k));
+    } catch {}
+    setIsAuthenticated(false);
+    setUser(EMPTY_GUEST_USER);
+    setUserCompletedActions({});
+    setUserNotifications([]);
+    setUserMissions([]);
+  };
+
   // Supabase Realtime Auth listener: auto-sync session if user logs in via Supabase OAuth redirect
   useEffect(() => {
     // Ghi nhận mã giới thiệu từ URL params (?ref=... hoặc ?refCode=...) & đồng bộ link ref động
@@ -3518,24 +3549,21 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       // 1. LƯU THÔNG TIN KẾT NỐI TRƯỚC KHI GỌI loginWithGoogle() để loginWithGoogle nạp sẵn dữ liệu mới (tránh ghi đè rỗng!)
       if (provider === 'facebook' || cachedLinkingPlatform === 'facebook') {
-        const fbName = (meta.full_name || meta.name || meta.user_name || (rawSessionEmail ? rawSessionEmail.split('@')[0] : `fb_${fbSub.slice(0, 8)}`)).trim();
-        const fbAvatar = meta.avatar_url || meta.picture || (fbSub ? `https://graph.facebook.com/${fbSub}/picture?type=large` : `https://ui-avatars.com/api/?name=${encodeURIComponent(fbName)}&background=1877F2&color=fff&bold=true`);
+        const rawFbName = (meta.full_name || meta.name || meta.user_name || '').trim();
+        const fbName = rawFbName || (rawSessionEmail ? rawSessionEmail.split('@')[0] : '');
+        // Không bao giờ chấp nhận nick ảo/demo hoặc không có tên thật từ Meta
+        if (!fbName || !validateRealAccountName(fbName).isValid) {
+          showToast('⚠️ Không thể xác minh tài khoản Facebook thật từ phiên đăng nhập này! Vui lòng đăng nhập đúng tài khoản Facebook thật đang sử dụng.');
+          return;
+        }
+        const fbAvatar = meta.avatar_url || meta.picture || (fbSub ? `https://graph.facebook.com/${fbSub}/picture?type=large` : '');
         const fbUrl = fbSub ? `https://www.facebook.com/${fbSub}` : `https://www.facebook.com/${encodeURIComponent(fbName)}`;
 
-        // Lưu phiên Facebook dài hạn trên thiết bị để lần sau kết nối 0ms KHÔNG hiện màn hình xác nhận ảnh số 1 nữa!
         try {
-          localStorage.setItem('ava_fb_saved_session', JSON.stringify({
-            userId: fbSub,
-            name: fbName,
-            avatar: fbAvatar,
-            profileUrl: fbUrl,
-            email: bindEmail,
-            savedAt: Date.now()
-          }));
           localStorage.setItem('ava_facebook_connected', fbName);
           if (shouldReopenModal) {
             localStorage.setItem('ava_oauth_reopen_tab', 'facebook');
-            localStorage.setItem('ava_oauth_reopen_msg', `✅ Đã kết nối trực tiếp Facebook chính chủ: ${fbName}`);
+            localStorage.setItem('ava_oauth_reopen_msg', `✅ Đã kết nối trực tiếp Facebook thật: ${fbName}`);
           }
         } catch {}
 
@@ -3551,7 +3579,6 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         loginWithGoogle(bindEmail, true);
 
         setUser(prev => {
-          // Tặng 50.000 Xu (= 50.000đ) duy nhất 1 lần vào Ví Follow Chéo nếu tài khoản mới chưa từng nhận
           const shouldGrant50k = !prev.isNewUserBonusClaimed && !isWelcomeBonusEverClaimed(bindEmail, fbName);
           if (shouldGrant50k) {
             recordPermanentBinding(bindEmail, fbName, true, false, prev.referredBy);
@@ -3563,6 +3590,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           const next: UserProfileWallet = {
             ...prev,
             email: prev.email || bindEmail,
+            name: fbName,
+            avatar: fbAvatar || prev.avatar,
             facebookConnected: fbName,
             facebookProfileUrl: fbUrl,
             facebookType: 'personal' as const,
@@ -3579,6 +3608,36 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           return next;
         });
 
+        // Gọi Meta Graph API thật lấy ảnh HD + Tên thật + Số bạn bè/follower thật nếu có provider_token
+        const fbToken = session.provider_token || localStorage.getItem('ava_facebook_oauth_token') || '';
+        if (fbToken) {
+          fetch(`https://graph.facebook.com/v19.0/me?fields=id,name,email,picture.type(large)&access_token=${encodeURIComponent(fbToken)}`)
+            .then(r => (r.ok ? r.json() : null))
+            .then(me => {
+              if (me && me.id && me.name) {
+                const realAvatar = me.picture?.data?.url || `https://graph.facebook.com/${me.id}/picture?type=large`;
+                const realUrl = `https://www.facebook.com/${me.id}`;
+                setUser(curr => {
+                  const upgraded: UserProfileWallet = {
+                    ...curr,
+                    name: me.name,
+                    avatar: realAvatar || curr.avatar,
+                    facebookName: me.name,
+                    facebookConnected: me.name,
+                    facebookAvatar: realAvatar || curr.facebookAvatar,
+                    facebookProfileUrl: realUrl,
+                    isFacebookVerified: true,
+                    facebookLastSyncedAt: new Date().toISOString()
+                  };
+                  try { localStorage.setItem('ava_user_profile', JSON.stringify(upgraded)); } catch {}
+                  syncUserProfileToSupabase(upgraded);
+                  return upgraded;
+                });
+              }
+            })
+            .catch(() => {});
+        }
+
         try {
           localStorage.removeItem('ava_oauth_linking_email');
           localStorage.removeItem('ava_oauth_linking_platform');
@@ -3594,108 +3653,185 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       if (provider === 'google' || cachedLinkingPlatform === 'youtube') {
         const googleDisplayName = (meta.full_name || meta.name || (rawSessionEmail ? rawSessionEmail.split('@')[0] : 'Người Dùng')).trim();
-        const fallbackAvatar = meta.avatar_url || meta.picture || `https://ui-avatars.com/api/?name=${encodeURIComponent(googleDisplayName)}&background=FF0000&color=fff&bold=true`;
+        const googleAvatar = meta.avatar_url || meta.picture || '';
 
         loginWithGoogle(bindEmail, true);
 
-        // QUAN TRỌNG: KHÔNG tự bịa kênh YouTube từ tên Gmail!
-        // Bắt buộc kiểm tra xem Gmail này ĐÃ MỞ KÊNH YOUTUBE THẬT CHƯA qua YouTube API:
+        // Cập nhật ngay Tên thật & Avatar thật từ Google
+        setUser(prev => ({
+          ...prev,
+          name: prev.isAdmin ? prev.name : (googleDisplayName || prev.name),
+          avatar: googleAvatar || prev.avatar
+        }));
+
+        // Hàm lưu & hiển thị Kênh YouTube THẬT (Tên kênh + Logo yt3 thật + Số Subscribe thật)
+        const applyVerifiedYouTubeChannel = (
+          channelTitle: string,
+          formattedYt: string,
+          ytProfileUrl: string,
+          avatar: string,
+          subs: number,
+          videoCount = 0
+        ) => {
+          saveConnectionsForUser(bindEmail, {
+            youtubeConnected: formattedYt,
+            youtubeProfileUrl: ytProfileUrl,
+            youtubeSubscribers: subs,
+            youtubeAvatar: avatar,
+            isYoutubeVerified: true
+          });
+
+          setUser(prev => {
+            const shouldGrant50k = !prev.isNewUserBonusClaimed && !isWelcomeBonusEverClaimed(bindEmail, formattedYt);
+            if (shouldGrant50k) {
+              recordPermanentBinding(bindEmail, formattedYt, true, false, prev.referredBy);
+            }
+            const addBonus = shouldGrant50k ? 50000 : 0;
+            const curCross = prev.crossFollowCoins ?? 0;
+            const curMission = prev.missionCoins ?? 0;
+            const nextCross = curCross + addBonus;
+            const next: UserProfileWallet = {
+              ...prev,
+              email: prev.email || bindEmail,
+              youtubeConnected: formattedYt,
+              youtubeProfileUrl: ytProfileUrl,
+              youtubeSubscribers: subs,
+              youtubeAvatar: avatar,
+              youtubeChannelTitle: channelTitle,
+              youtubeVideoCount: videoCount,
+              isYoutubeVerified: true,
+              isNewUserBonusClaimed: true,
+              crossFollowCoins: nextCross,
+              missionCoins: curMission,
+              avaliveCoins: curMission + nextCross,
+              youtubeLastSyncedAt: new Date().toISOString()
+            };
+            try {
+              localStorage.setItem('ava_user_profile', JSON.stringify(next));
+              localStorage.setItem('ava_youtube_connected', formattedYt);
+            } catch {}
+            syncUserProfileToSupabase(next);
+            return next;
+          });
+
+          setAdminUsers(prev => prev.map(u => (
+            (u.email && u.email.toLowerCase() === bindEmail.toLowerCase())
+              ? {
+                  ...u,
+                  youtubeConnected: formattedYt,
+                  youtubeChannelTitle: channelTitle,
+                  youtubeAvatar: avatar,
+                  youtubeSubscribers: subs,
+                  isYoutubeVerified: true
+                }
+              : u
+          )));
+
+          showToast(`✅ Đã đồng bộ Kênh YouTube thật: ${channelTitle} (${subs.toLocaleString()} Subscribe)`);
+        };
+
+        // KIỂM TRA CHÍNH XÁC KÊNH YOUTUBE THẬT TỪ GOOGLE OAUTH TOKEN (youtube.readonly)
         const tokenForYt = session.provider_token || localStorage.getItem('ava_youtube_oauth_token') || '';
         const isExplicitYtConnect = cachedLinkingPlatform === 'youtube';
+
+        const tryResolveYoutubeFallbackByGmail = async () => {
+          const emailPrefix = rawSessionEmail ? rawSessionEmail.split('@')[0].replace(/[^a-zA-Z0-9._-]/g, '') : '';
+          if (emailPrefix && emailPrefix.length >= 3) {
+            try {
+              const metaYt = await resolveRealMediaChannelMeta(`https://www.youtube.com/@${emailPrefix}`);
+              if (metaYt && metaYt.hasRealChannel && metaYt.channelAvatar && metaYt.channelName) {
+                const handle = metaYt.channelHandle || `@${emailPrefix}`;
+                applyVerifiedYouTubeChannel(
+                  metaYt.channelName,
+                  handle.startsWith('@') ? handle : `@${handle}`,
+                  metaYt.channelUrl || `https://www.youtube.com/${handle}`,
+                  metaYt.channelAvatar,
+                  metaYt.followerCount || 0
+                );
+                return true;
+              }
+            } catch {}
+          }
+          return false;
+        };
 
         if (tokenForYt) {
           fetch('https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&mine=true', {
             headers: { Authorization: `Bearer ${tokenForYt}` }
           })
-            .then(r => (r.ok ? r.json() : null))
-            .then(data => {
-              const ch = data?.items?.[0];
-              if (ch?.snippet && ch?.id) {
-                const rawHandle = (ch.snippet.customUrl || ch.snippet.title || ch.id).replace(/^@+/, '');
-                const formattedYt = `@${rawHandle}`;
-                const subs = parseInt(ch.statistics?.subscriberCount || '0', 10) || 0;
-                const avatar =
-                  ch.snippet.thumbnails?.high?.url ||
-                  ch.snippet.thumbnails?.medium?.url ||
-                  ch.snippet.thumbnails?.default?.url ||
-                  fallbackAvatar;
-                const ytProfileUrl = ch.snippet.customUrl
-                  ? `https://www.youtube.com/${ch.snippet.customUrl}`
-                  : `https://www.youtube.com/channel/${ch.id}`;
+            .then(async (r) => {
+              if (r.ok) {
+                const data = await r.json();
+                const ch = data?.items?.[0];
+                if (ch?.snippet && ch?.id) {
+                  const rawHandle = (ch.snippet.customUrl || ch.snippet.title || ch.id).replace(/^@+/, '');
+                  const formattedYt = `@${rawHandle}`;
+                  const subs = parseInt(ch.statistics?.subscriberCount || '0', 10) || 0;
+                  const avatar =
+                    ch.snippet.thumbnails?.high?.url ||
+                    ch.snippet.thumbnails?.medium?.url ||
+                    ch.snippet.thumbnails?.default?.url ||
+                    googleAvatar;
+                  const ytProfileUrl = ch.snippet.customUrl
+                    ? `https://www.youtube.com/${ch.snippet.customUrl}`
+                    : `https://www.youtube.com/channel/${ch.id}`;
 
-                saveConnectionsForUser(bindEmail, {
-                  youtubeConnected: formattedYt,
-                  youtubeProfileUrl: ytProfileUrl,
-                  youtubeSubscribers: subs,
-                  youtubeAvatar: avatar,
-                  isYoutubeVerified: true
-                });
-
-                setUser(prev => {
-                  const shouldGrant50k = !prev.isNewUserBonusClaimed && !isWelcomeBonusEverClaimed(bindEmail, formattedYt);
-                  if (shouldGrant50k) {
-                    recordPermanentBinding(bindEmail, formattedYt, true, false, prev.referredBy);
-                  }
-                  const addBonus = shouldGrant50k ? 50000 : 0;
-                  const curCross = prev.crossFollowCoins ?? 0;
-                  const curMission = prev.missionCoins ?? 0;
-                  const nextCross = curCross + addBonus;
-                  const next: UserProfileWallet = {
-                    ...prev,
-                    email: prev.email || bindEmail,
-                    youtubeConnected: formattedYt,
-                    youtubeProfileUrl: ytProfileUrl,
-                    youtubeSubscribers: subs,
-                    youtubeAvatar: avatar,
-                    youtubeChannelTitle: ch.snippet.title || rawHandle,
-                    youtubeVideoCount: parseInt(ch.statistics?.videoCount || '0', 10) || 0,
-                    isYoutubeVerified: true,
-                    isNewUserBonusClaimed: true,
-                    crossFollowCoins: nextCross,
-                    missionCoins: curMission,
-                    avaliveCoins: curMission + nextCross,
-                    youtubeLastSyncedAt: new Date().toISOString()
-                  };
-                  try {
-                    localStorage.setItem('ava_user_profile', JSON.stringify(next));
-                    localStorage.setItem('ava_youtube_connected', formattedYt);
-                  } catch {}
-                  return next;
-                });
-                showToast(`✅ Đã xác minh Kênh YouTube thật: ${ch.snippet.title} (${subs.toLocaleString()} Subscribers)`);
-              } else if (isExplicitYtConnect) {
-                try {
-                  localStorage.setItem('ava_oauth_reopen_tab', 'youtube');
-                  localStorage.setItem(
-                    'ava_oauth_reopen_msg',
-                    '⚠️ Gmail này chưa tạo kênh YouTube! Vui lòng mở kênh YouTube hoặc dán link kênh YouTube thật của bạn để xác minh.'
+                  applyVerifiedYouTubeChannel(
+                    ch.snippet.title || rawHandle,
+                    formattedYt,
+                    ytProfileUrl,
+                    avatar,
+                    subs,
+                    parseInt(ch.statistics?.videoCount || '0', 10) || 0
                   );
-                } catch {}
-                setIsConnectOpen(true);
-                showToast('⚠️ Gmail này chưa tạo kênh YouTube! Hãy tạo kênh YouTube hoặc dán link kênh YouTube thật của bạn.');
+                  return;
+                }
+                // HTTP 200 nhưng items rỗng -> Gmail này thật sự CHƯA tạo kênh YouTube!
+                if (isExplicitYtConnect) {
+                  try {
+                    localStorage.setItem('ava_oauth_reopen_tab', 'youtube');
+                    localStorage.setItem(
+                      'ava_oauth_reopen_msg',
+                      '⚠️ Tài khoản Gmail này CHƯA mở kênh YouTube! Hãy bấm tạo kênh YouTube thật hoặc dán link kênh YouTube đang hoạt động của bạn.'
+                    );
+                  } catch {}
+                  setIsConnectOpen(true);
+                  showToast('⚠️ Gmail này chưa có kênh YouTube! Vui lòng mở kênh YouTube thật trước khi kết nối.');
+                }
+              } else {
+                // Token cũ chưa có quyền youtube.readonly -> thử kiểm tra trực tiếp kênh thật của Gmail
+                const matched = await tryResolveYoutubeFallbackByGmail();
+                if (!matched && isExplicitYtConnect) {
+                  try {
+                    localStorage.setItem('ava_oauth_reopen_tab', 'youtube');
+                    localStorage.setItem(
+                      'ava_oauth_reopen_msg',
+                      '⚡ Đã đăng nhập Gmail! Bấm "Kết Nối 1-Chạm Google / YouTube" để cấp quyền đọc kênh hoặc dán link kênh YouTube thật của bạn để hiển thị Logo & Subscribe.'
+                    );
+                  } catch {}
+                  setIsConnectOpen(true);
+                }
               }
             })
-            .catch(() => {
-              if (isExplicitYtConnect) {
-                try {
-                  localStorage.setItem('ava_oauth_reopen_tab', 'youtube');
-                  localStorage.setItem(
-                    'ava_oauth_reopen_msg',
-                    '⚠️ Chưa tìm thấy kênh YouTube gắn với Gmail này. Vui lòng dán link kênh YouTube thật của bạn để hệ thống xác minh tên kênh, logo & số Subscribe!'
-                  );
-                } catch {}
+            .catch(async () => {
+              const matched = await tryResolveYoutubeFallbackByGmail();
+              if (!matched && isExplicitYtConnect) {
                 setIsConnectOpen(true);
               }
             });
-        } else if (isExplicitYtConnect) {
-          try {
-            localStorage.setItem('ava_oauth_reopen_tab', 'youtube');
-            localStorage.setItem(
-              'ava_oauth_reopen_msg',
-              '⚠️ Đã đăng nhập Gmail! Vui lòng dán link hoặc @handle kênh YouTube của bạn để hệ thống kiểm tra kênh tồn tại thật và đồng bộ Logo + Số Subscribe.'
-            );
-          } catch {}
-          setIsConnectOpen(true);
+        } else {
+          tryResolveYoutubeFallbackByGmail().then((matched) => {
+            if (!matched && isExplicitYtConnect) {
+              try {
+                localStorage.setItem('ava_oauth_reopen_tab', 'youtube');
+                localStorage.setItem(
+                  'ava_oauth_reopen_msg',
+                  '⚡ Đã đăng nhập Gmail! Vui lòng dán link kênh YouTube thật của bạn để hệ thống xác minh và hiển thị đầy đủ Tên kênh, Logo & Subscribe.'
+                );
+              } catch {}
+              setIsConnectOpen(true);
+            }
+          });
         }
 
         try {
@@ -3716,16 +3852,12 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     });
 
     // 2. Lắng nghe thay đổi trạng thái Auth từ Supabase
+    // QUAN TRỌNG: TUYỆT ĐỐI KHÔNG gọi logout() (gọi lại supabase.auth.signOut()) bên trong SIGNED_OUT gây vòng lặp vô hạn treo "Trang không phản hồi"!
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_IN' && session?.user) {
         syncOAuthSession(session, true);
       } else if (event === 'SIGNED_OUT') {
-        try {
-          localStorage.removeItem('ava_youtube_oauth_token');
-          localStorage.removeItem('ava_facebook_oauth_token');
-          localStorage.removeItem('ava_tiktok_oauth_token');
-        } catch {}
-        logout();
+        clearLocalSessionState();
       }
     });
 
@@ -3741,7 +3873,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         localStorage.setItem('ava_oauth_linking_platform', 'google');
       } catch {}
       showToast('⚡ Đang kết nối 1-chạm Google / YouTube...');
-      const { data, error } = await signInWithGoogleOAuth(false);
+      const { data, error } = await signInWithGoogleOAuth(true);
       if (error) {
         console.warn('Google OAuth error:', error);
         showToast(`⚠️ Không thể mở Google 1-chạm: ${error.message}`);
@@ -3768,44 +3900,57 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         } catch {}
         const { data, error } = await signInWithTikTokOAuth();
         if (!error && data?.url) {
-          showToast('⚡ Đang kết nối 1-chạm TikTok...');
+          showToast('⚡ Đang chuyển sang xác thực TikTok chính chủ...');
           window.location.href = data.url;
           return;
         }
-        // Nếu chưa có TikTok Client Key -> kiểm tra kênh TikTok đã lưu trên thiết bị để vào 1 chạm ngay!
         if (!customHandle) {
-          let rememberedHandle = '';
-          try {
-            rememberedHandle = (user.tiktokConnected || localStorage.getItem('ava_tiktok_connected') || '').trim();
-          } catch {}
-          if (rememberedHandle && rememberedHandle !== 'Chưa kết nối' && rememberedHandle !== '@chưa_kết_nối') {
-            customHandle = rememberedHandle;
+          showToast('⚡ Vui lòng nhập @ID hoặc dán link kênh TikTok THẬT của bạn để xác minh chính chủ!');
+          if (isAuthenticated) {
+            setIsConnectOpen(true);
           } else {
-            showToast('⚡ Nhập @username hoặc dán link kênh TikTok của bạn để kết nối 1 chạm ngay!');
-            if (isAuthenticated) {
-              setIsConnectOpen(true);
-            }
-            return;
+            setIsAuthModalOpen(true);
           }
+          return;
         }
       }
 
-      showToast('⚡ Đang đồng bộ kênh TikTok của bạn...');
       const cleanRaw = customHandle!
-        .replace(/^https?:\/\/(www\.)?tiktok\.com\/@?/i, '')
+        .replace(/^https?:\/\/(www\.|m\.)?tiktok\.com\/@?/i, '')
+        .replace(/\/(video|photo|live)\/.*$/i, '')
         .replace(/\?.*$/, '')
         .replace(/\/$/, '')
         .replace(/^@+/, '')
         .trim();
-      const targetHandle = `@${cleanRaw || 'tiktok_creator'}`;
-      const targetEmail = (isAuthenticated && user.email) ? user.email : `${cleanRaw || 'tiktok_creator'}@tiktok.avafollow.vn`;
 
-      const avatarFallback = getTikTokAvatar(cleanRaw || 'tiktok_creator');
+      const validCheck = validateRealAccountName(cleanRaw);
+      if (!cleanRaw || !validCheck.isValid) {
+        showToast(`❌ ${validCheck.reason || 'Không chấp nhận tài khoản ảo/demo! Vui lòng nhập @ID kênh TikTok thật.'}`);
+        return;
+      }
+
+      showToast('⚡ Đang xác minh kênh TikTok thật trực tiếp từ TikTok...');
+      const probeUrl = `https://www.tiktok.com/@${cleanRaw}`;
+      const meta = await resolveRealMediaChannelMeta(probeUrl);
+
+      if (!meta || meta.hasRealChannel === false || !meta.channelHandle) {
+        showToast(`❌ Không tìm thấy kênh TikTok thật "@${cleanRaw}"! Hệ thống nghiêm cấm tài khoản ảo/demo — vui lòng nhập đúng @ID TikTok chính chủ.`);
+        return;
+      }
+
+      const realHandle = meta.channelHandle.startsWith('@') ? meta.channelHandle : `@${meta.channelHandle}`;
+      const realClean = realHandle.replace(/^@+/, '');
+      const realNickname = meta.channelName || realClean;
+      const realAvatar = meta.channelAvatar || getTikTokAvatar(realClean);
+      const realFollowers = typeof meta.followerCount === 'number' && meta.followerCount > 0 ? meta.followerCount : 0;
+      const realProfileUrl = meta.channelUrl || `https://www.tiktok.com/@${realClean}`;
+      const targetEmail = (isAuthenticated && user.email) ? user.email : `${realClean.toLowerCase()}@tiktok.avafollow.vn`;
+
       saveConnectionsForUser(targetEmail, {
-        tiktokConnected: targetHandle,
-        tiktokProfileUrl: `https://www.tiktok.com/@${cleanRaw}`,
-        tiktokFollowers: user.tiktokFollowers || 0,
-        tiktokAvatar: avatarFallback,
+        tiktokConnected: realHandle,
+        tiktokProfileUrl: realProfileUrl,
+        tiktokFollowers: realFollowers,
+        tiktokAvatar: realAvatar,
         isTikTokVerified: true
       });
 
@@ -3813,19 +3958,49 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         loginWithGoogle(targetEmail, true);
       }
 
-      try {
-        const synced = await fetchRealTikTokProfile(targetHandle, user.tiktokFollowers || 0);
-        connectTikTok(synced.handle, synced.followers, synced.avatar);
-      } catch {
-        connectTikTok(targetHandle, user.tiktokFollowers || 0, avatarFallback);
-      }
+      // Cập nhật atomic (không gọi connectTikTok đọc closure cũ!)
+      setUser(prev => {
+        const shouldGrant50k = !prev.isNewUserBonusClaimed && !isWelcomeBonusEverClaimed(targetEmail, realHandle);
+        if (shouldGrant50k) {
+          recordPermanentBinding(targetEmail, realHandle, true, false, prev.referredBy);
+        }
+        const addBonus = shouldGrant50k ? 50000 : 0;
+        const curCross = prev.crossFollowCoins ?? 0;
+        const curMission = prev.missionCoins ?? 0;
+        const nextCross = curCross + addBonus;
+        const next: UserProfileWallet = {
+          ...prev,
+          email: prev.email || targetEmail,
+          name: prev.isAdmin ? prev.name : (realNickname || prev.name),
+          avatar: realAvatar || prev.avatar,
+          tiktokConnected: realHandle,
+          tiktokHandle: realHandle,
+          tiktokNickname: realNickname,
+          tiktokProfileUrl: realProfileUrl,
+          tiktokAvatar: realAvatar,
+          tiktokFollowers: realFollowers,
+          isTikTokVerified: true,
+          isNewUserBonusClaimed: true,
+          crossFollowCoins: nextCross,
+          missionCoins: curMission,
+          avaliveCoins: curMission + nextCross,
+          tiktokLastSyncedAt: new Date().toISOString()
+        };
+        try {
+          localStorage.setItem('ava_user_profile', JSON.stringify(next));
+          localStorage.setItem('ava_tiktok_connected', realHandle);
+        } catch {}
+        syncUserProfileToSupabase(next);
+        return next;
+      });
 
       setIsAuthModalOpen(false);
+      setIsConnectOpen(false);
       setIsAuthenticated(true);
-      showToast(`⚡ Đã kết nối 1-chạm TikTok: ${targetHandle}`);
+      showToast(`✅ Đã xác minh & kết nối TikTok thật: ${realNickname} (${realHandle})${realFollowers > 0 ? ` • ${realFollowers.toLocaleString()} Follower` : ''}`);
     } catch (err: any) {
       console.warn('TikTok OAuth exception:', err);
-      showToast('Không thể đồng bộ tài khoản TikTok. Vui lòng thử lại!');
+      showToast('Không thể xác minh tài khoản TikTok. Vui lòng thử lại!');
     }
   };
 
@@ -3834,58 +4009,78 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       try { localStorage.removeItem('ava_logged_out'); } catch {}
 
       if (forceOAuth || !customFb) {
-        // LỚP 1 (0ms — KHÔNG HIỆN ẢNH SỐ 1): Nếu thiết bị đã lưu phiên Facebook trước đó -> kết nối thẳng tức thì!
-        try {
-          const savedRaw = localStorage.getItem('ava_fb_saved_session');
-          if (savedRaw) {
-            const saved = JSON.parse(savedRaw);
-            if (saved && saved.name) {
-              const targetEmail = (isAuthenticated && user.email) ? user.email : (saved.email || `fb_${(saved.userId || saved.name).replace(/[^a-zA-Z0-9]/g, '').slice(0, 12)}@facebook.avafollow.vn`);
-              if (!isAuthenticated) {
-                loginWithGoogle(targetEmail, true);
-              }
-              connectFacebook(saved.name, 'personal', saved.followers || user.facebookFollowers || 0, saved.avatar || '');
-              setIsAuthModalOpen(false);
-              setIsAuthenticated(true);
-              showToast(`⚡ Kết nối trực tiếp Facebook tức thì: ${saved.name}`);
-              return;
-            }
-          }
-        } catch {}
-
-        // LỚP 2 (NGẦM 0 DIALOG — KHÔNG HIỆN ẢNH SỐ 1): Kiểm tra trực tiếp phiên Facebook đang đăng nhập sẵn trên trình duyệt qua Facebook JS SDK
+        // BƯỚC 1 (XÁC THỰC NGẦM FACEBOOK THẬT ĐANG ĐĂNG NHẬP TRÊN TRÌNH DUYỆT — 0 TÀI KHOẢN ẢO, 0 HỎI LẠI!)
         const silentFb = await checkFacebookSDKSilentSession();
-        if (silentFb.connected && silentFb.name) {
-          const fbUrl = silentFb.userId ? `https://www.facebook.com/${silentFb.userId}` : `https://www.facebook.com/${encodeURIComponent(silentFb.name)}`;
-          const targetEmail = (isAuthenticated && user.email) ? user.email : `fb_${(silentFb.userId || 'user').slice(0, 12)}@facebook.avafollow.vn`;
-          try {
-            localStorage.setItem('ava_fb_saved_session', JSON.stringify({
-              userId: silentFb.userId || '',
-              name: silentFb.name,
-              avatar: silentFb.avatar || '',
-              profileUrl: fbUrl,
-              email: targetEmail,
-              savedAt: Date.now()
-            }));
-          } catch {}
+        if (silentFb.connected && silentFb.userId && silentFb.name && validateRealAccountName(silentFb.name).isValid) {
+          const fbUrl = `https://www.facebook.com/${silentFb.userId}`;
+          const fbAvatar = silentFb.avatar || `https://graph.facebook.com/${silentFb.userId}/picture?type=large`;
+          const targetEmail = (isAuthenticated && user.email)
+            ? user.email
+            : (silentFb.email || `fb_${silentFb.userId}@facebook.avafollow.vn`);
+
+          saveConnectionsForUser(targetEmail, {
+            facebookConnected: silentFb.name,
+            facebookProfileUrl: fbUrl,
+            facebookType: 'personal',
+            facebookFollowers: user.facebookFollowers || 0,
+            facebookAvatar: fbAvatar,
+            isFacebookVerified: true
+          });
+
           if (!isAuthenticated) {
             loginWithGoogle(targetEmail, true);
           }
-          connectFacebook(silentFb.name, 'personal', user.facebookFollowers || 0, silentFb.avatar || '');
+
+          // Cập nhật atomic tránh closure cũ ghi đè user thành tài khoản ảo!
+          setUser(prev => {
+            const shouldGrant50k = !prev.isNewUserBonusClaimed && !isWelcomeBonusEverClaimed(targetEmail, silentFb.name!);
+            if (shouldGrant50k) {
+              recordPermanentBinding(targetEmail, silentFb.name!, true, false, prev.referredBy);
+            }
+            const addBonus = shouldGrant50k ? 50000 : 0;
+            const curCross = prev.crossFollowCoins ?? 0;
+            const curMission = prev.missionCoins ?? 0;
+            const nextCross = curCross + addBonus;
+            const next: UserProfileWallet = {
+              ...prev,
+              email: prev.email || targetEmail,
+              name: prev.isAdmin ? prev.name : silentFb.name!,
+              avatar: fbAvatar || prev.avatar,
+              facebookConnected: silentFb.name!,
+              facebookName: silentFb.name!,
+              facebookProfileUrl: fbUrl,
+              facebookType: 'personal' as const,
+              facebookAvatar: fbAvatar,
+              isFacebookVerified: true,
+              isNewUserBonusClaimed: true,
+              crossFollowCoins: nextCross,
+              missionCoins: curMission,
+              avaliveCoins: curMission + nextCross,
+              facebookLastSyncedAt: new Date().toISOString()
+            };
+            try {
+              localStorage.setItem('ava_user_profile', JSON.stringify(next));
+              localStorage.setItem('ava_facebook_connected', silentFb.name!);
+            } catch {}
+            syncUserProfileToSupabase(next);
+            return next;
+          });
+
           setIsAuthModalOpen(false);
+          setIsConnectOpen(false);
           setIsAuthenticated(true);
-          showToast(`⚡ Đã kết nối trực tiếp Facebook từ trình duyệt: ${silentFb.name}`);
+          showToast(`✅ Đã kết nối trực tiếp Facebook thật từ trình duyệt: ${silentFb.name}`);
           return;
         }
 
-        // LỚP 3 (Lần đầu tiên duy nhất nếu trình duyệt chưa có phiên Facebook nào)
+        // BƯỚC 2: Xác thực trực tiếp qua Meta Facebook OAuth thật (không dùng cache ảo/demo!)
         try {
           if (isAuthenticated && user.email) localStorage.setItem('ava_oauth_linking_email', user.email);
           localStorage.setItem('ava_oauth_linking_platform', 'facebook');
           if (isConnectOpen) localStorage.setItem('ava_oauth_from_connect_modal', 'true');
         } catch {}
 
-        showToast('⚡ Đang kết nối trực tiếp Facebook...');
+        showToast('⚡ Đang kết nối trực tiếp tài khoản Facebook thật của bạn...');
         const { data, error } = await signInWithFacebookOAuth(false);
         if (!error && data?.url) {
           window.location.href = data.url;
@@ -3899,28 +4094,85 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
 
       if (!customFb) return;
-      showToast('⚡ Đang đồng bộ tài khoản Facebook của bạn...');
       const cleanFb = customFb
-        .replace(/^https?:\/\/(www\.|m\.)?facebook\.com\//i, '')
+        .replace(/^https?:\/\/(www\.|m\.|mbasic\.)?facebook\.com\//i, '')
         .replace(/\?.*$/, '')
         .replace(/\/$/, '')
+        .replace(/^@+/, '')
         .trim();
+
+      const validFb = validateRealAccountName(cleanFb);
+      if (!cleanFb || !validFb.isValid) {
+        showToast(`❌ ${validFb.reason || 'Không chấp nhận tài khoản Facebook ảo/demo! Vui lòng dán link Facebook thật.'}`);
+        return;
+      }
+
+      showToast('⚡ Đang xác minh tài khoản Facebook thật...');
+      const probeFbUrl = customFb.startsWith('http') ? customFb : `https://www.facebook.com/${cleanFb}`;
+      const fbMeta = await resolveRealMediaChannelMeta(probeFbUrl);
+      if (!fbMeta || fbMeta.hasRealChannel === false) {
+        showToast(`❌ Không tìm thấy tài khoản Facebook thật "${cleanFb}"! Vui lòng bấm nút "Kết Nối 1-Chạm Facebook" để đăng nhập trực tiếp bằng nick Facebook thật của bạn.`);
+        return;
+      }
+
+      const realFbName = fbMeta.channelName || cleanFb;
+      const realFbAvatar = fbMeta.channelAvatar || '';
+      const realFbFollowers = typeof fbMeta.followerCount === 'number' ? fbMeta.followerCount : 0;
+      const realFbUrl = fbMeta.channelUrl || probeFbUrl;
       const targetEmail = (isAuthenticated && user.email) ? user.email : `${cleanFb.replace(/[^a-zA-Z0-9._-]/g, '_')}@facebook.avafollow.vn`;
+
+      saveConnectionsForUser(targetEmail, {
+        facebookConnected: realFbName,
+        facebookProfileUrl: realFbUrl,
+        facebookType: 'personal',
+        facebookFollowers: realFbFollowers,
+        facebookAvatar: realFbAvatar,
+        isFacebookVerified: true
+      });
 
       if (!isAuthenticated) {
         loginWithGoogle(targetEmail, true);
       }
 
-      try {
-        const synced = await fetchRealFacebookProfile(cleanFb, user.facebookFollowers || 0);
-        connectFacebook(synced.usernameOrId, 'personal', synced.followers, synced.avatar);
-      } catch {
-        connectFacebook(cleanFb, 'personal', user.facebookFollowers || 0, user.avatar || '');
-      }
+      setUser(prev => {
+        const shouldGrant50k = !prev.isNewUserBonusClaimed && !isWelcomeBonusEverClaimed(targetEmail, realFbName);
+        if (shouldGrant50k) {
+          recordPermanentBinding(targetEmail, realFbName, true, false, prev.referredBy);
+        }
+        const addBonus = shouldGrant50k ? 50000 : 0;
+        const curCross = prev.crossFollowCoins ?? 0;
+        const curMission = prev.missionCoins ?? 0;
+        const nextCross = curCross + addBonus;
+        const next: UserProfileWallet = {
+          ...prev,
+          email: prev.email || targetEmail,
+          name: prev.isAdmin ? prev.name : realFbName,
+          avatar: realFbAvatar || prev.avatar,
+          facebookConnected: realFbName,
+          facebookName: realFbName,
+          facebookProfileUrl: realFbUrl,
+          facebookType: 'personal' as const,
+          facebookAvatar: realFbAvatar,
+          facebookFollowers: realFbFollowers,
+          isFacebookVerified: true,
+          isNewUserBonusClaimed: true,
+          crossFollowCoins: nextCross,
+          missionCoins: curMission,
+          avaliveCoins: curMission + nextCross,
+          facebookLastSyncedAt: new Date().toISOString()
+        };
+        try {
+          localStorage.setItem('ava_user_profile', JSON.stringify(next));
+          localStorage.setItem('ava_facebook_connected', realFbName);
+        } catch {}
+        syncUserProfileToSupabase(next);
+        return next;
+      });
 
       setIsAuthModalOpen(false);
+      setIsConnectOpen(false);
       setIsAuthenticated(true);
-      showToast(`⚡ Đã kết nối 1-chạm Facebook: fb.com/${cleanFb}`);
+      showToast(`✅ Đã xác minh & kết nối Facebook thật: ${realFbName}`);
     } catch (err: any) {
       console.warn('Facebook OAuth exception:', err);
       showToast('Không thể kết nối Facebook. Vui lòng thử lại!');
@@ -3937,9 +4189,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           if (isConnectOpen) localStorage.setItem('ava_oauth_from_connect_modal', 'true');
         } catch {}
 
-        // Kết nối 1-chạm Google / YouTube chuẩn OpenID không xin scope nhạy cảm để tránh Google chặn bảo mật!
-        showToast('⚡ Đang kết nối 1-chạm Google / YouTube...');
-        const { data, error } = await signInWithGoogleOAuth(false);
+        showToast('⚡ Đang kết nối 1-chạm Google / YouTube (đồng bộ Logo & Subscribe thật)...');
+        const { data, error } = await signInWithGoogleOAuth(true);
         if (!error && data?.url) {
           window.location.href = data.url;
           return;
@@ -3952,7 +4203,6 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
 
       if (!customYt) return;
-      showToast('⚡ Đang đồng bộ Kênh YouTube của bạn...');
       const cleanYt = customYt
         .replace(/^https?:\/\/(www\.|m\.)?youtube\.com\/(channel\/|c\/|user\/|@)?/i, '')
         .replace(/^https?:\/\/youtu\.be\//i, '')
@@ -3960,23 +4210,80 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         .replace(/\/$/, '')
         .replace(/^@+/, '')
         .trim();
-      const targetYt = `@${cleanYt}`;
+
+      const validYt = validateRealAccountName(cleanYt);
+      if (!cleanYt || !validYt.isValid) {
+        showToast(`❌ ${validYt.reason || 'Không chấp nhận kênh YouTube ảo/demo!'}`);
+        return;
+      }
+
+      showToast('⚡ Đang kiểm tra Kênh YouTube thật...');
+      const probeYtUrl = customYt.startsWith('http')
+        ? customYt
+        : /^UC[a-zA-Z0-9_-]{20,}$/.test(cleanYt)
+          ? `https://www.youtube.com/channel/${cleanYt}`
+          : `https://www.youtube.com/@${cleanYt}`;
+      const ytMeta = await resolveRealMediaChannelMeta(probeYtUrl);
+      if (!ytMeta || ytMeta.hasRealChannel === false) {
+        showToast(`❌ Không tìm thấy kênh YouTube thật "${cleanYt}"! Hãy tạo kênh YouTube thật trước khi kết nối.`);
+        return;
+      }
+
+      const targetYt = ytMeta.channelHandle ? (ytMeta.channelHandle.startsWith('@') ? ytMeta.channelHandle : `@${ytMeta.channelHandle}`) : `@${cleanYt}`;
+      const ytTitle = ytMeta.channelName || cleanYt;
+      const ytAvatar = ytMeta.channelAvatar || '';
+      const ytSubs = typeof ytMeta.followerCount === 'number' ? ytMeta.followerCount : 0;
+      const ytUrl = ytMeta.channelUrl || probeYtUrl;
       const targetEmail = (isAuthenticated && user.email) ? user.email : `${cleanYt}@gmail.com`;
+
+      saveConnectionsForUser(targetEmail, {
+        youtubeConnected: targetYt,
+        youtubeProfileUrl: ytUrl,
+        youtubeSubscribers: ytSubs,
+        youtubeAvatar: ytAvatar,
+        isYoutubeVerified: true
+      });
 
       if (!isAuthenticated) {
         loginWithGoogle(targetEmail, true);
       }
 
-      try {
-        const synced = await fetchRealYouTubeProfile(cleanYt, user.youtubeSubscribers || 0);
-        connectYoutube(synced.handleOrId, synced.subscribers, synced.avatar);
-      } catch {
-        connectYoutube(cleanYt, user.youtubeSubscribers || 0, user.avatar || '');
-      }
+      setUser(prev => {
+        const shouldGrant50k = !prev.isNewUserBonusClaimed && !isWelcomeBonusEverClaimed(targetEmail, targetYt);
+        if (shouldGrant50k) {
+          recordPermanentBinding(targetEmail, targetYt, true, false, prev.referredBy);
+        }
+        const addBonus = shouldGrant50k ? 50000 : 0;
+        const curCross = prev.crossFollowCoins ?? 0;
+        const curMission = prev.missionCoins ?? 0;
+        const nextCross = curCross + addBonus;
+        const next: UserProfileWallet = {
+          ...prev,
+          email: prev.email || targetEmail,
+          youtubeConnected: targetYt,
+          youtubeChannelTitle: ytTitle,
+          youtubeProfileUrl: ytUrl,
+          youtubeAvatar: ytAvatar,
+          youtubeSubscribers: ytSubs,
+          isYoutubeVerified: true,
+          isNewUserBonusClaimed: true,
+          crossFollowCoins: nextCross,
+          missionCoins: curMission,
+          avaliveCoins: curMission + nextCross,
+          youtubeLastSyncedAt: new Date().toISOString()
+        };
+        try {
+          localStorage.setItem('ava_user_profile', JSON.stringify(next));
+          localStorage.setItem('ava_youtube_connected', targetYt);
+        } catch {}
+        syncUserProfileToSupabase(next);
+        return next;
+      });
 
       setIsAuthModalOpen(false);
+      setIsConnectOpen(false);
       setIsAuthenticated(true);
-      showToast(`⚡ Đã kết nối 1-chạm Kênh YouTube: ${targetYt}`);
+      showToast(`✅ Đã xác minh Kênh YouTube thật: ${ytTitle} (${ytSubs.toLocaleString()} Subscribe)`);
     } catch (err: any) {
       console.warn('YouTube OAuth exception:', err);
       showToast('Không thể kết nối Google/YouTube. Vui lòng thử lại!');
@@ -4450,23 +4757,16 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const logout = () => {
-    setIsAuthenticated(false);
+    if (isLoggingOutRef.current) return;
+    isLoggingOutRef.current = true;
+    clearLocalSessionState();
     try {
-      supabase.auth.signOut().catch(() => {});
-      localStorage.setItem('ava_logged_out', 'true');
-      localStorage.removeItem('tiktok_pro_auth');
-      localStorage.removeItem('ava_user_email');
-      localStorage.removeItem('ava_user_profile');
-      localStorage.removeItem('ava_tiktok_connected');
-      localStorage.removeItem('ava_facebook_connected');
-      localStorage.removeItem('ava_youtube_connected');
-      localStorage.removeItem('ava_user_wallet');
+      supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+      broadcastRealtimeEvent('USER_LOGGED_OUT', {});
     } catch {}
-    setUser(EMPTY_GUEST_USER);
-    setUserCompletedActions({});
-    setUserNotifications([]);
-    setUserMissions([]);
-    broadcastRealtimeEvent('USER_LOGGED_OUT', {});
+    setTimeout(() => {
+      isLoggingOutRef.current = false;
+    }, 500);
   };
 
   const updateCommissionSettings = (newSettings: Partial<PlatformCommissionSettings>) => {

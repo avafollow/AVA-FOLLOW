@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useTikTokApp } from '../../context/TikTokAppContext';
 import { getTikTokAvatar, resolveRealMediaChannelMeta } from '../../data/videoSources';
+import { validateRealAccountName } from '../../services/platformProfileSyncService';
 
 type PlatformTab = 'tiktok' | 'facebook' | 'youtube';
 
@@ -177,10 +178,24 @@ export const TikTokConnectModal: React.FC = () => {
           .replace(/\/$/, '')
           .replace(/^@+/, '')
           .trim();
-        const finalHandle = clean ? `@${clean}` : `@${(user.name || 'tiktok_user').replace(/\s+/g, '_').toLowerCase()}`;
-        const finalAvatar = resolvedAvatar || getTikTokAvatar(clean || finalHandle.replace(/^@/, ''));
+        const validTt = validateRealAccountName(clean);
+        if (!clean || !validTt.isValid) {
+          setErrorBanner({
+            message: validTt.reason || 'Nghiêm cấm tài khoản TikTok ảo/demo! Vui lòng nhập đúng @ID hoặc link kênh TikTok thật đang hoạt động.'
+          });
+          return;
+        }
+        if (resolvedHasRealChannel === false) {
+          setErrorBanner({
+            message: `Không tìm thấy kênh TikTok thật "@${clean}"! Vui lòng kiểm tra lại đúng @ID hoặc dán link trang cá nhân TikTok thật của bạn.`
+          });
+          showToast('❌ Không tìm thấy kênh TikTok thật! Không chấp nhận tài khoản ảo/demo.');
+          return;
+        }
+        const finalHandle = `@${clean}`;
+        const finalAvatar = resolvedAvatar || getTikTokAvatar(clean);
         connectTikTok(finalHandle, resolvedFollowers > 0 ? resolvedFollowers : (user.tiktokFollowers || 0), finalAvatar);
-        setSuccessBanner(`⚡ Đã kết nối TikTok ${resolvedName ? `${resolvedName} (${finalHandle})` : finalHandle}${resolvedFollowers > 0 ? ` • ${resolvedFollowers.toLocaleString()} Follower` : ''}!`);
+        setSuccessBanner(`⚡ Đã xác minh & kết nối TikTok thật ${resolvedName ? `${resolvedName} (${finalHandle})` : finalHandle}${resolvedFollowers > 0 ? ` • ${resolvedFollowers.toLocaleString()} Follower` : ''}!`);
       } else if (activeTab === 'facebook') {
         const clean = (resolvedHandle || raw)
           .replace(/^https?:\/\/(www\.|m\.|mbasic\.)?facebook\.com\//i, '')
@@ -188,12 +203,26 @@ export const TikTokConnectModal: React.FC = () => {
           .replace(/\/$/, '')
           .replace(/^@+/, '')
           .trim();
-        const finalFb = clean || raw;
+        const validFb = validateRealAccountName(clean);
+        if (!clean || !validFb.isValid) {
+          setErrorBanner({
+            message: validFb.reason || 'Nghiêm cấm tài khoản Facebook ảo/demo! Hãy bấm nút "Kết Nối 1-Chạm Facebook Ngay" để đăng nhập trực tiếp bằng nick Facebook thật.'
+          });
+          return;
+        }
+        if (resolvedHasRealChannel === false) {
+          setErrorBanner({
+            message: `Không tìm thấy tài khoản Facebook thật "${clean}"! Vui lòng bấm nút "⚡ Kết Nối 1-Chạm Facebook Ngay" ở trên để kết nối trực tiếp tài khoản Facebook thật đang dùng trên thiết bị.`
+          });
+          showToast('❌ Không tìm thấy tài khoản Facebook thật! Hãy bấm Kết Nối 1-Chạm Facebook.');
+          return;
+        }
+        const finalFb = resolvedName || clean;
         const finalAvatar =
           resolvedAvatar ||
-          `https://ui-avatars.com/api/?name=${encodeURIComponent(resolvedName || finalFb)}&background=1877F2&color=fff&bold=true`;
+          `https://ui-avatars.com/api/?name=${encodeURIComponent(finalFb)}&background=1877F2&color=fff&bold=true`;
         connectFacebook(finalFb, 'personal', resolvedFollowers > 0 ? resolvedFollowers : (user.facebookFollowers || 0), finalAvatar);
-        setSuccessBanner(`⚡ Đã kết nối Facebook ${resolvedName || `fb.com/${finalFb}`}${resolvedFollowers > 0 ? ` • ${resolvedFollowers.toLocaleString()} Follower` : ''}!`);
+        setSuccessBanner(`⚡ Đã xác minh & kết nối Facebook thật ${finalFb}${resolvedFollowers > 0 ? ` • ${resolvedFollowers.toLocaleString()} Follower` : ''}!`);
       } else if (activeTab === 'youtube') {
         // KIỂM TRA BẮT BUỘC: Phải có Kênh YouTube THẬT tồn tại mới cho phép kết nối!
         const isConfirmedRealYt =

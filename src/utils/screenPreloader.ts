@@ -30,7 +30,7 @@ export function preloadScreen(screenId: ScreenId): void {
   });
 }
 
-// Tự động nạp sẵn 5 tab cốt lõi trong lúc CPU rảnh sau khi mở app -> chuyển tab 0ms tức thì!
+// Tự động nạp sẵn 5 tab cốt lõi + LandingPage trong lúc CPU rảnh -> chuyển tab & đăng xuất 0ms tức thì!
 export function preloadCoreScreensIdle(): void {
   if (typeof window === 'undefined') return;
   const coreTabs: ScreenId[] = ['home', 'tasks', 'marketplace', 'affiliate', 'profile_wallet'];
@@ -44,4 +44,7 @@ export function preloadCoreScreensIdle(): void {
   coreTabs.forEach((tab, idx) => {
     schedule(() => preloadScreen(tab), 600 + idx * 350);
   });
+  schedule(() => {
+    import('../components/landing/LandingPage').catch(() => {});
+  }, 2400);
 }

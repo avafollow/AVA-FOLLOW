@@ -80,13 +80,12 @@ export const AuthModal: React.FC = () => {
       return;
     }
 
-    // Nếu thiết bị đã từng kết nối 1 kênh TikTok -> vào ngay 1 chạm!
+    // Nếu thiết bị đã từng kết nối 1 kênh TikTok -> xác minh trực tiếp kênh thật rồi vào ngay 1 chạm!
     if (rememberedTikTok && quickInputPlatform !== 'tiktok') {
       setLoadingPlatform('tiktok');
       try {
         await loginWithTikTokOAuth(rememberedTikTok, false);
         setLoadingPlatform(null);
-        closeAuthModal();
       } catch {
         setLoadingPlatform(null);
       }
@@ -104,7 +103,7 @@ export const AuthModal: React.FC = () => {
     if (!quickInputPlatform) return;
     const trimmed = quickInputValue.trim();
     if (!trimmed || trimmed === '@') {
-      setInputError('Vui lòng nhập @username hoặc dán đường link tài khoản của bạn!');
+      setInputError('Vui lòng nhập @username hoặc dán đường link tài khoản thật của bạn!');
       return;
     }
     setInputError('');
@@ -118,7 +117,6 @@ export const AuthModal: React.FC = () => {
         await loginWithYoutubeOAuth(trimmed, false);
       }
       setLoadingPlatform(null);
-      closeAuthModal();
     } catch (err) {
       console.warn('Quick connect exception:', err);
       setLoadingPlatform(null);

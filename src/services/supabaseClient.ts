@@ -296,17 +296,16 @@ export async function registerUserToSupabase(user: {
 /**
  * 6. KẾT NỐI ĐĂNG NHẬP OAUTH CÁC NỀN TẢNG QUA SUPABASE & DIRECT LOGIN
  */
-export async function signInWithGoogleOAuth(_includeYouTubeScopes = false) {
+export async function signInWithGoogleOAuth(_includeYouTubeScopes = true) {
   const redirectOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://avafollowpro.vercel.app';
   try {
-    // 1-Tap Google/YouTube OAuth chuẩn OpenID (email + profile):
-    // Không yêu cầu scope nhạy cảm (youtube.force-ssl) và không ép prompt='consent'
-    // để người dùng đã đăng nhập Google trên điện thoại/máy tính kết nối 1 chạm tức thì,
-    // không bị Google hiện màn hình cảnh báo chặn bảo mật.
+    // 1-Tap Google/YouTube OAuth kèm quyền CHỈ ĐỌC youtube.readonly (KHÔNG dùng youtube.force-ssl hay prompt='consent')
+    // để tự động lấy chính xác Tên kênh YouTube thật, Logo kênh thật và Số lượng Subscribe thật của Gmail đó!
     const res = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
         redirectTo: redirectOrigin,
+        scopes: 'https://www.googleapis.com/auth/youtube.readonly'
       }
     });
     return res;
@@ -333,13 +332,13 @@ export async function signInWithTikTokOAuth() {
 export async function signInWithFacebookOAuth(_includeEngagementScopes = false) {
   const redirectOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://avafollowpro.vercel.app';
   try {
-    // Chỉ dùng quyền cơ bản public_profile đã được Meta duyệt sẵn mặc định
-    // để đăng nhập 1 chạm mượt mà trên mọi điện thoại & máy tính, không bị Meta chặn quyền bảo mật.
+    // Xác thực trực tiếp tài khoản Facebook THẬT qua Meta OAuth (public_profile, email)
+    // để lấy đúng Tên thật, Ảnh đại diện thật và ID tài khoản Facebook thật đang dùng!
     const res = await supabase.auth.signInWithOAuth({
       provider: 'facebook',
       options: {
         redirectTo: redirectOrigin,
-        scopes: 'public_profile'
+        scopes: 'public_profile,email'
       }
     });
     return res;
@@ -401,6 +400,7 @@ export async function checkFacebookSDKSilentSession(): Promise<{
   accessToken?: string;
   userId?: string;
   name?: string;
+  email?: string;
   avatar?: string;
 }> {
   const FB = await ensureFacebookSDKLoaded();
@@ -438,15 +438,19 @@ export async function checkFacebookSDKSilentSession(): Promise<{
           try {
             localStorage.setItem('ava_facebook_oauth_token', accessToken);
           } catch {}
-          FB.api('/me', { fields: 'id,name,picture.type(large)' }, (me: any) => {
+          FB.api('/me', { fields: 'id,name,email,picture.type(large)' }, (me: any) => {
             clearTimeout(timer);
-            const name = me?.name || userId || 'Facebook User';
-            const avatar = me?.picture?.data?.url || (userId ? `https://graph.facebook.com/${userId}/picture?type=large` : '');
+            if (!me || me.error || !me.id || !me.name) {
+              finish({ connected: false });
+              return;
+            }
+            const avatar = me?.picture?.data?.url || `https://graph.facebook.com/${me.id}/picture?type=large`;
             finish({
               connected: true,
               accessToken,
-              userId: me?.id || userId,
-              name,
+              userId: me.id,
+              name: me.name,
+              email: me.email || '',
               avatar
             });
           });

@@ -8,7 +8,8 @@ import {
   Play,
   BarChart3,
   Building2,
-  Video
+  Video,
+  ShoppingBag
 } from 'lucide-react';
 import { ScreenId } from '../../types';
 import { useTikTokApp } from '../../context/TikTokAppContext';
@@ -33,7 +34,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
   onSelectScreen,
   darkMode
 }) => {
-  const { user, tasks, openFeedRunner } = useTikTokApp();
+  const { user, tasks, growthServices, openFeedRunner } = useTikTokApp();
   const openTasksCount = tasks.filter(t => t.status === 'open').length;
 
   const navItems: NavItem[] = [
@@ -42,6 +43,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
     { id: 'tasks', label: 'NHIỆM VỤ TƯƠNG TÁC', icon: UserCheck, badge: openTasksCount > 0 ? `${openTasksCount}` : undefined },
     { id: 'booking_escrow', label: 'KÝ QUỸ KOC ESCROW', icon: Video, badge: 'ESCROW' },
     { id: 'business_portal', label: 'QUẢN LÝ CHIẾN DỊCH', icon: Building2 },
+    { id: 'marketplace', label: 'GÓI TĂNG TRƯỞNG', icon: ShoppingBag, badge: `${growthServices.length} GÓI` },
     { id: 'analytics', label: 'BÁO CÁO & THỐNG KÊ', icon: BarChart3 },
     { id: 'community', label: 'CỘNG ĐỒNG CREATOR', icon: Users },
     ...(user.email === 'quocthiencr90@gmail.com'
@@ -111,6 +113,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                     className={`hidden lg:inline text-[9px] px-1.5 py-0.5 rounded-md font-mono font-bold tracking-tight transition-transform duration-200 group-hover:scale-105 ${
                       item.id === 'booking_escrow'
                         ? 'bg-gradient-to-r from-amber-500 to-pink-500 text-white shadow-sm'
+                        : item.id === 'marketplace'
+                        ? 'bg-gradient-to-r from-amber-500/25 to-rose-500/25 text-amber-300 border border-amber-500/40'
                         : item.id === 'admin'
                         ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                         : isActive

@@ -74,15 +74,15 @@ export const MarketplaceScreen: React.FC<MarketplaceScreenProps> = ({
   });
 
   const CATEGORIES = [
-    { id: 'all', label: `Tất Cả Hạng Mục (${platformFiltered.length})`, icon: Sparkles },
-    { id: 'follow', label: `Follow / Sub (${platformFiltered.filter(s => s.category === 'follow').length})`, icon: Users },
-    { id: 'watch', label: `Xem Giữ Chân (${platformFiltered.filter(s => s.category === 'watch').length})`, icon: Play },
-    { id: 'livestream', label: `Mắt Live (${platformFiltered.filter(s => s.category === 'livestream').length})`, icon: Radio },
-    { id: 'combo', label: `Combo Bùng Nổ (${platformFiltered.filter(s => s.category === 'combo' || s.category === 'full_channel').length})`, icon: Layers },
-    { id: 'engagement', label: `Thả Tim / Like (${platformFiltered.filter(s => s.category === 'engagement').length})`, icon: Heart },
-    { id: 'comment', label: `Seeding Bình Luận (${platformFiltered.filter(s => s.category === 'comment').length})`, icon: MessageSquare },
-    { id: 'share', label: `Chia Sẻ (${platformFiltered.filter(s => s.category === 'share').length})`, icon: Share2 }
-  ];
+    { id: 'all', label: `Tất Cả Hạng Mục (${platformFiltered.length})`, icon: Sparkles, count: platformFiltered.length },
+    { id: 'follow', label: `Follow / Sub (${platformFiltered.filter(s => s.category === 'follow').length})`, icon: Users, count: platformFiltered.filter(s => s.category === 'follow').length },
+    { id: 'watch', label: `Xem Giữ Chân (${platformFiltered.filter(s => s.category === 'watch').length})`, icon: Play, count: platformFiltered.filter(s => s.category === 'watch').length },
+    { id: 'livestream', label: `Mắt Live (${platformFiltered.filter(s => s.category === 'livestream').length})`, icon: Radio, count: platformFiltered.filter(s => s.category === 'livestream').length },
+    { id: 'combo', label: `Combo Bùng Nổ (${platformFiltered.filter(s => s.category === 'combo' || s.category === 'full_channel').length})`, icon: Layers, count: platformFiltered.filter(s => s.category === 'combo' || s.category === 'full_channel').length },
+    { id: 'engagement', label: `Thả Tim / Like (${platformFiltered.filter(s => s.category === 'engagement').length})`, icon: Heart, count: platformFiltered.filter(s => s.category === 'engagement').length },
+    { id: 'comment', label: `Seeding Bình Luận (${platformFiltered.filter(s => s.category === 'comment').length})`, icon: MessageSquare, count: platformFiltered.filter(s => s.category === 'comment').length },
+    { id: 'share', label: `Chia Sẻ (${platformFiltered.filter(s => s.category === 'share').length})`, icon: Share2, count: platformFiltered.filter(s => s.category === 'share').length }
+  ].filter(cat => cat.id === 'all' || cat.count > 0);
 
   const filtered = platformFiltered.filter((srv) => {
     if (!srv) return false;
@@ -126,9 +126,9 @@ export const MarketplaceScreen: React.FC<MarketplaceScreenProps> = ({
                 title="Hệ Sinh Thái Tăng Trưởng Đa Nền Tảng"
                 description="Hệ thống cung cấp trọn gói giải pháp xây dựng thương hiệu cá nhân, doanh nghiệp và bán hàng tự động trên cả 3 nền tảng lớn nhất hiện nay: TikTok Shop, Facebook Fanpage/Reels và Kênh YouTube Partner."
                 steps={[
-                  "TikTok: 1,000 Follow mở Shop & Live Studio, Giữ chân 40s-60s đẩy FYP.",
-                  "Facebook: Like/Follow Fanpage chuẩn SEO, Follow cá nhân, View Reels 60s, Seeding chốt đơn.",
-                  "YouTube: 1,000 Subs thật chống tụt, 4,000h xem bật kiếm tiền YPP, Lượt xem 1080p.",
+                  "TikTok: 1,000 Follow mở Shop & Live Studio, Giữ chân 40s-60s đẩy FYP, Tim, Bình luận, Chia sẻ, Mắt Live.",
+                  "Facebook: Like/Follow Fanpage chuẩn SEO, Like & Bình luận bài viết, View Reels 60s, Mắt Live.",
+                  "YouTube: 1,000 Subs thật chống tụt, 4,000h xem bật kiếm tiền YPP, Lượt xem 1080p, Like, Bình luận.",
                   "Bảo hành chống tụt 30 ngày tự động đền bù 100% cho mọi đơn hàng."
                 ]}
                 tips="Chọn đúng Tab nền tảng bạn muốn mua để xem các gói tối ưu nhất cho kênh."
@@ -270,8 +270,8 @@ export const MarketplaceScreen: React.FC<MarketplaceScreenProps> = ({
           title="Hệ Thống Gói Tăng Trưởng Toàn Năng"
           description="Kho dịch vụ tăng trưởng đa nền tảng chuẩn thuật toán 2026, cung cấp đầy đủ các gói TikTok, Facebook và YouTube từ mức cá nhân đến doanh nghiệp."
           steps={[
-            "TikTok: Follow mở shop, View FYP, Thả tim, Seeding, Mắt live 400 - 10k mắt.",
-            "Facebook: Like/Follow Fanpage chuẩn SEO, Follow profile, View Reels 60s, Seeding chốt đơn.",
+            "TikTok: Follow mở shop, View FYP, Thả tim, Seeding, Chia sẻ, Mắt live 400 - 10k mắt.",
+            "Facebook: Like/Follow Fanpage chuẩn SEO, Like & Bình luận bài viết, View Reels 60s, Mắt Live.",
             "YouTube: 1,000 Subscribers thật, 4,000 giờ xem bật kiếm tiền YPP, View 1080p, Like, Comment.",
             "Bảo hành chống tụt: 30 ngày tự động đền bù 100%."
           ]}

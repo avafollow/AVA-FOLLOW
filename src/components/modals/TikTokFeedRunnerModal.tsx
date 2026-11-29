@@ -2152,15 +2152,15 @@ export const TikTokFeedRunnerModal: React.FC = () => {
                 </button>
               )}
 
-              {/* Share Button (Chỉ hiện khi chiến dịch là Share / Chia sẻ) */}
-              {targetCampaignAction === 'share' && (
+              {/* Share Button (Chỉ hiện khi chiến dịch là Share & nền tảng hỗ trợ: TikTok/Facebook, ẩn trên YouTube) */}
+              {targetCampaignAction === 'share' && itemPlatform !== 'youtube' && (
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
                     handleShareAction();
                   }}
                   className="flex flex-col items-center gap-0.5 group cursor-pointer"
-                  title={`Chia sẻ ${itemPlatform === 'youtube' ? 'video YouTube' : itemPlatform === 'facebook' ? 'bài viết Facebook' : 'video TikTok'} nhận +240 Xu`}
+                  title={`Chia sẻ ${itemPlatform === 'facebook' ? 'bài viết Facebook công khai' : 'video TikTok'} nhận +240 Xu`}
                 >
                   <div className="p-2 rounded-full text-white/90 hover:text-white transition-transform duration-200 active:scale-125">
                     <Share2 className="h-7 w-7 drop-shadow-lg" />

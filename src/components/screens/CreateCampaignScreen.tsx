@@ -309,11 +309,11 @@ export const CreateCampaignScreen: React.FC<{
   const getTargetLabels = (platform: 'tiktok' | 'facebook' | 'youtube') => {
     if (platform === 'facebook') {
       return {
-        follow: { label: 'Like & Follow Fanpage / Cá Nhân', desc: '500 Xu / follow thật', unitLabel: 'Follower / Like Page' },
+        follow: { label: 'Like & Follow Fanpage Facebook', desc: '500 Xu / follow Fanpage thật', unitLabel: 'Follower / Like Page' },
         watch: { label: 'Lượt Xem Reels / Video 60s', desc: '500 Xu / lượt xem giữ chân', unitLabel: 'Lượt Xem Reels' },
         like: { label: 'Thả Like / Tym Bài Viết & Reels', desc: '250 Xu / like thật', unitLabel: 'Lượt Like' },
         comment: { label: 'Bình Luận Seeding Kịch Bản', desc: '500 Xu / cmt chốt sale', unitLabel: 'Bình Luận' },
-        share: { label: 'Chia Sẻ Hội Nhóm & Profile', desc: '600 Xu / share thật', unitLabel: 'Lượt Chia Sẻ' },
+        share: { label: 'Chia Sẻ Công Khai Bài Viết', desc: '600 Xu / share thật', unitLabel: 'Lượt Chia Sẻ' },
         livestream: { label: 'Mắt Live Facebook Giữ Chân', desc: 'Từ 350 Xu / mắt xem thật', unitLabel: 'Mắt Live' },
         booking_review: { label: 'Booking KOC Trải Nghiệm', desc: '1.5M Xu / video', unitLabel: 'Video Review' }
       };
@@ -480,8 +480,11 @@ export const CreateCampaignScreen: React.FC<{
   const [selectedInterests, setSelectedInterests] = useState<string[]>(['Mỹ Phẩm & Làm Đẹp', 'Thời Trang']);
   const [selectedHabits, setSelectedHabits] = useState<string[]>(['Reviewer TikTok Shop (Có Giỏ Hàng)']);
 
-  // Active targets list
-  const activeTargetsList = TARGET_OPTIONS.filter(t => selectedTargets[t.id]);
+  // Active targets list (lọc bỏ các mục tiêu nền tảng không hỗ trợ, vd YouTube không hỗ trợ share)
+  const visibleTargetOptions = TARGET_OPTIONS.filter(
+    t => !(campaignPlatform === 'youtube' && t.id === 'share')
+  );
+  const activeTargetsList = visibleTargetOptions.filter(t => selectedTargets[t.id]);
   const isMultiTarget = activeTargetsList.length > 1;
 
   // Toggle selection for a target
@@ -972,6 +975,11 @@ export const CreateCampaignScreen: React.FC<{
                 setCampaignPlatform('youtube');
                 setTargetUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
                 setChannelHandle('@YouTubePartnerVN');
+                setSelectedTargets(prev => {
+                  const next: Record<string, boolean> = { ...prev, share: false };
+                  if (!Object.values(next).some(Boolean)) next.follow = true;
+                  return next;
+                });
               }}
               className={`p-3.5 rounded-2xl border flex items-center justify-center gap-2 font-bold text-xs transition-all cursor-pointer ${
                 campaignPlatform === 'youtube'
@@ -1001,7 +1009,7 @@ export const CreateCampaignScreen: React.FC<{
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
-            {TARGET_OPTIONS.map((t) => {
+            {visibleTargetOptions.map((t) => {
               const Icon = t.icon;
               const isSelected = !!selectedTargets[t.id];
               const targetInfo = dynamicTargetLabels[t.id] || t;

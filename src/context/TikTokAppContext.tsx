@@ -840,18 +840,44 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   });
 
   const [growthServices, setGrowthServices] = useState<GrowthServiceItem[]>(() => {
+    const AUDIT_VERSION = '2026-11-29-platform-audit-v1';
+    const REMOVED_UNSUPPORTED_IDS = new Set([
+      'pkg_fb_profile_500',
+      'pkg_fb_profile_1000',
+      'pkg_fb_profile_5000',
+      'pkg_fb_share_group_200',
+    ]);
     try {
       const saved = typeof window !== 'undefined' ? localStorage.getItem('ava_growth_packages') : null;
+      const savedVersion = typeof window !== 'undefined' ? localStorage.getItem('ava_growth_packages_version') : null;
       if (saved) {
         const parsed: GrowthServiceItem[] = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          const map = new Map<string, GrowthServiceItem>();
-          parsed.forEach(p => map.set(p.id, p));
-          COMPREHENSIVE_GROWTH_PACKAGES.forEach(pkg => {
-            if (!map.has(pkg.id)) map.set(pkg.id, pkg);
-          });
-          return Array.from(map.values());
+          const officialById = new Map<string, GrowthServiceItem>(
+            COMPREHENSIVE_GROWTH_PACKAGES.map(pkg => [pkg.id, pkg])
+          );
+          const merged: GrowthServiceItem[] = COMPREHENSIVE_GROWTH_PACKAGES.map(pkg => ({ ...pkg }));
+          const seenIds = new Set(merged.map(p => p.id));
+
+          // Giữ lại các gói custom do Admin thêm (không nằm trong danh sách gói không hỗ trợ đã xóa)
+          if (savedVersion === AUDIT_VERSION || parsed.some(p => !officialById.has(p.id))) {
+            parsed.forEach(p => {
+              if (p?.id && !seenIds.has(p.id) && !REMOVED_UNSUPPORTED_IDS.has(p.id)) {
+                merged.push(p);
+                seenIds.add(p.id);
+              }
+            });
+          }
+
+          if (typeof window !== 'undefined' && savedVersion !== AUDIT_VERSION) {
+            localStorage.setItem('ava_growth_packages_version', AUDIT_VERSION);
+            localStorage.setItem('ava_growth_packages', JSON.stringify(merged));
+          }
+          return merged;
         }
+      }
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('ava_growth_packages_version', AUDIT_VERSION);
       }
     } catch {}
     return COMPREHENSIVE_GROWTH_PACKAGES;
@@ -5152,34 +5178,64 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       deliveredEyes: isLive ? 0 : undefined
     };
 
+    const pkgPlatform: 'tiktok' | 'facebook' | 'youtube' = pkg.platform || 'tiktok';
+    const platformLabel = pkgPlatform === 'youtube' ? 'YouTube' : pkgPlatform === 'facebook' ? 'Facebook' : 'TikTok';
+    const platformDefaultUrl = (raw: string): string => {
+      const trimmed = (raw || '').trim();
+      if (trimmed.startsWith('http')) return trimmed;
+      if (pkgPlatform === 'youtube') {
+        return user.youtubeProfileUrl || `https://www.youtube.com/${(trimmed || user.youtubeConnected || user.handle || 'channel').replace(/^@?/, '@')}`;
+      }
+      if (pkgPlatform === 'facebook') {
+        return user.facebookProfileUrl || `https://www.facebook.com/${(trimmed || user.facebookConnected || user.handle || 'fanpage').replace(/^@/, '')}`;
+      }
+      return `https://www.tiktok.com/${(trimmed || user.tiktokConnected || user.handle || '@tiktok_channel').replace(/^@?/, '@')}`;
+    };
+
     if (isLive) {
       let targetMins = 3;
       if (pkg.title.includes('1 Phút') || pkg.unit.includes('1 phút')) targetMins = 1;
       else if (pkg.title.includes('3 Phút') || pkg.unit.includes('3 phút')) targetMins = 3;
       else if (pkg.title.includes('10 Phút') || pkg.unit.includes('10 phút')) targetMins = 10;
       else if (pkg.title.includes('30 Phút') || pkg.unit.includes('30 phút')) targetMins = 30;
+      else if (pkg.title.includes('60 Phút') || pkg.unit.includes('60 Phút') || pkg.unit.includes('60 phút')) targetMins = 60;
 
       const workerPerViewer = Math.max(400, Math.round((pkg.priceNum * 0.4) / Math.max(1, pkg.targetQuantity)));
+      const liveTargetUrl = targetUrl.startsWith('http')
+        ? targetUrl
+        : pkgPlatform === 'youtube'
+          ? platformDefaultUrl(targetUrl)
+          : pkgPlatform === 'facebook'
+            ? platformDefaultUrl(targetUrl)
+            : `https://tiktok.com/${targetUrl}/live`;
+      const liveHandle = targetUrl.includes('@')
+        ? '@' + targetUrl.split('@')[1].split('/')[0].split('?')[0]
+        : (pkgPlatform === 'youtube'
+            ? (user.youtubeConnected || user.handle)
+            : pkgPlatform === 'facebook'
+              ? (user.facebookConnected || user.handle)
+              : (user.tiktokConnected || user.handle));
 
       const newLiveTask: LivestreamTaskItem = {
         id: `live_pkg_${Date.now()}`,
+        platform: pkgPlatform,
         channelName: user.name,
-        channelHandle: targetUrl.includes('@') ? '@' + targetUrl.split('@')[1].split('/')[0].split('?')[0] : (user.tiktokConnected || user.handle),
+        channelHandle: liveHandle,
         channelAvatar: user.avatar,
-        roomTitle: instructions || `🔥 PHÒNG LIVE TIKTOK SHOP: ${pkg.title}`,
+        roomTitle: instructions || `🔥 PHÒNG LIVE ${platformLabel.toUpperCase()}: ${pkg.title}`,
         currentViewers: Math.round(pkg.targetQuantity * 0.5),
         targetMinutes: targetMins,
         rewardPerMinute: Math.max(100, Math.round(workerPerViewer / targetMins)),
         milestoneBonusCoins: Math.round(workerPerViewer * 0.3),
         totalRewardCoins: workerPerViewer,
-        targetUrl: targetUrl.startsWith('http') ? targetUrl : `https://tiktok.com/${targetUrl}/live`,
+        targetUrl: liveTargetUrl,
         status: 'live',
         category: `Nhiệm Vụ ${targetMins} Phút`,
-        hostFollowers: 'TikTok Shop Live',
+        hostFollowers: `${platformLabel} Live`,
         requiredRank: 'Đồng',
         isLocked: false,
         dailyTierLevel: 1,
-        tags: [`Xem ${targetMins} Phút`, 'Gói Mới Mua', 'TikTok Shop']
+        tags: [`Xem ${targetMins} Phút`, 'Gói Mới Mua', `${platformLabel} Live`]
       };
 
       setLivestreamTasks(prev => [newLiveTask, ...prev]);
@@ -5188,10 +5244,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         id: `bcast_${Date.now()}`,
         orderId: newOrder.id,
         buyerName: user.name,
-        buyerHandle: user.tiktokConnected || user.handle,
+        buyerHandle: liveHandle,
         buyerAvatar: user.avatar,
-        roomTitle: instructions || `🔥 PHÒNG LIVE TIKTOK SHOP: ${pkg.title}`,
-        targetLiveUrl: targetUrl.startsWith('http') ? targetUrl : `https://tiktok.com/${targetUrl}/live`,
+        roomTitle: instructions || `🔥 PHÒNG LIVE ${platformLabel.toUpperCase()}: ${pkg.title}`,
+        targetLiveUrl: liveTargetUrl,
         packageTitle: pkg.title,
         targetEyes: pkg.targetQuantity,
         deliveredEyes: 0,
@@ -5204,58 +5260,67 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         startTime: 'Vừa kích hoạt',
         isActive: true
       });
-      // Tạo nhiệm vụ chính (Follow / Like / Comment / Share / Combo)
+    } else {
+      // Tạo nhiệm vụ chính (Follow / Like / Comment / Share / Watch / Combo) theo đúng nền tảng của gói
       let taskActionType: TikTokTaskItem['type'] = 'follow';
       let rewardPerTask = 200;
-      if (pkg.category === 'engagement') { taskActionType = 'like'; rewardPerTask = 100; }
+      if (pkg.category === 'engagement' || pkg.category === 'like') { taskActionType = 'like'; rewardPerTask = 100; }
       else if (pkg.category === 'comment') { taskActionType = 'comment'; rewardPerTask = 200; }
       else if (pkg.category === 'share') { taskActionType = 'share'; rewardPerTask = 240; }
       else if (pkg.category === 'watch') { taskActionType = 'watch'; rewardPerTask = 200; }
       else if (pkg.category === 'combo') { taskActionType = 'follow'; rewardPerTask = 600; }
 
-      const cleanChan = targetUrl.startsWith('@') ? targetUrl : (user.tiktokConnected || '@tiktok_channel');
+      const defaultChan = pkgPlatform === 'youtube'
+        ? (user.youtubeConnected || user.handle || '@youtube_channel')
+        : pkgPlatform === 'facebook'
+          ? (user.facebookConnected || user.name || 'Fanpage Facebook')
+          : (user.tiktokConnected || user.handle || '@tiktok_channel');
+      const cleanChan = targetUrl.startsWith('@') ? targetUrl : defaultChan;
+      const resolvedUrl = platformDefaultUrl(targetUrl);
 
       const newTask: TikTokTaskItem = {
         id: `task_pkg_${Date.now()}`,
-        title: `${pkg.title} (${targetUrl})`,
+        platform: pkgPlatform,
+        title: `${pkg.title} (${cleanChan})`,
         type: taskActionType,
         rewardCoins: rewardPerTask,
         rewardVND: `${rewardPerTask}đ`,
         channelName: cleanChan,
         channelHandle: cleanChan,
-        channelAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80',
-        targetUrl,
+        channelAvatar: user.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80',
+        targetUrl: resolvedUrl,
         totalSlots: pkg.targetQuantity,
         completedSlots: 0,
         remainingSlots: pkg.targetQuantity,
-        requiresWatch: pkg.category === 'watch', // Gói MUA XEM VIEW chuyên dụng: Bắt buộc xem từ 40-60s cố định
-        guide: instructions || (pkg.category === 'watch' 
-          ? `Gói Mua Xem Giữ Chân: Xem cố định từ 40 - 60 giây để đảm bảo chỉ số giữ chân chất lượng cao.` 
-          : `Vào kênh thực hiện ${pkg.unit} để nhận Xu thưởng.`),
-        requirements: pkg.category === 'watch' 
-          ? ['Xem cố định 40 - 60 giây', 'Tài khoản hoạt động thật', 'Không tắt màn hình'] 
-          : ['Tài khoản TikTok thật', 'Giữ tương tác tối thiểu 30 ngày'],
+        requiresWatch: pkg.category === 'watch',
+        guide: instructions || (pkg.category === 'watch'
+          ? `Gói Mua Xem Giữ Chân (${platformLabel}): Xem cố định từ 40 - 60 giây để đảm bảo chỉ số giữ chân chất lượng cao.`
+          : `Vào kênh ${platformLabel} thực hiện ${pkg.unit} để nhận Xu thưởng.`),
+        requirements: pkg.category === 'watch'
+          ? ['Xem cố định 40 - 60 giây', `Tài khoản ${platformLabel} hoạt động thật`, 'Không tắt màn hình']
+          : [`Tài khoản ${platformLabel} chính chủ`, 'Giữ tương tác tối thiểu 30 ngày'],
         status: 'open',
         createdAt: 'Vừa xong'
       };
 
-      // 🎁 CHÍNH SÁCH MUA 1 TẶNG 1: Tặng thêm 100% lượt LƯỢT XEM VIDEO TỰ NHIÊN cho 100 người mua đầu tiên!
+      // 🎁 CHÍNH SÁCH MUA 1 TẶNG 1: Tặng thêm 100% lượt XEM VIDEO TỰ NHIÊN cho 100 người mua đầu tiên!
       const bonusViewTask: TikTokTaskItem = {
         id: `task_bonus_view_${Date.now()}`,
-        title: `🎁 [MUA 1 TẶNG 1] Tặng ${pkg.targetQuantity.toLocaleString()} Lượt Xem Video Tự Nhiên cho ${cleanChan}`,
+        platform: pkgPlatform,
+        title: `🎁 [MUA 1 TẶNG 1] Tặng ${pkg.targetQuantity.toLocaleString()} Lượt Xem ${platformLabel} Tự Nhiên cho ${cleanChan}`,
         type: 'watch',
         rewardCoins: 200,
         rewardVND: `200đ`,
         channelName: cleanChan,
         channelHandle: cleanChan,
-        channelAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80',
-        targetUrl,
+        channelAvatar: user.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80',
+        targetUrl: resolvedUrl,
         totalSlots: pkg.targetQuantity,
         completedSlots: 0,
         remainingSlots: pkg.targetQuantity,
         requiresWatch: false,
-        guide: `Lướt xem video tự nhiên trên FYP. Thưởng +200 Xu vào ví tài khoản của bạn.`,
-        requirements: ['Xem video tự nhiên', 'Tài khoản hoạt động thật'],
+        guide: `Lướt xem video tự nhiên trên ${platformLabel}. Thưởng +200 Xu vào ví tài khoản của bạn.`,
+        requirements: ['Xem video tự nhiên', `Tài khoản ${platformLabel} hoạt động thật`],
         status: 'open',
         createdAt: 'Vừa xong',
         isBoosted: true

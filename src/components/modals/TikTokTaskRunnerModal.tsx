@@ -876,27 +876,29 @@ export const TikTokTaskRunnerModal: React.FC = () => {
               </span>
             </button>
 
-            {/* 4. TikTok Share Action */}
-            <button
-              onClick={handleShareAction}
-              className="flex flex-col items-center gap-0.5 cursor-pointer group"
-            >
-              <div className={`p-2 rounded-full transition-all duration-200 ${
-                claimedActions.share
-                  ? 'text-[#38bdf8] scale-110'
-                  : 'text-white/90 hover:text-white hover:scale-105'
-              }`}>
-                <Share2 className={`w-7 h-7 drop-shadow-md ${claimedActions.share ? 'stroke-[#38bdf8]' : 'stroke-white stroke-[2.2]'}`} />
-              </div>
-              <span className="text-[10.5px] font-bold text-white drop-shadow font-mono">
-                580
-              </span>
-              <span className={`text-[8.5px] font-mono font-black px-1.5 py-0.2 rounded-full ${
-                claimedActions.share ? 'bg-blue-500/30 text-blue-300 border border-blue-500/50' : 'bg-black/60 text-slate-300'
-              }`}>
-                {claimedActions.share ? '✓ +240' : '+240 Xu'}
-              </span>
-            </button>
+            {/* 4. Share Action (YouTube Data API v3 không hỗ trợ xác minh Share nên ẩn trên YouTube) */}
+            {!isYouTube && (
+              <button
+                onClick={handleShareAction}
+                className="flex flex-col items-center gap-0.5 cursor-pointer group"
+              >
+                <div className={`p-2 rounded-full transition-all duration-200 ${
+                  claimedActions.share
+                    ? 'text-[#38bdf8] scale-110'
+                    : 'text-white/90 hover:text-white hover:scale-105'
+                }`}>
+                  <Share2 className={`w-7 h-7 drop-shadow-md ${claimedActions.share ? 'stroke-[#38bdf8]' : 'stroke-white stroke-[2.2]'}`} />
+                </div>
+                <span className="text-[10.5px] font-bold text-white drop-shadow font-mono">
+                  580
+                </span>
+                <span className={`text-[8.5px] font-mono font-black px-1.5 py-0.2 rounded-full ${
+                  claimedActions.share ? 'bg-blue-500/30 text-blue-300 border border-blue-500/50' : 'bg-black/60 text-slate-300'
+                }`}>
+                  {claimedActions.share ? '✓ +240' : '+240 Xu'}
+                </span>
+              </button>
+            )}
 
             {/* 5. TikTok Spinning Vinyl Record */}
             <div className="relative flex items-center justify-center mt-1">

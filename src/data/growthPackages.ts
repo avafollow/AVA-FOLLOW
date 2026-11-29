@@ -17,6 +17,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   // =========================================================================
   {
     "id": "pkg_fl_1000",
+    "platform": "tiktok",
     "title": "Gói 1,000 Follower Thật Mở Khóa TikTok Shop & Bật Livestream Studio",
     "category": "follow",
     "tag": "Bán Chạy Nhất",
@@ -55,6 +56,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   },
   {
     "id": "pkg_fl_2000",
+    "platform": "tiktok",
     "title": "Gói 2,000 Follower Thật Định Vị Thương Hiệu & Tăng Tốc Click Bio",
     "category": "follow",
     "tag": "Đề Xuất Cao",
@@ -93,6 +95,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   },
   {
     "id": "pkg_fl_5000",
+    "platform": "tiktok",
     "title": "Gói 5,000 Follower Thật Đột Phá Uy Tín & Kéo Tương Tác Tự Nhiên",
     "category": "follow",
     "tag": "Chuyên Nghiệp",
@@ -131,6 +134,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   },
   {
     "id": "pkg_fl_10000",
+    "platform": "tiktok",
     "title": "Gói 10,000 Follower Thật Chuẩn Tích Xanh & Bứt Phá Doanh Số Khủng",
     "category": "follow",
     "tag": "Doanh Nghiệp VIP",
@@ -173,6 +177,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   // =========================================================================
   {
     "id": "pkg_lk_1000",
+    "platform": "tiktok",
     "title": "Gói 1,000 Tim Đánh Giá Thật - Kích Nổ Đề Xuất FYP Vượt Vòng Thuật Toán",
     "category": "engagement",
     "tag": "Kích Nổ FYP",
@@ -210,6 +215,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   },
   {
     "id": "pkg_lk_5000",
+    "platform": "tiktok",
     "title": "Gói 5,000 Tim Đánh Giá Thật - Phủ Sóng Video Triệu View Tạo Hiệu Ứng Bão Đơn",
     "category": "engagement",
     "tag": "Viral Triệu View",
@@ -248,6 +254,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   },
   {
     "id": "pkg_lk_10000",
+    "platform": "tiktok",
     "title": "Gói 10,000 Tim Đánh Giá Thật - Đưa Video Lên Top 1 Thịnh Hành TikTok",
     "category": "engagement",
     "tag": "Top 1 Trending",
@@ -291,6 +298,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   // =========================================================================
   {
     "id": "pkg_vw_500",
+    "platform": "tiktok",
     "title": "Gói 500 View Giữ Chân 40s - 60s - Khởi Động Kênh Mới Thử Nghiệm FYP",
     "category": "watch",
     "tag": "Khởi Động 40s-60s",
@@ -327,6 +335,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   },
   {
     "id": "pkg_vw_1000",
+    "platform": "tiktok",
     "title": "Gói 1,000 View Giữ Chân 40s - 60s - Vượt Ải Thuật Toán Mồi Lực Đề Xuất",
     "category": "watch",
     "tag": "Mồi Lực FYP",
@@ -363,6 +372,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   },
   {
     "id": "pkg_vw_2000",
+    "platform": "tiktok",
     "title": "Gói 2,000 View Giữ Chân 40s - 60s - Đẩy Điểm Completion Rate Kéo Bão Traffic",
     "category": "watch",
     "tag": "Bão Traffic",
@@ -399,6 +409,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   },
   {
     "id": "pkg_vw_5000",
+    "platform": "tiktok",
     "title": "Gói 5,000 View Giữ Chân 40s - 60s - Xung Lực Giờ Vàng Đưa Video Vào Top Ngành",
     "category": "watch",
     "tag": "Top Ngành Hàng",
@@ -435,6 +446,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   },
   {
     "id": "pkg_vw_10000",
+    "platform": "tiktok",
     "title": "Gói 10,000 View Giữ Chân 40s - 60s - Chiến Dịch Triệu View Bùng Nổ Doanh Thu",
     "category": "watch",
     "tag": "Triệu View Doanh Số",
@@ -471,6 +483,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   },
   {
     "id": "pkg_vw_20000",
+    "platform": "tiktok",
     "title": "Gói 20,000 View Giữ Chân 40s - 60s - Phủ Sóng Chuỗi Video Thống Trị FYP",
     "category": "watch",
     "tag": "Chuỗi Triệu View",
@@ -508,6 +521,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   },
   {
     "id": "pkg_vw_50000",
+    "platform": "tiktok",
     "title": "Gói 50,000 View Giữ Chân 40s - 60s - Đại Chiến Dịch Brand Thống Lĩnh Toàn Ngành",
     "category": "watch",
     "tag": "Brand Doanh Nghiệp",
@@ -545,6 +559,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   },
   {
     "id": "pkg_vw_deep_1000",
+    "platform": "tiktok",
     "title": "Gói 1,000 View Giữ Chân Sâu 60s - 90s - Chuyên Biệt Video Review & Giỏ Hàng TikTok Shop",
     "category": "watch",
     "tag": "Giữ Chân Sâu 60-90s",
@@ -585,6 +600,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   // =========================================================================
   {
     "id": "pkg_cm_1000",
+    "platform": "tiktok",
     "title": "Gói 1,000 Comment Seeding Người Thật - Đặt Câu Hỏi & Khen Sản Phẩm Đẩy Đơn",
     "category": "comment",
     "tag": "Seeding Chốt Đơn",
@@ -623,6 +639,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   },
   {
     "id": "pkg_cm_2000",
+    "platform": "tiktok",
     "title": "Gói 2,000 Comment Thảo Luận Sôi Nổi - Tạo Hiệu Ứng Đám Đông Kích Cầu",
     "category": "comment",
     "tag": "Hiệu Ứng Đám Đông",
@@ -660,6 +677,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   },
   {
     "id": "pkg_cm_5000",
+    "platform": "tiktok",
     "title": "Gói 5,000 Comment Chốt Đơn Trực Tiếp - Phủ Kín Video & Phòng Livestream",
     "category": "comment",
     "tag": "Bão Comment Chốt Đơn",
@@ -698,6 +716,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   },
   {
     "id": "pkg_cm_10000",
+    "platform": "tiktok",
     "title": "Gói 10,000 Comment Seeding VIP Brand - Thống Lĩnh Bình Luận Khẳng Định Vị Thế",
     "category": "comment",
     "tag": "VIP Brand Leader",
@@ -740,6 +759,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   // =========================================================================
   {
     "id": "pkg_sh_1000",
+    "platform": "tiktok",
     "title": "Gói 1,000 Share Người Thật - Lan Tỏa Facebook/Zalo Kích Hoạt Điểm Viral Cao Nhất",
     "category": "share",
     "tag": "Điểm Viral Cao Nhất",
@@ -777,6 +797,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   },
   {
     "id": "pkg_sh_2000",
+    "platform": "tiktok",
     "title": "Gói 2,000 Share Đa Nền Tảng - Kéo Lượng Traffic Khủng Ngoại Sàn Về Kênh",
     "category": "share",
     "tag": "Traffic Đa Kênh",
@@ -814,6 +835,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   },
   {
     "id": "pkg_sh_5000",
+    "platform": "tiktok",
     "title": "Gói 5,000 Share Bứt Phá - Đưa Video Vào Top Nội Dung Lan Tỏa Toàn Quốc",
     "category": "share",
     "tag": "Bứt Phá Lan Tỏa",
@@ -851,6 +873,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   },
   {
     "id": "pkg_sh_10000",
+    "platform": "tiktok",
     "title": "Gói 10,000 Share Mega Viral - Phủ Sóng Toàn Mạng Xã Hội Đột Phá Tiếp Cận",
     "category": "share",
     "tag": "Mega Viral Brand",
@@ -893,6 +916,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   // =========================================================================
   {
     "id": "pkg_lv_3min_1000",
+    "platform": "tiktok",
     "title": "Gói 1,000 Mắt Live Giữ 3 Phút Đầu - Mồi Mắt Đẩy Phòng Live Lên Top Đề Xuất",
     "category": "livestream",
     "tag": "Mồi Mắt Live 3P",
@@ -929,6 +953,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   },
   {
     "id": "pkg_lv_10min_1000",
+    "platform": "tiktok",
     "title": "Gói 1,000 Mắt Live Giữ 10 Phút Giờ Vàng - Chốt Nhanh Trọn Bộ Đơn Flash Sale",
     "category": "livestream",
     "tag": "Live Shop 10P",
@@ -965,6 +990,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   },
   {
     "id": "pkg_lv_10min_1500",
+    "platform": "tiktok",
     "title": "Gói 1,500 Mắt Live Giữ 10 Phút - Bùng Nổ Phòng Live Lọt Top 5 Ngành Hàng",
     "category": "livestream",
     "tag": "Top 5 Ngành Live",
@@ -1001,6 +1027,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   },
   {
     "id": "pkg_lv_10min_3000",
+    "platform": "tiktok",
     "title": "Gói 3,000 Mắt Live Giữ 10 Phút - Đại Tiệc Săn Sale Chiếm Lĩnh Top 1 Toàn Quốc",
     "category": "livestream",
     "tag": "Top 1 Toàn Quốc",
@@ -1037,6 +1064,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   },
   {
     "id": "pkg_lv_30min_1000",
+    "platform": "tiktok",
     "title": "Gói 1,000 Mắt Live Giữ Bền Bỉ 30 Phút - Tư Vấn Chuyên Sâu Tăng Tỷ Lệ Giữ Chân",
     "category": "livestream",
     "tag": "Bền Bỉ 30P",
@@ -1073,6 +1101,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   },
   {
     "id": "pkg_lv_30min_2000",
+    "platform": "tiktok",
     "title": "Gói 2,000 Mắt Live Giữ 30 Phút Đỉnh Cao - Đạt Doanh Số Trăm Triệu Mỗi Phiên",
     "category": "livestream",
     "tag": "Đỉnh Cao 30P",
@@ -1109,6 +1138,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   },
   {
     "id": "pkg_lv_60min_1000",
+    "platform": "tiktok",
     "title": "Gói 1,000 Mắt Live Giữ Trọn 60 Phút - Bảo Hiểm Phòng Live Trọn Phiên Bán Hàng",
     "category": "livestream",
     "tag": "Trọn Phiên 60P",
@@ -1149,6 +1179,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   // =========================================================================
   {
     "id": "pkg_cb_1250_basic",
+    "platform": "tiktok",
     "title": "Combo 1: Đẩy Xu Hướng Thần Tốc (1k FL + 1k View 40-60s + 1k Tim) - Tiết Kiệm 32%",
     "category": "combo",
     "tag": "Combo Khởi Đầu Hot",
@@ -1185,6 +1216,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   },
   {
     "id": "pkg_cb_2500_shop",
+    "platform": "tiktok",
     "title": "Combo 2: Tăng Tốc Kênh Mở Shop (1k FL + 2k View + 2k Tim + 1k Cmt) - Bật Shop & Bão Đơn",
     "category": "combo",
     "tag": "Mở Shop Bão Đơn",
@@ -1222,6 +1254,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   },
   {
     "id": "pkg_cb_5350_viral",
+    "platform": "tiktok",
     "title": "Combo 3: Đột Phá Đề Xuất FYP (2k FL + 5k View + 5k Tim + 1k Share) - Đưa Clip Triệu View",
     "category": "combo",
     "tag": "Đột Phá FYP Triệu View",
@@ -1259,6 +1292,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   },
   {
     "id": "pkg_cb_6250_live",
+    "platform": "tiktok",
     "title": "Combo 4: Chiến Binh Bán Hàng Toàn Diện (2k FL + 5k View + 5k Tim + 1k Cmt + 1k Mắt Live 10p)",
     "category": "combo",
     "tag": "Chiến Binh Shop & Live",
@@ -1297,6 +1331,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   },
   {
     "id": "pkg_cb_12200_leader",
+    "platform": "tiktok",
     "title": "Combo 5: Thống Lĩnh Thị Trường Ngách (5k FL + 10k View + 10k Tim + 2k Cmt + 2k Share)",
     "category": "combo",
     "tag": "Thống Lĩnh Thị Trường",
@@ -1336,6 +1371,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   },
   {
     "id": "pkg_cb_14300_megalive",
+    "platform": "tiktok",
     "title": "Combo 6: Siêu Live Bùng Nổ Doanh Thu (5k FL + 10k View + 2k Share + 2k Mắt Live 30p)",
     "category": "combo",
     "tag": "Siêu Mega Live",
@@ -1373,6 +1409,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   },
   {
     "id": "pkg_cb_25500_diamond",
+    "platform": "tiktok",
     "title": "Combo 7: Kim Cương Toàn Diện Triệu View (10k FL + 20k View + 20k Tim + 5k Cmt + 5k Share)",
     "category": "combo",
     "tag": "Kim Cương Triệu View",
@@ -1412,6 +1449,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   },
   {
     "id": "pkg_cb_25000_brand",
+    "platform": "tiktok",
     "title": "Combo 8: Độc Quyền Brand Doanh Nghiệp (1 Video KOC Review + 10k FL + 50k Tim + 10k Share + Escrow)",
     "category": "combo",
     "tag": "Độc Quyền Brand Doanh Nghiệp",
@@ -1490,44 +1528,6 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     "rating": 5,
     "reviewCount": 780,
     "thumbnail": "https://images.unsplash.com/photo-1563986768609-322da13575f3?w=300&auto=format&fit=crop&q=80"
-  },
-  {
-    "id": "pkg_fb_profile_1000",
-    "platform": "facebook",
-    "title": "Gói 1,000 Follow Trang Cá Nhân Facebook Xây Thương Hiệu Chuyên Nghiệp",
-    "category": "follow",
-    "tag": "Facebook Profile",
-    "price": "350,000đ",
-    "originalPrice": "500,000đ",
-    "priceNum": 350000,
-    "targetQuantity": 1000,
-    "unit": "Follower Cá Nhân",
-    "description": "Xây dựng thương hiệu cá nhân uy tín, profile người bán hàng chuyên nghiệp với 1,000 người theo dõi thật. Tăng tương tác cho bài đăng cá nhân, thu hút khách hàng tiềm năng và gia tăng tỷ lệ chốt đơn qua tin nhắn Messenger.",
-    "features": [
-      "1,000 Follower trang cá nhân người thật có avatar và tương tác thật",
-      "Tăng độ nhận diện thương hiệu cá nhân cho CEO, chuyên gia, người kinh doanh",
-      "Tự nhiên, an toàn 100% cho tài khoản cá nhân",
-      "Bảo hành chống tụt 30 ngày an tâm tuyệt đối"
-    ],
-    "benefits": [
-      "Định vị hình ảnh chuyên nghiệp trong mắt đối tác và khách hàng",
-      "TẶNG NGAY 500 Lượt thích bài viết gần nhất",
-      "Mở khóa +2 Slot Nhiệm Vụ Tuần VIP",
-      "Bảo hành chống tụt 30 ngày"
-    ],
-    "retentionRate": "99.0% Ổn Định",
-    "bonusGifts": [
-      "🎁 TẶNG 500 Like bài viết trang cá nhân",
-      "⚡ Mở khóa +2 Slot Nhiệm Vụ Tuần",
-      "🛡️ Bảo hành 30 ngày"
-    ],
-    "weeklySlotBonus": 2,
-    "watchDurationNote": "Tài khoản người dùng thật có lịch sử hoạt động",
-    "estimatedDelivery": "Hoàn thành trong 24h - 48h",
-    "badge": "Profile VIP",
-    "rating": 4.9,
-    "reviewCount": 620,
-    "thumbnail": "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80"
   },
   {
     "id": "pkg_fb_reels_view_10k",
@@ -1620,7 +1620,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     "features": [
       "200 Mắt xem giữ chân liên tục 60 phút không bị rớt",
       "Tự động nhảy vào phòng livestream ngay sau khi bắt đầu phát sóng",
-      "Kèm tương tác thả tim và chia sẻ live vào các hội nhóm",
+      "Kèm tương tác thả tim và chia sẻ công khai phiên live",
       "Đẩy phiên live lên top đề xuất Facebook Watch & Facebook Live"
     ],
     "benefits": [
@@ -1654,7 +1654,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     "priceNum": 2800000,
     "targetQuantity": 16500,
     "unit": "Combo Doanh Nghiệp FB",
-    "description": "Gói giải pháp toàn diện đưa Fanpage doanh nghiệp từ con số 0 trở thành thương hiệu uy tín hàng đầu: 5,000 Like/Follow Page + 10,000 Like bài viết + 1,000 Bình luận seeding chốt sale + 500 Lượt chia sẻ vào hội nhóm. Tiết kiệm 38% chi phí.",
+    "description": "Gói giải pháp toàn diện đưa Fanpage doanh nghiệp từ con số 0 trở thành thương hiệu uy tín hàng đầu: 5,000 Like/Follow Page + 10,000 Like bài viết + 1,000 Bình luận seeding chốt sale + 500 Lượt chia sẻ công khai bài viết Fanpage. Tiết kiệm 38% chi phí.",
     "features": [
       "+5,000 Like/Follow Fanpage chuẩn SEO xanh",
       "+10,000 Thả Like bài viết và video Reels",
@@ -1970,54 +1970,6 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     "thumbnail": "https://images.unsplash.com/photo-1551836022-d5d88e9218df?w=300&auto=format&fit=crop&q=80"
   },
   {
-    "id": "pkg_fb_profile_500",
-    "platform": "facebook",
-    "title": "Gói 500 Follow Trang Cá Nhân Facebook Profile Uy Tín",
-    "category": "follow",
-    "tag": "Facebook Profile",
-    "price": "180,000đ",
-    "originalPrice": "280,000đ",
-    "priceNum": 180000,
-    "targetQuantity": 500,
-    "unit": "Follower Cá Nhân",
-    "description": "500 Người theo dõi trang cá nhân người thật có avatar và tương tác thật. Xây dựng hình ảnh chuyên gia, người bán hàng tin cậy.",
-    "features": ["500 Follower profile người thật", "Bảo hành chống tụt 30 ngày"],
-    "benefits": ["TẶNG 200 Like bài viết cá nhân", "+2 Slot Nhiệm Vụ Tuần"],
-    "retentionRate": "99.0% Ổn Định",
-    "bonusGifts": ["🎁 TẶNG 200 Like bài viết", "⚡ +2 Slot Nhiệm Vụ Tuần"],
-    "weeklySlotBonus": 2,
-    "watchDurationNote": "Nick thật hoạt động",
-    "estimatedDelivery": "12h - 24h",
-    "badge": "Profile Uy Tín",
-    "rating": 4.9,
-    "reviewCount": 350,
-    "thumbnail": "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80"
-  },
-  {
-    "id": "pkg_fb_profile_5000",
-    "platform": "facebook",
-    "title": "Gói 5,000 Follow Trang Cá Nhân Facebook Xây Nhân Hiệu Lãnh Đạo & KOL",
-    "category": "follow",
-    "tag": "Facebook Profile",
-    "price": "1,450,000đ",
-    "originalPrice": "2,200,000đ",
-    "priceNum": 1450000,
-    "targetQuantity": 5000,
-    "unit": "Follower Cá Nhân",
-    "description": "5,000 Người theo dõi trang cá nhân chuẩn VIP cho CEO, chuyên gia đào tạo, diễn giả và KOLs. Định vị thương hiệu cá nhân đẳng cấp cao.",
-    "features": ["5,000 Follower profile VIP người thật", "Bảo hành 60 ngày uy tín"],
-    "benefits": ["TẶNG 2,000 Like + 100 Bình luận tương tác", "+6 Slot Nhiệm Vụ Tuần VIP"],
-    "retentionRate": "99.5% Lãnh Đạo",
-    "bonusGifts": ["🎁 TẶNG 2,000 Like + 100 Cmt", "⚡ +6 Slot Nhiệm Vụ Tuần"],
-    "weeklySlotBonus": 6,
-    "watchDurationNote": "Người thật có avatar và bài đăng cá nhân",
-    "estimatedDelivery": "2 - 3 ngày",
-    "badge": "Nhân Hiệu VIP",
-    "rating": 5,
-    "reviewCount": 510,
-    "thumbnail": "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=300&auto=format&fit=crop&q=80"
-  },
-  {
     "id": "pkg_fb_reels_view_25k",
     "platform": "facebook",
     "title": "Gói 25,000 Lượt Xem Facebook Reels Giữ Chân Cao Lên Xu Hướng",
@@ -2054,7 +2006,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     "unit": "Lượt Xem Reels",
     "description": "100,000 Lượt xem Facebook Reels quy mô lớn, tạo hiệu ứng lan truyền viral diện rộng khắp Facebook Watch và trang chủ người dùng.",
     "features": ["100,000 Lượt xem chất lượng cao", "Đẩy video vào luồng thịnh hành"],
-    "benefits": ["TẶNG 8,000 Like Reels + 500 Share Group", "+8 Slot Nhiệm Vụ Tuần Tối Cao"],
+    "benefits": ["TẶNG 8,000 Like Reels + 500 Chia sẻ công khai", "+8 Slot Nhiệm Vụ Tuần Tối Cao"],
     "retentionRate": "99.0% Bùng Nổ",
     "bonusGifts": ["🎁 TẶNG 8,000 Like + 500 Share", "⚡ +8 Slot Nhiệm Vụ Tuần"],
     "weeklySlotBonus": 8,
@@ -2068,8 +2020,8 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
   {
     "id": "pkg_fb_like_post_1000",
     "platform": "facebook",
-    "title": "Gói 1,000 Thả Cảm Xúc Like & Love Bài Viết Fanpage / Cá Nhân",
-    "category": "like",
+    "title": "Gói 1,000 Thả Cảm Xúc Like & Love Bài Viết Fanpage Facebook",
+    "category": "engagement",
     "tag": "Like Post FB",
     "price": "150,000đ",
     "originalPrice": "250,000đ",
@@ -2088,30 +2040,6 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     "rating": 4.9,
     "reviewCount": 730,
     "thumbnail": "https://images.unsplash.com/photo-1516251193007-45ef944ab0c6?w=300&auto=format&fit=crop&q=80"
-  },
-  {
-    "id": "pkg_fb_share_group_200",
-    "platform": "facebook",
-    "title": "Gói 200 Lượt Chia Sẻ Bài Viết Vào Hội Nhóm Group Đúng Ngành Hàng",
-    "category": "share",
-    "tag": "Share Group FB",
-    "price": "280,000đ",
-    "originalPrice": "420,000đ",
-    "priceNum": 280000,
-    "targetQuantity": 200,
-    "unit": "Lượt Share Group",
-    "description": "200 Lượt chia sẻ bài viết vào các hội nhóm cộng đồng Facebook có hàng trăm nghìn thành viên thật. Kéo traffic miễn phí cực khủng về Fanpage.",
-    "features": ["200 Lượt chia sẻ vào group đúng chủ đề", "Không bị Facebook quét vi phạm"],
-    "benefits": ["Tiếp cận hàng chục ngàn khách tiềm năng", "+3 Slot Nhiệm Vụ Tuần"],
-    "retentionRate": "100% Share Hợp Lệ",
-    "bonusGifts": ["🎁 TẶNG 300 Like bài viết", "⚡ +3 Slot Nhiệm Vụ Tuần"],
-    "weeklySlotBonus": 3,
-    "watchDurationNote": "Chia sẻ rải đều vào các hội nhóm uy tín",
-    "estimatedDelivery": "12h - 24h",
-    "badge": "Lan Tỏa Group",
-    "rating": 5,
-    "reviewCount": 460,
-    "thumbnail": "https://images.unsplash.com/photo-1522071820081-009f0129c71c?w=300&auto=format&fit=crop&q=80"
   },
   {
     "id": "pkg_fb_live_100",
@@ -2287,7 +2215,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     "id": "pkg_yt_like_1000",
     "platform": "youtube",
     "title": "Gói 1,000 Thả Like Video YouTube Tăng Điểm Đề Xuất",
-    "category": "like",
+    "category": "engagement",
     "tag": "Like YouTube",
     "price": "180,000đ",
     "originalPrice": "300,000đ",

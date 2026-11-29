@@ -89,9 +89,20 @@ export const OrderServiceModal: React.FC<OrderServiceModalProps> = ({
         });
       } catch {}
 
-      // Auto-fill targetUrl if user is connected
-      if (user.tiktokConnected) {
-        setTargetUrl(`https://www.tiktok.com/${user.tiktokConnected}`);
+      // Auto-fill targetUrl matching the package's platform
+      const pkgPlatform = packageItem.platform || 'tiktok';
+      if (pkgPlatform === 'youtube') {
+        setTargetUrl(
+          user.youtubeProfileUrl ||
+            (user.youtubeConnected ? `https://www.youtube.com/${user.youtubeConnected.startsWith('@') ? user.youtubeConnected : '@' + user.youtubeConnected}` : '')
+        );
+      } else if (pkgPlatform === 'facebook') {
+        setTargetUrl(
+          user.facebookProfileUrl ||
+            (user.facebookConnected ? `https://www.facebook.com/${user.facebookConnected.replace(/^@/, '')}` : '')
+        );
+      } else {
+        setTargetUrl(user.tiktokConnected ? `https://www.tiktok.com/${user.tiktokConnected}` : '');
       }
 
       if (packageItem.title.includes('1 Phút') || packageItem.unit.includes('1 phút')) setSelectedDuration(1);
@@ -100,9 +111,19 @@ export const OrderServiceModal: React.FC<OrderServiceModalProps> = ({
       else if (packageItem.title.includes('90 Phút') || packageItem.unit.includes('90p')) setSelectedDuration(90);
       else setSelectedDuration(3);
     }
-  }, [packageItem, isOpen, user.tiktokConnected]);
+  }, [packageItem, isOpen, user.tiktokConnected, user.facebookConnected, user.facebookProfileUrl, user.youtubeConnected, user.youtubeProfileUrl]);
 
   if (!isOpen || !packageItem) return null;
+
+  const pkgPlatform = packageItem.platform || 'tiktok';
+  const pkgPlatformLabel = pkgPlatform === 'youtube' ? 'YouTube' : pkgPlatform === 'facebook' ? 'Facebook Fanpage' : 'TikTok';
+  const resolveChannelTarget = () => {
+    const trimmed = targetUrl.trim();
+    if (trimmed) return trimmed;
+    if (pkgPlatform === 'youtube') return user?.youtubeProfileUrl || user?.youtubeConnected || user?.handle || user?.name || 'Kênh YouTube';
+    if (pkgPlatform === 'facebook') return user?.facebookProfileUrl || user?.facebookConnected || user?.handle || user?.name || 'Fanpage Facebook';
+    return user?.tiktokConnected || user?.handle || user?.name || 'Tài khoản TikTok';
+  };
 
   const isLivestream = packageItem.category === 'livestream';
 
@@ -160,7 +181,7 @@ export const OrderServiceModal: React.FC<OrderServiceModalProps> = ({
           unit: isLivestream ? `Mắt xem / ${selectedDuration} phút` : packageItem.unit
         };
 
-        const channelTarget = targetUrl.trim() || user?.tiktokConnected || user?.handle || user?.name || 'Tài khoản AVA';
+        const channelTarget = resolveChannelTarget();
 
         // 1. Kích hoạt gói dịch vụ & CỘNG XU vào ví tài khoản người dùng
         purchaseServicePackage(packageToOrder, channelTarget, undefined, 'sepay');
@@ -222,7 +243,7 @@ export const OrderServiceModal: React.FC<OrderServiceModalProps> = ({
       unit: isLivestream ? `Mắt xem / ${selectedDuration} phút` : packageItem.unit
     };
 
-    const channelTarget = targetUrl.trim() || user?.tiktokConnected || user?.handle || user?.name || 'Tài khoản AVA';
+    const channelTarget = resolveChannelTarget();
     purchaseServicePackage(packageToOrder, channelTarget, undefined, 'sepay');
     addNotification({
       type: 'boosted_campaign',
@@ -251,7 +272,7 @@ export const OrderServiceModal: React.FC<OrderServiceModalProps> = ({
       unit: isLivestream ? `Mắt xem / ${selectedDuration} phút` : packageItem.unit
     };
 
-    const channelTarget = targetUrl.trim() || user?.tiktokConnected || user?.handle || user?.name || 'Tài khoản AVA';
+    const channelTarget = resolveChannelTarget();
     purchaseServicePackage(packageToOrder, channelTarget, undefined, 'coins');
     showToast(`🎉 Mua gói thành công bằng ${effectivePriceNum.toLocaleString()} Xu!`);
     onClose();
@@ -274,7 +295,7 @@ export const OrderServiceModal: React.FC<OrderServiceModalProps> = ({
       unit: isLivestream ? `Mắt xem / ${selectedDuration} phút` : packageItem.unit
     };
 
-    const channelTarget = targetUrl.trim() || user?.tiktokConnected || user?.handle || user?.name || 'Tài khoản AVA';
+    const channelTarget = resolveChannelTarget();
     const ok = purchaseServicePackage(packageToOrder, channelTarget, undefined, 'affiliate');
     if (ok) {
       showToast(`🎉 Đã dùng ${effectivePriceNum.toLocaleString()}đ Hoa Hồng Affiliate mua gói "${packageToOrder.title}"!`);
@@ -432,6 +453,27 @@ export const OrderServiceModal: React.FC<OrderServiceModalProps> = ({
               <span className="hidden sm:inline-flex px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[10px] font-mono font-bold shrink-0">
                 ⚡ Nạp Tự Động
               </span>
+            </div>
+
+            {/* LINK KÊNH / BÀI VIẾT / VIDEO KÍCH HOẠT CHIẾN DỊCH */}
+            <div className="p-3.5 bg-white/5 border border-white/10 rounded-2xl space-y-1.5">
+              <label className="text-[11px] font-bold text-slate-300 font-mono flex items-center gap-1.5">
+                <Link2 className="w-3.5 h-3.5 text-cyan-400" />
+                <span>Link {pkgPlatformLabel} kích hoạt chiến dịch ({packageItem.unit}):</span>
+              </label>
+              <input
+                type="text"
+                value={targetUrl}
+                onChange={(e) => setTargetUrl(e.target.value)}
+                placeholder={
+                  pkgPlatform === 'youtube'
+                    ? 'https://www.youtube.com/@tenkenh hoặc link video/shorts...'
+                    : pkgPlatform === 'facebook'
+                    ? 'https://www.facebook.com/tenfanpage hoặc link bài viết/Reels...'
+                    : 'https://www.tiktok.com/@username hoặc link video/live...'
+                }
+                className="w-full px-3 py-2 rounded-xl bg-black/50 border border-white/10 focus:border-purple-400 outline-none text-xs text-white font-mono placeholder:text-slate-500"
+              />
             </div>
 
             {error && (

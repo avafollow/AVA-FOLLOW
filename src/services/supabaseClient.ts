@@ -296,16 +296,17 @@ export async function registerUserToSupabase(user: {
 /**
  * 6. KẾT NỐI ĐĂNG NHẬP OAUTH CÁC NỀN TẢNG QUA SUPABASE & DIRECT LOGIN
  */
-export async function signInWithGoogleOAuth(_includeYouTubeScopes = true) {
+export async function signInWithGoogleOAuth(_includeYouTubeScopes = true, selectAccount = false) {
   const redirectOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://avafollowpro.vercel.app';
   try {
-    // 1-Tap Google/YouTube OAuth kèm quyền CHỈ ĐỌC youtube.readonly (KHÔNG dùng youtube.force-ssl hay prompt='consent')
-    // để tự động lấy chính xác Tên kênh YouTube thật, Logo kênh thật và Số lượng Subscribe thật của Gmail đó!
+    // 1-Tap Google/YouTube OAuth kèm quyền CHỈ ĐỌC youtube.readonly
+    // Khi thêm tài khoản mới (selectAccount = true) dùng prompt='select_account' để chọn bất kỳ Gmail/YouTube nào trên máy
     const res = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
         redirectTo: redirectOrigin,
-        scopes: 'https://www.googleapis.com/auth/youtube.readonly'
+        scopes: 'https://www.googleapis.com/auth/youtube.readonly',
+        ...(selectAccount ? { queryParams: { prompt: 'select_account' } } : {})
       }
     });
     return res;
@@ -329,7 +330,7 @@ export async function signInWithTikTokOAuth() {
   return { data: { url: authUrl, isDirectProvider: true }, error: null };
 }
 
-export async function signInWithFacebookOAuth(_includeEngagementScopes = false) {
+export async function signInWithFacebookOAuth(_includeEngagementScopes = false, forceReauth = false) {
   const redirectOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://avafollowpro.vercel.app';
   try {
     // Xác thực trực tiếp tài khoản Facebook THẬT qua Meta OAuth (public_profile, email)
@@ -338,7 +339,8 @@ export async function signInWithFacebookOAuth(_includeEngagementScopes = false) 
       provider: 'facebook',
       options: {
         redirectTo: redirectOrigin,
-        scopes: 'public_profile,email'
+        scopes: 'public_profile,email',
+        ...(forceReauth ? { queryParams: { auth_type: 'rerequest' } } : {})
       }
     });
     return res;
@@ -570,22 +572,21 @@ export async function syncUserProfileToSupabase(userProfile: any) {
       .from('user_profiles')
       .upsert([payload], { onConflict: 'email' });
 
-    if (!dbError) return { success: true };
-
-    // Fallback lưu file an toàn lên Supabase Storage bucket ava_data_sync (compact JSON siêu nhẹ)
-    const cleanEmail = userProfile.email.replace(/[^a-zA-Z0-9_.-]/g, '_');
+    // Luôn đồng bộ danh sách nhiều tài khoản (TikTok / Facebook / YouTube) & metadata đầy đủ qua Storage để đồng bộ mọi thiết bị
+    const cleanEmail = userProfile.email.toLowerCase().replace(/[^a-zA-Z0-9_.-]/g, '_');
     const slimProfile = {
       ...userProfile,
       transactions: Array.isArray(userProfile.transactions) ? userProfile.transactions.slice(0, 60) : []
     };
-    await supabaseAdmin.storage
+    supabaseAdmin.storage
       .from('ava_data_sync')
       .upload(`profiles/${cleanEmail}.json`, JSON.stringify(slimProfile), {
         contentType: 'application/json',
         upsert: true
-      });
+      })
+      .catch(() => {});
 
-    return { success: true, fallback: true };
+    return { success: true, fallback: Boolean(dbError) };
   } catch (err: any) {
     console.warn('Lưu hồ sơ người dùng lên Supabase:', err.message);
     return { success: false, error: err.message };
@@ -791,30 +792,33 @@ export async function fetchUserProfileFromSupabase(email: string): Promise<{ suc
   return withFetchTimeout(
     (async () => {
       try {
-        // 1. Ưu tiên truy vấn bảng user_profiles Postgres siêu nhanh (<100ms)
-        const { data: dbData, error: dbError } = await supabaseAdmin
-          .from('user_profiles')
-          .select('*')
-          .eq('email', email.toLowerCase())
-          .single();
-
-        if (dbData) {
-          return { success: true, data: dbData };
-        }
-
-        // 2. Fallback Storage nếu chưa có trong bảng Postgres
+        // 1. Tải song song bảng user_profiles Postgres và Storage JSON để lấy đủ danh sách đa tài khoản trên mọi thiết bị
         const cleanEmail = email.toLowerCase().replace(/[^a-zA-Z0-9_.-]/g, '_');
-        const { data: storageData, error: storageErr } = await supabaseAdmin.storage
-          .from('ava_data_sync')
-          .download(`profiles/${cleanEmail}.json`);
+        const [{ data: dbData, error: dbError }, storageRes] = await Promise.all([
+          supabaseAdmin.from('user_profiles').select('*').eq('email', email.toLowerCase()).single(),
+          supabaseAdmin.storage.from('ava_data_sync').download(`profiles/${cleanEmail}.json`).catch(() => ({ data: null, error: null }))
+        ]);
 
-        if (storageData) {
-          const text = await storageData.text();
-          const parsed = JSON.parse(text);
-          return { success: true, data: parsed };
+        let storageParsed: any = null;
+        if (storageRes?.data) {
+          try {
+            const text = await storageRes.data.text();
+            storageParsed = JSON.parse(text);
+          } catch {}
         }
 
-        return { success: false, error: dbError?.message || storageErr?.message || 'Không tìm thấy hồ sơ trên Cloud' };
+        if (dbData || storageParsed) {
+          const merged = {
+            ...(storageParsed || {}),
+            ...(dbData || {}),
+            tiktokConnected: storageParsed?.tiktokConnected || dbData?.tiktok_connected || dbData?.tiktokConnected || '',
+            facebookConnected: storageParsed?.facebookConnected || dbData?.facebook_connected || dbData?.facebookConnected || '',
+            youtubeConnected: storageParsed?.youtubeConnected || dbData?.youtube_connected || dbData?.youtubeConnected || '',
+          };
+          return { success: true, data: merged };
+        }
+
+        return { success: false, error: dbError?.message || 'Không tìm thấy hồ sơ trên Cloud' };
       } catch (err: any) {
         return { success: false, error: err.message };
       }

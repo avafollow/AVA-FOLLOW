@@ -48,7 +48,8 @@ import {
   FraudAnomalyType,
   LivestreamBannerCampaign,
   DailyMissionPackageBundle,
-  DailyMissionBundleItem
+  DailyMissionBundleItem,
+  LinkedSocialAccount
 } from '../types';
 import { CongratulationData } from '../components/modals/FireworksCongratulationModal';
 import { SepayCheckoutItem } from '../components/modals/SepayUniversalCheckoutModal';
@@ -205,8 +206,8 @@ interface TikTokAppContextType {
   loginWithGoogle: (customEmail?: string) => void;
   loginWithGoogleOAuth: () => Promise<void>;
   loginWithTikTokOAuth: (customHandle?: string, forceOAuth?: boolean) => Promise<void>;
-  loginWithFacebookOAuth: (customFb?: string, forceOAuth?: boolean, includeEngagementScopes?: boolean) => Promise<void>;
-  loginWithYoutubeOAuth: (customYt?: string, forceOAuth?: boolean) => Promise<void>;
+  loginWithFacebookOAuth: (customFb?: string, forceOAuth?: boolean, includeEngagementScopes?: boolean, selectNewAccount?: boolean) => Promise<void>;
+  loginWithYoutubeOAuth: (customYt?: string, forceOAuth?: boolean, selectAccount?: boolean) => Promise<void>;
   loginWithEmail: (email: string, name: string, handle?: string) => void;
   logout: () => void;
 
@@ -531,6 +532,7 @@ interface TikTokAppContextType {
   removeYouTubeAccountFromIp: (handle: string) => void;
   switchActiveFacebookAccount: (handle: string) => void;
   removeFacebookAccountFromIp: (handle: string) => void;
+  removeLinkedSocialAccount: (platform: 'tiktok' | 'facebook' | 'youtube', handle: string) => void;
 
   // Hệ Thống Nhiệm Vụ Sàn & Chuỗi Ngày - Tuần - Tháng (Streak)
   userMissions: UserWeeklyMission[];
@@ -583,6 +585,7 @@ export interface StoredUserConnections {
   tiktokFollowers: number;
   tiktokAvatar: string;
   isTikTokVerified: boolean;
+  tiktokAccounts?: LinkedSocialAccount[];
 
   facebookConnected: string;
   facebookName?: string;
@@ -591,6 +594,7 @@ export interface StoredUserConnections {
   facebookFollowers: number;
   facebookAvatar: string;
   isFacebookVerified: boolean;
+  facebookAccounts?: LinkedSocialAccount[];
 
   youtubeConnected: string;
   youtubeChannelTitle?: string;
@@ -598,6 +602,21 @@ export interface StoredUserConnections {
   youtubeSubscribers: number;
   youtubeAvatar: string;
   isYoutubeVerified: boolean;
+  youtubeAccounts?: LinkedSocialAccount[];
+}
+
+export function upsertLinkedAccount(
+  existingList: LinkedSocialAccount[] | undefined,
+  entry: LinkedSocialAccount
+): LinkedSocialAccount[] {
+  const norm = (s: string) => (s || '').replace(/^@+/, '').trim().toLowerCase();
+  const targetKey = norm(entry.handle) || norm(entry.profileUrl);
+  const current = Array.isArray(existingList) ? existingList : [];
+  if (!targetKey) return current;
+  const filtered = current.filter(
+    item => (norm(item.handle) || norm(item.profileUrl)) !== targetKey
+  );
+  return [entry, ...filtered];
 }
 
 export function saveConnectionsForUser(userEmail: string, connections: Partial<StoredUserConnections>): void {
@@ -678,18 +697,42 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           tiktokFollowers: effTiktokFollowers,
           tiktokAvatar: effTiktokAvatar,
           isTikTokVerified: Boolean(effTiktok),
+          tiktokAccounts: userConn?.tiktokAccounts || parsed.tiktokAccounts || (effTiktok ? [{
+            handle: effTiktok,
+            displayName: userConn?.tiktokNickname || parsed.tiktokNickname || effTiktok.replace(/^@/, ''),
+            avatar: effTiktokAvatar,
+            profileUrl: parsed.tiktokProfileUrl || `https://www.tiktok.com/@${effTiktok.replace(/^@+/, '')}`,
+            followers: effTiktokFollowers,
+            linkedAt: new Date().toISOString()
+          }] : []),
           facebookConnected: effFb,
           facebookName: userConn?.facebookName || parsed.facebookName || effFb,
           facebookFollowers: effFbFollowers,
           facebookAvatar: effFbAvatar,
           facebookProfileUrl: effFbUrl,
           isFacebookVerified: Boolean(effFb),
+          facebookAccounts: userConn?.facebookAccounts || parsed.facebookAccounts || (effFb ? [{
+            handle: effFb,
+            displayName: userConn?.facebookName || parsed.facebookName || effFb,
+            avatar: effFbAvatar,
+            profileUrl: effFbUrl,
+            followers: effFbFollowers,
+            linkedAt: new Date().toISOString()
+          }] : []),
           youtubeConnected: effYt,
           youtubeChannelTitle: effYtTitle,
           youtubeSubscribers: effYtSubs,
           youtubeAvatar: effYtAvatar,
           youtubeProfileUrl: effYtUrl,
           isYoutubeVerified: Boolean(effYt),
+          youtubeAccounts: userConn?.youtubeAccounts || parsed.youtubeAccounts || (effYt ? [{
+            handle: effYt,
+            displayName: effYtTitle || effYt,
+            avatar: effYtAvatar,
+            profileUrl: effYtUrl,
+            followers: effYtSubs,
+            linkedAt: new Date().toISOString()
+          }] : []),
           isAdmin
         };
       }
@@ -1710,6 +1753,22 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   Number(cloudUser?.granted_coins_total) || 0,
                   highestCoins
                 );
+                const mergeMultiAccs = (a?: LinkedSocialAccount[], b?: LinkedSocialAccount[]): LinkedSocialAccount[] => {
+                  const combined = [...(a || []), ...(b || [])];
+                  const seen = new Set<string>();
+                  return combined.filter(item => {
+                    const key = (item?.handle || item?.profileUrl || '').replace(/^@+/, '').toLowerCase().trim();
+                    if (!key || seen.has(key)) return false;
+                    seen.add(key);
+                    return true;
+                  });
+                };
+
+                const effTt = prev.tiktokConnected || cloudUser?.tiktokConnected || '';
+                const effFb = prev.facebookConnected || cloudUser?.facebookConnected || '';
+                const effYt = prev.youtubeConnected || cloudUser?.youtubeConnected || '';
+                const effYtTitle = prev.youtubeChannelTitle || cloudUser?.youtubeChannelTitle || effYt;
+
                 return {
                   ...prev,
                   ...(cloudUser || {}),
@@ -1718,9 +1777,24 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   tokenBalance: highestCoins,
                   coinsValueVND: `${highestCoins.toLocaleString()}đ`,
                   grantedCoinsTotal: highestGranted,
-                  tiktokConnected: cloudUser?.tiktokConnected || prev.tiktokConnected,
-                  facebookConnected: cloudUser?.facebookConnected || prev.facebookConnected,
-                  youtubeConnected: cloudUser?.youtubeConnected || prev.youtubeConnected,
+                  tiktokConnected: effTt,
+                  isTikTokVerified: Boolean(effTt),
+                  tiktokNickname: prev.tiktokNickname || cloudUser?.tiktokNickname || effTt.replace(/^@/, ''),
+                  tiktokAvatar: prev.tiktokAvatar || cloudUser?.tiktokAvatar,
+                  tiktokFollowers: Math.max(prev.tiktokFollowers || 0, cloudUser?.tiktokFollowers || 0),
+                  tiktokAccounts: mergeMultiAccs(prev.tiktokAccounts, cloudUser?.tiktokAccounts),
+                  facebookConnected: effFb,
+                  isFacebookVerified: Boolean(effFb),
+                  facebookName: prev.facebookName || cloudUser?.facebookName || effFb,
+                  facebookAvatar: prev.facebookAvatar || cloudUser?.facebookAvatar,
+                  facebookFollowers: Math.max(prev.facebookFollowers || 0, cloudUser?.facebookFollowers || 0),
+                  facebookAccounts: mergeMultiAccs(prev.facebookAccounts, cloudUser?.facebookAccounts),
+                  youtubeConnected: effYt,
+                  isYoutubeVerified: Boolean(effYt),
+                  youtubeChannelTitle: effYtTitle,
+                  youtubeAvatar: prev.youtubeAvatar || cloudUser?.youtubeAvatar,
+                  youtubeSubscribers: Math.max(prev.youtubeSubscribers || 0, cloudUser?.youtubeSubscribers || 0),
+                  youtubeAccounts: mergeMultiAccs(prev.youtubeAccounts, cloudUser?.youtubeAccounts),
                   rankLevel: cloudUser?.rankLevel || prev.rankLevel,
                   hasAllPermissions: cloudUser?.hasAllPermissions !== undefined ? cloudUser.hasAllPermissions : prev.hasAllPermissions,
                   isWhitelisted: cloudUser?.isWhitelisted !== undefined ? cloudUser.isWhitelisted : prev.isWhitelisted
@@ -2160,34 +2234,50 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const switchActiveTikTokAccount = (handle: string) => {
     const cleanHandle = handle.startsWith('@') ? handle : `@${handle}`;
     const userEmail = (user.email || '').toLowerCase().trim();
-    
-    // Kiểm tra quy tắc 1 Gmail = 1 TikTok:
-    const pairCheck = verifyTikTokGmailPair(userEmail, cleanHandle);
-    if (!pairCheck.valid && pairCheck.boundEmail && pairCheck.boundEmail.toLowerCase() !== userEmail && pairCheck.boundEmail.toLowerCase() !== 'quocthiencr90@gmail.com') {
-      showToast(`🔒 Kênh TikTok ${cleanHandle} đang bị khóa với tài khoản này vì thuộc Gmail "${pairCheck.boundEmail}". Vui lòng đăng nhập đúng Gmail "${pairCheck.boundEmail}" để mở khóa!`);
-      return;
-    }
+
+    const matchedAcc = (user.tiktokAccounts || []).find(
+      a => a.handle.replace(/^@+/, '').toLowerCase() === cleanHandle.replace(/^@+/, '').toLowerCase()
+    );
+    const matched = adminUsers.find(u => u.tiktokConnected?.toLowerCase() === cleanHandle.toLowerCase());
+    const finalFollowers = matchedAcc?.followers ?? matched?.tiktokFollowers ?? user.tiktokFollowers ?? 0;
+    const finalAvatar = matchedAcc?.avatar || matched?.tiktokAvatar || getTikTokAvatar(cleanHandle.replace(/^@/, ''));
+    const finalNickname = matchedAcc?.displayName || matched?.tiktokNickname || cleanHandle.replace(/^@+/, '');
+    const finalUrl = matchedAcc?.profileUrl || `https://www.tiktok.com/@${cleanHandle.replace(/^@/, '')}`;
 
     try {
       if (typeof window !== 'undefined') {
         localStorage.setItem('ava_tiktok_connected', cleanHandle);
       }
     } catch {}
-    
-    const matched = adminUsers.find(u => u.tiktokConnected?.toLowerCase() === cleanHandle.toLowerCase());
-    const finalFollowers = matched?.tiktokFollowers || user.tiktokFollowers || 0;
-    const finalAvatar = matched?.tiktokAvatar || getTikTokAvatar(cleanHandle.replace(/^@/, ''));
 
-    setUser(prev => ({
-      ...prev,
-      tiktokConnected: cleanHandle,
-      tiktokHandle: cleanHandle,
-      tiktokProfileUrl: `https://www.tiktok.com/@${cleanHandle.replace(/^@/, '')}`,
-      tiktokFollowers: finalFollowers,
-      tiktokAvatar: finalAvatar,
-      isTikTokVerified: true
-    }));
-    showToast(`⚡ Đã mở khóa & chuyển hoạt động sang tài khoản TikTok chính chủ: ${cleanHandle}`);
+    setUser(prev => {
+      const next: UserProfileWallet = {
+        ...prev,
+        tiktokConnected: cleanHandle,
+        tiktokHandle: cleanHandle,
+        tiktokNickname: finalNickname,
+        tiktokProfileUrl: finalUrl,
+        tiktokFollowers: finalFollowers,
+        tiktokAvatar: finalAvatar,
+        isTikTokVerified: true
+      };
+      if (userEmail) {
+        saveConnectionsForUser(userEmail, {
+          tiktokConnected: cleanHandle,
+          tiktokNickname: finalNickname,
+          tiktokHandle: cleanHandle,
+          tiktokProfileUrl: finalUrl,
+          tiktokFollowers: finalFollowers,
+          tiktokAvatar: finalAvatar,
+          isTikTokVerified: true,
+          tiktokAccounts: prev.tiktokAccounts
+        });
+      }
+      try { localStorage.setItem('ava_user_profile', JSON.stringify(next)); } catch {}
+      syncUserProfileToSupabase(next);
+      return next;
+    });
+    showToast(`⚡ Đã chuyển sang tài khoản TikTok: ${finalNickname} (${cleanHandle})`);
   };
 
   const removeAccountFromIp = (handleToRemove: string) => {
@@ -2222,36 +2312,48 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const formattedYt = `@${clean}`;
     const userEmail = (user.email || '').toLowerCase().trim();
 
-    // Kiểm tra quy tắc 1 Gmail = 1 YouTube
-    const pairCheck = verifyYouTubeGmailPair(userEmail, formattedYt);
-    if (!pairCheck.valid && pairCheck.boundEmail && pairCheck.boundEmail.toLowerCase() !== userEmail && pairCheck.boundEmail.toLowerCase() !== 'quocthiencr90@gmail.com') {
-      showToast(`🔒 Kênh YouTube ${formattedYt} đang bị khóa vì thuộc Gmail "${pairCheck.boundEmail}". Vui lòng đăng nhập đúng Gmail "${pairCheck.boundEmail}" để mở khóa!`);
-      return;
-    }
-
+    const matchedAcc = (user.youtubeAccounts || []).find(
+      a => a.handle.replace(/^@+/, '').toLowerCase() === clean.toLowerCase()
+    );
     const matched = adminUsers.find(u => u.youtubeConnected?.toLowerCase() === formattedYt.toLowerCase());
-    const finalSubs = matched?.youtubeSubscribers || user.youtubeSubscribers || 0;
-    const finalAvatar = matched?.youtubeAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(clean)}&background=FF0000&color=fff&bold=true`;
-    const finalUrl = `https://youtube.com/@${clean}`;
+    const finalSubs = matchedAcc?.followers ?? matched?.youtubeSubscribers ?? user.youtubeSubscribers ?? 0;
+    const finalTitle = matchedAcc?.displayName || matched?.youtubeChannelTitle || formattedYt;
+    const finalAvatar = matchedAcc?.avatar || matched?.youtubeAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(finalTitle || clean)}&background=FF0000&color=fff&bold=true`;
+    const finalUrl = matchedAcc?.profileUrl || `https://youtube.com/@${clean}`;
 
-    setUser(prev => ({
-      ...prev,
-      youtubeConnected: formattedYt,
-      youtubeProfileUrl: finalUrl,
-      youtubeSubscribers: finalSubs,
-      youtubeAvatar: finalAvatar,
-      isYoutubeVerified: true
-    }));
-
-    try {
-      if (typeof window !== 'undefined') {
+    setUser(prev => {
+      const next: UserProfileWallet = {
+        ...prev,
+        youtubeConnected: formattedYt,
+        youtubeChannelTitle: finalTitle,
+        youtubeProfileUrl: finalUrl,
+        youtubeSubscribers: finalSubs,
+        youtubeAvatar: finalAvatar,
+        isYoutubeVerified: true
+      };
+      if (userEmail) {
+        saveConnectionsForUser(userEmail, {
+          youtubeConnected: formattedYt,
+          youtubeChannelTitle: finalTitle,
+          youtubeProfileUrl: finalUrl,
+          youtubeSubscribers: finalSubs,
+          youtubeAvatar: finalAvatar,
+          isYoutubeVerified: true,
+          youtubeAccounts: prev.youtubeAccounts
+        });
+      }
+      try {
         localStorage.setItem('ava_youtube_connected', formattedYt);
+        localStorage.setItem('ava_youtube_title', finalTitle);
         localStorage.setItem('ava_youtube_url', finalUrl);
         localStorage.setItem('ava_youtube_subs', String(finalSubs));
-      }
-    } catch {}
+        localStorage.setItem('ava_user_profile', JSON.stringify(next));
+      } catch {}
+      syncUserProfileToSupabase(next);
+      return next;
+    });
 
-    showToast(`⚡ Đã mở khóa & chuyển hoạt động sang Kênh YouTube chính chủ: ${formattedYt}`);
+    showToast(`⚡ Đã chuyển hoạt động sang Kênh YouTube: ${finalTitle}`);
   };
 
   const removeYouTubeAccountFromIp = (handleToRemove: string) => {
@@ -2283,35 +2385,142 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       .trim();
     const userEmail = (user.email || '').toLowerCase().trim();
 
-    // Kiểm tra quy tắc 1 Gmail = 1 Facebook
-    const pairCheck = verifyFacebookGmailPair(userEmail, cleanFb);
-    if (!pairCheck.valid && pairCheck.boundEmail && pairCheck.boundEmail.toLowerCase() !== userEmail && pairCheck.boundEmail.toLowerCase() !== 'quocthiencr90@gmail.com') {
-      showToast(`🔒 Tài khoản Facebook "${cleanFb}" đang bị khóa vì thuộc Gmail "${pairCheck.boundEmail}". Vui lòng đăng nhập đúng Gmail "${pairCheck.boundEmail}" để mở khóa!`);
-      return;
-    }
-
+    const matchedAcc = (user.facebookAccounts || []).find(
+      a => a.handle.replace(/^@+/, '').toLowerCase() === cleanFb.toLowerCase() || a.displayName.toLowerCase() === cleanFb.toLowerCase()
+    );
     const matched = adminUsers.find(u => u.facebookConnected?.toLowerCase() === cleanFb.toLowerCase());
-    const finalFollowers = matched?.facebookFollowers || user.facebookFollowers || 0;
-    const finalAvatar = matched?.facebookAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(cleanFb)}&background=1877F2&color=fff&bold=true`;
-    const finalUrl = `https://facebook.com/${cleanFb}`;
+    const finalFollowers = matchedAcc?.followers ?? matched?.facebookFollowers ?? user.facebookFollowers ?? 0;
+    const finalName = matchedAcc?.displayName || matched?.facebookName || cleanFb;
+    const finalAvatar = matchedAcc?.avatar || matched?.facebookAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(finalName)}&background=1877F2&color=fff&bold=true`;
+    const finalUrl = matchedAcc?.profileUrl || `https://facebook.com/${cleanFb}`;
 
-    setUser(prev => ({
-      ...prev,
-      facebookConnected: cleanFb,
-      facebookProfileUrl: finalUrl,
-      facebookFollowers: finalFollowers,
-      facebookAvatar: finalAvatar,
-      isFacebookVerified: true
-    }));
-
-    try {
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('ava_facebook_connected', cleanFb);
-        localStorage.setItem('ava_facebook_url', finalUrl);
+    setUser(prev => {
+      const next: UserProfileWallet = {
+        ...prev,
+        facebookConnected: cleanFb,
+        facebookName: finalName,
+        facebookProfileUrl: finalUrl,
+        facebookFollowers: finalFollowers,
+        facebookAvatar: finalAvatar,
+        isFacebookVerified: true
+      };
+      if (userEmail) {
+        saveConnectionsForUser(userEmail, {
+          facebookConnected: cleanFb,
+          facebookName: finalName,
+          facebookProfileUrl: finalUrl,
+          facebookFollowers: finalFollowers,
+          facebookAvatar: finalAvatar,
+          isFacebookVerified: true,
+          facebookAccounts: prev.facebookAccounts
+        });
       }
-    } catch {}
+      try {
+        localStorage.setItem('ava_facebook_connected', cleanFb);
+        localStorage.setItem('ava_user_profile', JSON.stringify(next));
+      } catch {}
+      syncUserProfileToSupabase(next);
+      return next;
+    });
+    showToast(`⚡ Đã chuyển sang tài khoản Facebook: ${finalName}`);
+  };
 
-    showToast(`⚡ Đã mở khóa & chuyển hoạt động sang Facebook chính chủ: fb.com/${cleanFb}`);
+  const removeLinkedSocialAccount = (platform: 'tiktok' | 'facebook' | 'youtube', handle: string) => {
+    const norm = (s: string) => (s || '').replace(/^@+/, '').trim().toLowerCase();
+    const targetNorm = norm(handle);
+    const userEmail = (user.email || '').toLowerCase().trim();
+
+    setUser(prev => {
+      if (platform === 'tiktok') {
+        const updatedList = (prev.tiktokAccounts || []).filter(a => norm(a.handle) !== targetNorm);
+        const isRemovingActive = norm(prev.tiktokConnected) === targetNorm;
+        const fallback = isRemovingActive ? updatedList[0] : undefined;
+        const next: UserProfileWallet = {
+          ...prev,
+          tiktokAccounts: updatedList,
+          ...(isRemovingActive ? {
+            tiktokConnected: fallback?.handle || '',
+            tiktokNickname: fallback?.displayName || '',
+            tiktokAvatar: fallback?.avatar || '',
+            tiktokProfileUrl: fallback?.profileUrl || '',
+            tiktokFollowers: fallback?.followers || 0,
+            isTikTokVerified: Boolean(fallback)
+          } : {})
+        };
+        if (userEmail) saveConnectionsForUser(userEmail, {
+          tiktokConnected: next.tiktokConnected,
+          tiktokNickname: next.tiktokNickname,
+          tiktokAvatar: next.tiktokAvatar || '',
+          tiktokProfileUrl: next.tiktokProfileUrl,
+          tiktokFollowers: next.tiktokFollowers,
+          isTikTokVerified: next.isTikTokVerified,
+          tiktokAccounts: updatedList
+        });
+        try { localStorage.setItem('ava_user_profile', JSON.stringify(next)); } catch {}
+        syncUserProfileToSupabase(next);
+        return next;
+      }
+
+      if (platform === 'facebook') {
+        const updatedList = (prev.facebookAccounts || []).filter(a => norm(a.handle) !== targetNorm && norm(a.displayName) !== targetNorm);
+        const isRemovingActive = norm(prev.facebookConnected || '') === targetNorm;
+        const fallback = isRemovingActive ? updatedList[0] : undefined;
+        const next: UserProfileWallet = {
+          ...prev,
+          facebookAccounts: updatedList,
+          ...(isRemovingActive ? {
+            facebookConnected: fallback?.handle || '',
+            facebookName: fallback?.displayName || '',
+            facebookAvatar: fallback?.avatar || '',
+            facebookProfileUrl: fallback?.profileUrl || '',
+            facebookFollowers: fallback?.followers || 0,
+            isFacebookVerified: Boolean(fallback)
+          } : {})
+        };
+        if (userEmail) saveConnectionsForUser(userEmail, {
+          facebookConnected: next.facebookConnected || '',
+          facebookName: next.facebookName,
+          facebookAvatar: next.facebookAvatar || '',
+          facebookProfileUrl: next.facebookProfileUrl,
+          facebookFollowers: next.facebookFollowers || 0,
+          isFacebookVerified: Boolean(next.facebookConnected),
+          facebookAccounts: updatedList
+        });
+        try { localStorage.setItem('ava_user_profile', JSON.stringify(next)); } catch {}
+        syncUserProfileToSupabase(next);
+        return next;
+      }
+
+      const updatedList = (prev.youtubeAccounts || []).filter(a => norm(a.handle) !== targetNorm);
+      const isRemovingActive = norm(prev.youtubeConnected || '') === targetNorm;
+      const fallback = isRemovingActive ? updatedList[0] : undefined;
+      const next: UserProfileWallet = {
+        ...prev,
+        youtubeAccounts: updatedList,
+        ...(isRemovingActive ? {
+          youtubeConnected: fallback?.handle || '',
+          youtubeChannelTitle: fallback?.displayName || '',
+          youtubeAvatar: fallback?.avatar || '',
+          youtubeProfileUrl: fallback?.profileUrl || '',
+          youtubeSubscribers: fallback?.followers || 0,
+          isYoutubeVerified: Boolean(fallback)
+        } : {})
+      };
+      if (userEmail) saveConnectionsForUser(userEmail, {
+        youtubeConnected: next.youtubeConnected || '',
+        youtubeChannelTitle: next.youtubeChannelTitle,
+        youtubeAvatar: next.youtubeAvatar || '',
+        youtubeProfileUrl: next.youtubeProfileUrl,
+        youtubeSubscribers: next.youtubeSubscribers || 0,
+        isYoutubeVerified: Boolean(next.youtubeConnected),
+        youtubeAccounts: updatedList
+      });
+      try { localStorage.setItem('ava_user_profile', JSON.stringify(next)); } catch {}
+      syncUserProfileToSupabase(next);
+      return next;
+    });
+
+    showToast(`✓ Đã gỡ liên kết tài khoản ${handle}.`);
   };
 
   const removeFacebookAccountFromIp = (handleToRemove: string) => {
@@ -3978,6 +4187,15 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           const curCross = prev.crossFollowCoins ?? 0;
           const curMission = prev.missionCoins ?? 0;
           const nextCross = curCross + addBonus;
+          const nextFbAccounts = upsertLinkedAccount(prev.facebookAccounts, {
+            handle: fbName,
+            displayName: fbName,
+            avatar: fbAvatar || '',
+            profileUrl: fbUrl,
+            followers: prev.facebookFollowers || 0,
+            linkedAt: new Date().toISOString(),
+            accountType: 'personal'
+          });
           const next: UserProfileWallet = {
             ...prev,
             email: prev.email || bindEmail,
@@ -3989,13 +4207,23 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             facebookAvatar: fbAvatar,
             facebookName: fbName,
             isFacebookVerified: true,
+            facebookAccounts: nextFbAccounts,
             isNewUserBonusClaimed: true,
             crossFollowCoins: nextCross,
             missionCoins: curMission,
             avaliveCoins: curMission + nextCross,
             facebookLastSyncedAt: new Date().toISOString()
           };
+          saveConnectionsForUser(bindEmail, {
+            facebookConnected: fbName,
+            facebookName: fbName,
+            facebookProfileUrl: fbUrl,
+            facebookAvatar: fbAvatar || '',
+            isFacebookVerified: true,
+            facebookAccounts: nextFbAccounts
+          });
           try { localStorage.setItem('ava_user_profile', JSON.stringify(next)); } catch {}
+          syncUserProfileToSupabase(next);
           return next;
         });
 
@@ -4080,14 +4308,6 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           videoCount = 0
         ) => {
           try { localStorage.removeItem(`ava_require_reconnect_${bindEmail}`); } catch {}
-          saveConnectionsForUser(bindEmail, {
-            youtubeConnected: formattedYt,
-            youtubeChannelTitle: channelTitle,
-            youtubeProfileUrl: ytProfileUrl,
-            youtubeSubscribers: subs,
-            youtubeAvatar: avatar,
-            isYoutubeVerified: true
-          });
 
           setUser(prev => {
             const shouldGrant50k = !prev.isNewUserBonusClaimed && !isWelcomeBonusEverClaimed(bindEmail, formattedYt);
@@ -4098,6 +4318,24 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             const curCross = prev.crossFollowCoins ?? 0;
             const curMission = prev.missionCoins ?? 0;
             const nextCross = curCross + addBonus;
+            const nextYtAccounts = upsertLinkedAccount(prev.youtubeAccounts, {
+              handle: formattedYt,
+              displayName: channelTitle,
+              avatar,
+              profileUrl: ytProfileUrl,
+              followers: subs,
+              linkedAt: new Date().toISOString(),
+              accountType: 'channel'
+            });
+            saveConnectionsForUser(bindEmail, {
+              youtubeConnected: formattedYt,
+              youtubeChannelTitle: channelTitle,
+              youtubeProfileUrl: ytProfileUrl,
+              youtubeSubscribers: subs,
+              youtubeAvatar: avatar,
+              isYoutubeVerified: true,
+              youtubeAccounts: nextYtAccounts
+            });
             const next: UserProfileWallet = {
               ...prev,
               email: prev.email || bindEmail,
@@ -4108,6 +4346,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               youtubeChannelTitle: channelTitle,
               youtubeVideoCount: videoCount,
               isYoutubeVerified: true,
+              youtubeAccounts: nextYtAccounts,
               isNewUserBonusClaimed: true,
               crossFollowCoins: nextCross,
               missionCoins: curMission,
@@ -4370,14 +4609,6 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const realProfileUrl = meta.channelUrl || `https://www.tiktok.com/@${realClean}`;
       const targetEmail = (isAuthenticated && user.email) ? user.email : `${realClean.toLowerCase()}@tiktok.avafollow.vn`;
 
-      saveConnectionsForUser(targetEmail, {
-        tiktokConnected: realHandle,
-        tiktokProfileUrl: realProfileUrl,
-        tiktokFollowers: realFollowers,
-        tiktokAvatar: realAvatar,
-        isTikTokVerified: true
-      });
-
       if (!isAuthenticated) {
         loginWithGoogle(targetEmail, true);
       }
@@ -4392,6 +4623,24 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const curCross = prev.crossFollowCoins ?? 0;
         const curMission = prev.missionCoins ?? 0;
         const nextCross = curCross + addBonus;
+        const nextTtAccounts = upsertLinkedAccount(prev.tiktokAccounts, {
+          handle: realHandle,
+          displayName: realNickname,
+          avatar: realAvatar,
+          profileUrl: realProfileUrl,
+          followers: realFollowers,
+          linkedAt: new Date().toISOString()
+        });
+        saveConnectionsForUser(targetEmail, {
+          tiktokConnected: realHandle,
+          tiktokNickname: realNickname,
+          tiktokHandle: realHandle,
+          tiktokProfileUrl: realProfileUrl,
+          tiktokFollowers: realFollowers,
+          tiktokAvatar: realAvatar,
+          isTikTokVerified: true,
+          tiktokAccounts: nextTtAccounts
+        });
         const next: UserProfileWallet = {
           ...prev,
           email: prev.email || targetEmail,
@@ -4404,6 +4653,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           tiktokAvatar: realAvatar,
           tiktokFollowers: realFollowers,
           isTikTokVerified: true,
+          tiktokAccounts: nextTtAccounts,
           isNewUserBonusClaimed: true,
           crossFollowCoins: nextCross,
           missionCoins: curMission,
@@ -4428,13 +4678,13 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   };
 
-  const loginWithFacebookOAuth = async (customFb?: string, forceOAuth = false, _includeEngagementScopes = false) => {
+  const loginWithFacebookOAuth = async (customFb?: string, forceOAuth = false, _includeEngagementScopes = false, selectNewAccount = false) => {
     try {
       try { localStorage.removeItem('ava_logged_out'); } catch {}
 
       if (forceOAuth || !customFb) {
-        // BƯỚC 1 (XÁC THỰC NGẦM FACEBOOK THẬT ĐANG ĐĂNG NHẬP TRÊN TRÌNH DUYỆT — 0 TÀI KHOẢN ẢO, 0 HỎI LẠI!)
-        const silentFb = await checkFacebookSDKSilentSession();
+        // BƯỚC 1: Nếu không phải đang bấm "+ Thêm tài khoản khác", thử xác thực ngầm Facebook đang đăng nhập trên trình duyệt
+        const silentFb = selectNewAccount ? { connected: false } as any : await checkFacebookSDKSilentSession();
         if (silentFb.connected && silentFb.userId && silentFb.name && validateRealAccountName(silentFb.name).isValid) {
           const fbUrl = `https://www.facebook.com/${silentFb.userId}`;
           const fbAvatar = silentFb.avatar || `https://graph.facebook.com/${silentFb.userId}/picture?type=large`;
@@ -4442,20 +4692,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             ? user.email
             : (silentFb.email || `fb_${silentFb.userId}@facebook.avafollow.vn`);
 
-          saveConnectionsForUser(targetEmail, {
-            facebookConnected: silentFb.name,
-            facebookProfileUrl: fbUrl,
-            facebookType: 'personal',
-            facebookFollowers: user.facebookFollowers || 0,
-            facebookAvatar: fbAvatar,
-            isFacebookVerified: true
-          });
-
           if (!isAuthenticated) {
             loginWithGoogle(targetEmail, true);
           }
 
-          // Cập nhật atomic tránh closure cũ ghi đè user thành tài khoản ảo!
           setUser(prev => {
             const shouldGrant50k = !prev.isNewUserBonusClaimed && !isWelcomeBonusEverClaimed(targetEmail, silentFb.name!);
             if (shouldGrant50k) {
@@ -4465,6 +4705,25 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             const curCross = prev.crossFollowCoins ?? 0;
             const curMission = prev.missionCoins ?? 0;
             const nextCross = curCross + addBonus;
+            const nextFbAccounts = upsertLinkedAccount(prev.facebookAccounts, {
+              handle: silentFb.name!,
+              displayName: silentFb.name!,
+              avatar: fbAvatar,
+              profileUrl: fbUrl,
+              followers: prev.facebookFollowers || 0,
+              linkedAt: new Date().toISOString(),
+              accountType: 'personal'
+            });
+            saveConnectionsForUser(targetEmail, {
+              facebookConnected: silentFb.name,
+              facebookName: silentFb.name,
+              facebookProfileUrl: fbUrl,
+              facebookType: 'personal',
+              facebookFollowers: prev.facebookFollowers || 0,
+              facebookAvatar: fbAvatar,
+              isFacebookVerified: true,
+              facebookAccounts: nextFbAccounts
+            });
             const next: UserProfileWallet = {
               ...prev,
               email: prev.email || targetEmail,
@@ -4476,6 +4735,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               facebookType: 'personal' as const,
               facebookAvatar: fbAvatar,
               isFacebookVerified: true,
+              facebookAccounts: nextFbAccounts,
               isNewUserBonusClaimed: true,
               crossFollowCoins: nextCross,
               missionCoins: curMission,
@@ -4497,7 +4757,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           return;
         }
 
-        // BƯỚC 2: Xác thực trực tiếp qua Meta Facebook OAuth thật (không dùng cache ảo/demo!)
+        // BƯỚC 2: Xác thực trực tiếp qua Meta Facebook OAuth thật
         try {
           if (isAuthenticated && user.email) localStorage.setItem('ava_oauth_linking_email', user.email);
           localStorage.setItem('ava_oauth_linking_platform', 'facebook');
@@ -4505,14 +4765,14 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         } catch {}
 
         showToast('⚡ Đang kết nối trực tiếp tài khoản Facebook thật của bạn...');
-        const { data, error } = await signInWithFacebookOAuth(false);
+        const { data, error } = await signInWithFacebookOAuth(false, selectNewAccount);
         if (!error && data?.url) {
           window.location.href = data.url;
           return;
         }
         if (error) {
           console.warn('Facebook OAuth error:', error);
-          showToast(`⚠️ Không thể mở Facebook OAuth: ${error.message}`);
+          showToast(`⚡ Cổng Facebook OAuth đang bận (${error.message}). Bạn có thể dán link trang Facebook vào ô bên dưới để liên kết tức thì!`);
           return;
         }
       }
@@ -4545,15 +4805,6 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const realFbUrl = fbMeta.channelUrl || probeFbUrl;
       const targetEmail = (isAuthenticated && user.email) ? user.email : `${cleanFb.replace(/[^a-zA-Z0-9._-]/g, '_')}@facebook.avafollow.vn`;
 
-      saveConnectionsForUser(targetEmail, {
-        facebookConnected: realFbName,
-        facebookProfileUrl: realFbUrl,
-        facebookType: 'personal',
-        facebookFollowers: realFbFollowers,
-        facebookAvatar: realFbAvatar,
-        isFacebookVerified: true
-      });
-
       if (!isAuthenticated) {
         loginWithGoogle(targetEmail, true);
       }
@@ -4567,6 +4818,25 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const curCross = prev.crossFollowCoins ?? 0;
         const curMission = prev.missionCoins ?? 0;
         const nextCross = curCross + addBonus;
+        const nextFbAccounts = upsertLinkedAccount(prev.facebookAccounts, {
+          handle: realFbName,
+          displayName: realFbName,
+          avatar: realFbAvatar,
+          profileUrl: realFbUrl,
+          followers: realFbFollowers,
+          linkedAt: new Date().toISOString(),
+          accountType: 'personal'
+        });
+        saveConnectionsForUser(targetEmail, {
+          facebookConnected: realFbName,
+          facebookName: realFbName,
+          facebookProfileUrl: realFbUrl,
+          facebookType: 'personal',
+          facebookFollowers: realFbFollowers,
+          facebookAvatar: realFbAvatar,
+          isFacebookVerified: true,
+          facebookAccounts: nextFbAccounts
+        });
         const next: UserProfileWallet = {
           ...prev,
           email: prev.email || targetEmail,
@@ -4579,6 +4849,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           facebookAvatar: realFbAvatar,
           facebookFollowers: realFbFollowers,
           isFacebookVerified: true,
+          facebookAccounts: nextFbAccounts,
           isNewUserBonusClaimed: true,
           crossFollowCoins: nextCross,
           missionCoins: curMission,
@@ -4603,7 +4874,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   };
 
-  const loginWithYoutubeOAuth = async (customYt?: string, forceOAuth = false) => {
+  const loginWithYoutubeOAuth = async (customYt?: string, forceOAuth = false, selectAccount = false) => {
     try {
       try { localStorage.removeItem('ava_logged_out'); } catch {}
       if (forceOAuth || !customYt) {
@@ -4614,14 +4885,14 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         } catch {}
 
         showToast('⚡ Đang kết nối 1-chạm Google / YouTube (đồng bộ Logo & Subscribe thật)...');
-        const { data, error } = await signInWithGoogleOAuth(true);
+        const { data, error } = await signInWithGoogleOAuth(true, selectAccount);
         if (!error && data?.url) {
           window.location.href = data.url;
           return;
         }
         if (error) {
           console.warn('YouTube OAuth error:', error);
-          showToast(`⚠️ Lỗi Google/YouTube OAuth: ${error.message}`);
+          showToast(`⚡ Bạn có thể dán link kênh YouTube vào ô bên dưới để liên kết tức thì!`);
           return;
         }
       }
@@ -4661,14 +4932,6 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const targetEmail = (isAuthenticated && user.email) ? user.email : `${cleanYt}@gmail.com`;
 
       try { localStorage.removeItem(`ava_require_reconnect_${targetEmail.toLowerCase().trim()}`); } catch {}
-      saveConnectionsForUser(targetEmail, {
-        youtubeConnected: targetYt,
-        youtubeChannelTitle: ytTitle,
-        youtubeProfileUrl: ytUrl,
-        youtubeSubscribers: ytSubs,
-        youtubeAvatar: ytAvatar,
-        isYoutubeVerified: true
-      });
 
       if (!isAuthenticated) {
         loginWithGoogle(targetEmail, true);
@@ -4683,6 +4946,23 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const curCross = prev.crossFollowCoins ?? 0;
         const curMission = prev.missionCoins ?? 0;
         const nextCross = curCross + addBonus;
+        const nextYtAccounts = upsertLinkedAccount(prev.youtubeAccounts, {
+          handle: targetYt,
+          displayName: ytTitle,
+          avatar: ytAvatar,
+          profileUrl: ytUrl,
+          followers: ytSubs,
+          linkedAt: new Date().toISOString()
+        });
+        saveConnectionsForUser(targetEmail, {
+          youtubeConnected: targetYt,
+          youtubeChannelTitle: ytTitle,
+          youtubeProfileUrl: ytUrl,
+          youtubeSubscribers: ytSubs,
+          youtubeAvatar: ytAvatar,
+          isYoutubeVerified: true,
+          youtubeAccounts: nextYtAccounts
+        });
         const next: UserProfileWallet = {
           ...prev,
           email: prev.email || targetEmail,
@@ -4692,6 +4972,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           youtubeAvatar: ytAvatar,
           youtubeSubscribers: ytSubs,
           isYoutubeVerified: true,
+          youtubeAccounts: nextYtAccounts,
           isNewUserBonusClaimed: true,
           crossFollowCoins: nextCross,
           missionCoins: curMission,
@@ -4782,6 +5063,28 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const youtubeAvatar = requireReconnect ? '' : (storedConn?.youtubeAvatar || (connectedYoutube ? `https://ui-avatars.com/api/?name=${encodeURIComponent((youtubeChannelTitle || connectedYoutube).replace(/^@/, ''))}&background=FF0000&color=fff&bold=true` : (matchedAdminUser?.youtubeAvatar || '')));
     const youtubeProfileUrl = requireReconnect ? '' : (storedConn?.youtubeProfileUrl || (connectedYoutube ? (connectedYoutube.startsWith('http') ? connectedYoutube : `https://youtube.com/@${connectedYoutube.replace(/^@/, '')}`) : ''));
 
+    const restoredTiktokAccounts: LinkedSocialAccount[] = requireReconnect ? [] : (
+      storedConn?.tiktokAccounts?.length
+        ? storedConn.tiktokAccounts
+        : connectedTiktok
+          ? [{ handle: connectedTiktok, displayName: tiktokNickname || connectedTiktok, avatar: tiktokAvatar, profileUrl: `https://www.tiktok.com/@${connectedTiktok.replace(/^@/, '')}`, followers: tiktokFollowers, linkedAt: new Date().toISOString() }]
+          : []
+    );
+    const restoredFacebookAccounts: LinkedSocialAccount[] = requireReconnect ? [] : (
+      storedConn?.facebookAccounts?.length
+        ? storedConn.facebookAccounts
+        : connectedFacebook
+          ? [{ handle: connectedFacebook, displayName: facebookName || connectedFacebook, avatar: facebookAvatar, profileUrl: facebookProfileUrl, followers: facebookFollowers, linkedAt: new Date().toISOString(), accountType: storedConn?.facebookType || 'personal' }]
+          : []
+    );
+    const restoredYoutubeAccounts: LinkedSocialAccount[] = requireReconnect ? [] : (
+      storedConn?.youtubeAccounts?.length
+        ? storedConn.youtubeAccounts
+        : connectedYoutube
+          ? [{ handle: connectedYoutube, displayName: youtubeChannelTitle || connectedYoutube, avatar: youtubeAvatar, profileUrl: youtubeProfileUrl, followers: youtubeSubscribers, linkedAt: new Date().toISOString() }]
+          : []
+    );
+
     const cleanDefault = { ...USER_PROFILE_WALLET };
 
     const cleanUserAvatar = (matchedAdminUser?.avatar && !matchedAdminUser.avatar.includes('unsplash'))
@@ -4813,18 +5116,21 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       tiktokFollowers: tiktokFollowers,
       tiktokAvatar: tiktokAvatar,
       isTikTokVerified: !!connectedTiktok,
+      tiktokAccounts: restoredTiktokAccounts,
       facebookConnected: connectedFacebook,
       facebookName: facebookName,
       facebookFollowers: facebookFollowers,
       facebookAvatar: facebookAvatar,
       facebookProfileUrl: facebookProfileUrl,
       isFacebookVerified: !!connectedFacebook,
+      facebookAccounts: restoredFacebookAccounts,
       youtubeConnected: connectedYoutube,
       youtubeChannelTitle: youtubeChannelTitle,
       youtubeSubscribers: youtubeSubscribers,
       youtubeAvatar: youtubeAvatar,
       youtubeProfileUrl: youtubeProfileUrl,
       isYoutubeVerified: !!connectedYoutube,
+      youtubeAccounts: restoredYoutubeAccounts,
       myOrders: matchedAdminUser?.orders || [],
       completedTasksCount: matchedAdminUser?.completedTasksCount || 0,
       kycStatus: (matchedAdminUser?.kycStatus || 'unverified') as KycStatus,
@@ -5008,18 +5314,39 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       tiktokFollowers: effTiktokFollowers,
       tiktokAvatar: effTiktokAvatar,
       isTikTokVerified: !!effTiktok,
+      tiktokAccounts: requireReconnect ? [] : (
+        storedConn?.tiktokAccounts?.length
+          ? storedConn.tiktokAccounts
+          : effTiktok
+            ? [{ handle: effTiktok, displayName: effTiktokNick || effTiktok, avatar: effTiktokAvatar, profileUrl: `https://www.tiktok.com/${effTiktok}`, followers: effTiktokFollowers, linkedAt: new Date().toISOString() }]
+            : []
+      ),
       facebookConnected: effFb,
       facebookName: effFbName,
       facebookFollowers: effFbFollowers,
       facebookAvatar: effFbAvatar,
       facebookProfileUrl: effFbUrl,
       isFacebookVerified: !!effFb,
+      facebookAccounts: requireReconnect ? [] : (
+        storedConn?.facebookAccounts?.length
+          ? storedConn.facebookAccounts
+          : effFb
+            ? [{ handle: effFb, displayName: effFbName || effFb, avatar: effFbAvatar, profileUrl: effFbUrl, followers: effFbFollowers, linkedAt: new Date().toISOString(), accountType: storedConn?.facebookType || 'personal' }]
+            : []
+      ),
       youtubeConnected: effYt,
       youtubeChannelTitle: effYtTitle,
       youtubeSubscribers: effYtSubs,
       youtubeAvatar: effYtAvatar,
       youtubeProfileUrl: effYtUrl,
       isYoutubeVerified: !!effYt,
+      youtubeAccounts: requireReconnect ? [] : (
+        storedConn?.youtubeAccounts?.length
+          ? storedConn.youtubeAccounts
+          : effYt
+            ? [{ handle: effYt, displayName: effYtTitle || effYt, avatar: effYtAvatar, profileUrl: effYtUrl, followers: effYtSubs, linkedAt: new Date().toISOString() }]
+            : []
+      ),
       rankLevel: nextRank,
       hasAllPermissions: isAdmin || !!matchedAdminUser?.hasAllPermissions,
       isWhitelisted: isAdmin || !!matchedAdminUser?.isWhitelisted,
@@ -7621,6 +7948,15 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const finalAvatar = avatarUrl || user.tiktokAvatar || getTikTokAvatar(cleanHandle.replace(/^@/, ''));
     const finalProfileUrl = `https://www.tiktok.com/@${cleanHandle.replace(/^@/, '')}`;
 
+    const nextTtAccounts = upsertLinkedAccount(user.tiktokAccounts, {
+      handle: cleanHandle,
+      displayName: nickname || cleanHandle.replace(/^@/, ''),
+      avatar: finalAvatar,
+      profileUrl: finalProfileUrl,
+      followers: followers !== undefined ? followers : (user.tiktokFollowers || 0),
+      linkedAt: new Date().toISOString()
+    });
+
     saveConnectionsForUser(userEmail, {
       tiktokConnected: cleanHandle,
       tiktokNickname: nickname || cleanHandle.replace(/^@/, ''),
@@ -7628,7 +7964,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       tiktokProfileUrl: finalProfileUrl,
       tiktokFollowers: followers !== undefined ? followers : (user.tiktokFollowers || 0),
       tiktokAvatar: finalAvatar,
-      isTikTokVerified: true
+      isTikTokVerified: true,
+      tiktokAccounts: nextTtAccounts
     });
 
     const updatedUser: UserProfileWallet = {
@@ -7637,6 +7974,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       tiktokHandle: cleanHandle,
       tiktokProfileUrl: finalProfileUrl,
       isTikTokVerified: true,
+      tiktokAccounts: nextTtAccounts,
       tiktokFollowers: followers !== undefined ? followers : (user.tiktokFollowers || 0),
       tiktokAvatar: finalAvatar,
       tiktokNickname: nickname || cleanHandle.replace(/^@/, ''),
@@ -7663,12 +8001,28 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     fetchRealTikTokProfile(cleanHandle, followers).then(synced => {
       if (synced) {
         setUser(curr => {
+          const enrichedTtAccounts = upsertLinkedAccount(curr.tiktokAccounts, {
+            handle: cleanHandle,
+            displayName: synced.nickname || curr.tiktokNickname || cleanHandle,
+            avatar: synced.avatar || curr.tiktokAvatar || '',
+            profileUrl: synced.profileUrl || curr.tiktokProfileUrl || '',
+            followers: (synced.followers > 0 ? synced.followers : curr.tiktokFollowers) || 0,
+            linkedAt: new Date().toISOString()
+          });
+          saveConnectionsForUser(userEmail, {
+            tiktokNickname: synced.nickname || curr.tiktokNickname,
+            tiktokAvatar: synced.avatar || curr.tiktokAvatar,
+            tiktokFollowers: synced.followers > 0 ? synced.followers : curr.tiktokFollowers,
+            tiktokProfileUrl: synced.profileUrl || curr.tiktokProfileUrl,
+            tiktokAccounts: enrichedTtAccounts
+          });
           const nextReal: UserProfileWallet = {
             ...curr,
             tiktokNickname: synced.nickname || curr.tiktokNickname,
             tiktokAvatar: synced.avatar || curr.tiktokAvatar,
             tiktokFollowers: synced.followers > 0 ? synced.followers : curr.tiktokFollowers,
             tiktokProfileUrl: synced.profileUrl || curr.tiktokProfileUrl,
+            tiktokAccounts: enrichedTtAccounts,
             tiktokLastSyncedAt: synced.syncedAt
           };
           try { localStorage.setItem('ava_user_profile', JSON.stringify(nextReal)); } catch {}
@@ -7862,15 +8216,26 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     const finalFbAvatar = avatarUrl || user.facebookAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(clean)}&background=1877F2&color=fff&bold=true`;
     const finalFbUrl = urlOrHandle.startsWith('http') ? urlOrHandle : `https://facebook.com/${clean}`;
+    const resolvedFbName = clean.replace(/[._]/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+    const nextFbAccounts = upsertLinkedAccount(user.facebookAccounts, {
+      handle: clean,
+      displayName: resolvedFbName,
+      avatar: finalFbAvatar,
+      profileUrl: finalFbUrl,
+      followers: followers !== undefined ? followers : (user.facebookFollowers || 0),
+      linkedAt: new Date().toISOString(),
+      accountType: fbType
+    });
 
     saveConnectionsForUser(userEmail, {
       facebookConnected: clean,
-      facebookName: clean.replace(/[._]/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
+      facebookName: resolvedFbName,
       facebookProfileUrl: finalFbUrl,
       facebookType: fbType,
       facebookFollowers: followers !== undefined ? followers : (user.facebookFollowers || 0),
       facebookAvatar: finalFbAvatar,
-      isFacebookVerified: true
+      isFacebookVerified: true,
+      facebookAccounts: nextFbAccounts
     });
     try { if (userEmail) localStorage.removeItem(`ava_require_reconnect_${userEmail}`); } catch {}
 
@@ -7880,9 +8245,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       facebookProfileUrl: finalFbUrl,
       facebookType: fbType,
       isFacebookVerified: true,
+      facebookAccounts: nextFbAccounts,
       facebookFollowers: followers !== undefined ? followers : (user.facebookFollowers || 0),
       facebookAvatar: finalFbAvatar,
-      facebookName: clean.replace(/[._]/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
+      facebookName: resolvedFbName,
       facebookBio: `Tài khoản Facebook chính chủ fb.com/${clean} đã xác thực trực tiếp trên AVA FOLLOW.`,
       facebookLastSyncedAt: new Date().toISOString(),
       isNewUserBonusClaimed: true,
@@ -7962,12 +8328,28 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     fetchRealFacebookProfile(clean).then(synced => {
       if (synced && synced.name) {
         setUser(curr => {
+          const enrichedFbAccounts = upsertLinkedAccount(curr.facebookAccounts, {
+            handle: clean,
+            displayName: synced.name,
+            avatar: synced.avatar || curr.facebookAvatar || '',
+            profileUrl: finalFbUrl,
+            followers: (synced.followers > 0 ? synced.followers : curr.facebookFollowers) || 0,
+            linkedAt: new Date().toISOString(),
+            accountType: fbType
+          });
+          saveConnectionsForUser(userEmail, {
+            facebookName: synced.name,
+            facebookAvatar: synced.avatar || curr.facebookAvatar,
+            facebookFollowers: synced.followers > 0 ? synced.followers : curr.facebookFollowers,
+            facebookAccounts: enrichedFbAccounts
+          });
           const nextFbReal: UserProfileWallet = {
             ...curr,
             facebookName: synced.name,
             facebookAvatar: synced.avatar || curr.facebookAvatar,
             facebookFollowers: synced.followers > 0 ? synced.followers : curr.facebookFollowers,
             facebookBio: synced.bio || curr.facebookBio,
+            facebookAccounts: enrichedFbAccounts,
             facebookLastSyncedAt: synced.syncedAt
           };
           try { localStorage.setItem('ava_user_profile', JSON.stringify(nextFbReal)); } catch {}
@@ -8108,13 +8490,23 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const finalYtUrl = urlOrHandle && urlOrHandle.startsWith('http') ? urlOrHandle : `https://youtube.com/@${clean || 'channel'}`;
     const finalSubs = subscribers !== undefined ? subscribers : (user.youtubeSubscribers || 0);
 
+    const nextYtAccounts = upsertLinkedAccount(user.youtubeAccounts, {
+      handle: formattedYt,
+      displayName: finalYtTitle,
+      avatar: finalYtAvatar,
+      profileUrl: finalYtUrl,
+      followers: finalSubs,
+      linkedAt: new Date().toISOString()
+    });
+
     saveConnectionsForUser(userEmail, {
       youtubeConnected: formattedYt,
       youtubeChannelTitle: finalYtTitle,
       youtubeProfileUrl: finalYtUrl,
       youtubeSubscribers: finalSubs,
       youtubeAvatar: finalYtAvatar,
-      isYoutubeVerified: true
+      isYoutubeVerified: true,
+      youtubeAccounts: nextYtAccounts
     });
 
     const updatedUser: UserProfileWallet = {
@@ -8122,6 +8514,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       youtubeConnected: formattedYt,
       youtubeProfileUrl: finalYtUrl,
       isYoutubeVerified: true,
+      youtubeAccounts: nextYtAccounts,
       youtubeSubscribers: finalSubs,
       youtubeAvatar: finalYtAvatar,
       youtubeChannelTitle: finalYtTitle,
@@ -8209,6 +8602,20 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     fetchRealYouTubeProfile(clean).then(synced => {
       if (synced && synced.channelTitle) {
         setUser(curr => {
+          const enrichedYtAccounts = upsertLinkedAccount(curr.youtubeAccounts, {
+            handle: formattedYt,
+            displayName: synced.channelTitle,
+            avatar: synced.avatar || curr.youtubeAvatar || '',
+            profileUrl: finalYtUrl,
+            followers: (synced.subscribers > 0 ? synced.subscribers : curr.youtubeSubscribers) || 0,
+            linkedAt: new Date().toISOString()
+          });
+          saveConnectionsForUser(userEmail, {
+            youtubeChannelTitle: synced.channelTitle,
+            youtubeAvatar: synced.avatar || curr.youtubeAvatar,
+            youtubeSubscribers: synced.subscribers > 0 ? synced.subscribers : curr.youtubeSubscribers,
+            youtubeAccounts: enrichedYtAccounts
+          });
           const nextYtReal: UserProfileWallet = {
             ...curr,
             youtubeChannelTitle: synced.channelTitle,
@@ -8216,6 +8623,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             youtubeDescription: synced.description || curr.youtubeDescription,
             youtubeSubscribers: synced.subscribers > 0 ? synced.subscribers : curr.youtubeSubscribers,
             youtubeVideoCount: synced.videoCount || curr.youtubeVideoCount,
+            youtubeAccounts: enrichedYtAccounts,
             youtubeLastSyncedAt: synced.syncedAt
           };
           try { localStorage.setItem('ava_user_profile', JSON.stringify(nextYtReal)); } catch {}
@@ -11131,6 +11539,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         removeYouTubeAccountFromIp,
         switchActiveFacebookAccount,
         removeFacebookAccountFromIp,
+        removeLinkedSocialAccount,
         // Hệ Thống Nhiệm Vụ Sàn & Chuỗi Streak (Ngày - Tuần - Tháng)
         isDailyChainCompleted,
         userMissions,

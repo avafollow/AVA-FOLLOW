@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
   ShieldCheck,
@@ -13,9 +13,14 @@ import {
   Loader2,
   Link2,
   AlertCircle,
-  Users
+  Users,
+  Plus,
+  Trash2,
+  ClipboardPaste,
+  Check
 } from 'lucide-react';
 import { useTikTokApp } from '../../context/TikTokAppContext';
+import { LinkedSocialAccount } from '../../types';
 import { getTikTokAvatar, resolveRealMediaChannelMeta } from '../../data/videoSources';
 import { validateRealAccountName } from '../../services/platformProfileSyncService';
 
@@ -32,6 +37,10 @@ export const TikTokConnectModal: React.FC = () => {
     loginWithTikTokOAuth,
     loginWithFacebookOAuth,
     loginWithYoutubeOAuth,
+    switchActiveTikTokAccount,
+    switchActiveFacebookAccount,
+    switchActiveYouTubeAccount,
+    removeLinkedSocialAccount,
     showToast
   } = useTikTokApp();
 
@@ -41,6 +50,7 @@ export const TikTokConnectModal: React.FC = () => {
   const [isBusy, setIsBusy] = useState<boolean>(false);
   const [successBanner, setSuccessBanner] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<{ message: string; actionUrl?: string; actionLabel?: string } | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!isConnectOpen) return;
@@ -96,40 +106,68 @@ export const TikTokConnectModal: React.FC = () => {
 
   const hasTikTokClientKey = Boolean(((import.meta as any).env?.VITE_TIKTOK_CLIENT_KEY || '').trim());
 
-  // 1-Tap Direct OAuth Handler
-  const handleOneTapOAuth = async (platform: PlatformTab) => {
-    setIsBusy(true);
-    setErrorBanner(null);
-    try {
-      if (platform === 'youtube') {
-        await loginWithYoutubeOAuth(undefined, true);
-      } else if (platform === 'facebook') {
-        // Khi người dùng bấm "Đổi Kênh" mới xoá session cũ để đổi sang nick FB khác; còn kết nối bình thường thì vào thẳng ngay lập tức không hiện màn hình hỏi lại
-        if (isEditing) {
-          try { localStorage.removeItem('ava_fb_saved_session'); } catch {}
-        }
-        await loginWithFacebookOAuth(undefined, true, false);
-      } else if (platform === 'tiktok') {
-        if (hasTikTokClientKey) {
-          await loginWithTikTokOAuth(undefined, true);
-        } else if (cleanTikTok && !isEditing) {
-          await loginWithTikTokOAuth(`@${cleanTikTok}`, false);
-          setSuccessBanner(`⚡ Đã đồng bộ lại kênh TikTok @${cleanTikTok}!`);
-        } else {
-          showToast('⚡ Dán link hoặc nhập @username kênh TikTok của bạn vào ô bên dưới để kết nối tức thì!');
-        }
-      }
-    } catch (err) {
-      console.warn('One-tap connect error:', err);
-    } finally {
-      setTimeout(() => setIsBusy(false), 600);
-    }
+  const ttAccounts: LinkedSocialAccount[] =
+    user.tiktokAccounts && user.tiktokAccounts.length > 0
+      ? user.tiktokAccounts
+      : isTtConnected
+        ? [
+            {
+              handle: user.tiktokConnected,
+              displayName: user.tiktokNickname || user.tiktokConnected,
+              avatar: currentTtAvatar,
+              profileUrl: currentTikTokUrl,
+              followers: user.tiktokFollowers || 0,
+              linkedAt: user.tiktokLastSyncedAt || ''
+            }
+          ]
+        : [];
+
+  const fbAccounts: LinkedSocialAccount[] =
+    user.facebookAccounts && user.facebookAccounts.length > 0
+      ? user.facebookAccounts
+      : isFbConnected
+        ? [
+            {
+              handle: user.facebookConnected || cleanFb,
+              displayName: user.facebookName || `fb.com/${cleanFb}`,
+              avatar: currentFbAvatar,
+              profileUrl: currentFbUrl,
+              followers: user.facebookFollowers || 0,
+              linkedAt: user.facebookLastSyncedAt || '',
+              accountType: user.facebookType || 'personal'
+            }
+          ]
+        : [];
+
+  const ytAccounts: LinkedSocialAccount[] =
+    user.youtubeAccounts && user.youtubeAccounts.length > 0
+      ? user.youtubeAccounts
+      : isYtConnected
+        ? [
+            {
+              handle: user.youtubeConnected || cleanYt,
+              displayName: user.youtubeChannelTitle || user.youtubeConnected || cleanYt,
+              avatar: currentYtAvatar,
+              profileUrl: currentYtUrl,
+              followers: user.youtubeSubscribers || 0,
+              linkedAt: user.youtubeLastSyncedAt || ''
+            }
+          ]
+        : [];
+
+  const currentPlatformAccounts: LinkedSocialAccount[] =
+    activeTab === 'tiktok' ? ttAccounts : activeTab === 'facebook' ? fbAccounts : ytAccounts;
+
+  const isAccountActive = (accHandle: string): boolean => {
+    const target = accHandle.toLowerCase().trim();
+    if (activeTab === 'tiktok') return (user.tiktokConnected || '').toLowerCase().trim() === target;
+    if (activeTab === 'facebook') return (user.facebookConnected || '').toLowerCase().trim() === target;
+    return (user.youtubeConnected || '').toLowerCase().trim() === target;
   };
 
-  // Quick 1-Line Link / @Handle Connect with Real Channel Verification, Avatar, Name & Follower/Sub Auto-Resolution
-  const handleQuickLinkConnect = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const raw = inputVal.trim();
+  // Shared instant link connector (used by Quick Form submit + 1-tap Clipboard Paste)
+  const connectFromRawValue = async (rawValue: string) => {
+    const raw = rawValue.trim();
     setErrorBanner(null);
     if (!raw || raw === '@') {
       showToast('Vui lòng nhập @username hoặc dán đường link kênh của bạn!');
@@ -194,7 +232,7 @@ export const TikTokConnectModal: React.FC = () => {
         }
         const finalHandle = `@${clean}`;
         const finalAvatar = resolvedAvatar || getTikTokAvatar(clean);
-        connectTikTok(finalHandle, resolvedFollowers > 0 ? resolvedFollowers : (user.tiktokFollowers || 0), finalAvatar, resolvedName || undefined);
+        connectTikTok(finalHandle, resolvedFollowers > 0 ? resolvedFollowers : 0, finalAvatar, resolvedName || undefined);
         setSuccessBanner(`⚡ Đã xác minh & kết nối TikTok thật ${resolvedName ? `${resolvedName} (${finalHandle})` : finalHandle}${resolvedFollowers > 0 ? ` • ${resolvedFollowers.toLocaleString()} Follower` : ''}!`);
       } else if (activeTab === 'facebook') {
         const clean = (resolvedHandle || raw)
@@ -221,7 +259,7 @@ export const TikTokConnectModal: React.FC = () => {
         const finalAvatar =
           resolvedAvatar ||
           `https://ui-avatars.com/api/?name=${encodeURIComponent(finalFb)}&background=1877F2&color=fff&bold=true`;
-        connectFacebook(finalFb, 'personal', resolvedFollowers > 0 ? resolvedFollowers : (user.facebookFollowers || 0), finalAvatar);
+        connectFacebook(finalFb, 'personal', resolvedFollowers > 0 ? resolvedFollowers : 0, finalAvatar);
         setSuccessBanner(`⚡ Đã xác minh & kết nối Facebook thật ${finalFb}${resolvedFollowers > 0 ? ` • ${resolvedFollowers.toLocaleString()} Follower` : ''}!`);
       } else if (activeTab === 'youtube') {
         // KIỂM TRA BẮT BUỘC: Phải có Kênh YouTube THẬT tồn tại mới cho phép kết nối!
@@ -250,7 +288,7 @@ export const TikTokConnectModal: React.FC = () => {
         const finalAvatar =
           resolvedAvatar ||
           `https://ui-avatars.com/api/?name=${encodeURIComponent(resolvedName || finalYt)}&background=FF0000&color=fff&bold=true`;
-        connectYoutube(finalYt, resolvedFollowers > 0 ? resolvedFollowers : (user.youtubeSubscribers || 0), finalAvatar, resolvedName || undefined);
+        connectYoutube(finalYt, resolvedFollowers > 0 ? resolvedFollowers : 0, finalAvatar, resolvedName || undefined);
         setSuccessBanner(`⚡ Đã xác thực & kết nối kênh YouTube thật: ${resolvedName ? `${resolvedName} (@${finalYt})` : `@${finalYt}`}${resolvedFollowers > 0 ? ` • ${resolvedFollowers.toLocaleString()} Subscribe` : ''}!`);
       }
 
@@ -259,6 +297,75 @@ export const TikTokConnectModal: React.FC = () => {
     } finally {
       setIsBusy(false);
     }
+  };
+
+  // 1-Tap Direct OAuth Handler (supports linking multiple accounts directly on user's device)
+  const handleOneTapOAuth = async (platform: PlatformTab) => {
+    setIsBusy(true);
+    setErrorBanner(null);
+    try {
+      if (platform === 'youtube') {
+        // Khi bấm "+ Thêm TK", bật chọn tài khoản Google để gắn thêm kênh YouTube khác cùng lúc
+        await loginWithYoutubeOAuth(undefined, true, isEditing);
+      } else if (platform === 'facebook') {
+        if (isEditing) {
+          try { localStorage.removeItem('ava_fb_saved_session'); } catch {}
+        }
+        await loginWithFacebookOAuth(undefined, true, false, isEditing);
+      } else if (platform === 'tiktok') {
+        if (hasTikTokClientKey) {
+          await loginWithTikTokOAuth(undefined, true);
+        } else if (cleanTikTok && !isEditing) {
+          await loginWithTikTokOAuth(`@${cleanTikTok}`, false);
+          setSuccessBanner(`⚡ Đã đồng bộ lại kênh TikTok @${cleanTikTok}!`);
+        } else {
+          // Tự động đọc link TikTok trong bộ nhớ tạm (Clipboard) trên điện thoại / máy tính nếu có
+          try {
+            if (navigator.clipboard?.readText) {
+              const clip = (await navigator.clipboard.readText()).trim();
+              if (/tiktok\.com\/@/i.test(clip) || /^@[a-zA-Z0-9._]{2,}$/.test(clip)) {
+                setInputVal(clip);
+                await connectFromRawValue(clip);
+                return;
+              }
+            }
+          } catch {}
+          inputRef.current?.focus();
+          showToast('⚡ Dán link TikTok hoặc bấm "Dán Từ Máy" ngay bên dưới để liên kết tức thì!');
+        }
+      }
+    } catch (err) {
+      console.warn('One-tap connect error:', err);
+    } finally {
+      setTimeout(() => setIsBusy(false), 600);
+    }
+  };
+
+  const handlePasteAndConnect = async () => {
+    setErrorBanner(null);
+    try {
+      if (!navigator.clipboard?.readText) {
+        inputRef.current?.focus();
+        showToast('Hãy dán link hoặc @username vào ô nhập liệu bên dưới!');
+        return;
+      }
+      const clipText = (await navigator.clipboard.readText()).trim();
+      if (!clipText) {
+        inputRef.current?.focus();
+        showToast('Bộ nhớ tạm đang trống! Hãy copy link kênh trên máy rồi bấm lại.');
+        return;
+      }
+      setInputVal(clipText);
+      await connectFromRawValue(clipText);
+    } catch {
+      inputRef.current?.focus();
+      showToast('Vui lòng dán link kênh trực tiếp vào ô bên dưới để liên kết!');
+    }
+  };
+
+  const handleQuickLinkConnect = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await connectFromRawValue(inputVal);
   };
 
   const isCurrentConnected =
@@ -377,7 +484,13 @@ export const TikTokConnectModal: React.FC = () => {
                 <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64c.298-.002.595.042.88.13V9.4a6.33 6.33 0 0 0-1-.08A6.34 6.34 0 0 0 3 15.66a6.34 6.34 0 0 0 10.82 4.49 6.3 6.3 0 0 0 1.93-4.57V8.69a8.18 8.18 0 0 0 4.78 1.52V6.76c-.31-.02-.62-.05-.94-.07z" />
               </svg>
               <span>TikTok</span>
-              {isTtConnected && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300 shrink-0" />}
+              {ttAccounts.length > 1 ? (
+                <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/25 text-emerald-200 text-[10px] font-mono">
+                  {ttAccounts.length}
+                </span>
+              ) : isTtConnected ? (
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+              ) : null}
             </button>
 
             <button
@@ -391,7 +504,13 @@ export const TikTokConnectModal: React.FC = () => {
             >
               <Facebook className="w-3.5 h-3.5 shrink-0" />
               <span>Facebook</span>
-              {isFbConnected && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300 shrink-0" />}
+              {fbAccounts.length > 1 ? (
+                <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/25 text-emerald-200 text-[10px] font-mono">
+                  {fbAccounts.length}
+                </span>
+              ) : isFbConnected ? (
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+              ) : null}
             </button>
 
             <button
@@ -405,7 +524,13 @@ export const TikTokConnectModal: React.FC = () => {
             >
               <Youtube className="w-3.5 h-3.5 shrink-0" />
               <span>YouTube</span>
-              {isYtConnected && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300 shrink-0" />}
+              {ytAccounts.length > 1 ? (
+                <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/25 text-emerald-200 text-[10px] font-mono">
+                  {ytAccounts.length}
+                </span>
+              ) : isYtConnected ? (
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+              ) : null}
             </button>
           </div>
 
@@ -476,7 +601,7 @@ export const TikTokConnectModal: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2 border-t border-white/10">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-white/10">
                 <a
                   href={
                     activeTab === 'tiktok'
@@ -507,6 +632,19 @@ export const TikTokConnectModal: React.FC = () => {
                   type="button"
                   onClick={() => {
                     setIsEditing(true);
+                    setInputVal('');
+                    setErrorBanner(null);
+                  }}
+                  className="py-2.5 px-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Thêm TK</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsEditing(true);
                     setInputVal(
                       activeTab === 'tiktok'
                         ? user.tiktokConnected || ''
@@ -515,11 +653,96 @@ export const TikTokConnectModal: React.FC = () => {
                           : user.youtubeConnected || ''
                     );
                   }}
-                  className="col-span-2 sm:col-span-1 py-2.5 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  className="py-2.5 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Edit3 className="w-3.5 h-3.5" />
                   <span>Đổi Kênh</span>
                 </button>
+              </div>
+
+              {/* Multi-Account Switcher List */}
+              <div className="pt-3 border-t border-white/10 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                    <Users className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Tài Khoản Đã Liên Kết ({currentPlatformAccounts.length})</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsEditing(true);
+                      setInputVal('');
+                      setErrorBanner(null);
+                    }}
+                    className="text-[11px] font-bold text-emerald-300 hover:text-emerald-200 flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>Liên kết thêm tài khoản</span>
+                  </button>
+                </div>
+
+                <div className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
+                  {currentPlatformAccounts.map((acc) => {
+                    const active = isAccountActive(acc.handle);
+                    const bgHex = activeTab === 'facebook' ? '1877F2' : activeTab === 'youtube' ? 'FF0000' : '010101';
+                    const fallbackAva = `https://ui-avatars.com/api/?name=${encodeURIComponent((acc.displayName || acc.handle || 'AV').replace(/^@/, ''))}&background=${bgHex}&color=fff&bold=true`;
+                    return (
+                      <div
+                        key={`${activeTab}_${acc.handle}`}
+                        className={`flex items-center gap-2.5 p-2 rounded-xl border transition-all ${
+                          active
+                            ? 'bg-emerald-500/15 border-emerald-500/40'
+                            : 'bg-black/40 border-white/10 hover:border-white/25'
+                        }`}
+                      >
+                        <img
+                          src={acc.avatar || fallbackAva}
+                          alt={acc.displayName || acc.handle}
+                          onError={(e) => {
+                            (e.currentTarget as HTMLImageElement).src = fallbackAva;
+                          }}
+                          className="w-8 h-8 rounded-lg object-cover border border-white/15 shrink-0"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-bold text-white truncate">
+                            {acc.displayName || acc.handle}
+                          </div>
+                          <div className="text-[10px] text-slate-400 font-mono truncate">
+                            {acc.handle} • {(acc.followers || 0).toLocaleString()} {activeTab === 'youtube' ? 'Sub' : 'Follow'}
+                          </div>
+                        </div>
+
+                        {active ? (
+                          <span className="px-2 py-1 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold inline-flex items-center gap-1 shrink-0">
+                            <Check className="w-3 h-3" />
+                            <span>Đang dùng</span>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (activeTab === 'tiktok') switchActiveTikTokAccount(acc.handle);
+                              else if (activeTab === 'facebook') switchActiveFacebookAccount(acc.handle);
+                              else switchActiveYouTubeAccount(acc.handle);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-cyan-500/25 border border-white/15 hover:border-cyan-400/50 text-white text-[10px] font-bold cursor-pointer transition-colors shrink-0"
+                          >
+                            Chọn dùng
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          title="Gỡ liên kết tài khoản này"
+                          onClick={() => removeLinkedSocialAccount(activeTab, acc.handle)}
+                          className="p-1.5 rounded-lg bg-white/5 hover:bg-rose-500/25 text-slate-400 hover:text-rose-300 transition-colors cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           ) : (
@@ -604,6 +827,7 @@ export const TikTokConnectModal: React.FC = () => {
                 </div>
 
                 <input
+                  ref={inputRef}
                   type="text"
                   value={inputVal}
                   onChange={(e) => setInputVal(e.target.value)}
@@ -617,16 +841,25 @@ export const TikTokConnectModal: React.FC = () => {
                   className="w-full bg-white/5 border border-white/15 rounded-xl px-3.5 py-2.5 text-xs text-white font-mono placeholder-slate-500 focus:outline-none focus:border-cyan-400"
                 />
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {isEditing && (
                     <button
                       type="button"
                       onClick={() => setIsEditing(false)}
-                      className="py-2.5 px-4 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-bold cursor-pointer"
+                      className="py-2.5 px-3.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-bold cursor-pointer"
                     >
-                      Hủy
+                      Quay lại
                     </button>
                   )}
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={handlePasteAndConnect}
+                    className="py-2.5 px-3.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <ClipboardPaste className="w-3.5 h-3.5" />
+                    <span>Dán & Nối Ngay</span>
+                  </button>
                   <button
                     type="submit"
                     disabled={isBusy}

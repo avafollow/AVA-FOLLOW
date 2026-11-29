@@ -1085,6 +1085,16 @@ export interface TokenSupplyLedger {
 }
 
 // Hồ sơ người dùng & Ví Token
+export interface LinkedSocialAccount {
+  handle: string;
+  displayName: string;
+  avatar: string;
+  profileUrl: string;
+  followers: number;
+  linkedAt: string;
+  accountType?: 'personal' | 'fanpage' | 'group' | 'channel';
+}
+
 export interface UserProfileWallet {
   name: string;
   handle: string;
@@ -1122,6 +1132,9 @@ export interface UserProfileWallet {
   youtubeLastSyncedAt?: string;
   isYoutubeVerified?: boolean;
   youtubeSubscribers?: number;
+  tiktokAccounts?: LinkedSocialAccount[];
+  facebookAccounts?: LinkedSocialAccount[];
+  youtubeAccounts?: LinkedSocialAccount[];
   bioVerificationCode: string;
   isNewUserBonusClaimed?: boolean;
   withdrawCount?: number; // Số lần đã rút tiền (Lần 1 miễn phí, lần 2 trở đi phí 5% & bắt buộc KYC)

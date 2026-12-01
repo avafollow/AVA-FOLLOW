@@ -12,9 +12,6 @@ export const PLATFORM_COMMISSION_DEFAULTS: PlatformCommissionSettings = {
 };
 
 export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
-  // =========================================================================
-  // 1. GÓI FOLLOW (KẾT NỐI BẠN BÈ NGƯỜI THẬT - 100% REAL USERS VIỆT NAM)
-  // =========================================================================
   {
     "id": "pkg_fl_1000",
     "platform": "tiktok",
@@ -35,19 +32,19 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     ],
     "benefits": [
       "Mở khóa ngay giỏ hàng TikTok Shop và tính năng phát Livestream chuyên nghiệp",
-      "TẶNG NGAY 1,000 Lượt Xem Video Tự Nhiên (1:1) giúp kênh có traffic lập tức",
-      "Mở khóa thêm +2 Slot Nhiệm Vụ Tuần nhận thưởng Xu nhân đôi mỗi ngày",
+      "TẶNG NGAY 1,000 Lượt Xem Video Tự Nhiên (tỷ lệ 1:1 theo số lượng mua)",
+      "Mở khóa thêm +2 Slot Nhiệm Vụ Tuần nhận thưởng Xu hấp dẫn mỗi ngày",
       "Bảo hành Anti-Unfollow 30 ngày, đền bù bù đủ 100% tự động nếu phát sinh giảm",
       "An toàn tuyệt đối 100% cho kênh, chuẩn thuật toán phân phối TikTok 2026"
     ],
     "retentionRate": "98.5% Giữ Kênh Bền Vững",
     "bonusGifts": [
-      "🎁 TẶNG MIỄN PHÍ 1,000 Lượt Xem Video Tự Nhiên (1:1)",
+      "🎁 TẶNG MIỄN PHÍ 1,000 Lượt Xem Tự Nhiên (1:1)",
       "⚡ Mở khóa +2 Slot Nhiệm Vụ Tuần VIP",
       "🛡️ Bảo hành Anti-Unfollow 30 ngày tự động"
     ],
     "weeklySlotBonus": 2,
-    "watchDurationNote": "Tặng kèm 100% Lượt Xem Tự Nhiên (lướt tự do không ép giây)",
+    "watchDurationNote": "Tặng kèm 1,000 Lượt Xem Tự Nhiên (1:1 theo số Follow mua)",
     "estimatedDelivery": "Chạy đến khi đạt đủ 100% chỉ tiêu",
     "badge": "Mở Shop Ngay",
     "rating": 5,
@@ -74,19 +71,19 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     ],
     "benefits": [
       "Gia tăng độ tin cậy giúp tăng tỷ lệ nhấp link Bio và giỏ hàng sản phẩm",
-      "TẶNG NGAY 2,000 Lượt Xem Video Tự Nhiên tạo tương tác chéo cho toàn kênh",
+      "TẶNG NGAY 2,000 Lượt Xem Video Tự Nhiên (tỷ lệ 1:1 theo số lượng mua)",
       "Mở khóa thêm +2 Slot Nhiệm Vụ Tuần nhận thưởng Xu liên tục",
       "Bảo hành chống tụt vĩnh viễn 30 ngày từ hệ thống đối soát",
       "Ưu tiên phân phối tốc độ cao trên sàn tiếp thị đối tác"
     ],
     "retentionRate": "98.8% Giữ Kênh Bền Vững",
     "bonusGifts": [
-      "🎁 TẶNG MIỄN PHÍ 2,000 Lượt Xem Video Tự Nhiên",
+      "🎁 TẶNG MIỄN PHÍ 2,000 Lượt Xem Tự Nhiên (1:1)",
       "⚡ Mở khóa +2 Slot Nhiệm Vụ Tuần VIP",
       "🛡️ Bảo hành Chống Tụt 30 ngày đền bù 100%"
     ],
     "weeklySlotBonus": 2,
-    "watchDurationNote": "Tặng kèm 100% Lượt Xem Tự Nhiên (lướt tự do không ép giây)",
+    "watchDurationNote": "Tặng kèm 2,000 Lượt Xem Tự Nhiên (1:1 theo số Follow mua)",
     "estimatedDelivery": "Chạy đến khi đạt đủ 100% chỉ tiêu",
     "badge": "Đề Xuất VIP",
     "rating": 4.9,
@@ -113,19 +110,19 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     ],
     "benefits": [
       "Nâng vị thế kênh lên đẳng cấp KOC/KOL chuyên nghiệp được nhãn hàng săn đón",
-      "TẶNG NGAY 5,000 Lượt Xem Video Tự Nhiên đẩy mạnh loạt clip mới nhất",
+      "TẶNG NGAY 5,000 Lượt Xem Video Tự Nhiên (tỷ lệ 1:1 theo số lượng mua)",
       "Mở khóa thêm +3 Slot Nhiệm Vụ Tuần nhận phần thưởng Xu khủng",
       "Nhận báo cáo đối soát nhân khẩu học khán giả chi tiết (Độ tuổi, giới tính)",
       "Bảo hành vĩnh viễn 30 ngày không rớt số lượng"
     ],
     "retentionRate": "99.1% Giữ Kênh Bền Vững",
     "bonusGifts": [
-      "🎁 TẶNG MIỄN PHÍ 5,000 Lượt Xem Video Tự Nhiên",
+      "🎁 TẶNG MIỄN PHÍ 5,000 Lượt Xem Tự Nhiên (1:1)",
       "⚡ Mở khóa +3 Slot Nhiệm Vụ Tuần Hạng Vàng",
       "📊 Báo cáo phân tích nhân khẩu học TikTok Analytics độc quyền"
     ],
     "weeklySlotBonus": 3,
-    "watchDurationNote": "Tặng kèm 100% Lượt Xem Tự Nhiên (lướt tự do không ép giây)",
+    "watchDurationNote": "Tặng kèm 5,000 Lượt Xem Tự Nhiên (1:1 theo số Follow mua)",
     "estimatedDelivery": "Chạy đến khi đạt đủ 100% chỉ tiêu",
     "badge": "KOC Chuyên Nghiệp",
     "rating": 5,
@@ -152,29 +149,25 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     ],
     "benefits": [
       "Đủ điều kiện xét duyệt Tích Xanh TikTok và gia nhập MCN Partner cao cấp",
-      "TẶNG NGAY 10,000 Lượt Xem Video Tự Nhiên phủ sóng toàn bộ video trên kênh",
+      "TẶNG NGAY 10,000 Lượt Xem Video Tự Nhiên (tỷ lệ 1:1 theo số lượng mua)",
       "Mở khóa thêm +4 Slot Nhiệm Vụ Tuần Hạng Kim Cương",
       "Đặc quyền có chuyên viên kỹ thuật 1-1 tối ưu kênh và hỗ trợ 24/7",
       "Xuất hóa đơn tài chính VAT và hợp đồng pháp lý bảo lãnh có dấu đỏ"
     ],
     "retentionRate": "99.5% Giữ Kênh Bền Vững",
     "bonusGifts": [
-      "🎁 TẶNG MIỄN PHÍ 10,000 Lượt Xem Video Tự Nhiên",
+      "🎁 TẶNG MIỄN PHÍ 10,000 Lượt Xem Tự Nhiên (1:1)",
       "⚡ Mở khóa +4 Slot Nhiệm Vụ Tuần Kim Cương",
       "👑 Chuyên viên kỹ thuật 1-1 hỗ trợ chiến dịch độc quyền"
     ],
     "weeklySlotBonus": 4,
-    "watchDurationNote": "Tặng kèm 100% Lượt Xem Tự Nhiên (lướt tự do không ép giây)",
+    "watchDurationNote": "Tặng kèm 10,000 Lượt Xem Tự Nhiên (1:1 theo số Follow mua)",
     "estimatedDelivery": "Chạy đến khi đạt đủ 100% chỉ tiêu",
     "badge": "Tích Xanh VIP",
     "rating": 5,
     "reviewCount": 650,
     "thumbnail": "https://images.unsplash.com/photo-1542744173-8e7e53415bb0?w=300&auto=format&fit=crop&q=80"
   },
-
-  // =========================================================================
-  // 2. GÓI THẢ TIM / ĐÁNH GIÁ (ENGAGEMENT - KÍCH NỔ THUẬT TOÁN FYP)
-  // =========================================================================
   {
     "id": "pkg_lk_1000",
     "platform": "tiktok",
@@ -195,18 +188,16 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     ],
     "benefits": [
       "Vượt qua vòng kiểm duyệt thuật toán 24h đầu, kích nổ đề xuất For You Page",
-      "TẶNG NGAY 1,000 Lượt Xem Video Tự Nhiên (1:1) song song",
       "Mở khóa thêm +2 Slot Nhiệm Vụ Tuần nhận thưởng Xu hấp dẫn",
       "Bảo hành tương tác 100% không rớt tim theo thời gian"
     ],
     "retentionRate": "97.5% Đề Xuất Tự Nhiên",
     "bonusGifts": [
-      "🎁 TẶNG MIỄN PHÍ 1,000 Lượt Xem Video Tự Nhiên",
       "⚡ Mở khóa +2 Slot Nhiệm Vụ Tuần VIP",
       "🛡️ Bảo hành tương tác vĩnh viễn"
     ],
     "weeklySlotBonus": 2,
-    "watchDurationNote": "Tặng kèm 100% Lượt Xem Tự Nhiên (lướt tự do không ép giây)",
+    "watchDurationNote": "Phân phối tự nhiên từ tài khoản người dùng thật 100%",
     "estimatedDelivery": "Chạy đến khi đạt đủ 100% chỉ tiêu",
     "badge": "Bứt Phá FYP",
     "rating": 4.9,
@@ -233,19 +224,17 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     ],
     "benefits": [
       "Tạo hiệu ứng lan truyền đám đông, kích thích khách hàng mua sản phẩm ngay",
-      "TẶNG NGAY 5,000 Lượt Xem Video Tự Nhiên chia đều các video chiến dịch",
       "Mở khóa thêm +2 Slot Nhiệm Vụ Tuần nhận thưởng Xu",
       "Đưa video vào danh mục nội dung nổi bật trong ngành hàng",
       "Bảo hành vĩnh viễn không rớt số lượng"
     ],
     "retentionRate": "98.2% Đề Xuất Tự Nhiên",
     "bonusGifts": [
-      "🎁 TẶNG MIỄN PHÍ 5,000 Lượt Xem Video Tự Nhiên",
       "⚡ Mở khóa +2 Slot Nhiệm Vụ Tuần VIP",
       "🔥 Ưu tiên đẩy đề xuất khung giờ cao điểm"
     ],
     "weeklySlotBonus": 2,
-    "watchDurationNote": "Tặng kèm 100% Lượt Xem Tự Nhiên (lướt tự do không ép giây)",
+    "watchDurationNote": "Phân phối tự nhiên từ tài khoản người dùng thật 100%",
     "estimatedDelivery": "Chạy đến khi đạt đủ 100% chỉ tiêu",
     "badge": "Bão Đơn Hot",
     "rating": 4.9,
@@ -272,30 +261,23 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     ],
     "benefits": [
       "Đưa video bay thẳng vào Top Trending danh mục sản phẩm TikTok Shop",
-      "TẶNG NGAY 10,000 Lượt Xem Video Tự Nhiên phủ rộng toàn bộ kênh",
       "Mở khóa thêm +3 Slot Nhiệm Vụ Tuần Hạng Vàng",
       "Thu hút nguồn traffic khổng lồ từ mục Khám Phá không tốn phí ads",
       "Hỗ trợ chuyên viên tư vấn chiến lược nội dung viral 1-1"
     ],
     "retentionRate": "98.9% Đề Xuất Tự Nhiên",
     "bonusGifts": [
-      "🎁 TẶNG MIỄN PHÍ 10,000 Lượt Xem Video Tự Nhiên",
       "⚡ Mở khóa +3 Slot Nhiệm Vụ Tuần Hạng Vàng",
       "👑 Quyền lợi VIP Partner ưu tiên phân phối Top 1"
     ],
     "weeklySlotBonus": 3,
-    "watchDurationNote": "Tặng kèm 100% Lượt Xem Tự Nhiên (lướt tự do không ép giây)",
+    "watchDurationNote": "Phân phối tự nhiên từ tài khoản người dùng thật 100%",
     "estimatedDelivery": "Chạy đến khi đạt đủ 100% chỉ tiêu",
     "badge": "Top Thịnh Hành",
     "rating": 5,
     "reviewCount": 540,
     "thumbnail": "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=300&auto=format&fit=crop&q=80"
   },
-
-  // =========================================================================
-  // 3. GÓI XEM VIDEO GIỮ CHÂN 40S - 60S & 60S - 90S (WATCH PACKAGES)
-  // BẮT BUỘC GIỮ CHÂN 40S - 60S CHUẨN THUẬT TOÁN FYP
-  // =========================================================================
   {
     "id": "pkg_vw_500",
     "platform": "tiktok",
@@ -397,7 +379,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     "retentionRate": "98.2% Completion Rate",
     "bonusGifts": [
       "⚡ Mở khóa +2 Slot Nhiệm Vụ Tuần VIP",
-      "📈 Tối ưu thuật toán Rank Score x2.5 lần"
+      "📈 Tối ưu thuật toán Rank Score chuẩn thuật toán"
     ],
     "weeklySlotBonus": 2,
     "watchDurationNote": "Giữ chân 40s - 60s bắt buộc chuẩn thuật toán TikTok FYP",
@@ -540,7 +522,6 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     "benefits": [
       "Thống trị hoàn toàn lượt tìm kiếm và mục Dành Cho Bạn trong toàn ngành",
       "Duy trì điểm chất lượng kênh ở mức tuyệt đối (Rank Score > 98)",
-      "Mở khóa +6 Slot Nhiệm Vụ Tuần Cấp Tối Cao và quà tặng độc quyền",
       "Ký quỹ Escrow bảo đảm an toàn ngân sách chiến dịch 100%"
     ],
     "retentionRate": "99.8% Completion Rate",
@@ -594,10 +575,6 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     "reviewCount": 340,
     "thumbnail": "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?w=300&auto=format&fit=crop&q=80"
   },
-
-  // =========================================================================
-  // 4. GÓI COMMENT / SEEDING BÌNH LUẬN CHUYỂN ĐỔI CAO (COMMENT)
-  // =========================================================================
   {
     "id": "pkg_cm_1000",
     "platform": "tiktok",
@@ -618,19 +595,17 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     ],
     "benefits": [
       "Tùy biến 100% kịch bản nội dung seeding hỏi giá, đặt hàng, khen chất lượng",
-      "TẶNG NGAY 1,000 Lượt Xem Video Tự Nhiên (1:1) song song",
       "Mở khóa thêm +2 Slot Nhiệm Vụ Tuần nhận thưởng Xu",
       "Kích thích khách thật để lại thông tin đặt hàng và tương tác liên tục",
       "Bảo đảm 100% bình luận hiển thị công khai không bị ẩn"
     ],
     "retentionRate": "98.0% Bình Luận Hữu Ích",
     "bonusGifts": [
-      "🎁 TẶNG MIỄN PHÍ 1,000 Lượt Xem Video Tự Nhiên",
       "⚡ Mở khóa +2 Slot Nhiệm Vụ Tuần VIP",
       "📝 Bộ kịch bản Seeding chuẩn tăng tỷ lệ chuyển đổi"
     ],
     "weeklySlotBonus": 2,
-    "watchDurationNote": "Tặng kèm 100% Lượt Xem Tự Nhiên (lướt tự do không ép giây)",
+    "watchDurationNote": "Phân phối tự nhiên từ tài khoản người dùng thật 100%",
     "estimatedDelivery": "Chạy đến khi đạt đủ 100% chỉ tiêu",
     "badge": "Seeding Chốt Đơn",
     "rating": 4.9,
@@ -657,18 +632,16 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     ],
     "benefits": [
       "Tạo chủ đề thảo luận sôi nổi kéo dài thời gian dừng lại của khách hàng",
-      "TẶNG NGAY 2,000 Lượt Xem Video Tự Nhiên hỗ trợ đẩy kênh",
       "Mở khóa thêm +2 Slot Nhiệm Vụ Tuần nhận thưởng Xu",
       "Phân bổ linh hoạt cho 2 - 4 video chiến dịch",
       "Bảo hành không bị xóa hoặc ẩn bình luận"
     ],
     "retentionRate": "98.5% Bình Luận Hữu Ích",
     "bonusGifts": [
-      "🎁 TẶNG MIỄN PHÍ 2,000 Lượt Xem Video Tự Nhiên",
       "⚡ Mở khóa +2 Slot Nhiệm Vụ Tuần VIP"
     ],
     "weeklySlotBonus": 2,
-    "watchDurationNote": "Tặng kèm 100% Lượt Xem Tự Nhiên (lướt tự do không ép giây)",
+    "watchDurationNote": "Phân phối tự nhiên từ tài khoản người dùng thật 100%",
     "estimatedDelivery": "Chạy đến khi đạt đủ 100% chỉ tiêu",
     "badge": "Thảo Luận Sôi Nổi",
     "rating": 5,
@@ -695,19 +668,17 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     ],
     "benefits": [
       "Tạo hiệu ứng 'cháy hàng', 'đã đặt thành công' kích thích khách mua ngay lập tức",
-      "TẶNG NGAY 5,000 Lượt Xem Video Tự Nhiên phủ rộng",
       "Mở khóa thêm +3 Slot Nhiệm Vụ Tuần Hạng Vàng",
       "Áp dụng song song cho cả chuỗi video và phòng livestream bán hàng",
       "Bảo đảm 100% bình luận hiển thị công khai chuẩn xác"
     ],
     "retentionRate": "99.0% Bình Luận Hữu Ích",
     "bonusGifts": [
-      "🎁 TẶNG MIỄN PHÍ 5,000 Lượt Xem Video Tự Nhiên",
       "⚡ Mở khóa +3 Slot Nhiệm Vụ Tuần Hạng Vàng",
       "🛡️ Bảo đảm 100% không bị ẩn bình luận"
     ],
     "weeklySlotBonus": 3,
-    "watchDurationNote": "Tặng kèm 100% Lượt Xem Tự Nhiên (lướt tự do không ép giây)",
+    "watchDurationNote": "Phân phối tự nhiên từ tài khoản người dùng thật 100%",
     "estimatedDelivery": "Chạy đến khi đạt đủ 100% chỉ tiêu",
     "badge": "Bão Chốt Đơn",
     "rating": 4.9,
@@ -734,29 +705,23 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     ],
     "benefits": [
       "Phủ sóng bình luận toàn bộ các video trên kênh và chiến dịch lớn",
-      "TẶNG NGAY 10,000 Lượt Xem Video Tự Nhiên",
       "Mở khóa thêm +4 Slot Nhiệm Vụ Tuần Hạng Kim Cương",
       "Báo cáo đối soát thống kê tương tác 24/7",
       "Ưu tiên hỗ trợ kỹ thuật và tối ưu kịch bản chiến dịch lớn"
     ],
     "retentionRate": "99.3% Bình Luận Hữu Ích",
     "bonusGifts": [
-      "🎁 TẶNG MIỄN PHÍ 10,000 Lượt Xem Video Tự Nhiên",
       "⚡ Mở khóa +4 Slot Nhiệm Vụ Tuần Kim Cương",
       "👑 Chuyên viên quản lý kịch bản Seeding độc quyền"
     ],
     "weeklySlotBonus": 4,
-    "watchDurationNote": "Tặng kèm 100% Lượt Xem Tự Nhiên (lướt tự do không ép giây)",
+    "watchDurationNote": "Phân phối tự nhiên từ tài khoản người dùng thật 100%",
     "estimatedDelivery": "Chạy đến khi đạt đủ 100% chỉ tiêu",
     "badge": "Thương Hiệu Lớn",
     "rating": 5,
     "reviewCount": 320,
     "thumbnail": "https://images.unsplash.com/photo-1552664730-d307ca884978?w=300&auto=format&fit=crop&q=80"
   },
-
-  // =========================================================================
-  // 5. GÓI CHIA SẺ & LAN TỎA ĐA NỀN TẢNG (SHARE)
-  // =========================================================================
   {
     "id": "pkg_sh_1000",
     "platform": "tiktok",
@@ -777,18 +742,16 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     ],
     "benefits": [
       "Chỉ số Share được TikTok tính trọng số Viral cao nhất trong thuật toán",
-      "TẶNG NGAY 1,000 Lượt Xem Video Tự Nhiên (1:1) song song",
       "Mở khóa thêm +2 Slot Nhiệm Vụ Tuần nhận thưởng Xu",
       "Kéo nguồn traffic ngoại sàn có tỷ lệ mua sắm cực cao",
       "Bảo đảm an toàn tuyệt đối cho kênh"
     ],
     "retentionRate": "98.0% Tỷ Lệ Lan Tỏa",
     "bonusGifts": [
-      "🎁 TẶNG MIỄN PHÍ 1,000 Lượt Xem Video Tự Nhiên",
       "⚡ Mở khóa +2 Slot Nhiệm Vụ Tuần VIP"
     ],
     "weeklySlotBonus": 2,
-    "watchDurationNote": "Tặng kèm 100% Lượt Xem Tự Nhiên (lướt tự do không ép giây)",
+    "watchDurationNote": "Phân phối tự nhiên từ tài khoản người dùng thật 100%",
     "estimatedDelivery": "Chạy đến khi đạt đủ 100% chỉ tiêu",
     "badge": "Lan Tỏa Viral",
     "rating": 4.9,
@@ -806,7 +769,7 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     "priceNum": 1200000,
     "targetQuantity": 2000,
     "unit": "Lượt Chia Sẻ Thật",
-    "description": "Nhân đôi lượt chia sẻ giúp video cắn đề xuất thần tốc, lan tỏa mạnh mẽ vào các hội nhóm cộng đồng. Hàng ngàn người dùng từ các nền tảng khác sẽ bấm vào liên kết để truy cập kênh của bạn, biến video thành một làn sóng tiếp cận tự nhiên khổng lồ.",
+    "description": "Bùng nổ lượt chia sẻ giúp video cắn đề xuất thần tốc, lan tỏa mạnh mẽ vào các hội nhóm cộng đồng. Hàng ngàn người dùng từ các nền tảng khác sẽ bấm vào liên kết để truy cập kênh của bạn, biến video thành một làn sóng tiếp cận tự nhiên khổng lồ.",
     "features": [
       "2,000 Lượt chia sẻ người thật chất lượng cao đa kênh",
       "Tăng chỉ số Viral Score giúp video bay thẳng vào danh sách xu hướng",
@@ -815,18 +778,16 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     ],
     "benefits": [
       "Lan tỏa vào hàng trăm hội nhóm cộng đồng Facebook & Zalo",
-      "TẶNG NGAY 2,000 Lượt Xem Video Tự Nhiên",
       "Mở khóa thêm +2 Slot Nhiệm Vụ Tuần nhận thưởng Xu",
       "Chia đều cho 2 video để tối ưu hóa hiệu quả chiến dịch",
       "Bảo đảm an toàn 100% cho kênh"
     ],
     "retentionRate": "98.5% Tỷ Lệ Lan Tỏa",
     "bonusGifts": [
-      "🎁 TẶNG MIỄN PHÍ 2,000 Lượt Xem Video Tự Nhiên",
       "⚡ Mở khóa +2 Slot Nhiệm Vụ Tuần VIP"
     ],
     "weeklySlotBonus": 2,
-    "watchDurationNote": "Tặng kèm 100% Lượt Xem Tự Nhiên (lướt tự do không ép giây)",
+    "watchDurationNote": "Phân phối tự nhiên từ tài khoản người dùng thật 100%",
     "estimatedDelivery": "Chạy đến khi đạt đủ 100% chỉ tiêu",
     "badge": "Traffic Bùng Nổ",
     "rating": 5,
@@ -853,18 +814,16 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     ],
     "benefits": [
       "Đưa video vào bảng xếp hạng nội dung được share nhiều nhất ngày",
-      "TẶNG NGAY 5,000 Lượt Xem Video Tự Nhiên",
       "Mở khóa thêm +3 Slot Nhiệm Vụ Tuần Hạng Vàng",
       "Kéo hàng chục nghìn traffic tự nhiên ngoại sàn",
       "Bảo đảm kênh phát triển an toàn bền vững"
     ],
     "retentionRate": "99.0% Tỷ Lệ Lan Tỏa",
     "bonusGifts": [
-      "🎁 TẶNG MIỄN PHÍ 5,000 Lượt Xem Video Tự Nhiên",
       "⚡ Mở khóa +3 Slot Nhiệm Vụ Tuần Hạng Vàng"
     ],
     "weeklySlotBonus": 3,
-    "watchDurationNote": "Tặng kèm 100% Lượt Xem Tự Nhiên (lướt tự do không ép giây)",
+    "watchDurationNote": "Phân phối tự nhiên từ tài khoản người dùng thật 100%",
     "estimatedDelivery": "Chạy đến khi đạt đủ 100% chỉ tiêu",
     "badge": "Viral Quốc Gia",
     "rating": 4.9,
@@ -891,29 +850,23 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     ],
     "benefits": [
       "Phủ sóng thương hiệu và sản phẩm trên quy mô toàn quốc",
-      "TẶNG NGAY 10,000 Lượt Xem Video Tự Nhiên",
       "Mở khóa thêm +4 Slot Nhiệm Vụ Tuần Hạng Kim Cương",
       "Báo cáo đối soát độc quyền theo từng liên kết chia sẻ",
       "Chuyên viên hỗ trợ giám sát chiến dịch riêng biệt"
     ],
     "retentionRate": "99.4% Tỷ Lệ Lan Tỏa",
     "bonusGifts": [
-      "🎁 TẶNG MIỄN PHÍ 10,000 Lượt Xem Video Tự Nhiên",
       "⚡ Mở khóa +4 Slot Nhiệm Vụ Tuần Kim Cương",
       "👑 Chuyên viên hỗ trợ chiến dịch độc quyền"
     ],
     "weeklySlotBonus": 4,
-    "watchDurationNote": "Tặng kèm 100% Lượt Xem Tự Nhiên (lướt tự do không ép giây)",
+    "watchDurationNote": "Phân phối tự nhiên từ tài khoản người dùng thật 100%",
     "estimatedDelivery": "Chạy đến khi đạt đủ 100% chỉ tiêu",
     "badge": "Siêu Lan Tỏa",
     "rating": 5,
     "reviewCount": 290,
     "thumbnail": "https://images.unsplash.com/photo-1542744173-8e7e53415bb0?w=300&auto=format&fit=crop&q=80"
   },
-
-  // =========================================================================
-  // 6. GÓI MẮT XEM LIVESTREAM THỰC TẾ (LIVESTREAM)
-  // =========================================================================
   {
     "id": "pkg_lv_3min_1000",
     "platform": "tiktok",
@@ -1173,10 +1126,6 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     "reviewCount": 420,
     "thumbnail": "https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=300&auto=format&fit=crop&q=80"
   },
-
-  // =========================================================================
-  // 7. GÓI COMBO KẾT HỢP TOÀN NĂNG (COMBO)
-  // =========================================================================
   {
     "id": "pkg_cb_1250_basic",
     "platform": "tiktok",
@@ -1235,7 +1184,6 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     ],
     "benefits": [
       "Mở khóa TikTok Shop ngay lập tức với 1k Follower và seeding bán hàng",
-      "TẶNG THÊM bộ kịch bản 1,000 comment seeding chuyển đổi cao",
       "Mở khóa thêm +4 Slot Nhiệm Vụ Tuần Combo",
       "Tiết kiệm 30% ngân sách marketing kênh"
     ],
@@ -1487,10 +1435,6 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     "reviewCount": 195,
     "thumbnail": "https://images.unsplash.com/photo-1542744173-8e7e53415bb0?w=300&auto=format&fit=crop&q=80"
   },
-
-  // =========================================================================
-  // GÓI TĂNG TRƯỞNG FACEBOOK (FANPAGE, TRANG CÁ NHÂN, REELS, SEEDING, LIVE)
-  // =========================================================================
   {
     "id": "pkg_fb_page_1000",
     "platform": "facebook",
@@ -1511,18 +1455,18 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     ],
     "benefits": [
       "Xây dựng Fanpage bán hàng uy tín ngay từ ngày đầu tiên",
-      "TẶNG KÈM 500 Lượt tương tác like bài viết Fanpage miễn phí",
+      "TẶNG NGAY 1,000 Lượt Xem Video Tự Nhiên (tỷ lệ 1:1 theo số lượng mua)",
       "Mở khóa +2 Slot Nhiệm Vụ Tuần nhận thưởng Xu liên tục",
       "Bảo hành không tụt 30 ngày từ sàn AVA-FOLLOW"
     ],
     "retentionRate": "99.2% Giữ Fanpage Bền Vững",
     "bonusGifts": [
-      "🎁 TẶNG MIỄN PHÍ 500 Like bài viết Fanpage",
+      "🎁 TẶNG MIỄN PHÍ 1,000 Lượt Xem Tự Nhiên (1:1)",
       "⚡ Mở khóa +2 Slot Nhiệm Vụ Tuần VIP",
       "🛡️ Bảo hành 30 ngày bù 100%"
     ],
     "weeklySlotBonus": 2,
-    "watchDurationNote": "Tương tác người dùng thật 100% tại Việt Nam",
+    "watchDurationNote": "Tặng kèm 1,000 Lượt Xem Tự Nhiên (1:1 theo số Follow mua)",
     "estimatedDelivery": "Hoàn thành trong 24h - 48h",
     "badge": "Hot Fanpage",
     "rating": 5,
@@ -1549,13 +1493,11 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     ],
     "benefits": [
       "Đẩy video Reels vào luồng đề xuất khám phá Facebook",
-      "TẶNG KÈM 1,000 Thả tim/like tương tác",
       "Mở khóa +2 Slot Nhiệm Vụ Tuần",
       "Bảo hành lượt xem an toàn tuyệt đối"
     ],
     "retentionRate": "98.5% Giữ Chân 60s",
     "bonusGifts": [
-      "🎁 TẶNG 1,000 Thả Like/Tym Reels",
       "⚡ Mở khóa +2 Slot Nhiệm Vụ Tuần",
       "🛡️ Bảo hành an toàn 100%"
     ],
@@ -1587,13 +1529,11 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     ],
     "benefits": [
       "Tạo hiệu ứng mua hàng đông đúc giúp chốt đơn dễ dàng",
-      "TẶNG NGAY 500 Thả Like cho bài viết",
       "Mở khóa +2 Slot Nhiệm Vụ Tuần",
       "Bảo hành hiển thị vĩnh viễn"
     ],
     "retentionRate": "100% Comment Tự Nhiên",
     "bonusGifts": [
-      "🎁 TẶNG 500 Like bài viết",
       "⚡ Mở khóa +2 Slot Nhiệm Vụ Tuần",
       "🛡️ Bảo hành vĩnh viễn"
     ],
@@ -1625,13 +1565,11 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     ],
     "benefits": [
       "Tạo không khí phòng live sôi động, tăng tỷ lệ chốt đơn trực tiếp",
-      "TẶNG KÈM 50 Bình luận hỏi mua hàng trong lúc live",
       "Mở khóa +4 Slot Nhiệm Vụ Tuần VIP",
       "Hỗ trợ kỹ thuật 24/7 trực tiếp phiên live"
     ],
     "retentionRate": "100% Giữ Mắt 60 Phút",
     "bonusGifts": [
-      "🎁 TẶNG 50 Comment chốt đơn trong Live",
       "⚡ Mở khóa +4 Slot Nhiệm Vụ Tuần",
       "🛡️ Hỗ trợ kỹ thuật trực tiếp"
     ],
@@ -1664,7 +1602,6 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     ],
     "benefits": [
       "Xây dựng trọn gói Fanpage bán hàng uy tín chuẩn Doanh Nghiệp",
-      "TẶNG KÈM 01 Buổi tư vấn tối ưu hóa quảng cáo Facebook Ads",
       "Mở khóa tối đa +6 Slot Nhiệm Vụ Tuần Cấp Tối Cao",
       "Bảo hành 30 ngày đền bù 100%"
     ],
@@ -1682,10 +1619,6 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     "reviewCount": 380,
     "thumbnail": "https://images.unsplash.com/photo-1556761175-5973dc0f32e7?w=300&auto=format&fit=crop&q=80"
   },
-
-  // =========================================================================
-  // GÓI TĂNG TRƯỞNG YOUTUBE (SUBSCRIBERS, GIỜ XEM BẬT KIẾM TIỀN, VIEW, LIVE)
-  // =========================================================================
   {
     "id": "pkg_yt_sub_1000",
     "platform": "youtube",
@@ -1706,18 +1639,18 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     ],
     "benefits": [
       "Đạt chuẩn điều kiện bật kiếm tiền YouTube Partner",
-      "TẶNG NGAY 2,000 Lượt xem video YouTube chất lượng cao 1080p",
+      "TẶNG NGAY 1,000 Lượt Xem Video Tự Nhiên (tỷ lệ 1:1 theo số lượng mua)",
       "Mở khóa +2 Slot Nhiệm Vụ Tuần VIP",
       "Bảo hành chống tụt vĩnh viễn 30 ngày"
     ],
     "retentionRate": "99.0% Không Tụt Sub",
     "bonusGifts": [
-      "🎁 TẶNG 2,000 Lượt xem video YouTube 1080p",
+      "🎁 TẶNG MIỄN PHÍ 1,000 Lượt Xem Tự Nhiên (1:1)",
       "⚡ Mở khóa +2 Slot Nhiệm Vụ Tuần VIP",
       "🛡️ Bảo hành 30 ngày đối soát tự động"
     ],
     "weeklySlotBonus": 2,
-    "watchDurationNote": "Tài khoản xem video trước khi bấm Đăng Ký chống tụt sub",
+    "watchDurationNote": "Tặng kèm 1,000 Lượt Xem Tự Nhiên (1:1 theo số Follow mua)",
     "estimatedDelivery": "Hoàn thành trong 48h - 72h",
     "badge": "Bật Kiếm Tiền",
     "rating": 5,
@@ -1744,13 +1677,11 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     ],
     "benefits": [
       "Hoàn thành 100% điều kiện 4,000 giờ xem bật kiếm tiền YouTube",
-      "TẶNG KÈM 500 Subscribers và 1,000 Thả Like",
       "Mở khóa +4 Slot Nhiệm Vụ Tuần VIP",
       "Hỗ trợ hướng dẫn gửi đơn bật kiếm tiền duyệt nhanh trong 24h"
     ],
     "retentionRate": "100% Cập Nhật Studio",
     "bonusGifts": [
-      "🎁 TẶNG 500 Subs + 1,000 Like",
       "⚡ Mở khóa +4 Slot Nhiệm Vụ Tuần",
       "🛡️ Bảo hành xét duyệt kiếm tiền"
     ],
@@ -1782,13 +1713,11 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     ],
     "benefits": [
       "Đẩy video lên trang chủ và cột đề xuất bên phải YouTube",
-      "TẶNG NGAY 1,000 Thả Like YouTube",
       "Mở khóa +2 Slot Nhiệm Vụ Tuần VIP",
       "Bảo hành lượt xem vĩnh viễn"
     ],
     "retentionRate": "98.8% Giữ Chân Đề Xuất",
     "bonusGifts": [
-      "🎁 TẶNG 1,000 Like video",
       "⚡ Mở khóa +2 Slot Nhiệm Vụ Tuần",
       "🛡️ Bảo hành vĩnh viễn"
     ],
@@ -1822,7 +1751,6 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     "benefits": [
       "Bật kiếm tiền YouTube Partner thành công 100%",
       "Mở khóa tối đa +6 Slot Nhiệm Vụ Tuần Cấp Tối Cao",
-      "TẶNG KHÓA HỌC Xây dựng kênh YouTube triệu view chuẩn 2026",
       "Hỗ trợ 1-1 qua Zalo chuyên viên cao cấp"
     ],
     "retentionRate": "100% Thành Công Bật Kiếm Tiền",
@@ -1839,8 +1767,6 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     "reviewCount": 540,
     "thumbnail": "https://images.unsplash.com/photo-1593697821252-0c9137d9fc45?w=300&auto=format&fit=crop&q=80"
   },
-
-  // ===== FACEBOOK PACKAGES EXPANSION (ĐA DẠNG MỌI CẤP BẬC & NGÀNH HÀNG) =====
   {
     "id": "pkg_fb_page_500",
     "platform": "facebook",
@@ -1860,13 +1786,16 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     ],
     "benefits": [
       "Xây dựng Fanpage uy tín nhanh chóng",
-      "TẶNG KÈM 200 Like bài viết Fanpage",
+      "TẶNG NGAY 500 Lượt Xem Video Tự Nhiên (tỷ lệ 1:1 theo số lượng mua)",
       "Mở khóa +2 Slot Nhiệm Vụ Tuần"
     ],
     "retentionRate": "99.1% Bền Vững",
-    "bonusGifts": ["🎁 TẶNG 200 Like bài viết", "⚡ +2 Slot Nhiệm Vụ Tuần"],
+    "bonusGifts": [
+      "🎁 TẶNG MIỄN PHÍ 500 Lượt Xem Tự Nhiên (1:1)",
+      "⚡ +2 Slot Nhiệm Vụ Tuần"
+    ],
     "weeklySlotBonus": 2,
-    "watchDurationNote": "Tương tác người dùng thật 100%",
+    "watchDurationNote": "Tặng kèm 500 Lượt Xem Tự Nhiên (1:1 theo số Follow mua)",
     "estimatedDelivery": "12h - 24h",
     "badge": "Khởi Động",
     "rating": 4.9,
@@ -1892,13 +1821,16 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     ],
     "benefits": [
       "Gia tăng tỷ lệ chuyển đổi inbox Messenger",
-      "TẶNG 1,000 Like bài viết Fanpage",
+      "TẶNG NGAY 2,000 Lượt Xem Video Tự Nhiên (tỷ lệ 1:1 theo số lượng mua)",
       "Mở khóa +4 Slot Nhiệm Vụ Tuần VIP"
     ],
     "retentionRate": "99.4% Uy Tín",
-    "bonusGifts": ["🎁 TẶNG 1,000 Like", "⚡ +4 Slot Nhiệm Vụ Tuần"],
+    "bonusGifts": [
+      "🎁 TẶNG MIỄN PHÍ 2,000 Lượt Xem Tự Nhiên (1:1)",
+      "⚡ +4 Slot Nhiệm Vụ Tuần"
+    ],
     "weeklySlotBonus": 4,
-    "watchDurationNote": "Người dùng thật hoạt động tích cực",
+    "watchDurationNote": "Tặng kèm 2,000 Lượt Xem Tự Nhiên (1:1 theo số Follow mua)",
     "estimatedDelivery": "24h - 48h",
     "badge": "Tăng Trưởng",
     "rating": 5,
@@ -1924,13 +1856,16 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     ],
     "benefits": [
       "Định vị thương hiệu hàng đầu trong ngành",
-      "TẶNG 2,500 Like bài viết + 100 Bình luận Seeding",
+      "TẶNG NGAY 5,000 Lượt Xem Video Tự Nhiên (tỷ lệ 1:1 theo số lượng mua)",
       "Mở khóa +6 Slot Nhiệm Vụ Tuần VIP"
     ],
     "retentionRate": "99.6% Doanh Nghiệp",
-    "bonusGifts": ["🎁 TẶNG 2,500 Like + 100 Cmt", "⚡ +6 Slot Nhiệm Vụ Tuần"],
+    "bonusGifts": [
+      "🎁 TẶNG MIỄN PHÍ 5,000 Lượt Xem Tự Nhiên (1:1)",
+      "⚡ +6 Slot Nhiệm Vụ Tuần"
+    ],
     "weeklySlotBonus": 6,
-    "watchDurationNote": "Tài khoản chất lượng cao, IP sạch",
+    "watchDurationNote": "Tặng kèm 5,000 Lượt Xem Tự Nhiên (1:1 theo số Follow mua)",
     "estimatedDelivery": "2 - 3 ngày",
     "badge": "Doanh Nghiệp",
     "rating": 5,
@@ -1956,13 +1891,16 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     ],
     "benefits": [
       "Thống trị trang tìm kiếm Facebook",
-      "TẶNG 5,000 Like + 300 Bình luận Seeding + 200 Share",
+      "TẶNG NGAY 10,000 Lượt Xem Video Tự Nhiên (tỷ lệ 1:1 theo số lượng mua)",
       "Mở khóa +8 Slot Nhiệm Vụ Tuần Cấp Tối Cao"
     ],
     "retentionRate": "99.8% Thống Trị",
-    "bonusGifts": ["🎁 TẶNG 5,000 Like + 300 Cmt + 200 Share", "⚡ +8 Slot Nhiệm Vụ Tuần"],
+    "bonusGifts": [
+      "🎁 TẶNG MIỄN PHÍ 10,000 Lượt Xem Tự Nhiên (1:1)",
+      "⚡ +8 Slot Nhiệm Vụ Tuần"
+    ],
     "weeklySlotBonus": 8,
-    "watchDurationNote": "Quy mô lớn rải đều tự nhiên",
+    "watchDurationNote": "Tặng kèm 10,000 Lượt Xem Tự Nhiên (1:1 theo số Follow mua)",
     "estimatedDelivery": "3 - 5 ngày",
     "badge": "Thống Trị 10K",
     "rating": 5,
@@ -1981,10 +1919,17 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     "targetQuantity": 25000,
     "unit": "Lượt Xem Reels",
     "description": "25,000 Lượt xem video Facebook Reels giữ chân 40-60 giây, kích nổ thuật toán khám phá Facebook, tăng lượng theo dõi tự nhiên đột biến.",
-    "features": ["25,000 Lượt xem thật giữ chân sâu", "Tối ưu Completion Rate cho Reels"],
-    "benefits": ["TẶNG 2,000 Like Reels", "+4 Slot Nhiệm Vụ Tuần"],
+    "features": [
+      "25,000 Lượt xem thật giữ chân sâu",
+      "Tối ưu Completion Rate cho Reels"
+    ],
+    "benefits": [
+      "+4 Slot Nhiệm Vụ Tuần"
+    ],
     "retentionRate": "98.7% Giữ Chân",
-    "bonusGifts": ["🎁 TẶNG 2,000 Like", "⚡ +4 Slot Nhiệm Vụ Tuần"],
+    "bonusGifts": [
+      "⚡ +4 Slot Nhiệm Vụ Tuần"
+    ],
     "weeklySlotBonus": 4,
     "watchDurationNote": "Giữ chân 40-60s chuẩn đề xuất Reels",
     "estimatedDelivery": "24h - 36h",
@@ -2005,10 +1950,17 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     "targetQuantity": 100000,
     "unit": "Lượt Xem Reels",
     "description": "100,000 Lượt xem Facebook Reels quy mô lớn, tạo hiệu ứng lan truyền viral diện rộng khắp Facebook Watch và trang chủ người dùng.",
-    "features": ["100,000 Lượt xem chất lượng cao", "Đẩy video vào luồng thịnh hành"],
-    "benefits": ["TẶNG 8,000 Like Reels + 500 Chia sẻ công khai", "+8 Slot Nhiệm Vụ Tuần Tối Cao"],
+    "features": [
+      "100,000 Lượt xem chất lượng cao",
+      "Đẩy video vào luồng thịnh hành"
+    ],
+    "benefits": [
+      "+8 Slot Nhiệm Vụ Tuần Tối Cao"
+    ],
     "retentionRate": "99.0% Bùng Nổ",
-    "bonusGifts": ["🎁 TẶNG 8,000 Like + 500 Share", "⚡ +8 Slot Nhiệm Vụ Tuần"],
+    "bonusGifts": [
+      "⚡ +8 Slot Nhiệm Vụ Tuần"
+    ],
     "weeklySlotBonus": 8,
     "watchDurationNote": "Lan tỏa mạnh mẽ trên toàn hệ sinh thái",
     "estimatedDelivery": "2 - 4 ngày",
@@ -2029,10 +1981,18 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     "targetQuantity": 1000,
     "unit": "Like/Love Bài Viết",
     "description": "1,000 Cảm xúc Like, Love, Thương Thương từ người dùng thật cho bài viết bán hàng hoặc thông báo quan trọng. Tăng tương tác bài đăng ngay lập tức.",
-    "features": ["1,000 Like/Love thật 100%", "Tùy chọn cảm xúc Like, Tim, Thương Thương"],
-    "benefits": ["Tăng độ uy tín bài đăng bán hàng", "+2 Slot Nhiệm Vụ Tuần"],
+    "features": [
+      "1,000 Like/Love thật 100%",
+      "Tùy chọn cảm xúc Like, Tim, Thương Thương"
+    ],
+    "benefits": [
+      "Tăng độ uy tín bài đăng bán hàng",
+      "+2 Slot Nhiệm Vụ Tuần"
+    ],
     "retentionRate": "100% Không Tụt",
-    "bonusGifts": ["🎁 TẶNG 50 Bình luận Seeding", "⚡ +2 Slot Nhiệm Vụ Tuần"],
+    "bonusGifts": [
+      "⚡ +2 Slot Nhiệm Vụ Tuần"
+    ],
     "weeklySlotBonus": 2,
     "watchDurationNote": "Nick thật bấm like tự nhiên",
     "estimatedDelivery": "6h - 12h",
@@ -2053,10 +2013,18 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     "targetQuantity": 100,
     "unit": "Mắt Live Giữ Chân 60 Phút",
     "description": "100 Mắt xem giữ chân liên tục 60 phút trong phiên live Facebook. Tạo không khí mua hàng sôi nổi, kích thích khách hàng bấm mua ngay.",
-    "features": ["100 Mắt xem thật giữ vững 60 phút", "Vào phòng live sau 1 phút phát sóng"],
-    "benefits": ["Kéo tương tác tự nhiên cho phiên live", "+3 Slot Nhiệm Vụ Tuần"],
+    "features": [
+      "100 Mắt xem thật giữ vững 60 phút",
+      "Vào phòng live sau 1 phút phát sóng"
+    ],
+    "benefits": [
+      "Kéo tương tác tự nhiên cho phiên live",
+      "+3 Slot Nhiệm Vụ Tuần"
+    ],
     "retentionRate": "100% Giữ Mắt",
-    "bonusGifts": ["🎁 TẶNG 30 Comment hỏi mua hàng", "⚡ +3 Slot Nhiệm Vụ Tuần"],
+    "bonusGifts": [
+      "⚡ +3 Slot Nhiệm Vụ Tuần"
+    ],
     "weeklySlotBonus": 3,
     "watchDurationNote": "Duy trì ổn định suốt 60 phút",
     "estimatedDelivery": "Sau 1 phút phát live",
@@ -2065,8 +2033,6 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     "reviewCount": 580,
     "thumbnail": "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=300&auto=format&fit=crop&q=80"
   },
-
-  // ===== YOUTUBE PACKAGES EXPANSION (ĐA DẠNG SUB, GIỜ XEM, VIEW 1080P, SHORTS & COMBO) =====
   {
     "id": "pkg_yt_sub_500",
     "platform": "youtube",
@@ -2079,12 +2045,22 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     "targetQuantity": 500,
     "unit": "Subscribers Thật",
     "description": "500 Người đăng ký kênh YouTube thật 100% tại Việt Nam. Có xem video trước khi bấm Đăng Ký để chống quét tụt sub của thuật toán YouTube 2026.",
-    "features": ["500 Subs thật chống tụt 100%", "Bảo hành đối soát 30 ngày"],
-    "benefits": ["Tăng uy tín kênh ban đầu", "TẶNG 1,000 View 1080p", "+2 Slot Nhiệm Vụ Tuần"],
+    "features": [
+      "500 Subs thật chống tụt 100%",
+      "Bảo hành đối soát 30 ngày"
+    ],
+    "benefits": [
+      "Tăng uy tín kênh ban đầu",
+      "TẶNG NGAY 500 Lượt Xem Video Tự Nhiên (tỷ lệ 1:1 theo số lượng mua)",
+      "+2 Slot Nhiệm Vụ Tuần"
+    ],
     "retentionRate": "99.0% Không Tụt",
-    "bonusGifts": ["🎁 TẶNG 1,000 View YouTube", "⚡ +2 Slot Nhiệm Vụ Tuần"],
+    "bonusGifts": [
+      "🎁 TẶNG MIỄN PHÍ 500 Lượt Xem Tự Nhiên (1:1)",
+      "⚡ +2 Slot Nhiệm Vụ Tuần"
+    ],
     "weeklySlotBonus": 2,
-    "watchDurationNote": "Xem video trước khi bấm Sub",
+    "watchDurationNote": "Tặng kèm 500 Lượt Xem Tự Nhiên (1:1 theo số Follow mua)",
     "estimatedDelivery": "24h - 48h",
     "badge": "Sub Khởi Động",
     "rating": 4.9,
@@ -2103,12 +2079,22 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     "targetQuantity": 2000,
     "unit": "Subscribers Thật",
     "description": "2,000 Người đăng ký thật, vượt xa tiêu chuẩn 1K Sub của YouTube Partner, giúp kênh mở khóa tính năng Cộng đồng (Community Tab) và Livestream di động.",
-    "features": ["2,000 Subscribers chất lượng cao", "Bảo hành 60 ngày bù tự động"],
-    "benefits": ["Mở khóa tính năng nâng cao YouTube", "TẶNG 3,000 View 1080p + 500 Like", "+4 Slot Nhiệm Vụ Tuần VIP"],
+    "features": [
+      "2,000 Subscribers chất lượng cao",
+      "Bảo hành 60 ngày bù tự động"
+    ],
+    "benefits": [
+      "Mở khóa tính năng nâng cao YouTube",
+      "TẶNG NGAY 2,000 Lượt Xem Video Tự Nhiên (tỷ lệ 1:1 theo số lượng mua)",
+      "+4 Slot Nhiệm Vụ Tuần VIP"
+    ],
     "retentionRate": "99.3% Creator VIP",
-    "bonusGifts": ["🎁 TẶNG 3,000 View + 500 Like", "⚡ +4 Slot Nhiệm Vụ Tuần"],
+    "bonusGifts": [
+      "🎁 TẶNG MIỄN PHÍ 2,000 Lượt Xem Tự Nhiên (1:1)",
+      "⚡ +4 Slot Nhiệm Vụ Tuần"
+    ],
     "weeklySlotBonus": 4,
-    "watchDurationNote": "Tài khoản Google hoạt động thường xuyên",
+    "watchDurationNote": "Tặng kèm 2,000 Lượt Xem Tự Nhiên (1:1 theo số Follow mua)",
     "estimatedDelivery": "3 - 5 ngày",
     "badge": "Creator Pro",
     "rating": 5,
@@ -2127,12 +2113,22 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     "targetQuantity": 5000,
     "unit": "Subscribers Thật",
     "description": "5,000 Subscribers quy mô lớn cho kênh YouTube chuyên nghiệp. Tăng điểm uy tín kênh (Channel Authority Score) giúp video mới đăng được YouTube ưu tiên đề xuất.",
-    "features": ["5,000 Subscribers thật tại Việt Nam", "Bảo hành 90 ngày cam kết 100%"],
-    "benefits": ["Kênh chuyên nghiệp đạt chuẩn đối tác", "TẶNG 10,000 View 1080p + 1,000 Like", "+6 Slot Nhiệm Vụ Tuần VIP"],
+    "features": [
+      "5,000 Subscribers thật tại Việt Nam",
+      "Bảo hành 90 ngày cam kết 100%"
+    ],
+    "benefits": [
+      "Kênh chuyên nghiệp đạt chuẩn đối tác",
+      "TẶNG NGAY 5,000 Lượt Xem Video Tự Nhiên (tỷ lệ 1:1 theo số lượng mua)",
+      "+6 Slot Nhiệm Vụ Tuần VIP"
+    ],
     "retentionRate": "99.5% Đỉnh Cao",
-    "bonusGifts": ["🎁 TẶNG 10,000 View + 1,000 Like", "⚡ +6 Slot Nhiệm Vụ Tuần"],
+    "bonusGifts": [
+      "🎁 TẶNG MIỄN PHÍ 5,000 Lượt Xem Tự Nhiên (1:1)",
+      "⚡ +6 Slot Nhiệm Vụ Tuần"
+    ],
     "weeklySlotBonus": 6,
-    "watchDurationNote": "Rải đều an toàn theo thuật toán YouTube",
+    "watchDurationNote": "Tặng kèm 5,000 Lượt Xem Tự Nhiên (1:1 theo số Follow mua)",
     "estimatedDelivery": "5 - 7 ngày",
     "badge": "Bứt Phá 5K",
     "rating": 5,
@@ -2151,10 +2147,18 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     "targetQuantity": 1000,
     "unit": "Giờ Xem YPP",
     "description": "1,000 Giờ xem công khai hợp lệ từ người dùng thật. Cập nhật chuẩn xác vào thanh tiến độ Bật kiếm tiền trong YouTube Studio.",
-    "features": ["1,000 Giờ xem video thật", "Giữ chân 15 - 30 phút / lượt"],
-    "benefits": ["Tăng tốc đạt chuẩn bật kiếm tiền", "+3 Slot Nhiệm Vụ Tuần"],
+    "features": [
+      "1,000 Giờ xem video thật",
+      "Giữ chân 15 - 30 phút / lượt"
+    ],
+    "benefits": [
+      "Tăng tốc đạt chuẩn bật kiếm tiền",
+      "+3 Slot Nhiệm Vụ Tuần"
+    ],
     "retentionRate": "100% Cập Nhật Studio",
-    "bonusGifts": ["🎁 TẶNG 200 Subs + 500 Like", "⚡ +3 Slot Nhiệm Vụ Tuần"],
+    "bonusGifts": [
+      "⚡ +3 Slot Nhiệm Vụ Tuần"
+    ],
     "weeklySlotBonus": 3,
     "watchDurationNote": "Giờ xem công khai hợp lệ",
     "estimatedDelivery": "2 - 3 ngày",
@@ -2175,10 +2179,18 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     "targetQuantity": 2000,
     "unit": "Giờ Xem YPP",
     "description": "2,000 Giờ xem công khai hoàn thành 50% chặng đường bật kiếm tiền YouTube Partner. An toàn tuyệt đối cho kênh chuẩn bị xét duyệt đơn.",
-    "features": ["2,000 Giờ xem chuẩn tiêu chí YPP", "Bảo hành giờ xem suốt quá trình duyệt"],
-    "benefits": ["Rút ngắn thời gian bật kiếm tiền", "TẶNG 300 Subs + 1,000 Like", "+4 Slot Nhiệm Vụ Tuần VIP"],
+    "features": [
+      "2,000 Giờ xem chuẩn tiêu chí YPP",
+      "Bảo hành giờ xem suốt quá trình duyệt"
+    ],
+    "benefits": [
+      "Rút ngắn thời gian bật kiếm tiền",
+      "+4 Slot Nhiệm Vụ Tuần VIP"
+    ],
     "retentionRate": "100% Hợp Lệ",
-    "bonusGifts": ["🎁 TẶNG 300 Subs + 1,000 Like", "⚡ +4 Slot Nhiệm Vụ Tuần"],
+    "bonusGifts": [
+      "⚡ +4 Slot Nhiệm Vụ Tuần"
+    ],
     "weeklySlotBonus": 4,
     "watchDurationNote": "Xem tự nhiên từ IP Việt Nam",
     "estimatedDelivery": "3 - 4 ngày",
@@ -2199,10 +2211,18 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     "targetQuantity": 50000,
     "unit": "Lượt Xem Shorts",
     "description": "50,000 Lượt xem video ngắn YouTube Shorts giữ chân trọn vẹn, kích thích thuật toán Shorts Feed đẩy video tiếp cận hàng triệu khán giả trẻ.",
-    "features": ["50,000 Lượt xem Shorts thật", "Tỷ lệ xem lại (Viewed vs Swiped away) trên 80%"],
-    "benefits": ["Đẩy Shorts lên tab Thịnh hành", "TẶNG 3,000 Like Shorts + 300 Subs", "+4 Slot Nhiệm Vụ Tuần"],
+    "features": [
+      "50,000 Lượt xem Shorts thật",
+      "Tỷ lệ xem lại (Viewed vs Swiped away) trên 80%"
+    ],
+    "benefits": [
+      "Đẩy Shorts lên tab Thịnh hành",
+      "+4 Slot Nhiệm Vụ Tuần"
+    ],
     "retentionRate": "99.0% Shorts Feed",
-    "bonusGifts": ["🎁 TẶNG 3,000 Like + 300 Subs", "⚡ +4 Slot Nhiệm Vụ Tuần"],
+    "bonusGifts": [
+      "⚡ +4 Slot Nhiệm Vụ Tuần"
+    ],
     "weeklySlotBonus": 4,
     "watchDurationNote": "Xem đủ thời lượng video Shorts",
     "estimatedDelivery": "24h - 48h",
@@ -2223,10 +2243,18 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     "targetQuantity": 1000,
     "unit": "Like YouTube",
     "description": "1,000 Lượt bấm Thích (Like) video YouTube từ tài khoản Google thật. Tăng tỷ lệ tương tác (Engagement Rate) giúp video được xếp hạng cao trong kết quả tìm kiếm.",
-    "features": ["1,000 Like video thật", "Không bao giờ bị YouTube quét trừ"],
-    "benefits": ["Tăng thứ hạng tìm kiếm YouTube", "+2 Slot Nhiệm Vụ Tuần"],
+    "features": [
+      "1,000 Like video thật",
+      "Không bao giờ bị YouTube quét trừ"
+    ],
+    "benefits": [
+      "Tăng thứ hạng tìm kiếm YouTube",
+      "+2 Slot Nhiệm Vụ Tuần"
+    ],
     "retentionRate": "100% Vĩnh Viễn",
-    "bonusGifts": ["🎁 TẶNG 50 Bình luận khen ngợi", "⚡ +2 Slot Nhiệm Vụ Tuần"],
+    "bonusGifts": [
+      "⚡ +2 Slot Nhiệm Vụ Tuần"
+    ],
     "weeklySlotBonus": 2,
     "watchDurationNote": "Tài khoản xem video rồi bấm Like",
     "estimatedDelivery": "12h - 24h",
@@ -2247,10 +2275,18 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     "targetQuantity": 100,
     "unit": "Bình Luận YouTube",
     "description": "100 Bình luận có độ dài đầy đủ từ các tài khoản Google lâu năm. Khen ngợi nội dung, thảo luận tích cực, tạo tín hiệu tương tác mạnh mẽ cho thuật toán YouTube.",
-    "features": ["100 Bình luận tiếng Việt hoặc tiếng Anh", "Nội dung phong phú tự nhiên"],
-    "benefits": ["Tạo không khí thảo luận sôi nổi", "TẶNG 200 Like video", "+2 Slot Nhiệm Vụ Tuần"],
+    "features": [
+      "100 Bình luận tiếng Việt hoặc tiếng Anh",
+      "Nội dung phong phú tự nhiên"
+    ],
+    "benefits": [
+      "Tạo không khí thảo luận sôi nổi",
+      "+2 Slot Nhiệm Vụ Tuần"
+    ],
     "retentionRate": "100% Hiển Thị",
-    "bonusGifts": ["🎁 TẶNG 200 Like video", "⚡ +2 Slot Nhiệm Vụ Tuần"],
+    "bonusGifts": [
+      "⚡ +2 Slot Nhiệm Vụ Tuần"
+    ],
     "weeklySlotBonus": 2,
     "watchDurationNote": "Bình luận sau khi xem video",
     "estimatedDelivery": "12h - 24h",
@@ -2271,10 +2307,18 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
     "targetQuantity": 100,
     "unit": "Mắt Live Giữ Chân 60 Phút",
     "description": "100 Mắt xem giữ chân liên tục suốt 60 phút livestream hoặc video công chiếu Premiere YouTube. Tăng độ uy tín buổi phát sóng và kích hoạt gợi ý người xem trực tiếp.",
-    "features": ["100 Mắt xem giữ chân 60 phút ổn định", "Kèm tương tác thả like và chat trong live"],
-    "benefits": ["Đẩy luồng trực tiếp lên trang chủ YouTube", "+4 Slot Nhiệm Vụ Tuần VIP"],
+    "features": [
+      "100 Mắt xem giữ chân 60 phút ổn định",
+      "Kèm tương tác thả like và chat trong live"
+    ],
+    "benefits": [
+      "Đẩy luồng trực tiếp lên trang chủ YouTube",
+      "+4 Slot Nhiệm Vụ Tuần VIP"
+    ],
     "retentionRate": "100% Giữ Mắt",
-    "bonusGifts": ["🎁 TẶNG 50 Chat trong luồng Live", "⚡ +4 Slot Nhiệm Vụ Tuần"],
+    "bonusGifts": [
+      "⚡ +4 Slot Nhiệm Vụ Tuần"
+    ],
     "weeklySlotBonus": 4,
     "watchDurationNote": "Duy trì ổn định suốt 60 phút",
     "estimatedDelivery": "Sau 1 phút phát sóng",
@@ -2307,7 +2351,10 @@ export const COMPREHENSIVE_GROWTH_PACKAGES: GrowthServiceItem[] = [
       "Tư vấn tối ưu hóa tiêu đề và thumbnail chuẩn SEO"
     ],
     "retentionRate": "100% Toàn Diện",
-    "bonusGifts": ["⚡ +6 Slot Nhiệm Vụ Tuần", "📚 Hướng dẫn SEO YouTube Top 1"],
+    "bonusGifts": [
+      "⚡ +6 Slot Nhiệm Vụ Tuần",
+      "📚 Hướng dẫn SEO YouTube Top 1"
+    ],
     "weeklySlotBonus": 6,
     "watchDurationNote": "Phát triển toàn diện theo chuẩn YouTube 2026",
     "estimatedDelivery": "4 - 6 ngày",

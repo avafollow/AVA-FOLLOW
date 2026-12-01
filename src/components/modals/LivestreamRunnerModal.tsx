@@ -153,20 +153,18 @@ export const LivestreamRunnerModal: React.FC = () => {
     }
   };
 
-  // CƠ CHẾ BÙ NHIỆM VỤ ĐA THIẾT BỊ CHO PHIÊN LIVE
+  // MỞ PHÒNG LIVE TRỰC TIẾP TRÊN ỨNG DỤNG (TUYỆT ĐỐI KHÔNG BÙ TẮT HOẶC CỘNG XU KHI CHƯA XEM ĐỦ THỜI GIAN)
   const handleCompensateLive = () => {
     if (!activeLiveTask) return;
-    setTotalMinutesWatched(prev => Math.max(prev, targetMinutes));
-    setIsCompletedMission(true);
-    claimTaskAction(activeLiveTask.id, 'watch');
-    showToast(`⚡ ĐÃ BÙ TIẾN ĐỘ LIVE ĐA THIẾT BỊ: Đã bảo lưu và hoàn thành nhiệm vụ!`);
+    setIsOpenedOnTikTok(true);
     const clean = (activeLiveTask.channelHandle || '').replace(/^@+/, '');
     const liveUrl = activeLiveTask.targetUrl && activeLiveTask.targetUrl.startsWith('http')
       ? activeLiveTask.targetUrl
       : `https://www.tiktok.com/@${clean}/live`;
     if (typeof window !== 'undefined') {
-      window.open(liveUrl, '_blank');
+      window.open(liveUrl, '_blank', 'noopener,noreferrer');
     }
+    showToast(`🔴 Đã mở phòng Live ${activeLiveTask.channelHandle}! Cần xem đủ ${targetMinutes} phút thực tế để hệ thống xác nhận & cộng Xu.`);
   };
 
   const [heartsBurst, setHeartsBurst] = useState<{ id: number; x: number; color: string }[]>([]);

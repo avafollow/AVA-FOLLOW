@@ -949,6 +949,44 @@ export async function creditReferrerCrossFollowBonusOnSupabase(
   } catch (_) {}
 }
 
+/**
+ * 17. CỘNG HOA HỒNG TIẾP THỊ LIÊN KẾT (20% - 35% VNĐ) CHO NGƯỜI BẢO TRỢ TRÊN SUPABASE
+ */
+export async function creditReferrerAffiliateCommissionOnSupabase(
+  sponsorRefOrEmail: string,
+  commissionVND: number
+): Promise<void> {
+  try {
+    const cleanRef = (sponsorRefOrEmail || '').trim();
+    if (!cleanRef || commissionVND <= 0) return;
+    const lowerRef = cleanRef.toLowerCase();
+
+    const { data: rows } = await supabaseAdmin
+      .from('user_profiles')
+      .select('email, affiliate_balance_vnd')
+      .limit(200);
+
+    if (rows && Array.isArray(rows)) {
+      const target = rows.find((r: any) => {
+        const em = (r.email || '').toLowerCase().trim();
+        const prefix = em.split('@')[0];
+        return em === lowerRef || prefix === lowerRef;
+      });
+      if (target?.email) {
+        const curAff = Number(target.affiliate_balance_vnd) || 0;
+        const nextAff = curAff + commissionVND;
+        await supabaseAdmin
+          .from('user_profiles')
+          .update({
+            affiliate_balance_vnd: nextAff,
+            updated_at: new Date().toISOString()
+          })
+          .eq('email', target.email);
+      }
+    }
+  } catch (_) {}
+}
+
 // ==============================================================================
 // 10. REALTIME SYNCHRONIZATION BUS (BROADCASTCHANNEL & SUPABASE REALTIME)
 // ==============================================================================
@@ -968,6 +1006,7 @@ export type RealtimeEventType =
   | 'USER_LOGGED_OUT'
   | 'REFERRAL_USER_JOINED'
   | 'REFERRAL_TASK_ACTIVATED'
+  | 'REFERRAL_PACKAGE_COMMISSION'
   | 'MASTER_SNAPSHOT_SYNC'
   | 'FORCE_FULL_SYNC';
 

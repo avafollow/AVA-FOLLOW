@@ -178,9 +178,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
   const dailyMissions = userMissions?.filter(m => m.category === 'daily') || [];
   const isDailyMissionsCompleted = (user.isAdmin || user.hasAllPermissions || user.isWhitelisted || user.canFollowCrossUnrestricted)
     ? true
-    : (dailyMissions.length > 0 
-        ? dailyMissions.every(m => m.status === 'claimed' || m.completedCount >= m.targetCount)
-        : true);
+    : (dailyMissions.length > 0 && dailyMissions.every(m => m.status === 'claimed' || m.status === 'completed' || m.completedCount >= m.targetCount));
 
   // Per-task claimed actions tracking (Idempotent 1 time only)
   const [taskClaimedMap, setTaskClaimedMap] = useState<Record<string, {

@@ -21,7 +21,7 @@ import {
 export const EMPTY_GUEST_USER: UserProfileWallet = {
   name: '',
   handle: '',
-  avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80',
+  avatar: 'https://ui-avatars.com/api/?name=AVA&background=0f172a&color=fff&bold=true',
   email: '',
   role: 'Khách Vãng Lai',
   tiktokConnected: '',
@@ -64,8 +64,8 @@ export const EMPTY_GUEST_USER: UserProfileWallet = {
 
 export const USER_PROFILE_WALLET: UserProfileWallet = {
   name: 'Người Dùng AVA FOLLOW',
-  handle: '@creator',
-  avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80',
+  handle: '',
+  avatar: 'https://ui-avatars.com/api/?name=AVA&background=0284c7&color=fff&bold=true',
   email: '',
   role: 'Nhà Sáng Tạo AVA FOLLOW',
   tiktokConnected: '',
@@ -80,7 +80,7 @@ export const USER_PROFILE_WALLET: UserProfileWallet = {
   isYoutubeVerified: false,
   youtubeSubscribers: 0,
   youtubeAvatar: '',
-  bioVerificationCode: 'AVA-VERIFY-8899',
+  bioVerificationCode: '',
   isNewUserBonusClaimed: false,
   avaliveCoins: 0,
   coinsValueVND: '0đ',

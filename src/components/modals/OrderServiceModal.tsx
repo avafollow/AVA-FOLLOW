@@ -183,20 +183,21 @@ export const OrderServiceModal: React.FC<OrderServiceModalProps> = ({
 
         const channelTarget = resolveChannelTarget();
 
-        // 1. Kích hoạt gói dịch vụ & CỘNG XU vào ví tài khoản người dùng
-        purchaseServicePackage(packageToOrder, channelTarget, undefined, 'sepay');
+        // 1. Kích hoạt gói dịch vụ bằng thanh toán SePay VietQR (tiền SePay thanh toán trực tiếp cho gói)
+        const ok = purchaseServicePackage(packageToOrder, channelTarget, undefined, 'sepay');
+        if (!ok) return;
 
-        // 2. Gửi thông báo chúc mừng tài khoản đã nhận được Xu
+        // 2. Gửi thông báo xác nhận kích hoạt gói
         addNotification({
           type: 'boosted_campaign',
-          title: `🎉 Chúc Mừng! Tài Khoản Đã Nhận +${effectivePriceNum.toLocaleString()} Xu`,
-          message: `SePay đã xác nhận thanh toán thành công gói "${packageToOrder.title}" (${effectivePriceNum.toLocaleString()}đ qua Techcombank, Ref: ${refId}). Số dư ví của bạn đã được cộng +${effectivePriceNum.toLocaleString()} Xu!`,
-          rewardCoins: effectivePriceNum
+          title: `🎉 Thanh Toán SePay Thành Công — Gói Đang Chạy!`,
+          message: `SePay đã xác nhận thanh toán gói "${packageToOrder.title}" (${effectivePriceNum.toLocaleString()}đ qua Techcombank, Ref: ${refId}). Gói đã được đẩy lên hàng đợi phân phối tự động đến khi đủ 100%!`,
+          rewardCoins: 0
         });
 
         // 3. Chuyển sang màn hình chúc mừng
         setStage('success');
-        showToast(`🎉 SePay xác nhận thành công! Tài khoản đã nhận +${effectivePriceNum.toLocaleString()} Xu vào ví.`);
+        showToast(`🎉 SePay xác nhận thành công! Gói "${packageToOrder.title}" đã bắt đầu chạy.`);
       } else {
         setCheckErrorMsg('Hệ thống chưa nhận được biến động số dư ghi có từ Techcombank (19035907828017). Vui lòng kiểm tra lại lệnh chuyển khoản.');
         if (showFeedback) {
@@ -244,15 +245,16 @@ export const OrderServiceModal: React.FC<OrderServiceModalProps> = ({
     };
 
     const channelTarget = resolveChannelTarget();
-    purchaseServicePackage(packageToOrder, channelTarget, undefined, 'sepay');
+    const ok = purchaseServicePackage(packageToOrder, channelTarget, undefined, 'sepay');
+    if (!ok) return;
     addNotification({
       type: 'boosted_campaign',
-      title: `🎉 Chúc Mừng! Tài Khoản Đã Nhận +${effectivePriceNum.toLocaleString()} Xu (Admin Test)`,
-      message: `Admin duyệt thử nghiệm SePay gói "${packageToOrder.title}" (${effectivePriceNum.toLocaleString()}đ). Tài khoản của bạn đã được cộng +${effectivePriceNum.toLocaleString()} Xu!`,
-      rewardCoins: effectivePriceNum
+      title: `🎉 Kích Hoạt Gói Thành Công (Admin Test)`,
+      message: `Admin duyệt thử nghiệm SePay gói "${packageToOrder.title}" (${effectivePriceNum.toLocaleString()}đ). Chiến dịch đã bắt đầu chạy đến khi đủ 100%!`,
+      rewardCoins: 0
     });
     setStage('success');
-    showToast(`🎉 Đã duyệt thử nghiệm! Tài khoản nhận +${effectivePriceNum.toLocaleString()} Xu vào ví.`);
+    showToast(`🎉 Đã duyệt thử nghiệm & kích hoạt gói "${packageToOrder.title}" thành công!`);
   };
 
   // Thanh toán bằng số dư Ví Xu (Ưu tiên trừ Ví Xu Follow Chéo trước -> Ví Xu Nhiệm Vụ)
@@ -273,9 +275,10 @@ export const OrderServiceModal: React.FC<OrderServiceModalProps> = ({
     };
 
     const channelTarget = resolveChannelTarget();
-    purchaseServicePackage(packageToOrder, channelTarget, undefined, 'coins');
-    showToast(`🎉 Mua gói thành công bằng ${effectivePriceNum.toLocaleString()} Xu!`);
-    onClose();
+    const ok = purchaseServicePackage(packageToOrder, channelTarget, undefined, 'coins');
+    if (ok) {
+      onClose();
+    }
   };
 
   // Thanh toán bằng Tiền Hoa Hồng Tiếp Thị Liên Kết (Affiliate VNĐ) — Mua bất kỳ gói nào!
@@ -434,7 +437,7 @@ export const OrderServiceModal: React.FC<OrderServiceModalProps> = ({
               )}
             </div>
 
-            {/* THÔNG TIN TÀI KHOẢN NHẬN XU (KHÔNG BẮT BUỘC NHẬP LINK) */}
+            {/* THÔNG TIN TÀI KHOẢN KÍCH HOẠT GÓI */}
             <div className="p-3.5 bg-gradient-to-r from-amber-500/10 via-purple-500/10 to-indigo-500/10 border border-amber-500/30 rounded-2xl flex items-center justify-between shadow-md">
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
@@ -442,16 +445,16 @@ export const OrderServiceModal: React.FC<OrderServiceModalProps> = ({
                 </div>
                 <div>
                   <div className="text-xs font-bold text-white flex items-center gap-1.5">
-                    <span>Tài Khoản Nhận Xu:</span>
+                    <span>Tài Khoản Kích Hoạt Gói:</span>
                     <span className="text-amber-300 font-mono font-black">{user.name} ({user.handle})</span>
                   </div>
                   <div className="text-[11px] text-slate-300">
-                    Nhận ngay <strong className="text-amber-400">+{effectivePriceNum.toLocaleString()} Xu</strong> vào ví ngay khi SePay đối soát thành công (1 VNĐ = 1 Xu).
+                    Đẩy ngay <strong className="text-amber-400">{packageItem.targetQuantity.toLocaleString()} {packageItem.unit}</strong>{packageItem.category === 'follow' ? ` (+ Tặng ${packageItem.targetQuantity.toLocaleString()} Lượt Xem 1:1)` : ''} chạy tự động đến khi đạt đủ 100%!
                   </div>
                 </div>
               </div>
               <span className="hidden sm:inline-flex px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[10px] font-mono font-bold shrink-0">
-                ⚡ Nạp Tự Động
+                ⚡ Kích Hoạt Tự Động
               </span>
             </div>
 

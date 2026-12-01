@@ -69,7 +69,7 @@ const TARGET_OPTIONS: TargetOptionDef[] = [
     id: 'follow', 
     label: 'Kết Nối Follow Người Thật', 
     icon: UserPlus, 
-    desc: '500 Xu / follow thật', 
+    desc: '500 Xu / follow thật (Tặng 1:1 Lượt Xem)', 
     unitPrice: 500, 
     minQuantity: 1, 
     defaultQty: 10, 
@@ -79,7 +79,7 @@ const TARGET_OPTIONS: TargetOptionDef[] = [
     id: 'watch', 
     label: 'Kết Nối Lượt Xem Video FYP', 
     icon: Play, 
-    desc: '500 Xu / lượt xem (Tặng kèm Mua 1 Tặng 1)', 
+    desc: '500 Xu / lượt xem thật 100%', 
     unitPrice: 500, 
     minQuantity: 1, 
     defaultQty: 10, 
@@ -320,7 +320,7 @@ export const CreateCampaignScreen: React.FC<{
     }
     if (platform === 'youtube') {
       return {
-        follow: { label: 'Đăng Ký Kênh (Subscribers)', desc: '800 Xu / sub chống tụt', unitLabel: 'Subscribers' },
+        follow: { label: 'Đăng Ký Kênh (Subscribers)', desc: '800 Xu / sub chống tụt (Tặng 1:1 Lượt Xem)', unitLabel: 'Subscribers' },
         watch: { label: 'Lượt Xem Video / Shorts 1080p', desc: '500 Xu / view giữ chân', unitLabel: 'Lượt Xem YouTube' },
         like: { label: 'Thả Like Video YouTube', desc: '250 Xu / like thật', unitLabel: 'Lượt Like' },
         comment: { label: 'Bình Luận Đánh Giá Khen Ngợi', desc: '500 Xu / cmt chất lượng', unitLabel: 'Bình Luận' },
@@ -330,8 +330,8 @@ export const CreateCampaignScreen: React.FC<{
       };
     }
     return {
-      follow: { label: 'Kết Nối Follow Người Thật', desc: '500 Xu / follow thật', unitLabel: 'Follower' },
-      watch: { label: 'Kết Nối Lượt Xem Video FYP', desc: '500 Xu / lượt xem (Tặng kèm Mua 1 Tặng 1)', unitLabel: 'Lượt Xem Video' },
+      follow: { label: 'Kết Nối Follow Người Thật', desc: '500 Xu / follow thật (Tặng 1:1 Lượt Xem)', unitLabel: 'Follower' },
+      watch: { label: 'Kết Nối Lượt Xem Video FYP', desc: '500 Xu / lượt xem thật 100%', unitLabel: 'Lượt Xem Video' },
       like: { label: 'Kết Nối Thả Tim Tương Tác', desc: '250 Xu / tim thật', unitLabel: 'Lượt Tim' },
       comment: { label: 'Kết Nối Bình Luận Seeding', desc: '500 Xu / cmt chất lượng', unitLabel: 'Bình Luận' },
       share: { label: 'Kết Nối Chia Sẻ Lan Tỏa', desc: '600 Xu / share thật', unitLabel: 'Lượt Chia Sẻ' },

@@ -146,8 +146,11 @@ export const TasksScreen: React.FC<{
 
   // Kiểm tra hoàn thành toàn bộ Nhiệm Vụ Ngày để mở khóa Live Stream, Lướt Video & Follow Chéo
   const dailyMissions = userMissions?.filter(m => m.category === 'daily') || [];
-  const dailyDoneCount = dailyMissions.filter(m => m.completedCount >= m.targetCount || m.status === 'claimed').length;
-  const isDailyMissionsCompleted = dailyMissions.length > 0 ? (dailyDoneCount >= dailyMissions.length) : true;
+  const dailyDoneCount = dailyMissions.filter(m => m.completedCount >= m.targetCount || m.status === 'claimed' || m.status === 'completed').length;
+  const isDailyMissionsCompleted =
+    (user.isAdmin || user.hasAllPermissions || user.isWhitelisted || user.canFollowCrossUnrestricted)
+      ? true
+      : (dailyMissions.length > 0 && dailyDoneCount >= dailyMissions.length);
 
   const handleOpenFeedRunner = (initialTaskId?: string) => {
     let targetPlatform: 'tiktok' | 'facebook' | 'youtube' = 'tiktok';

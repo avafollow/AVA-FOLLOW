@@ -52,6 +52,9 @@ export interface TikTokTaskItem {
   isHot?: boolean; // Chiến dịch Hot
   audienceTargeting?: CampaignAudienceTargeting;
   targetMatchScore?: number; // Điểm số khớp với hồ sơ/hành vi người dùng (vd: 100 = Khớp 100%)
+  orderId?: string;          // Liên kết chặt với ServiceOrder khi mua gói
+  campaignId?: string;       // Liên kết chặt với CampaignItem để cập nhật tiến độ & tự động dừng
+  isBonusGiftTask?: boolean; // Nhiệm vụ tặng kèm 1:1 lượt xem cho gói Follow
 }
 
 // Lịch sử hành động nhiệm vụ của người dùng (Chống trùng lặp & bảo vệ quyền lợi chủ shop)
@@ -528,6 +531,8 @@ export interface ServiceOrder {
   packageId: string;
   packageTitle: string;
   category: string;
+  platform?: 'tiktok' | 'facebook' | 'youtube';
+  campaignId?: string;
   price: string;
   targetUrl: string;          // Link kênh TikTok hoặc link video/live
   targetQuantity: number;
@@ -657,7 +662,11 @@ export interface LivestreamTaskItem {
   totalRewardCoins: number;      // Tổng Xu nhận được
   targetUrl: string;
   status: 'live' | 'ended';
+  totalSlots?: number;
+  completedSlots?: number;
   remainingSlots?: number;
+  orderId?: string;
+  campaignId?: string;
   tags: string[];
   category?: string;             // 'TikTok Shop Flash Sale' | 'KOC Review' | 'Thời Trang' | 'Công Nghệ'
   hostFollowers?: string;        // '250K followers'
@@ -799,6 +808,8 @@ export interface CampaignItem {
   creatorEmail?: string; // Email người tạo chiến dịch (cách ly quyền riêng tư)
   creatorId?: string; // User ID người tạo
   creatorHandle?: string; // Handle người tạo
+  orderId?: string; // Liên kết trực tiếp với đơn mua gói
+  isBonusGiftCampaign?: boolean; // Chiến dịch quà tặng 1:1 lượt xem cho gói Follow
 }
 
 // Bảng khung hình phạt & chế tài xử lý vi phạm hợp đồng KOC Escrow

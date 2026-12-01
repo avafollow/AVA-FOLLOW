@@ -180,9 +180,9 @@ export const MobileNav: React.FC<MobileNavProps> = ({
                   <div>
                     <div className="text-xs font-black text-white flex items-center gap-1.5">
                       <span>MUA GÓI TĂNG TRƯỞNG KÊNH</span>
-                      <span className="px-1.5 py-0.2 rounded bg-rose-600 text-white text-[8px] font-mono font-bold">1+1</span>
+                      <span className="px-1.5 py-0.2 rounded bg-rose-600 text-white text-[8px] font-mono font-bold">1:1</span>
                     </div>
-                    <p className="text-[10px] text-amber-200">Tặng 100% Lượt Xem Video cho 100 đơn đầu</p>
+                    <p className="text-[10px] text-amber-200">Mua gói Follow tặng kèm Lượt Xem tỷ lệ 1:1</p>
                   </div>
                 </div>
                 <ArrowRight className="w-4 h-4 text-amber-300 shrink-0" />

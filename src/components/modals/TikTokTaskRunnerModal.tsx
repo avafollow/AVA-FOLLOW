@@ -526,7 +526,7 @@ export const TikTokTaskRunnerModal: React.FC = () => {
   const handleCompleteAndClose = () => {
     setIsSubmitting(true);
     setTimeout(() => {
-      completeTask(runnerTask.id, {
+      const result = completeTask(runnerTask.id, {
         followed: claimedActions.follow,
         liked: claimedActions.like,
         commented: claimedActions.comment,
@@ -534,7 +534,9 @@ export const TikTokTaskRunnerModal: React.FC = () => {
         commentText: selectedComment || customComment
       });
       setIsSubmitting(false);
-      closeRunner();
+      if (result && result.coinsEarned > 0) {
+        closeRunner();
+      }
     }, 400);
   };
 

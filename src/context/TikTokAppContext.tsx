@@ -107,6 +107,7 @@ import {
   checkFacebookSDKSilentSession,
   resetAllMissionStatsOnSupabase,
   creditReferrerCrossFollowBonusOnSupabase,
+  creditReferrerAffiliateCommissionOnSupabase,
   syncTokenLedgerToSupabase, 
   syncKycToSupabase, 
   syncOrderToSupabase,
@@ -1035,7 +1036,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         );
         const healed = filtered.map(u => {
           const granted = u.grantedCoinsTotal || 0;
-          const realOrders = (u.orders || []).filter(o => o && o.id && !o.id.startsWith('mock_') && !o.id.startsWith('demo_') && !o.isAdminGrant && (o.status === 'processing' || o.status === 'running' || o.status === 'completed'));
+          const realOrders = (u.orders || []).filter(o => o && o.id && !o.id.startsWith('mock_') && !o.id.startsWith('demo_') && (o.status === 'processing' || o.status === 'running' || o.status === 'completed'));
           const realCount = realOrders.length;
           const effectiveCoins = Math.max(Number(u.coinsBalance) || 0, Number((u as any).avaliveCoins) || 0, Number(granted) || 0, Number(u.tokenBalance) || 0);
           let userRes: AdminUserManagementItem = {
@@ -1399,6 +1400,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         youtubeConnected: user.youtubeConnected || existing?.youtubeConnected,
         rankLevel: user.rankLevel || existing?.rankLevel || 'Đồng',
         coinsBalance: user.avaliveCoins,
+        missionCoins: user.missionCoins ?? existing?.missionCoins ?? 0,
+        crossFollowCoins: user.crossFollowCoins ?? existing?.crossFollowCoins ?? 0,
+        affiliateBalanceVND: user.affiliateBalanceVND ?? existing?.affiliateBalanceVND ?? 0,
         tokenBalance: user.avaliveCoins,
         completedTasksCount: user.completedTasksCount || existing?.completedTasksCount || 0,
         createdCampaignsCount: (campaigns || []).length,
@@ -1422,6 +1426,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const cur = prev[existingIdx];
         if (
           cur.coinsBalance === userAdminItem.coinsBalance &&
+          cur.missionCoins === userAdminItem.missionCoins &&
+          cur.crossFollowCoins === userAdminItem.crossFollowCoins &&
+          cur.affiliateBalanceVND === userAdminItem.affiliateBalanceVND &&
+          (cur.orders?.length || 0) === (userAdminItem.orders?.length || 0) &&
           cur.completedTasksCount === userAdminItem.completedTasksCount &&
           cur.tiktokConnected === userAdminItem.tiktokConnected &&
           cur.facebookConnected === userAdminItem.facebookConnected &&
@@ -1444,6 +1452,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     user.email,
     user.name,
     user.avaliveCoins,
+    user.missionCoins,
+    user.crossFollowCoins,
+    user.affiliateBalanceVND,
+    user.myOrders,
     user.completedTasksCount,
     user.tiktokConnected,
     user.tiktokFollowers,
@@ -1920,9 +1932,22 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           });
         }
       } else if (msg.type === 'ADMIN_GRANT_PACKAGE' || msg.type === 'USER_PURCHASE_PACKAGE') {
-        const { userId, order, packageTitle } = msg.payload || {};
+        const { userId, order, packageTitle, campaign, tasks: grantedTasks, liveTask } = msg.payload || {};
         const targetEmail = (msg.payload?.email || '').toLowerCase().trim();
         const targetUserId = (userId || '').toLowerCase().trim();
+
+        if (campaign) {
+          setCampaigns(prev => [campaign, ...prev.filter(c => c.id !== campaign.id)]);
+        }
+        if (Array.isArray(grantedTasks) && grantedTasks.length > 0) {
+          setTasks(prev => {
+            const ids = new Set(grantedTasks.map((t: any) => t.id));
+            return [...grantedTasks, ...prev.filter(t => !ids.has(t.id))];
+          });
+        }
+        if (liveTask) {
+          setLivestreamTasks(prev => [liveTask, ...prev.filter(l => l.id !== liveTask.id)]);
+        }
 
         if (order) {
           setAdminUsers(prev => {
@@ -1932,8 +1957,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               if ((targetUserId && uId === targetUserId) || (targetEmail && uEmail === targetEmail)) {
                 return {
                   ...u,
-                  purchasedPackagesCount: (u.purchasedPackagesCount || 0) + 1,
-                  grantedPackagesTotal: (u.grantedPackagesTotal || 0) + 1,
+                  purchasedPackagesCount: (u.purchasedPackagesCount || 0) + (msg.type === 'USER_PURCHASE_PACKAGE' ? 1 : 0),
+                  grantedPackagesTotal: (u.grantedPackagesTotal || 0) + (msg.type === 'ADMIN_GRANT_PACKAGE' ? 1 : 0),
                   orders: [order, ...(u.orders || []).filter(o => o.id !== order.id)]
                 };
               }
@@ -1954,12 +1979,13 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                            (targetUserId && myId && targetUserId === myId) ||
                            isCurrentUser(targetUserId, msg.payload);
 
-        if (isTargetMe && order) {
+        if (isTargetMe && order && msg.type === 'ADMIN_GRANT_PACKAGE') {
           setUser(prev => {
+            if ((prev.myOrders || []).some(o => o.id === order.id)) return prev;
             const newTx: TransactionRecord = {
               id: `tx_pkg_rt_${Date.now()}`,
               type: 'deposit',
-              title: `🎁 Nhận đặc quyền: ${packageTitle || order.packageTitle || 'Gói Tăng Trưởng'} (Kích hoạt tức thì)`,
+              title: `🎁 Nhận đặc quyền từ Admin: ${packageTitle || order.packageTitle || 'Gói Tăng Trưởng'} (Đã kích hoạt)`,
               amount: `0đ (Đã kích hoạt)`,
               isPositive: true,
               date: 'Vừa xong',
@@ -1967,9 +1993,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             };
             const updated = {
               ...prev,
-              purchasedPackagesCount: (prev.purchasedPackagesCount || 0) + 1,
               grantedPackagesTotal: (prev.grantedPackagesTotal || 0) + 1,
-              myOrders: [order, ...(prev.myOrders || []).filter(o => o.id !== order.id)],
+              myOrders: [order, ...(prev.myOrders || [])],
               transactions: [newTx, ...(prev.transactions || [])]
             };
             try {
@@ -2004,7 +2029,86 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       } else if (msg.type === 'TASK_COMPLETED') {
         const { taskId, newCompletedSlots } = msg.payload || {};
         if (taskId) {
-          setTasks(prev => prev.map(t => t.id === taskId ? { ...t, completedSlots: newCompletedSlots || (t.completedSlots + 1) } : t));
+          setTasks(prev => prev.map(t => {
+            if (t.id !== taskId) return t;
+            const nextDone = Math.min(t.totalSlots, newCompletedSlots || (t.completedSlots + 1));
+            return {
+              ...t,
+              completedSlots: nextDone,
+              remainingSlots: Math.max(0, t.totalSlots - nextDone),
+              status: nextDone >= t.totalSlots ? 'completed' : t.status
+            };
+          }));
+        }
+      } else if (msg.type === 'REFERRAL_PACKAGE_COMMISSION') {
+        const { sponsorRef, f1Email, f1Name, packageTitle, commissionVND, ratePercent, priceNum } = msg.payload || {};
+        const myEmail = (user.email || '').toLowerCase().trim();
+        const myPrefix = myEmail ? myEmail.split('@')[0].toUpperCase().replace(/[^A-Z0-9_-]/g, '') : '';
+        const myCode = (affiliateData.refCode || myPrefix).toUpperCase().trim();
+        const cleanSponsor = (sponsorRef || '').trim();
+        if (
+          cleanSponsor &&
+          myEmail &&
+          commissionVND > 0 &&
+          (cleanSponsor.toUpperCase() === myCode ||
+            cleanSponsor.toUpperCase() === myPrefix ||
+            cleanSponsor.toLowerCase() === myEmail)
+        ) {
+          setUser(prev => {
+            const nextAff = (prev.affiliateBalanceVND ?? 0) + commissionVND;
+            const tx: TransactionRecord = {
+              id: `tx_aff_comm_${Date.now()}`,
+              type: 'earn',
+              title: `💎 Hoa hồng Affiliate ${ratePercent || 20}% từ ${f1Name || f1Email} mua "${packageTitle}"`,
+              amount: `+${commissionVND.toLocaleString()}đ (Hoa hồng Affiliate)`,
+              isPositive: true,
+              date: 'Vừa xong',
+              method: 'Hoa Hồng Tiếp Thị Liên Kết',
+              status: 'success'
+            };
+            const updated: UserProfileWallet = {
+              ...prev,
+              affiliateBalanceVND: nextAff,
+              affiliateTotalEarnedVND: (prev.affiliateTotalEarnedVND ?? 0) + commissionVND,
+              transactions: [tx, ...(prev.transactions || [])]
+            };
+            try { localStorage.setItem('ava_user_profile', JSON.stringify(updated)); } catch {}
+            syncUserProfileToSupabase(updated);
+            return updated;
+          });
+          setAffiliateData(prev => {
+            const currentTotal = parseInt((prev.totalCommissionVND || '0').replace(/\D/g, '') || '0', 10);
+            const currentMonth = parseInt((prev.monthlyCommission || '0').replace(/\D/g, '') || '0', 10);
+            const nextAvail = (prev.availableCommissionVND ?? 0) + commissionVND;
+            const updatedAff: AffiliateStats = {
+              ...prev,
+              availableCommissionVND: nextAvail,
+              totalCommissionVND: `${(currentTotal + commissionVND).toLocaleString()}đ`,
+              monthlyCommission: `${(currentMonth + commissionVND).toLocaleString()}đ`,
+              totalPurchases: (prev.totalPurchases || 0) + 1,
+              referralsList: [
+                {
+                  id: `ref_order_${Date.now()}`,
+                  username: f1Name || 'Thành viên F1',
+                  email: f1Email || '',
+                  avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(f1Name || 'F1')}&background=0f172a&color=fff&bold=true`,
+                  joinedDate: 'Hôm nay',
+                  hasCompletedTask: true,
+                  taskCompletedType: `Mua gói: ${packageTitle}`,
+                  status: `Đã cộng hoa hồng ${ratePercent || 20}% (+${commissionVND.toLocaleString()}đ)`,
+                  bonusCoins: 0,
+                  isClaimed: true,
+                  packageSpentVND: `${Number(priceNum || 0).toLocaleString()}đ`,
+                  earnedVND: `+${commissionVND.toLocaleString()}đ`
+                },
+                ...(prev.referralsList || [])
+              ]
+            };
+            try { localStorage.setItem('ava_affiliate_stats', JSON.stringify(updatedAff)); } catch {}
+            syncAffiliateToSupabase(updatedAff);
+            return updatedAff;
+          });
+          showToast(`💎 Bạn vừa nhận +${commissionVND.toLocaleString()}đ Hoa hồng Affiliate (${ratePercent || 20}%) từ ${f1Name || f1Email}!`);
         }
       } else if (msg.type === 'REFERRAL_USER_JOINED') {
         const { sponsorRef, newUserEmail, newUserName } = msg.payload || {};
@@ -2563,18 +2667,18 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (saved) return JSON.parse(saved);
     } catch {}
     return {
-      dailyCompletedCount: 3,
+      dailyCompletedCount: 0,
       dailyTotalCount: 8,
       isDailyAllClear: false,
       dailyBonusClaimed: false,
       dailyBonusXu: STREAK_REWARDS.dailyAllClearBonus,
 
-      weeklyStreakDays: 5,
+      weeklyStreakDays: 0,
       isWeeklyStreakDone: false,
       weeklyBonusClaimed: false,
       weeklyBonusXu: STREAK_REWARDS.weeklyStreakBonus,
 
-      monthlyStreakDays: 18,
+      monthlyStreakDays: 0,
       isMonthlyStreakDone: false,
       monthlyBonusClaimed: false,
       monthlyBonusXu: STREAK_REWARDS.monthlyStreakBonus,
@@ -5607,6 +5711,380 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setSelectedPackageForOrder(null);
   };
 
+  // Helper dùng chung: Khởi tạo đồng bộ Campaign + Task/Live + Quà Tặng 1:1 (CHỈ áp dụng cho gói Follow)
+  const buildPackageDeliveryArtifacts = (
+    pkg: GrowthServiceItem,
+    targetUrl: string,
+    orderId: string,
+    campaignId: string,
+    ownerUser: { name: string; handle: string; email?: string; id?: string; avatar: string; tiktokConnected?: string; facebookConnected?: string; youtubeConnected?: string; youtubeProfileUrl?: string; facebookProfileUrl?: string },
+    instructions?: string
+  ): {
+    mainCampaign: CampaignItem;
+    bonusCampaign?: CampaignItem;
+    createdTasks: TikTokTaskItem[];
+    createdLiveTask?: LivestreamTaskItem;
+    broadcastNotice?: LiveBroadcastNotification;
+  } => {
+    const pkgPlatform: 'tiktok' | 'facebook' | 'youtube' = pkg.platform || 'tiktok';
+    const platformLabel = pkgPlatform === 'youtube' ? 'YouTube' : pkgPlatform === 'facebook' ? 'Facebook' : 'TikTok';
+    const isLive = pkg.category === 'livestream';
+
+    const platformDefaultUrl = (raw: string): string => {
+      const trimmed = (raw || '').trim();
+      if (trimmed.startsWith('http')) return trimmed;
+      if (pkgPlatform === 'youtube') {
+        return ownerUser.youtubeProfileUrl || `https://www.youtube.com/${(trimmed || ownerUser.youtubeConnected || ownerUser.handle || 'channel').replace(/^@?/, '@')}`;
+      }
+      if (pkgPlatform === 'facebook') {
+        return ownerUser.facebookProfileUrl || `https://www.facebook.com/${(trimmed || ownerUser.facebookConnected || ownerUser.handle || 'fanpage').replace(/^@/, '')}`;
+      }
+      return `https://www.tiktok.com/${(trimmed || ownerUser.tiktokConnected || ownerUser.handle || '@tiktok_channel').replace(/^@?/, '@')}`;
+    };
+
+    const defaultChan = pkgPlatform === 'youtube'
+      ? (ownerUser.youtubeConnected || ownerUser.handle || '@youtube_channel')
+      : pkgPlatform === 'facebook'
+        ? (ownerUser.facebookConnected || ownerUser.name || 'Fanpage Facebook')
+        : (ownerUser.tiktokConnected || ownerUser.handle || '@tiktok_channel');
+    const cleanChan = targetUrl.startsWith('@') ? targetUrl : defaultChan;
+    const resolvedUrl = platformDefaultUrl(targetUrl);
+    const channelAvatar = ownerUser.avatar && !ownerUser.avatar.includes('unsplash')
+      ? ownerUser.avatar
+      : getPlatformAvatar(pkgPlatform, cleanChan);
+
+    let campType: CampaignItem['type'] = 'follow';
+    if (isLive) campType = 'livestream';
+    else if (pkg.category === 'engagement' || pkg.category === 'like') campType = 'like';
+    else if (pkg.category === 'comment') campType = 'comment';
+    else if (pkg.category === 'share') campType = 'share';
+    else if (pkg.category === 'watch') campType = 'watch';
+    else if (pkg.category === 'combo' || pkg.category === 'full_channel') campType = 'multi_target';
+
+    let targetMins = 3;
+    if (isLive) {
+      if (pkg.title.includes('1 Phút') || pkg.unit.includes('1 phút')) targetMins = 1;
+      else if (pkg.title.includes('10 Phút') || pkg.unit.includes('10 phút')) targetMins = 10;
+      else if (pkg.title.includes('30 Phút') || pkg.unit.includes('30 phút')) targetMins = 30;
+      else if (pkg.title.includes('60 Phút') || pkg.unit.includes('60 Phút') || pkg.unit.includes('60 phút')) targetMins = 60;
+    }
+
+    const workerReward = isLive
+      ? Math.max(400, Math.round((pkg.priceNum * 0.4) / Math.max(1, pkg.targetQuantity)))
+      : (pkg.category === 'engagement' || pkg.category === 'like') ? 100
+      : pkg.category === 'comment' ? 200
+      : pkg.category === 'share' ? 240
+      : pkg.category === 'watch' ? 200
+      : pkg.category === 'combo' ? 600
+      : 200;
+
+    const mainCampaign: CampaignItem = {
+      id: campaignId,
+      orderId,
+      title: pkg.title,
+      platform: pkgPlatform,
+      type: campType,
+      channelName: cleanChan,
+      channelHandle: cleanChan,
+      channelAvatar,
+      targetUrl: resolvedUrl,
+      targetQuantity: pkg.targetQuantity,
+      completedQuantity: 0,
+      budgetTotal: `${pkg.priceNum.toLocaleString()} Xu (${pkg.price})`,
+      pricePerAction: `${workerReward.toLocaleString()} Xu`,
+      status: 'running',
+      createdAt: 'Vừa xong',
+      instructions: instructions || `Chiến dịch từ gói "${pkg.title}" — chạy liên tục đến khi đủ 100% chỉ tiêu (${pkg.targetQuantity.toLocaleString()} ${pkg.unit}).`,
+      livestreamMinutes: isLive ? targetMins : undefined,
+      creatorEmail: ownerUser.email,
+      creatorId: ownerUser.id,
+      creatorHandle: cleanChan
+    };
+
+    if (isLive) {
+      const liveTargetUrl = targetUrl.startsWith('http')
+        ? targetUrl
+        : (pkgPlatform === 'youtube' || pkgPlatform === 'facebook')
+          ? resolvedUrl
+          : `https://tiktok.com/${cleanChan}/live`;
+      const liveHandle = targetUrl.includes('@')
+        ? '@' + targetUrl.split('@')[1].split('/')[0].split('?')[0]
+        : cleanChan;
+
+      const createdLiveTask: LivestreamTaskItem = {
+        id: `live_${campaignId}`,
+        orderId,
+        campaignId,
+        platform: pkgPlatform,
+        channelName: ownerUser.name || cleanChan,
+        channelHandle: liveHandle,
+        channelAvatar,
+        roomTitle: instructions || `🔥 PHÒNG LIVE ${platformLabel.toUpperCase()}: ${pkg.title}`,
+        currentViewers: 0,
+        totalSlots: pkg.targetQuantity,
+        completedSlots: 0,
+        remainingSlots: pkg.targetQuantity,
+        targetMinutes: targetMins,
+        rewardPerMinute: Math.max(100, Math.round(workerReward / targetMins)),
+        milestoneBonusCoins: Math.round(workerReward * 0.3),
+        totalRewardCoins: workerReward,
+        targetUrl: liveTargetUrl,
+        status: 'live',
+        category: `Nhiệm Vụ ${targetMins} Phút`,
+        hostFollowers: `${platformLabel} Live`,
+        requiredRank: 'Đồng',
+        isLocked: false,
+        dailyTierLevel: 1,
+        tags: [`Xem ${targetMins} Phút`, 'Gói Mới Mua', `${platformLabel} Live`]
+      };
+
+      const broadcastNotice: LiveBroadcastNotification = {
+        id: `bcast_${Date.now()}`,
+        orderId,
+        buyerName: ownerUser.name || cleanChan,
+        buyerHandle: liveHandle,
+        buyerAvatar: channelAvatar,
+        roomTitle: instructions || `🔥 PHÒNG LIVE ${platformLabel.toUpperCase()}: ${pkg.title}`,
+        targetLiveUrl: liveTargetUrl,
+        packageTitle: pkg.title,
+        targetEyes: pkg.targetQuantity,
+        deliveredEyes: 0,
+        targetHearts: pkg.targetQuantity * 10,
+        deliveredHearts: 0,
+        targetComments: Math.round(pkg.targetQuantity * 0.1),
+        deliveredComments: 0,
+        rewardPerWatcherCoins: workerReward,
+        requiredMinutes: targetMins,
+        startTime: 'Vừa kích hoạt',
+        isActive: true
+      };
+
+      return { mainCampaign, createdTasks: [], createdLiveTask, broadcastNotice };
+    }
+
+    let taskActionType: TikTokTaskItem['type'] = 'follow';
+    if (pkg.category === 'engagement' || pkg.category === 'like') taskActionType = 'like';
+    else if (pkg.category === 'comment') taskActionType = 'comment';
+    else if (pkg.category === 'share') taskActionType = 'share';
+    else if (pkg.category === 'watch') taskActionType = 'watch';
+    else if (pkg.category === 'combo' || pkg.category === 'full_channel') taskActionType = 'follow';
+
+    const newTask: TikTokTaskItem = {
+      id: `task_${campaignId}`,
+      orderId,
+      campaignId,
+      platform: pkgPlatform,
+      title: `${pkg.title} (${cleanChan})`,
+      type: taskActionType,
+      rewardCoins: workerReward,
+      rewardVND: `${workerReward}đ`,
+      channelName: cleanChan,
+      channelHandle: cleanChan,
+      channelAvatar,
+      targetUrl: resolvedUrl,
+      totalSlots: pkg.targetQuantity,
+      completedSlots: 0,
+      remainingSlots: pkg.targetQuantity,
+      requiresWatch: pkg.category === 'watch',
+      guide: instructions || (pkg.category === 'watch'
+        ? `Gói Mua Xem Giữ Chân (${platformLabel}): Xem cố định từ 40 - 60 giây để đảm bảo chỉ số giữ chân chất lượng cao.`
+        : `Vào kênh ${platformLabel} thực hiện ${pkg.unit} để nhận Xu thưởng.`),
+      requirements: pkg.category === 'watch'
+        ? ['Xem cố định 40 - 60 giây', `Tài khoản ${platformLabel} hoạt động thật`, 'Không tắt màn hình']
+        : [`Tài khoản ${platformLabel} chính chủ`, 'Giữ tương tác tối thiểu 30 ngày'],
+      status: 'open',
+      createdAt: 'Vừa xong'
+    };
+
+    const createdTasks: TikTokTaskItem[] = [newTask];
+    let bonusCampaign: CampaignItem | undefined = undefined;
+
+    // 🎁 QUY TẮC QUÀ TẶNG CHUẨN: CHỈ mua gói Follow mới được tặng kèm Lượt Xem Tự Nhiên tỷ lệ ĐÚNG 1:1 (không bao giờ nhân 2!)
+    if (pkg.category === 'follow' && pkg.targetQuantity > 0) {
+      const bonusCampId = `camp_bonus_${orderId}`;
+      bonusCampaign = {
+        id: bonusCampId,
+        orderId,
+        isBonusGiftCampaign: true,
+        title: `🎁 [QUÀ TẶNG 1:1] ${pkg.targetQuantity.toLocaleString()} Lượt Xem ${platformLabel} cho ${cleanChan}`,
+        platform: pkgPlatform,
+        type: 'watch',
+        channelName: cleanChan,
+        channelHandle: cleanChan,
+        channelAvatar,
+        targetUrl: resolvedUrl,
+        targetQuantity: pkg.targetQuantity,
+        completedQuantity: 0,
+        budgetTotal: '0 Xu (Quà Tặng Follow 1:1)',
+        pricePerAction: '200 Xu',
+        status: 'running',
+        createdAt: 'Vừa xong',
+        instructions: `Quà tặng tỷ lệ 1:1 đi kèm gói ${pkg.title}: Đúng ${pkg.targetQuantity.toLocaleString()} lượt xem tự nhiên.`,
+        creatorEmail: ownerUser.email,
+        creatorId: ownerUser.id,
+        creatorHandle: cleanChan
+      };
+
+      const bonusViewTask: TikTokTaskItem = {
+        id: `task_bonus_${orderId}`,
+        orderId,
+        campaignId: bonusCampId,
+        isBonusGiftTask: true,
+        platform: pkgPlatform,
+        title: `🎁 [QUÀ TẶNG 1:1] ${pkg.targetQuantity.toLocaleString()} Lượt Xem ${platformLabel} Tự Nhiên cho ${cleanChan}`,
+        type: 'watch',
+        rewardCoins: 200,
+        rewardVND: '200đ',
+        channelName: cleanChan,
+        channelHandle: cleanChan,
+        channelAvatar,
+        targetUrl: resolvedUrl,
+        totalSlots: pkg.targetQuantity,
+        completedSlots: 0,
+        remainingSlots: pkg.targetQuantity,
+        requiresWatch: false,
+        guide: `Lướt xem video tự nhiên trên ${platformLabel}. Quà tặng 1:1 theo gói Follow — Thưởng +200 Xu vào Ví Xu Nhiệm Vụ.`,
+        requirements: ['Xem video tự nhiên', `Tài khoản ${platformLabel} hoạt động thật`],
+        status: 'open',
+        createdAt: 'Vừa xong',
+        isBoosted: true
+      };
+      createdTasks.unshift(bonusViewTask);
+    }
+
+    return { mainCampaign, bonusCampaign, createdTasks };
+  };
+
+  // Helper dùng chung: Kiểm tra & cập nhật tiến độ giao hàng (TỰ ĐỘNG DỪNG KHI ĐẠT ĐỦ 100% — KHÔNG CHẠY LỐ!)
+  const isTargetAlreadyCompleted = (taskId: string): boolean => {
+    const t = tasks.find(item => item.id === taskId);
+    if (t && (t.status === 'completed' || t.completedSlots >= t.totalSlots)) return true;
+    const l = livestreamTasks.find(item => item.id === taskId);
+    if (l && (l.status === 'ended' || (l.totalSlots !== undefined && (l.completedSlots || 0) >= l.totalSlots))) return true;
+    const c = campaigns.find(item => item.id === taskId || t?.campaignId === item.id || l?.campaignId === item.id);
+    if (c && (c.status === 'completed' || c.completedQuantity >= c.targetQuantity)) return true;
+    return false;
+  };
+
+  const advanceDeliveryProgress = (taskId: string, delta: number = 1) => {
+    const matchedTask = tasks.find(t => t.id === taskId);
+    const matchedLive = livestreamTasks.find(l => l.id === taskId);
+    const linkedCampaignId = matchedTask?.campaignId || matchedLive?.campaignId;
+    const linkedOrderId = matchedTask?.orderId || matchedLive?.orderId;
+    const isBonusTask = Boolean(matchedTask?.isBonusGiftTask);
+
+    let updatedTasksSnap: TikTokTaskItem[] = [];
+    setTasks(prev => {
+      updatedTasksSnap = prev.map(t => {
+        if (t.id === taskId) {
+          const nextCompleted = Math.min(t.totalSlots, t.completedSlots + delta);
+          const remaining = Math.max(0, t.totalSlots - nextCompleted);
+          return {
+            ...t,
+            completedSlots: nextCompleted,
+            remainingSlots: remaining,
+            status: nextCompleted >= t.totalSlots ? 'completed' : t.status
+          };
+        }
+        return t;
+      });
+      return updatedTasksSnap;
+    });
+
+    let updatedLiveSnap: LivestreamTaskItem[] = [];
+    if (matchedLive) {
+      setLivestreamTasks(prev => {
+        updatedLiveSnap = prev.map(l => {
+          if (l.id === taskId) {
+            const total = l.totalSlots || l.remainingSlots || 100;
+            const nextDone = Math.min(total, (l.completedSlots || 0) + delta);
+            const nextRemaining = Math.max(0, total - nextDone);
+            return {
+              ...l,
+              currentViewers: nextDone,
+              completedSlots: nextDone,
+              remainingSlots: nextRemaining,
+              status: nextDone >= total ? 'ended' : l.status
+            };
+          }
+          return l;
+        });
+        return updatedLiveSnap;
+      });
+    }
+
+    let updatedCampaignsSnap: CampaignItem[] = [];
+    setCampaigns(prev => {
+      updatedCampaignsSnap = prev.map(c => {
+        if (c.id === taskId || (linkedCampaignId && c.id === linkedCampaignId) || (!isBonusTask && linkedOrderId && c.orderId === linkedOrderId && !c.isBonusGiftCampaign) || taskId.includes(c.id)) {
+          const nextDone = Math.min(c.targetQuantity || 1, (c.completedQuantity || 0) + delta);
+          const isDone = nextDone >= (c.targetQuantity || 1);
+          return {
+            ...c,
+            completedQuantity: nextDone,
+            status: isDone ? 'completed' : c.status
+          };
+        }
+        return c;
+      });
+      return updatedCampaignsSnap;
+    });
+
+    // Cập nhật tiến độ lên chính đơn hàng (user.myOrders + adminUsers[].orders) — trừ đơn bonus view riêng để không đếm đúp vào số follow của gói!
+    if (linkedOrderId && !isBonusTask) {
+      const updateOrderItem = (o: ServiceOrder): ServiceOrder => {
+        if (o.id !== linkedOrderId) return o;
+        const target = o.targetQuantity || 1;
+        const nextDone = Math.min(target, (o.completedQuantity || 0) + delta);
+        const isDone = nextDone >= target;
+        return {
+          ...o,
+          completedQuantity: nextDone,
+          deliveredEyes: o.isLivePackage ? nextDone : o.deliveredEyes,
+          status: isDone ? 'completed' : 'running'
+        };
+      };
+
+      setUser(prev => {
+        if (!(prev.myOrders || []).some(o => o.id === linkedOrderId)) return prev;
+        const nextOrders = (prev.myOrders || []).map(updateOrderItem);
+        const updated = { ...prev, myOrders: nextOrders };
+        try { localStorage.setItem('ava_user_profile', JSON.stringify(updated)); } catch {}
+        syncUserProfileToSupabase(updated);
+        return updated;
+      });
+
+      setAdminUsers(prev => {
+        const nextList = prev.map(u => {
+          if (!(u.orders || []).some(o => o.id === linkedOrderId)) return u;
+          return {
+            ...u,
+            orders: (u.orders || []).map(updateOrderItem)
+          };
+        });
+        try { localStorage.setItem('ava_admin_users', JSON.stringify(nextList)); } catch {}
+        return nextList;
+      });
+    }
+
+    setAdminData(prev => ({
+      ...prev,
+      totalFollowsDelivered: prev.totalFollowsDelivered + delta,
+      campaignsQueue: prev.campaignsQueue.map(q => {
+        if (q.id === linkedCampaignId || q.id === taskId) {
+          const target = q.quantity || 1;
+          return { ...q, status: 'Đang chạy' };
+        }
+        return q;
+      })
+    }));
+
+    setTimeout(() => {
+      if (updatedCampaignsSnap.length > 0) syncCampaignsToSupabase(updatedCampaignsSnap);
+      syncTasksToSupabase(updatedTasksSnap.length ? updatedTasksSnap : tasks, updatedLiveSnap.length ? updatedLiveSnap : livestreamTasks);
+    }, 50);
+  };
+
   // Mua gói dịch vụ & Trả gói tự động sang hàng đợi nhiệm vụ (Hỗ trợ: SePay VietQR, Ví Xu [ưu tiên trừ Xu Follow Chéo trước], hoặc Tiền Hoa Hồng Affiliate!)
   const purchaseServicePackage = (pkg: GrowthServiceItem, targetUrl: string, instructions?: string, paymentMethod: 'coins' | 'sepay' | 'affiliate' = 'coins'): boolean => {
     const curCrossCoins = user.crossFollowCoins ?? 0;
@@ -5635,18 +6113,26 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       nextCrossCoins = Math.max(0, curCrossCoins - fromCross);
       nextMissionCoins = Math.max(0, curMissionCoins - fromMission);
     } else if (paymentMethod === 'sepay') {
-      nextMissionCoins = curMissionCoins + pkg.priceNum;
+      // Thanh toán trực tiếp SePay cho đơn hàng gói -> KHÔNG cộng ngược tiền vào Ví Xu Nhiệm Vụ rút tiền!
+      nextCrossCoins = curCrossCoins;
+      nextMissionCoins = curMissionCoins;
     } else if (paymentMethod === 'affiliate') {
       nextAffiliateVND = Math.max(0, curAffiliateVND - pkg.priceNum);
     }
 
     const newCoins = nextCrossCoins + nextMissionCoins;
     const isLive = pkg.category === 'livestream';
+    const orderId = `ord_${Date.now()}`;
+    const campaignId = `camp_pkg_${Date.now()}`;
+    const pkgPlatform: 'tiktok' | 'facebook' | 'youtube' = pkg.platform || 'tiktok';
+
     const newOrder: ServiceOrder = {
-      id: `ord_${Date.now()}`,
+      id: orderId,
+      campaignId,
       packageId: pkg.id,
       packageTitle: pkg.title,
       category: pkg.category,
+      platform: pkgPlatform,
       price: pkg.price,
       targetUrl,
       targetQuantity: pkg.targetQuantity,
@@ -5658,171 +6144,37 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       deliveredEyes: isLive ? 0 : undefined
     };
 
-    const pkgPlatform: 'tiktok' | 'facebook' | 'youtube' = pkg.platform || 'tiktok';
-    const platformLabel = pkgPlatform === 'youtube' ? 'YouTube' : pkgPlatform === 'facebook' ? 'Facebook' : 'TikTok';
-    const platformDefaultUrl = (raw: string): string => {
-      const trimmed = (raw || '').trim();
-      if (trimmed.startsWith('http')) return trimmed;
-      if (pkgPlatform === 'youtube') {
-        return user.youtubeProfileUrl || `https://www.youtube.com/${(trimmed || user.youtubeConnected || user.handle || 'channel').replace(/^@?/, '@')}`;
-      }
-      if (pkgPlatform === 'facebook') {
-        return user.facebookProfileUrl || `https://www.facebook.com/${(trimmed || user.facebookConnected || user.handle || 'fanpage').replace(/^@/, '')}`;
-      }
-      return `https://www.tiktok.com/${(trimmed || user.tiktokConnected || user.handle || '@tiktok_channel').replace(/^@?/, '@')}`;
-    };
+    const artifacts = buildPackageDeliveryArtifacts(pkg, targetUrl, orderId, campaignId, user, instructions);
 
-    if (isLive) {
-      let targetMins = 3;
-      if (pkg.title.includes('1 Phút') || pkg.unit.includes('1 phút')) targetMins = 1;
-      else if (pkg.title.includes('3 Phút') || pkg.unit.includes('3 phút')) targetMins = 3;
-      else if (pkg.title.includes('10 Phút') || pkg.unit.includes('10 phút')) targetMins = 10;
-      else if (pkg.title.includes('30 Phút') || pkg.unit.includes('30 phút')) targetMins = 30;
-      else if (pkg.title.includes('60 Phút') || pkg.unit.includes('60 Phút') || pkg.unit.includes('60 phút')) targetMins = 60;
-
-      const workerPerViewer = Math.max(400, Math.round((pkg.priceNum * 0.4) / Math.max(1, pkg.targetQuantity)));
-      const liveTargetUrl = targetUrl.startsWith('http')
-        ? targetUrl
-        : pkgPlatform === 'youtube'
-          ? platformDefaultUrl(targetUrl)
-          : pkgPlatform === 'facebook'
-            ? platformDefaultUrl(targetUrl)
-            : `https://tiktok.com/${targetUrl}/live`;
-      const liveHandle = targetUrl.includes('@')
-        ? '@' + targetUrl.split('@')[1].split('/')[0].split('?')[0]
-        : (pkgPlatform === 'youtube'
-            ? (user.youtubeConnected || user.handle)
-            : pkgPlatform === 'facebook'
-              ? (user.facebookConnected || user.handle)
-              : (user.tiktokConnected || user.handle));
-
-      const newLiveTask: LivestreamTaskItem = {
-        id: `live_pkg_${Date.now()}`,
-        platform: pkgPlatform,
-        channelName: user.name,
-        channelHandle: liveHandle,
-        channelAvatar: user.avatar,
-        roomTitle: instructions || `🔥 PHÒNG LIVE ${platformLabel.toUpperCase()}: ${pkg.title}`,
-        currentViewers: Math.round(pkg.targetQuantity * 0.5),
-        targetMinutes: targetMins,
-        rewardPerMinute: Math.max(100, Math.round(workerPerViewer / targetMins)),
-        milestoneBonusCoins: Math.round(workerPerViewer * 0.3),
-        totalRewardCoins: workerPerViewer,
-        targetUrl: liveTargetUrl,
-        status: 'live',
-        category: `Nhiệm Vụ ${targetMins} Phút`,
-        hostFollowers: `${platformLabel} Live`,
-        requiredRank: 'Đồng',
-        isLocked: false,
-        dailyTierLevel: 1,
-        tags: [`Xem ${targetMins} Phút`, 'Gói Mới Mua', `${platformLabel} Live`]
-      };
-
-      setLivestreamTasks(prev => [newLiveTask, ...prev]);
-
-      setActiveBroadcastNotification({
-        id: `bcast_${Date.now()}`,
-        orderId: newOrder.id,
-        buyerName: user.name,
-        buyerHandle: liveHandle,
-        buyerAvatar: user.avatar,
-        roomTitle: instructions || `🔥 PHÒNG LIVE ${platformLabel.toUpperCase()}: ${pkg.title}`,
-        targetLiveUrl: liveTargetUrl,
-        packageTitle: pkg.title,
-        targetEyes: pkg.targetQuantity,
-        deliveredEyes: 0,
-        targetHearts: pkg.targetQuantity * 10,
-        deliveredHearts: 0,
-        targetComments: Math.round(pkg.targetQuantity * 0.1),
-        deliveredComments: 0,
-        rewardPerWatcherCoins: workerPerViewer,
-        requiredMinutes: targetMins,
-        startTime: 'Vừa kích hoạt',
-        isActive: true
-      });
-    } else {
-      // Tạo nhiệm vụ chính (Follow / Like / Comment / Share / Watch / Combo) theo đúng nền tảng của gói
-      let taskActionType: TikTokTaskItem['type'] = 'follow';
-      let rewardPerTask = 200;
-      if (pkg.category === 'engagement' || pkg.category === 'like') { taskActionType = 'like'; rewardPerTask = 100; }
-      else if (pkg.category === 'comment') { taskActionType = 'comment'; rewardPerTask = 200; }
-      else if (pkg.category === 'share') { taskActionType = 'share'; rewardPerTask = 240; }
-      else if (pkg.category === 'watch') { taskActionType = 'watch'; rewardPerTask = 200; }
-      else if (pkg.category === 'combo') { taskActionType = 'follow'; rewardPerTask = 600; }
-
-      const defaultChan = pkgPlatform === 'youtube'
-        ? (user.youtubeConnected || user.handle || '@youtube_channel')
-        : pkgPlatform === 'facebook'
-          ? (user.facebookConnected || user.name || 'Fanpage Facebook')
-          : (user.tiktokConnected || user.handle || '@tiktok_channel');
-      const cleanChan = targetUrl.startsWith('@') ? targetUrl : defaultChan;
-      const resolvedUrl = platformDefaultUrl(targetUrl);
-
-      const newTask: TikTokTaskItem = {
-        id: `task_pkg_${Date.now()}`,
-        platform: pkgPlatform,
-        title: `${pkg.title} (${cleanChan})`,
-        type: taskActionType,
-        rewardCoins: rewardPerTask,
-        rewardVND: `${rewardPerTask}đ`,
-        channelName: cleanChan,
-        channelHandle: cleanChan,
-        channelAvatar: user.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80',
-        targetUrl: resolvedUrl,
-        totalSlots: pkg.targetQuantity,
-        completedSlots: 0,
-        remainingSlots: pkg.targetQuantity,
-        requiresWatch: pkg.category === 'watch',
-        guide: instructions || (pkg.category === 'watch'
-          ? `Gói Mua Xem Giữ Chân (${platformLabel}): Xem cố định từ 40 - 60 giây để đảm bảo chỉ số giữ chân chất lượng cao.`
-          : `Vào kênh ${platformLabel} thực hiện ${pkg.unit} để nhận Xu thưởng.`),
-        requirements: pkg.category === 'watch'
-          ? ['Xem cố định 40 - 60 giây', `Tài khoản ${platformLabel} hoạt động thật`, 'Không tắt màn hình']
-          : [`Tài khoản ${platformLabel} chính chủ`, 'Giữ tương tác tối thiểu 30 ngày'],
-        status: 'open',
-        createdAt: 'Vừa xong'
-      };
-
-      // 🎁 CHÍNH SÁCH MUA 1 TẶNG 1: Tặng thêm 100% lượt XEM VIDEO TỰ NHIÊN cho 100 người mua đầu tiên!
-      const bonusViewTask: TikTokTaskItem = {
-        id: `task_bonus_view_${Date.now()}`,
-        platform: pkgPlatform,
-        title: `🎁 [MUA 1 TẶNG 1] Tặng ${pkg.targetQuantity.toLocaleString()} Lượt Xem ${platformLabel} Tự Nhiên cho ${cleanChan}`,
-        type: 'watch',
-        rewardCoins: 200,
-        rewardVND: `200đ`,
-        channelName: cleanChan,
-        channelHandle: cleanChan,
-        channelAvatar: user.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80',
-        targetUrl: resolvedUrl,
-        totalSlots: pkg.targetQuantity,
-        completedSlots: 0,
-        remainingSlots: pkg.targetQuantity,
-        requiresWatch: false,
-        guide: `Lướt xem video tự nhiên trên ${platformLabel}. Thưởng +200 Xu vào ví tài khoản của bạn.`,
-        requirements: ['Xem video tự nhiên', `Tài khoản ${platformLabel} hoạt động thật`],
-        status: 'open',
-        createdAt: 'Vừa xong',
-        isBoosted: true
-      };
-
-      setTasks(prev => [bonusViewTask, newTask, ...prev]);
+    if (artifacts.createdLiveTask) {
+      setLivestreamTasks(prev => [artifacts.createdLiveTask!, ...prev]);
     }
+    if (artifacts.broadcastNotice) {
+      setActiveBroadcastNotification(artifacts.broadcastNotice);
+    }
+    if (artifacts.createdTasks.length > 0) {
+      setTasks(prev => [...artifacts.createdTasks, ...prev]);
+    }
+
+    const nextCampaignsList = artifacts.bonusCampaign
+      ? [artifacts.mainCampaign, artifacts.bonusCampaign, ...campaigns]
+      : [artifacts.mainCampaign, ...campaigns];
+    setCampaigns(nextCampaignsList);
 
     const newTx: TransactionRecord = {
       id: `tx_pkg_${Date.now()}`,
-      type: paymentMethod === 'sepay' ? 'deposit' : 'spend',
+      type: 'spend',
       title: paymentMethod === 'sepay'
-        ? `Nạp Xu SePay VietQR gói "${pkg.title}"`
+        ? `Thanh toán SePay VietQR kích hoạt gói "${pkg.title}"`
         : paymentMethod === 'affiliate'
           ? `Mua gói "${pkg.title}" bằng Hoa Hồng Tiếp Thị Liên Kết`
           : `Kích hoạt gói "${pkg.title}" cho ${targetUrl} (Từ Ví Xu)`,
       amount: paymentMethod === 'sepay'
-        ? `+${pkg.priceNum.toLocaleString()} Xu`
+        ? `-${pkg.priceNum.toLocaleString()}đ (SePay VietQR)`
         : paymentMethod === 'affiliate'
           ? `-${pkg.priceNum.toLocaleString()}đ (Hoa hồng Affiliate)`
           : `-${pkg.priceNum.toLocaleString()} Xu`,
-      isPositive: paymentMethod === 'sepay',
+      isPositive: false,
       date: 'Vừa xong',
       status: 'success'
     };
@@ -5848,6 +6200,62 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     } catch {}
     syncUserProfileToSupabase(nextUserAfterPkg);
 
+    // Đồng bộ ngay đơn hàng & chiến dịch lên Admin + Supabase
+    setAdminUsers(prev => {
+      const idx = prev.findIndex(u => (user.email && u.email.toLowerCase() === user.email.toLowerCase()) || u.id === user.id);
+      if (idx < 0) return prev;
+      const copy = [...prev];
+      copy[idx] = {
+        ...copy[idx],
+        coinsBalance: newCoins,
+        missionCoins: nextMissionCoins,
+        crossFollowCoins: nextCrossCoins,
+        affiliateBalanceVND: nextAffiliateVND,
+        tokenBalance: newCoins,
+        purchasedPackagesCount: (copy[idx].purchasedPackagesCount || 0) + 1,
+        orders: [newOrder, ...(copy[idx].orders || [])]
+      };
+      try { localStorage.setItem('ava_admin_users', JSON.stringify(copy)); } catch {}
+      return copy;
+    });
+
+    setAdminData(prev => ({
+      ...prev,
+      activeCampaignsCount: prev.activeCampaignsCount + 1,
+      totalRevenueVND: paymentMethod === 'sepay'
+        ? `${(parseInt((prev.totalRevenueVND || '0').replace(/\D/g, ''), 10) + pkg.priceNum).toLocaleString()}đ`
+        : prev.totalRevenueVND,
+      campaignsQueue: [
+        {
+          id: campaignId,
+          client: user.name || user.email || 'Thành viên AVA FOLLOW',
+          type: `${pkg.targetQuantity} ${pkg.category.toUpperCase()}`,
+          quantity: pkg.targetQuantity,
+          amount: pkg.price,
+          status: 'Đang chạy',
+          date: 'Vừa xong'
+        },
+        ...prev.campaignsQueue
+      ]
+    }));
+
+    syncOrderToSupabase({
+      userId: user.email || user.id || 'user',
+      packageId: pkg.id,
+      packageTitle: pkg.title,
+      category: pkg.category,
+      priceVnd: pkg.priceNum,
+      tokenPaid: paymentMethod === 'coins' ? pkg.priceNum : 0,
+      paymentCurrency: paymentMethod.toUpperCase(),
+      targetUrl,
+      targetQuantity: pkg.targetQuantity
+    });
+    syncCampaignsToSupabase(nextCampaignsList);
+    syncTasksToSupabase(
+      artifacts.createdTasks.length ? [...artifacts.createdTasks, ...tasks] : tasks,
+      artifacts.createdLiveTask ? [artifacts.createdLiveTask, ...livestreamTasks] : livestreamTasks
+    );
+
     if (paymentMethod === 'affiliate') {
       setAffiliateData(prev => {
         const nextAff = {
@@ -5869,89 +6277,137 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       });
     }
 
-    // Ghi nhận sự kiện Affiliate 'purchase' + tính hoa hồng Tiếp Thị Liên Kết (20% - 35% VNĐ) & đồng bộ Admin + Supabase
+    // Ghi nhận & Cộng Hoa Hồng Tiếp Thị Liên Kết (CHỈ trả cho NGƯỜI GIỚI THIỆU THẬT khi người mua có referredBy / ref cookie khác chính mình!)
     try {
-      const activeRefCode = getReferralCookie() || affiliateData.refCode || 'AVA2026';
-      let ratePercent = 35;
-      if (affiliateData.tier === 'Bạc') ratePercent = 20;
-      else if (affiliateData.tier === 'Vàng') ratePercent = 25;
-      else if (affiliateData.tier === 'Kim Cương') ratePercent = 35;
+      const buyerEmail = (user.email || '').toLowerCase().trim();
+      const buyerPrefix = buyerEmail ? buyerEmail.split('@')[0].toUpperCase().replace(/[^A-Z0-9_-]/g, '') : '';
+      const myOwnAffCode = (affiliateData.refCode || buyerPrefix).toUpperCase().trim();
+      const rawSponsor = (user.referredBy || getReferralCookie() || '').trim().toUpperCase();
+      const isSelfReferral = !rawSponsor ||
+        rawSponsor === myOwnAffCode ||
+        rawSponsor === buyerPrefix ||
+        rawSponsor.toLowerCase() === buyerEmail;
 
-      const commissionVND = paymentMethod === 'affiliate' ? 0 : Math.round((pkg.priceNum * ratePercent) / 100);
-
-      trackAffiliateEvent({
-        type: 'purchase',
-        refCode: activeRefCode,
-        actorName: user.name || 'Thành viên F1',
-        actorEmail: user.email || '',
-        packageTitle: pkg.title,
-        amountVND: pkg.priceNum,
-        commissionVND,
-        note: `Mua gói "${pkg.title}" (${pkg.priceNum.toLocaleString()}đ) • Hoa hồng ${ratePercent}%: +${commissionVND.toLocaleString()}đ`
-      });
-
-      if (commissionVND > 0) {
-        setAffiliateData(prev => {
-          const currentTotal = parseInt(prev.totalCommissionVND.replace(/\D/g, '') || '0', 10);
-          const currentMonth = parseInt(prev.monthlyCommission.replace(/\D/g, '') || '0', 10);
-          const nextAvail = (prev.availableCommissionVND ?? nextAffiliateVND) + commissionVND;
-          const updatedAff: AffiliateStats = {
-            ...prev,
-            availableCommissionVND: nextAvail,
-            totalCommissionVND: `${(currentTotal + commissionVND).toLocaleString()}đ`,
-            monthlyCommission: `${(currentMonth + commissionVND).toLocaleString()}đ`,
-            referralsList: [
-              {
-                id: `ref_order_${Date.now()}`,
-                username: user.name || 'Thành viên F1',
-                avatar: user.avatar,
-                tiktokHandle: user.tiktokConnected || '@f1_user',
-                joinedDate: 'Hôm nay',
-                hasCompletedTask: true,
-                taskCompletedType: `Mua gói: ${pkg.title}`,
-                status: `Đã cộng hoa hồng ${ratePercent}% (+${commissionVND.toLocaleString()}đ)`,
-                bonusCoins: 5000,
-                isClaimed: true,
-                packageSpentVND: `${pkg.priceNum.toLocaleString()}đ`,
-                earnedVND: `+${commissionVND.toLocaleString()}đ`
-              },
-              ...prev.referralsList
-            ]
-          };
-          try { localStorage.setItem('ava_affiliate_stats', JSON.stringify(updatedAff)); } catch {}
-          syncAffiliateToSupabase(updatedAff);
-          return updatedAff;
+      if (!isSelfReferral && paymentMethod !== 'affiliate') {
+        const sponsorRef = rawSponsor;
+        const sponsorUser = adminUsers.find(u => {
+          const em = (u.email || '').toLowerCase().trim();
+          const pr = em.split('@')[0].toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+          const hd = (u.handle || '').toUpperCase().replace(/^@+/, '');
+          return em === sponsorRef.toLowerCase() || pr === sponsorRef || hd === sponsorRef;
         });
 
-        setUser(prev => {
-          const updated = {
-            ...prev,
-            affiliateBalanceVND: (prev.affiliateBalanceVND ?? 0) + commissionVND,
-            affiliateTotalEarnedVND: (prev.affiliateTotalEarnedVND ?? 0) + commissionVND
-          };
-          try { localStorage.setItem('ava_user_profile', JSON.stringify(updated)); } catch {}
-          syncUserProfileToSupabase(updated);
-          return updated;
+        let ratePercent = commissionSettings?.affiliateRatePercent || 20;
+        const sponsorRank = sponsorUser?.rankLevel || 'Bạc';
+        if (sponsorRank === 'Kim Cương' || sponsorRank === 'Cấp 10 - Thống Lĩnh') ratePercent = 35;
+        else if (sponsorRank === 'Vàng') ratePercent = 25;
+
+        const commissionVND = Math.round((pkg.priceNum * ratePercent) / 100);
+
+        trackAffiliateEvent({
+          type: 'purchase',
+          refCode: sponsorRef,
+          actorName: user.name || 'Thành viên F1',
+          actorEmail: user.email || '',
+          packageTitle: pkg.title,
+          amountVND: pkg.priceNum,
+          commissionVND,
+          note: `F1 mua gói "${pkg.title}" (${pkg.priceNum.toLocaleString()}đ) • Hoa hồng ${ratePercent}% (+${commissionVND.toLocaleString()}đ) cho người bảo trợ ${sponsorRef}`
         });
 
-        syncTokenLedgerToSupabase({
-          userId: activeRefCode,
-          txType: 'affiliate_commission',
-          tokenAmount: 0,
-          tokenBalanceAfter: 0,
-          vndEquivalent: commissionVND,
-          note: `Hoa hồng tiếp thị liên kết ${ratePercent}% từ đơn mua gói ${pkg.title} (+${commissionVND.toLocaleString()}đ)`
-        });
+        if (commissionVND > 0) {
+          // 1. Cộng vào Admin Users state cho người giới thiệu thật
+          setAdminUsers(prev => {
+            const updatedSponsors = prev.map(u => {
+              const em = (u.email || '').toLowerCase().trim();
+              const pr = em.split('@')[0].toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+              const hd = (u.handle || '').toUpperCase().replace(/^@+/, '');
+              if (em === sponsorRef.toLowerCase() || pr === sponsorRef || hd === sponsorRef) {
+                return {
+                  ...u,
+                  affiliateBalanceVND: (u.affiliateBalanceVND ?? 0) + commissionVND
+                };
+              }
+              return u;
+            });
+            try { localStorage.setItem('ava_admin_users', JSON.stringify(updatedSponsors)); } catch {}
+            return updatedSponsors;
+          });
 
-        setTimeout(() => {
-          showToast(`💎 [HOA HỒNG TIẾP THỊ]: Đã cộng ${ratePercent}% hoa hồng (+${commissionVND.toLocaleString()}đ) cho mã ${activeRefCode}!`);
-        }, 1200);
+          // 2. Cập nhật dữ liệu Affiliate local nếu tài khoản bảo trợ từng lưu trên cùng trình duyệt
+          try {
+            for (let i = 0; i < localStorage.length; i++) {
+              const k = localStorage.key(i);
+              if (k && k.startsWith('ava_affiliate_data_')) {
+                const rawAff = localStorage.getItem(k);
+                if (!rawAff) continue;
+                const parsedAff: AffiliateStats = JSON.parse(rawAff);
+                const affCode = (parsedAff.refCode || '').toUpperCase().trim();
+                const keyOwner = k.replace('ava_affiliate_data_', '').toLowerCase();
+                if (affCode === sponsorRef || keyOwner === sponsorRef.toLowerCase() || keyOwner.split('@')[0].toUpperCase() === sponsorRef) {
+                  const curTot = parseInt((parsedAff.totalCommissionVND || '0').replace(/\D/g, '') || '0', 10);
+                  const curMon = parseInt((parsedAff.monthlyCommission || '0').replace(/\D/g, '') || '0', 10);
+                  const updatedSponsorAff: AffiliateStats = {
+                    ...parsedAff,
+                    totalPurchases: (parsedAff.totalPurchases || 0) + 1,
+                    availableCommissionVND: (parsedAff.availableCommissionVND ?? 0) + commissionVND,
+                    totalCommissionVND: `${(curTot + commissionVND).toLocaleString()}đ`,
+                    monthlyCommission: `${(curMon + commissionVND).toLocaleString()}đ`,
+                    referralsList: [
+                      {
+                        id: `ref_order_${Date.now()}`,
+                        username: user.name || 'Thành viên F1',
+                        email: user.email || '',
+                        avatar: user.avatar,
+                        tiktokHandle: user.tiktokConnected || '@f1_user',
+                        joinedDate: 'Hôm nay',
+                        hasCompletedTask: true,
+                        taskCompletedType: `Mua gói: ${pkg.title}`,
+                        status: `Đã cộng hoa hồng ${ratePercent}% (+${commissionVND.toLocaleString()}đ)`,
+                        bonusCoins: 0,
+                        isClaimed: true,
+                        packageSpentVND: `${pkg.priceNum.toLocaleString()}đ`,
+                        earnedVND: `+${commissionVND.toLocaleString()}đ`
+                      },
+                      ...(parsedAff.referralsList || [])
+                    ]
+                  };
+                  localStorage.setItem(k, JSON.stringify(updatedSponsorAff));
+                  syncAffiliateToSupabase(updatedSponsorAff);
+                }
+              }
+            }
+          } catch {}
+
+          // 3. Cộng hoa hồng lên Supabase & phát sự kiện Realtime cho người bảo trợ
+          creditReferrerAffiliateCommissionOnSupabase(sponsorRef, commissionVND);
+          syncTokenLedgerToSupabase({
+            userId: sponsorRef,
+            txType: 'affiliate_commission',
+            tokenAmount: 0,
+            tokenBalanceAfter: 0,
+            vndEquivalent: commissionVND,
+            note: `Hoa hồng tiếp thị liên kết ${ratePercent}% cho ${sponsorRef} từ ${user.email || user.name} mua gói ${pkg.title} (+${commissionVND.toLocaleString()}đ)`
+          });
+          broadcastRealtimeEvent('REFERRAL_PACKAGE_COMMISSION', {
+            sponsorRef,
+            f1Email: user.email,
+            f1Name: user.name,
+            packageTitle: pkg.title,
+            priceNum: pkg.priceNum,
+            ratePercent,
+            commissionVND
+          });
+        }
       }
     } catch (err) {
       console.warn('Affiliate commission calculation error:', err);
     }
 
-    showToast(`🎉 Kích hoạt thành công gói "${pkg.title}"! Đã đẩy ${pkg.targetQuantity.toLocaleString()} ${pkg.unit} lên hàng đợi cộng đồng trả gói.`);
+    const bonusNotice = pkg.category === 'follow'
+      ? ` (+ Tặng kèm 1:1 đúng ${pkg.targetQuantity.toLocaleString()} lượt xem tự nhiên!)`
+      : '';
+    showToast(`🎉 Kích hoạt thành công gói "${pkg.title}"${bonusNotice} Đã đẩy ${pkg.targetQuantity.toLocaleString()} ${pkg.unit} lên hệ thống chạy tự động đến khi đủ 100%!`);
     return true;
   };
 
@@ -6041,6 +6497,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const completeTask = (taskId: string, actions: TaskActionDetails) => {
     const task = tasks.find(t => t.id === taskId);
     if (!task) return { coinsEarned: 0, vndEarned: 0 };
+
+    if (isTargetAlreadyCompleted(taskId)) {
+      showToast('🛑 Chiến dịch/nhiệm vụ này đã đạt đủ 100% chỉ tiêu và tự động dừng phân phối!');
+      return { coinsEarned: 0, vndEarned: 0 };
+    }
 
     const taskPlatform = task.platform || 'tiktok';
     const platCheck = verifyPlatformAccountForTask(taskPlatform, user);
@@ -6197,21 +6658,27 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setUser(prev => {
       const curCross = prev.crossFollowCoins ?? 0;
       const curMission = prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - curCross);
-      const nextMission = curMission + totalCoins + dailyFullBonusCoins;
+      const nextMission = curMission + totalCoins + rankUpBonusCoins + dailyFullBonusCoins;
       const nextTotal = nextMission + curCross;
-      return {
+      const nextCompleted = (prev.completedTasksCount || 0) + 1;
+      const nextDaily = (prev.dailyTasksCompleted || 0) + 1;
+      const updatedUser: UserProfileWallet = {
         ...prev,
         missionCoins: nextMission,
         crossFollowCoins: curCross,
         avaliveCoins: nextTotal,
+        totalEarnedCoins: (prev.totalEarnedCoins || 0) + totalCoins + rankUpBonusCoins + dailyFullBonusCoins,
         coinsValueVND: `${nextMission.toLocaleString()}đ`,
-        completedTasksCount: newCompletedCount,
-        dailyTasksCompleted: newDailyCompleted,
+        completedTasksCount: nextCompleted,
+        dailyTasksCompleted: nextDaily,
         firstTaskCompleted: true,
         tiktokFollowers: newFollowers,
         rankLevel: newRank,
         transactions: [newTx, ...prev.transactions]
       };
+      try { localStorage.setItem('ava_user_profile', JSON.stringify(updatedUser)); } catch {}
+      syncUserProfileToSupabase(updatedUser);
+      return updatedUser;
     });
 
     if (isFirstTaskComp && user.referredBy) {
@@ -6224,18 +6691,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       });
     }
 
-    setTasks(prev => prev.map(t => {
-      if (t.id === taskId) {
-        const nextCompleted = t.completedSlots + 1;
-        return {
-          ...t,
-          completedSlots: nextCompleted,
-          remainingSlots: Math.max(0, t.totalSlots - nextCompleted),
-          status: nextCompleted >= t.totalSlots ? 'completed' : t.status
-        };
-      }
-      return t;
-    }));
+    advanceDeliveryProgress(taskId, 1);
 
     setAnalytics(prev => ({
       ...prev,
@@ -6280,7 +6736,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     recordMissionProgress('watch', 1);
 
     broadcastRealtimeEvent('TASK_COMPLETED', { taskId, userId: user.id });
-    showToast(`+${totalCoins.toLocaleString()} Xu! Đã cộng vào ví.`);
+    showToast(`✅ Xác nhận thành công! +${totalCoins.toLocaleString()} Xu đã cộng vào Ví Xu Nhiệm Vụ (Có thể rút tiền).`);
     return { coinsEarned: totalCoins, vndEarned: totalVND };
   };
 
@@ -6348,12 +6804,23 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       status: 'success'
     };
 
-    setUser(prev => ({
-      ...prev,
-      avaliveCoins: newCoins,
-      coinsValueVND: `${newCoins.toLocaleString()}đ`,
-      transactions: [newTx, ...prev.transactions]
-    }));
+    setUser(prev => {
+      const curCross = prev.crossFollowCoins ?? 0;
+      const curMission = prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - curCross);
+      const nextMission = curMission + reward;
+      const nextTotal = nextMission + curCross;
+      const updated: UserProfileWallet = {
+        ...prev,
+        missionCoins: nextMission,
+        crossFollowCoins: curCross,
+        avaliveCoins: nextTotal,
+        coinsValueVND: `${nextMission.toLocaleString()}đ`,
+        transactions: [newTx, ...prev.transactions]
+      };
+      try { localStorage.setItem('ava_user_profile', JSON.stringify(updated)); } catch {}
+      syncUserProfileToSupabase(updated);
+      return updated;
+    });
 
     setAnalytics(prev => ({
       ...prev,
@@ -6366,7 +6833,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     recordMissionProgress('live', 1);
 
-    showToast(`+${reward} Xu (1 phút xem Live - Rank ${quota.rank})!`);
+    showToast(`+${reward} Xu (1 phút xem Live) đã cộng vào Ví Xu Nhiệm Vụ!`);
   };
 
   // Hoàn thành phiên xem Live & Mở khóa nhiệm vụ tiếp theo (Progressive Task Unlock)
@@ -6378,6 +6845,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   ) => {
     const live = livestreamTasks.find(l => l.id === taskId);
     if (!live) return { coinsEarned: 0, milestoneBonus: 0 };
+
+    if (isTargetAlreadyCompleted(taskId)) {
+      showToast('🛑 Phiên Livestream này đã nhận đủ 100% số mắt mục tiêu và đã tự động dừng!');
+      return { coinsEarned: 0, milestoneBonus: 0 };
+    }
 
     const taskPlatform = live.platform || 'tiktok';
     const platCheck = verifyPlatformAccountForTask(taskPlatform, user);
@@ -6444,7 +6916,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const curMission = prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - curCross);
       const nextMission = curMission + totalBonus;
       const nextTotal = nextMission + curCross;
-      return {
+      const updated: UserProfileWallet = {
         ...prev,
         missionCoins: nextMission,
         crossFollowCoins: curCross,
@@ -6455,7 +6927,12 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         firstTaskCompleted: true,
         transactions: [newTx, ...prev.transactions]
       };
+      try { localStorage.setItem('ava_user_profile', JSON.stringify(updated)); } catch {}
+      syncUserProfileToSupabase(updated);
+      return updated;
     });
+
+    advanceDeliveryProgress(taskId, 1);
 
     if (isFirstLiveComp && user.referredBy) {
       creditReferrerCrossFollowBonusOnSupabase(user.referredBy, REFERRAL_BONUS_COINS);
@@ -6493,6 +6970,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   // 1. Tính điểm từng hành động đơn lẻ (Chính sách chuẩn xác 100% - Mỗi hành động tính 1 lượt duy nhất chống trùng lặp)
   const claimTaskAction = (taskId: string, actionType: 'follow' | 'like' | 'comment' | 'share' | 'bookmark' | 'watch') => {
+    if (!taskId.startsWith('cross_') && isTargetAlreadyCompleted(taskId)) {
+      showToast('🛑 Chiến dịch/gói này đã chạy đạt đủ 100% chỉ tiêu và tự động dừng!');
+      return 0;
+    }
+
     const taskObj = tasks.find(t => t.id === taskId) || livestreamTasks.find(l => l.id === taskId);
     const targetChannelHandle = taskObj?.channelHandle || '';
     const taskPlatform = (taskObj && 'platform' in taskObj && taskObj.platform) ? taskObj.platform : 'tiktok';
@@ -6837,7 +7319,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         : prev.todayVideosWatched,
       todayEarningsCoins: prev.todayEarningsCoins + finalReward,
       weeklyEarningsCoins: prev.weeklyEarningsCoins + finalReward,
-      monthlyEarningsCoins: (prev.monthlyEarningsCoins || 25000) + finalReward,
+      monthlyEarningsCoins: (prev.monthlyEarningsCoins || 0) + finalReward,
       completedToday: prev.completedToday + 1
     }));
 
@@ -6885,37 +7367,14 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
     recordTaskActionClaimed(userIdentifier, taskId, actionType);
 
-    // Cập nhật tiến độ hoàn thành nhiệm vụ & trừ slot của người tạo chiến dịch
-    setTasks(prev => prev.map(t => {
-      if (t.id === taskId) {
-        const nextCompleted = t.completedSlots + 1;
-        return {
-          ...t,
-          completedSlots: nextCompleted,
-          remainingSlots: Math.max(0, t.totalSlots - nextCompleted),
-          status: nextCompleted >= t.totalSlots ? 'completed' : t.status
-        };
-      }
-      return t;
-    }));
-
-    // Cập nhật tiến độ và tự động ẩn chiến dịch khi hoàn thành đủ số lượng đã mua
-    setCampaigns(prev => prev.map(c => {
-      if (c.id === taskId || taskId.includes(c.id)) {
-        const nextDone = (c.completedQuantity || 0) + 1;
-        const isDone = nextDone >= (c.targetQuantity || 1);
-        return {
-          ...c,
-          completedQuantity: nextDone,
-          status: isDone ? 'completed' : c.status
-        };
-      }
-      return c;
-    }));
+    // Cập nhật tiến độ giao hàng đồng bộ 100% (Tasks + Campaigns + Đơn hàng người mua + Tự động dừng khi đạt 100%)
+    if (!taskId.startsWith('cross_')) {
+      advanceDeliveryProgress(taskId, 1);
+    }
 
     // Ghi sổ kiểm toán 2 chiều minh bạch (Worker delta vs Creator delta)
-    const workerFollowing = user.tiktokFollowingCount || 120;
-    const creatorFollowers = 10000;
+    const workerFollowing = user.tiktokFollowingCount || 0;
+    const creatorFollowers = 0;
     const safeActionType = actionType as 'follow' | 'like' | 'comment' | 'share' | 'watch';
 
     recordAuditTrailItem({
@@ -6951,7 +7410,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         message: `Bạn đã nhận thưởng +${finalReward.toLocaleString()} Xu vào Ví Nhiệm Vụ! ${user.referredBy ? `Người giới thiệu (${user.referredBy}) của bạn cũng vừa được mở khóa +50.000 Xu vào Ô Thưởng Mua Gói khi bạn hoàn thành nhiệm vụ đầu tiên.` : 'Hãy tiếp tục làm nhiệm vụ để tích lũy rút tiền mặt.'}`
       });
     } else {
-      showToast(`✓ +${finalReward.toLocaleString()} Xu! Đã ghi nhận 1 lượt ${label}.`);
+      const walletText = isCrossFollowWallet
+        ? 'Ví Xu Follow Chéo (Chỉ dùng mua gói)'
+        : 'Ví Xu Nhiệm Vụ (Rút được tiền mặt)';
+      showToast(`✓ Đã xác nhận ${label}! +${finalReward.toLocaleString()} Xu đã cộng vào ${walletText}.`);
     }
     return finalReward;
   };
@@ -8707,12 +9169,15 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   // Deposit (Nạp Xu vào hệ thống - Đồng bộ ngay lập tức vào Admin)
   const deposit = (amountVND: number, method: string) => {
     const addedCoins = amountVND;
-    const newCoins = user.avaliveCoins + addedCoins;
+    const curCross = user.crossFollowCoins ?? 0;
+    const curMission = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - curCross);
+    const nextMission = curMission + addedCoins;
+    const newCoins = nextMission + curCross;
 
     const newTx: TransactionRecord = {
       id: `tx_dep_${Date.now()}`,
       type: 'deposit',
-      title: `Nạp tiền thành công qua ${method}`,
+      title: `Nạp tiền thành công qua ${method} (+${addedCoins.toLocaleString()} Xu)`,
       amount: `+${amountVND.toLocaleString()}đ (+${addedCoins.toLocaleString()} Xu)`,
       isPositive: true,
       date: 'Vừa xong',
@@ -8723,12 +9188,15 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const updatedUser: UserProfileWallet = {
       ...user,
       avaliveCoins: newCoins,
-      coinsValueVND: `${newCoins.toLocaleString()}đ`,
+      missionCoins: nextMission,
+      crossFollowCoins: curCross,
+      coinsValueVND: `${nextMission.toLocaleString()}đ`,
       fiatVND: `${(parseInt(user.fiatVND.replace(/\D/g, '') || '0') + amountVND).toLocaleString()}đ`,
       transactions: [newTx, ...user.transactions]
     };
 
     setUser(updatedUser);
+    syncUserProfileToSupabase(updatedUser);
     try {
       if (typeof window !== 'undefined') {
         localStorage.setItem('ava_user_profile', JSON.stringify(updatedUser));
@@ -8743,6 +9211,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         copy[idx] = {
           ...copy[idx],
           coinsBalance: newCoins,
+          missionCoins: nextMission,
+          crossFollowCoins: curCross,
           tokenBalance: newCoins
         };
         try {
@@ -8761,7 +9231,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       totalRevenueVND: `${(parseInt(prev.totalRevenueVND.replace(/\D/g, '') || '0') + amountVND).toLocaleString()}đ`
     }));
 
-    showToast(`💳 Nạp thành công ${amountVND.toLocaleString()}đ qua ${method}! Số dư đã cập nhật tức thì.`);
+    showToast(`💳 Nạp thành công ${amountVND.toLocaleString()}đ qua ${method}! Số dư đã cập nhật & đồng bộ Supabase.`);
   };
 
   // Withdraw từ Ví Xu Làm Nhiệm Vụ (MIN 500.000đ = 500.000 Xu • CHỈ lấy từ Ví Xu Nhiệm Vụ, KHÔNG lấy từ Ví Xu Follow Chéo • Giải ngân 10:00 Sáng Thứ Hai hàng tuần)
@@ -8936,23 +9406,52 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const adminApproveKyc = (userId: string) => {
-    setKycRequests(prev => prev.map(r => (r.userId === userId || r.userEmail === user.email) ? { ...r, status: 'verified', reviewedAt: 'Vừa xong' } : r));
-    setAdminUsers(prev => prev.map(u => (u.id === userId || u.email === user.email) ? { ...u, kycStatus: 'verified' } : u));
-    
-    // Đồng bộ tức thì với user hiện tại
-    if (userId === 'usr_001' || userId === user.id || user.email) {
-      setUser(prev => ({ ...prev, kycStatus: 'verified' }));
+    const cleanKey = (userId || '').toLowerCase().trim();
+    const matched = adminUsers.find(u => u.id.toLowerCase() === cleanKey || u.email.toLowerCase() === cleanKey);
+    const targetEmail = (matched?.email || (cleanKey.includes('@') ? cleanKey : '')).toLowerCase().trim();
+
+    setKycRequests(prev => prev.map(r => (r.userId.toLowerCase() === cleanKey || (targetEmail && r.userEmail?.toLowerCase() === targetEmail)) ? { ...r, status: 'verified', reviewedAt: 'Vừa xong' } : r));
+    setAdminUsers(prev => {
+      const nextList = prev.map(u => (u.id.toLowerCase() === cleanKey || (targetEmail && u.email.toLowerCase() === targetEmail)) ? { ...u, kycStatus: 'verified' as KycStatus } : u);
+      try { localStorage.setItem('ava_admin_users', JSON.stringify(nextList)); } catch {}
+      return nextList;
+    });
+
+    if (isCurrentUser(userId, matched)) {
+      setUser(prev => {
+        const updated = { ...prev, kycStatus: 'verified' as KycStatus };
+        try { localStorage.setItem('ava_user_profile', JSON.stringify(updated)); } catch {}
+        syncUserProfileToSupabase(updated);
+        return updated;
+      });
+    } else if (matched) {
+      syncUserProfileToSupabase({ ...matched, kycStatus: 'verified' } as any);
     }
 
     showToast('✓ Đã phê duyệt hồ sơ KYC thành công! Tài khoản đã mở khóa quyền rút tiền về ngân hàng.');
   };
 
   const adminRejectKyc = (userId: string, reason: string) => {
-    setKycRequests(prev => prev.map(r => (r.userId === userId || r.userEmail === user.email) ? { ...r, status: 'rejected', rejectionReason: reason, reviewedAt: 'Vừa xong' } : r));
-    setAdminUsers(prev => prev.map(u => (u.id === userId || u.email === user.email) ? { ...u, kycStatus: 'rejected' } : u));
+    const cleanKey = (userId || '').toLowerCase().trim();
+    const matched = adminUsers.find(u => u.id.toLowerCase() === cleanKey || u.email.toLowerCase() === cleanKey);
+    const targetEmail = (matched?.email || (cleanKey.includes('@') ? cleanKey : '')).toLowerCase().trim();
 
-    if (userId === 'usr_001' || userId === user.id || user.email) {
-      setUser(prev => ({ ...prev, kycStatus: 'rejected' }));
+    setKycRequests(prev => prev.map(r => (r.userId.toLowerCase() === cleanKey || (targetEmail && r.userEmail?.toLowerCase() === targetEmail)) ? { ...r, status: 'rejected', rejectionReason: reason, reviewedAt: 'Vừa xong' } : r));
+    setAdminUsers(prev => {
+      const nextList = prev.map(u => (u.id.toLowerCase() === cleanKey || (targetEmail && u.email.toLowerCase() === targetEmail)) ? { ...u, kycStatus: 'rejected' as KycStatus } : u);
+      try { localStorage.setItem('ava_admin_users', JSON.stringify(nextList)); } catch {}
+      return nextList;
+    });
+
+    if (isCurrentUser(userId, matched)) {
+      setUser(prev => {
+        const updated = { ...prev, kycStatus: 'rejected' as KycStatus };
+        try { localStorage.setItem('ava_user_profile', JSON.stringify(updated)); } catch {}
+        syncUserProfileToSupabase(updated);
+        return updated;
+      });
+    } else if (matched) {
+      syncUserProfileToSupabase({ ...matched, kycStatus: 'rejected' } as any);
     }
 
     showToast(`⚠️ Đã từ chối hồ sơ KYC: ${reason}`);
@@ -9059,12 +9558,16 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
 
     const newTokenBalance = user.tokenBalance - tokenRequired;
+    const orderId = `ord_tok_${Date.now().toString().slice(-6)}`;
+    const campaignId = `camp_tok_${Date.now()}`;
 
     const newOrder: ServiceOrder = {
-      id: `ord_tok_${Date.now().toString().slice(-6)}`,
+      id: orderId,
+      campaignId,
       packageId: pkg.id,
       packageTitle: `${pkg.title} (Thanh toán bằng Token - Giảm 10%)`,
       category: pkg.category,
+      platform: pkg.platform || 'tiktok',
       price: `${tokenRequired} TOKEN (≈ ${(tokenRequired * 1000).toLocaleString()}đ)`,
       targetUrl: targetUrl,
       targetQuantity: pkg.targetQuantity,
@@ -9078,10 +9581,25 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       deliveredComments: 0
     };
 
+    const artifacts = buildPackageDeliveryArtifacts(pkg, targetUrl, orderId, campaignId, user);
+    if (artifacts.createdLiveTask) {
+      setLivestreamTasks(prev => [artifacts.createdLiveTask!, ...prev]);
+    }
+    if (artifacts.broadcastNotice) {
+      setActiveBroadcastNotification(artifacts.broadcastNotice);
+    }
+    if (artifacts.createdTasks.length > 0) {
+      setTasks(prev => [...artifacts.createdTasks, ...prev]);
+    }
+    const nextCampaignsList = artifacts.bonusCampaign
+      ? [artifacts.mainCampaign, artifacts.bonusCampaign, ...campaigns]
+      : [artifacts.mainCampaign, ...campaigns];
+    setCampaigns(nextCampaignsList);
+
     const newLedgerRecord: TokenLedgerRecord = {
       id: `tled_${Date.now()}`,
-      userId: 'usr_001',
-      userEmail: user.email || 'thienvuaapp@gmail.com',
+      userId: user.id || user.email || 'user',
+      userEmail: user.email || '',
       type: 'buy_growth_package',
       tokenAmount: -tokenRequired,
       vndValue: `-${(tokenRequired * 1000).toLocaleString()}đ`,
@@ -9089,16 +9607,22 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       createdAt: 'Vừa xong'
     };
 
-    setUser(prev => ({
-      ...prev,
-      tokenBalance: newTokenBalance,
-      myOrders: [newOrder, ...(prev.myOrders || [])]
-    }));
+    setUser(prev => {
+      const updated = {
+        ...prev,
+        tokenBalance: newTokenBalance,
+        purchasedPackagesCount: (prev.purchasedPackagesCount || 0) + 1,
+        myOrders: [newOrder, ...(prev.myOrders || [])]
+      };
+      try { localStorage.setItem('ava_user_profile', JSON.stringify(updated)); } catch {}
+      syncUserProfileToSupabase(updated);
+      return updated;
+    });
 
     setTokenLedger(prev => [newLedgerRecord, ...prev]);
 
     syncTokenLedgerToSupabase({
-      userId: 'usr_001',
+      userId: user.email || user.id || 'user',
       txType: 'buy_growth_package',
       tokenAmount: -tokenRequired,
       tokenBalanceAfter: newTokenBalance,
@@ -9107,7 +9631,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     });
 
     syncOrderToSupabase({
-      userId: 'usr_001',
+      userId: user.email || user.id || 'user',
       packageId: pkg.id,
       packageTitle: pkg.title,
       category: pkg.category,
@@ -9117,8 +9641,16 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       targetUrl,
       targetQuantity: pkg.targetQuantity
     });
+    syncCampaignsToSupabase(nextCampaignsList);
+    syncTasksToSupabase(
+      artifacts.createdTasks.length ? [...artifacts.createdTasks, ...tasks] : tasks,
+      artifacts.createdLiveTask ? [artifacts.createdLiveTask, ...livestreamTasks] : livestreamTasks
+    );
 
-    showToast(`🚀 Kích hoạt gói "${pkg.title}" bằng Token thành công! Tiết kiệm 10% chi phí.`);
+    const bonusNotice = pkg.category === 'follow'
+      ? ` (+ Tặng kèm 1:1 đúng ${pkg.targetQuantity.toLocaleString()} lượt xem tự nhiên!)`
+      : '';
+    showToast(`🚀 Kích hoạt gói "${pkg.title}" bằng Token thành công${bonusNotice}!`);
     return true;
   };
 
@@ -9573,7 +10105,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       status: 'success'
     };
 
-    setCampaigns(prev => [newCampaign, ...prev]);
+    const updatedCampaigns = [newCampaign, ...campaigns];
+    setCampaigns(updatedCampaigns);
 
     setUser(prev => {
       const updated: UserProfileWallet = {
@@ -9607,7 +10140,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       ]
     }));
 
-    showToast(`✅ Chiến dịch "${campaignData.title}" đã kích hoạt thành công và đưa vào hệ thống phân phối!`);
+    syncCampaignsToSupabase(updatedCampaigns);
+
+    showToast(`✅ Chiến dịch "${campaignData.title}" đã kích hoạt thành công và đưa vào hệ thống phân phối đến khi đạt 100%!`);
     return true;
   };
 
@@ -10419,19 +10954,21 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           handle: cleanHandle,
           avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(cleanHandle)}&background=010101&color=fff&bold=true`,
           email,
-          phone: '0988888888',
-          tiktokConnected: `@${cleanHandle}`,
-          tiktokFollowers: 1000,
-          isTikTokVerified: true,
+          phone: '',
+          tiktokConnected: '',
+          tiktokFollowers: 0,
+          isTikTokVerified: false,
           rankLevel: 'Đồng',
-          coinsBalance: 50000,
-          tokenBalance: 50,
+          coinsBalance: 0,
+          missionCoins: 0,
+          crossFollowCoins: 0,
+          tokenBalance: 0,
           completedTasksCount: 0,
           createdCampaignsCount: 0,
           purchasedPackagesCount: 0,
           escrowLockedAmountVND: '0đ',
           status: 'active',
-          kycStatus: 'verified',
+          kycStatus: 'unverified',
           hasAllPermissions: enable,
           isWhitelisted: enable,
           canRunAnyCampaign: enable,
@@ -10556,12 +11093,16 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       if (idx >= 0) {
         const u = prev[idx];
-        const currentEffective = Math.max(Number(u.coinsBalance) || 0, Number((u as any).avaliveCoins) || 0, Number(u.grantedCoinsTotal) || 0, Number(u.tokenBalance) || 0);
-        const newBalance = Math.max(0, currentEffective + amount);
-        const newGranted = Math.max(u.grantedCoinsTotal || 0, currentEffective) + (amount > 0 ? amount : 0);
+        const curCross = Number(u.crossFollowCoins) || 0;
+        const curMission = Number(u.missionCoins ?? Math.max(0, (Number(u.coinsBalance) || 0) - curCross));
+        const nextMission = Math.max(0, curMission + amount);
+        const newBalance = nextMission + curCross;
+        const newGranted = (u.grantedCoinsTotal || 0) + (amount > 0 ? amount : 0);
         matchedUser = { 
           ...u, 
           coinsBalance: newBalance, 
+          missionCoins: nextMission,
+          crossFollowCoins: curCross,
           tokenBalance: newBalance, 
           grantedCoinsTotal: newGranted,
           ...({ avaliveCoins: newBalance })
@@ -10571,31 +11112,34 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const cleanLower = cleanKey.toLowerCase();
         const cleanHandle = cleanLower.replace(/^@/, '').split('@')[0];
         const email = cleanLower.includes('@') ? cleanLower : `${cleanHandle}@gmail.com`;
+        const initBalance = Math.max(0, amount);
         matchedUser = {
           id: cleanKey.startsWith('usr_') ? cleanKey : `usr_${email.replace(/[^a-z0-9]/g, '_')}`,
           name: cleanHandle,
           handle: cleanHandle,
           avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(cleanHandle)}&background=010101&color=fff&bold=true`,
           email,
-          phone: '0988888888',
-          tiktokConnected: `@${cleanHandle}`,
-          tiktokFollowers: 1000,
-          isTikTokVerified: true,
+          phone: '',
+          tiktokConnected: '',
+          tiktokFollowers: 0,
+          isTikTokVerified: false,
           rankLevel: 'Đồng',
-          coinsBalance: Math.max(0, amount),
-          tokenBalance: Math.max(0, amount),
+          coinsBalance: initBalance,
+          missionCoins: initBalance,
+          crossFollowCoins: 0,
+          tokenBalance: initBalance,
           completedTasksCount: 0,
           createdCampaignsCount: 0,
           purchasedPackagesCount: 0,
           escrowLockedAmountVND: '0đ',
           status: 'active',
-          kycStatus: 'verified',
+          kycStatus: 'unverified',
           hasAllPermissions: false,
           isWhitelisted: false,
           grantedCoinsTotal: amount > 0 ? amount : 0,
           joinedDate: 'Vừa xong',
           orders: [],
-          ...({ avaliveCoins: Math.max(0, amount) })
+          ...({ avaliveCoins: initBalance })
         };
         nextList.unshift(matchedUser);
       }
@@ -10611,7 +11155,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     if (isCurrentUser(cleanKey, matchedUser || undefined)) {
       setUser(prev => {
-        const newCoins = Math.max(0, prev.avaliveCoins + amount);
+        const curCross = prev.crossFollowCoins ?? 0;
+        const curMission = prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - curCross);
+        const nextMission = Math.max(0, curMission + amount);
+        const newCoins = nextMission + curCross;
         const newGranted = (prev.grantedCoinsTotal || 0) + (amount > 0 ? amount : 0);
         const now = new Date();
         const exactTime = `${now.toLocaleDateString('vi-VN')} ${now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
@@ -10622,7 +11169,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           title: amount >= 0 
             ? `Quản Trị Viên (Admin) cấp Xu: +${amount.toLocaleString()} Xu` 
             : `Quản Trị Viên (Admin) trừ Xu: ${amount.toLocaleString()} Xu`,
-          amount: `${amount >= 0 ? '+' : ''}${amount.toLocaleString()} Xu (${Math.abs(amount * 10).toLocaleString()}đ)`,
+          amount: `${amount >= 0 ? '+' : ''}${amount.toLocaleString()} Xu (${Math.abs(amount).toLocaleString()}đ)`,
           isPositive: amount >= 0,
           date: exactTime,
           exactTime,
@@ -10634,10 +11181,12 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const updated: UserProfileWallet = {
           ...prev,
           avaliveCoins: newCoins,
+          missionCoins: nextMission,
+          crossFollowCoins: curCross,
           tokenBalance: newCoins,
           grantedCoinsTotal: newGranted,
           totalEarnedCoins: amount > 0 ? ((prev.totalEarnedCoins || 0) + amount) : (prev.totalEarnedCoins || 0),
-          coinsValueVND: `${newCoins.toLocaleString()}đ`,
+          coinsValueVND: `${nextMission.toLocaleString()}đ`,
           transactions: [newTx, ...(prev.transactions || [])]
         };
 
@@ -10666,8 +11215,38 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const adminGrantPackage = (userId: string, packageItem: GrowthServiceItem) => {
     let matchedUser: AdminUserManagementItem | null = null;
-    let createdOrder: ServiceOrder | null = null;
     const cleanKey = (userId || '').trim();
+    const orderId = `ord_grant_${Date.now()}`;
+    const campaignId = `camp_grant_${Date.now()}`;
+    const pkgPlatform: 'tiktok' | 'facebook' | 'youtube' = packageItem.platform || 'tiktok';
+    const existingTarget = adminUsers.find(
+      u => u.id === cleanKey || (u.email && u.email.toLowerCase() === cleanKey.toLowerCase()) || u.handle === cleanKey
+    );
+
+    const resolveTargetUrl = (u?: AdminUserManagementItem | null): string => {
+      if (pkgPlatform === 'youtube') return u?.youtubeConnected || `@${u?.handle || cleanKey.replace(/^@/, '')}`;
+      if (pkgPlatform === 'facebook') return u?.facebookConnected || u?.handle || cleanKey.replace(/^@/, '');
+      return u?.tiktokConnected || `@${u?.handle || cleanKey.replace(/^@/, '')}`;
+    };
+
+    const createdOrder: ServiceOrder = {
+      id: orderId,
+      campaignId,
+      packageId: packageItem.id,
+      packageTitle: packageItem.title,
+      category: packageItem.category,
+      platform: pkgPlatform,
+      price: packageItem.price,
+      targetUrl: resolveTargetUrl(existingTarget),
+      targetQuantity: packageItem.targetQuantity,
+      completedQuantity: 0,
+      status: 'running',
+      createdAt: 'Vừa xong',
+      isAdminGrant: true,
+      isLivePackage: packageItem.category === 'livestream',
+      targetEyes: packageItem.category === 'livestream' ? packageItem.targetQuantity : undefined,
+      deliveredEyes: packageItem.category === 'livestream' ? 0 : undefined
+    };
 
     setAdminUsers(prev => {
       const idx = findUserIndexInList(prev, cleanKey);
@@ -10675,68 +11254,42 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       if (idx >= 0) {
         const u = prev[idx];
-        const newOrder: ServiceOrder = {
-          id: `ord_grant_${Date.now()}`,
-          packageId: packageItem.id,
-          packageTitle: packageItem.title,
-          category: packageItem.category,
-          price: packageItem.price,
-          targetUrl: u.tiktokConnected || `@${u.handle}`,
-          targetQuantity: packageItem.targetQuantity,
-          completedQuantity: 0,
-          status: 'running',
-          createdAt: 'Vừa xong',
-          isAdminGrant: true
-        };
-        createdOrder = newOrder;
         matchedUser = {
           ...u,
           grantedPackagesTotal: (u.grantedPackagesTotal || 0) + 1,
-          orders: [newOrder, ...(u.orders || [])]
+          orders: [createdOrder, ...(u.orders || [])]
         };
         nextList[idx] = matchedUser;
       } else if (cleanKey) {
         const cleanLower = cleanKey.toLowerCase();
         const cleanHandle = cleanLower.replace(/^@/, '').split('@')[0];
         const email = cleanLower.includes('@') ? cleanLower : `${cleanHandle}@gmail.com`;
-        const newOrder: ServiceOrder = {
-          id: `ord_grant_${Date.now()}`,
-          packageId: packageItem.id,
-          packageTitle: packageItem.title,
-          category: packageItem.category,
-          price: packageItem.price,
-          targetUrl: `@${cleanHandle}`,
-          targetQuantity: packageItem.targetQuantity,
-          completedQuantity: 0,
-          status: 'running',
-          createdAt: 'Vừa xong',
-          isAdminGrant: true
-        };
-        createdOrder = newOrder;
         matchedUser = {
           id: cleanKey.startsWith('usr_') ? cleanKey : `usr_${email.replace(/[^a-z0-9]/g, '_')}`,
           name: cleanHandle,
           handle: cleanHandle,
           avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(cleanHandle)}&background=010101&color=fff&bold=true`,
           email,
-          phone: '0988888888',
-          tiktokConnected: `@${cleanHandle}`,
-          tiktokFollowers: 1000,
-          isTikTokVerified: true,
+          phone: '',
+          tiktokConnected: '',
+          tiktokFollowers: 0,
+          isTikTokVerified: false,
           rankLevel: 'Đồng',
-          coinsBalance: 50000,
-          tokenBalance: 50,
+          coinsBalance: 0,
+          missionCoins: 0,
+          crossFollowCoins: 0,
+          tokenBalance: 0,
           completedTasksCount: 0,
           createdCampaignsCount: 0,
           purchasedPackagesCount: 0,
           grantedPackagesTotal: 1,
           escrowLockedAmountVND: '0đ',
           status: 'active',
-          kycStatus: 'verified',
+          kycStatus: 'unverified',
           hasAllPermissions: false,
           isWhitelisted: false,
           joinedDate: 'Vừa xong',
-          orders: [newOrder]
+          orders: [createdOrder]
         };
         nextList.unshift(matchedUser);
       }
@@ -10746,10 +11299,48 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           localStorage.setItem('ava_admin_users', JSON.stringify(nextList));
         }
       } catch {}
+      syncMasterSnapshotToSupabase({ adminUsers: nextList });
       return nextList;
     });
 
-    if (isCurrentUser(cleanKey, matchedUser || undefined) && createdOrder) {
+    const ownerForArtifacts = existingTarget
+      ? {
+          name: existingTarget.name,
+          handle: existingTarget.handle,
+          email: existingTarget.email,
+          id: existingTarget.id,
+          avatar: existingTarget.avatar || '',
+          tiktokConnected: existingTarget.tiktokConnected,
+          facebookConnected: existingTarget.facebookConnected,
+          youtubeConnected: existingTarget.youtubeConnected
+        }
+      : {
+          name: cleanKey,
+          handle: cleanKey,
+          email: cleanKey.includes('@') ? cleanKey : '',
+          avatar: '',
+          tiktokConnected: cleanKey.startsWith('@') ? cleanKey : `@${cleanKey}`
+        };
+
+    const artifacts = buildPackageDeliveryArtifacts(
+      packageItem,
+      createdOrder.targetUrl,
+      orderId,
+      campaignId,
+      ownerForArtifacts
+    );
+    if (artifacts.createdLiveTask) {
+      setLivestreamTasks(prev => [artifacts.createdLiveTask!, ...prev]);
+    }
+    if (artifacts.createdTasks.length > 0) {
+      setTasks(prev => [...artifacts.createdTasks, ...prev]);
+    }
+    const nextCampaignsList = artifacts.bonusCampaign
+      ? [artifacts.mainCampaign, artifacts.bonusCampaign, ...campaigns]
+      : [artifacts.mainCampaign, ...campaigns];
+    setCampaigns(nextCampaignsList);
+
+    if (isCurrentUser(cleanKey, matchedUser || undefined)) {
       setUser(prev => {
         const newTx: TransactionRecord = {
           id: `tx_grant_${Date.now()}`,
@@ -10763,7 +11354,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const updated = {
           ...prev,
           grantedPackagesTotal: (prev.grantedPackagesTotal || 0) + 1,
-          myOrders: [createdOrder!, ...(prev.myOrders || [])],
+          myOrders: [createdOrder, ...(prev.myOrders || [])],
           transactions: [newTx, ...(prev.transactions || [])]
         };
         try {
@@ -10778,15 +11369,35 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       syncUserProfileToSupabase(matchedUser as any);
     }
 
+    syncOrderToSupabase({
+      userId: existingTarget?.email || cleanKey,
+      packageId: packageItem.id,
+      packageTitle: packageItem.title,
+      category: packageItem.category,
+      priceVnd: 0,
+      tokenPaid: 0,
+      paymentCurrency: 'ADMIN_GRANT',
+      targetUrl: createdOrder.targetUrl,
+      targetQuantity: packageItem.targetQuantity
+    });
+    syncCampaignsToSupabase(nextCampaignsList);
+    syncTasksToSupabase(
+      artifacts.createdTasks.length ? [...artifacts.createdTasks, ...tasks] : tasks,
+      artifacts.createdLiveTask ? [artifacts.createdLiveTask, ...livestreamTasks] : livestreamTasks
+    );
+
     broadcastRealtimeEvent('ADMIN_GRANT_PACKAGE', { 
       userId: (matchedUser as any)?.id || cleanKey, 
       email: (matchedUser as any)?.email, 
       handle: (matchedUser as any)?.handle, 
       order: createdOrder, 
+      campaign: artifacts.mainCampaign,
+      tasks: artifacts.createdTasks,
+      liveTask: artifacts.createdLiveTask,
       packageTitle: packageItem.title, 
       data: matchedUser 
     });
-    showToast(`👑 Admin đã cấp đặc quyền gói "${packageItem.title}" miễn phí cho tài khoản ${(matchedUser as any)?.name || cleanKey}!`);
+    showToast(`👑 Admin đã cấp & kích hoạt chạy gói "${packageItem.title}" cho ${(matchedUser as any)?.name || cleanKey}!`);
   };
 
   const adminAdjustUserFollowers = (userId: string, count: number) => {
@@ -10811,19 +11422,21 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           handle: cleanHandle,
           avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(cleanHandle)}&background=010101&color=fff&bold=true`,
           email,
-          phone: '0988888888',
-          tiktokConnected: `@${cleanHandle}`,
-          tiktokFollowers: Math.max(0, 1000 + count),
-          isTikTokVerified: true,
+          phone: '',
+          tiktokConnected: '',
+          tiktokFollowers: Math.max(0, count),
+          isTikTokVerified: false,
           rankLevel: 'Đồng',
-          coinsBalance: 50000,
-          tokenBalance: 50,
+          coinsBalance: 0,
+          missionCoins: 0,
+          crossFollowCoins: 0,
+          tokenBalance: 0,
           completedTasksCount: 0,
           createdCampaignsCount: 0,
           purchasedPackagesCount: 0,
           escrowLockedAmountVND: '0đ',
           status: 'active',
-          kycStatus: 'verified',
+          kycStatus: 'unverified',
           hasAllPermissions: false,
           isWhitelisted: false,
           joinedDate: 'Vừa xong',
@@ -10891,19 +11504,21 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           handle: cleanHandle,
           avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(cleanHandle)}&background=010101&color=fff&bold=true`,
           email,
-          phone: '0988888888',
-          tiktokConnected: `@${cleanHandle}`,
-          tiktokFollowers: 1000,
-          isTikTokVerified: true,
+          phone: '',
+          tiktokConnected: '',
+          tiktokFollowers: 0,
+          isTikTokVerified: false,
           rankLevel: rank,
-          coinsBalance: 50000,
-          tokenBalance: 50,
+          coinsBalance: 0,
+          missionCoins: 0,
+          crossFollowCoins: 0,
+          tokenBalance: 0,
           completedTasksCount: 0,
           createdCampaignsCount: 0,
           purchasedPackagesCount: 0,
           escrowLockedAmountVND: '0đ',
           status: 'active',
-          kycStatus: 'verified',
+          kycStatus: 'unverified',
           hasAllPermissions: false,
           isWhitelisted: false,
           joinedDate: 'Vừa xong',
@@ -10958,21 +11573,23 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       handle: handleClean,
       avatar: userData.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(userData.name || handleClean)}&background=010101&color=fff&bold=true`,
       email,
-      phone: userData.phone || '0988888888',
-      tiktokConnected: userData.tiktokConnected || `@${handleClean}`,
-      tiktokFollowers: userData.tiktokFollowers || 1000,
-      isTikTokVerified: userData.isTikTokVerified ?? true,
+      phone: userData.phone || '',
+      tiktokConnected: userData.tiktokConnected || '',
+      tiktokFollowers: userData.tiktokFollowers || 0,
+      isTikTokVerified: userData.isTikTokVerified ?? false,
       facebookConnected: userData.facebookConnected,
       youtubeConnected: userData.youtubeConnected,
       rankLevel: userData.rankLevel || 'Đồng',
-      coinsBalance: userData.coinsBalance || 50000,
-      tokenBalance: userData.tokenBalance || 50,
+      coinsBalance: userData.coinsBalance || 0,
+      missionCoins: userData.missionCoins ?? (userData.coinsBalance || 0),
+      crossFollowCoins: userData.crossFollowCoins || 0,
+      tokenBalance: userData.tokenBalance || 0,
       completedTasksCount: userData.completedTasksCount || 0,
       createdCampaignsCount: userData.createdCampaignsCount || 0,
       purchasedPackagesCount: userData.purchasedPackagesCount || 0,
       escrowLockedAmountVND: userData.escrowLockedAmountVND || '0đ',
       status: userData.status || 'active',
-      kycStatus: userData.kycStatus || 'verified',
+      kycStatus: userData.kycStatus || 'unverified',
       hasAllPermissions: userData.hasAllPermissions ?? false,
       isWhitelisted: userData.isWhitelisted ?? false,
       joinedDate: 'Vừa xong',

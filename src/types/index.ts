@@ -573,6 +573,7 @@ export interface AdminUserManagementItem {
   missionCoins?: number;
   crossFollowCoins?: number;
   affiliateBalanceVND?: number;
+  affiliateTotalEarnedVND?: number;
   tokenBalance: number;
   bankInfo?: BankAccountInfo;
   completedTasksCount: number;
@@ -592,6 +593,8 @@ export interface AdminUserManagementItem {
   joinedDate: string;
   registrationSource?: 'direct' | 'link';
   referredBy?: string;
+  customRefCode?: string;
+  refAliases?: string[];
   firstTaskCompleted?: boolean;
   facebookConnected?: string;
   facebookProfileUrl?: string;
@@ -876,6 +879,8 @@ export interface AffiliateEventRecord {
 export interface AffiliateStats {
   refCode: string;
   refLink: string;
+  refAliases?: string[];
+  ownerEmail?: string;
   totalClicks: number;
   totalVisits?: number;
   totalSignups: number;
@@ -883,7 +888,7 @@ export interface AffiliateStats {
   totalPurchases?: number;
   availableCommissionVND?: number;
   withdrawnCommissionVND?: number;
-  // 1. Quỹ Xu Giới Thiệu (5,000 Xu / bạn kích hoạt nhiệm vụ)
+  // 1. Quỹ Xu Giới Thiệu (+20.000 Xu cho người mời khi F1 nối MXH & làm >= 1 nhiệm vụ)
   referralBonusCoinsTotal: number; // Tổng số Xu đã nhận từ giới thiệu
   referralPendingCoins: number;   // Số Xu đang chờ bạn bè làm nhiệm vụ
   referralActivatedCount: number; // Số người đã kích hoạt làm nhiệm vụ
@@ -1181,6 +1186,8 @@ export interface UserProfileWallet {
   canFollowCrossUnrestricted?: boolean; // Quyền lướt follow chéo không giới hạn
   registrationSource?: 'direct' | 'link';
   referredBy?: string;
+  customRefCode?: string;
+  refAliases?: string[];
   firstTaskCompleted?: boolean;
   purchasedPackagesCount?: number;
   bankInfo?: BankAccountInfo;

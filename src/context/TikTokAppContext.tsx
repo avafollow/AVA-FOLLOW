@@ -118,6 +118,9 @@ import {
   syncCampaignsToSupabase,
   syncTasksToSupabase,
   syncAffiliateToSupabase,
+  fetchAffiliateFromSupabase,
+  registerRefCodeDirectoryOnSupabase,
+  appendAffiliateEventToSupabaseLedger,
   syncMasterSnapshotToSupabase,
   fetchMasterSnapshotFromSupabase,
   fetchUserProfileFromSupabase,
@@ -965,18 +968,35 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         if (savedEmail) {
           const userAffKey = `ava_affiliate_data_${savedEmail}`;
           const savedUserAff = localStorage.getItem(userAffKey);
+          const customCode = localStorage.getItem(`ava_custom_ref_code_${savedEmail}`) || localStorage.getItem('ava_custom_ref_code');
+          let savedAliases: string[] = [];
+          try {
+            const rawAliases = localStorage.getItem(`ava_custom_ref_aliases_${savedEmail}`);
+            if (rawAliases) savedAliases = JSON.parse(rawAliases);
+          } catch {}
           if (savedUserAff) {
             const parsed = JSON.parse(savedUserAff);
-            if (parsed) return parsed;
+            if (parsed) {
+              const effCode = customCode || parsed.refCode;
+              const originUrl = window.location?.origin || 'https://avafollow.vn';
+              return {
+                ...parsed,
+                ownerEmail: savedEmail,
+                refCode: effCode,
+                refLink: `${originUrl}/?ref=${effCode}`,
+                refAliases: Array.from(new Set([...(parsed.refAliases || []), ...savedAliases].filter(Boolean)))
+              };
+            }
           }
-          const customCode = localStorage.getItem(`ava_custom_ref_code_${savedEmail}`) || localStorage.getItem('ava_custom_ref_code');
           const gmailPrefix = savedEmail.split('@')[0].toUpperCase().replace(/[^A-Z0-9_-]/g, '') || 'USER';
           const userCode = customCode || gmailPrefix;
           const originUrl = window.location?.origin || 'https://avafollow.vn';
           return {
             ...AFFILIATE_DATA,
+            ownerEmail: savedEmail,
             refCode: userCode,
-            refLink: `${originUrl}/?ref=${userCode}`
+            refLink: `${originUrl}/?ref=${userCode}`,
+            refAliases: savedAliases
           };
         }
         const saved = localStorage.getItem('ava_affiliate_data');
@@ -1398,44 +1418,65 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   }, []);
 
-  // TỰ ĐỘNG ĐỒNG BỘ MÃ REF TIẾP THỊ LIÊN KẾT THEO ĐÚNG GMAIL CỦA TỪNG NGƯỜI DÙNG
+  // TỰ ĐỘNG NẠP MÃ REF TIẾP THỊ LIÊN KẾT CỦA TỪNG NGƯỜI DÙNG — TUYỆT ĐỐI KHÔNG TỰ Ý ĐỔI ĐUÔI LINK REF ĐÃ ĐẶT
   useEffect(() => {
     if (user && user.email) {
       const emailKey = user.email.toLowerCase().trim();
-      const customCode = typeof window !== 'undefined' ? localStorage.getItem(`ava_custom_ref_code_${emailKey}`) : null;
+      const savedCustomCode = typeof window !== 'undefined'
+        ? (localStorage.getItem(`ava_custom_ref_code_${emailKey}`) || '')
+        : '';
+      const explicitUserCode = savedCustomCode || (user.customRefCode || '');
       const gmailPrefix = emailKey.split('@')[0].toUpperCase().replace(/[^A-Z0-9_-]/g, '') || 'USER';
-      const targetCode = customCode || gmailPrefix;
+      let savedAliases: string[] = [];
+      try {
+        const rawA = typeof window !== 'undefined' ? localStorage.getItem(`ava_custom_ref_aliases_${emailKey}`) : null;
+        if (rawA) savedAliases = JSON.parse(rawA);
+      } catch {}
+
       const originUrl = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'https://avafollow.vn';
 
       setAffiliateData(prev => {
-        if (prev.refCode === targetCode && prev.refLink === `${originUrl}/?ref=${targetCode}`) return prev;
+        const preservedCode =
+          explicitUserCode ||
+          (prev.ownerEmail === emailKey && prev.refCode && prev.refCode !== 'THIENVUAAPP88' && prev.refCode !== 'AVA_VIP' ? prev.refCode : '') ||
+          gmailPrefix;
+        const nextLink = `${originUrl}/?ref=${preservedCode}`;
+        const mergedAliases = Array.from(new Set([...(prev.refAliases || []), ...(user.refAliases || []), ...savedAliases].filter(Boolean)));
+        if (prev.refCode === preservedCode && prev.refLink === nextLink && prev.ownerEmail === emailKey) return prev;
         return {
           ...prev,
-          refCode: targetCode,
-          refLink: `${originUrl}/?ref=${targetCode}`
+          ownerEmail: emailKey,
+          refCode: preservedCode,
+          refLink: nextLink,
+          refAliases: mergedAliases
         };
       });
-    }
-  }, [user.email]);
 
-  // ĐỒNG BỘ TỰ ĐỘNG DANH SÁCH NGƯỜI ĐƯỢC GIỚI THIỆU (F1) TỪ DỮ LIỆU THẬT & TỰ MỞ KHÓA +50.000 XU VÀO Ô THƯỞNG MUA GÓI KHI F1 LÀM >= 1 NHIỆM VỤ
+      // Ghi nhận mã vào thư mục Affiliate Supabase để bất kỳ thiết bị nào bấm link đều trỏ đúng về user này
+      const activeCodeForDir = explicitUserCode || user.customRefCode || gmailPrefix;
+      registerRefCodeDirectoryOnSupabase(activeCodeForDir, emailKey, Array.from(new Set([...(user.refAliases || []), ...savedAliases])));
+    }
+  }, [user.email, user.customRefCode]);
+
+  // ĐỒNG BỘ TỰ ĐỘNG DANH SÁCH NGƯỜI ĐƯỢC GIỚI THIỆU (F1) TỪ DỮ LIỆU THẬT & TỰ MỞ KHÓA +20.000 XU VÀO Ô THƯỞNG MUA GÓI KHI F1 NỐI MXH & LÀM >= 1 NHIỆM VỤ
   useEffect(() => {
     if (!user.email) return;
     const myEmail = user.email.toLowerCase().trim();
     const myPrefix = myEmail.split('@')[0].toUpperCase().replace(/[^A-Z0-9_-]/g, '');
-    const myCode = (affiliateData.refCode || myPrefix).toUpperCase().trim();
+    const myCode = (affiliateData.refCode || user.customRefCode || myPrefix).toUpperCase().trim();
+    const myAliasesSet = new Set<string>(
+      [myCode, myPrefix, myEmail.toUpperCase(), ...(affiliateData.refAliases || []), ...(user.refAliases || [])]
+        .map(s => String(s || '').trim().toUpperCase())
+        .filter(Boolean)
+    );
     if (!myCode) return;
 
     const matchedF1Users = adminUsers.filter(u => {
       if (!u.referredBy) return false;
       const uEmail = (u.email || '').toLowerCase().trim();
       if (uEmail === myEmail) return false;
-      const refClean = u.referredBy.trim();
-      return (
-        refClean.toUpperCase() === myCode ||
-        refClean.toUpperCase() === myPrefix ||
-        refClean.toLowerCase() === myEmail
-      );
+      const refClean = u.referredBy.trim().toUpperCase();
+      return myAliasesSet.has(refClean) || u.referredBy.trim().toLowerCase() === myEmail;
     });
 
     const rewardedKey = `ava_rewarded_f1_50k_${myEmail}`;
@@ -1755,7 +1796,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             localStorage.setItem(`ava_affiliate_data_${currentEmail}`, JSON.stringify(affiliateData));
           }
         }
-        syncAffiliateToSupabase(affiliateData);
+        syncAffiliateToSupabase(affiliateData, (user.email || affiliateData.ownerEmail || '').toLowerCase().trim());
       } catch {}
     }, 2000);
     return () => clearTimeout(t);
@@ -1914,6 +1955,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   grantedPackagesTotal: p.grantedPackagesTotal !== undefined ? p.grantedPackagesTotal : local?.grantedPackagesTotal,
                   registrationSource: p.registrationSource || local?.registrationSource || (p.referredBy ? 'link' : 'direct'),
                   referredBy: p.referredBy || local?.referredBy,
+                  customRefCode: p.customRefCode || p.custom_ref_code || local?.customRefCode,
+                  refAliases: Array.isArray(p.refAliases) ? p.refAliases : local?.refAliases,
                   firstTaskCompleted: (p.completedTasksCount || 0) > 0 || !!p.firstTaskCompleted || !!local?.firstTaskCompleted,
                   joinedDate: p.joinedDate || local?.joinedDate || 'Gần đây',
                   ...({ avaliveCoins: cloudCoins })
@@ -1949,13 +1992,43 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             }));
           }
 
-          // 4. Đồng bộ hệ thống Affiliate
-          if (cloudData && cloudData.affiliateData) {
-            setAffiliateData(prev => ({
-              ...prev,
-              ...cloudData.affiliateData,
-              referralsList: cloudData.affiliateData.referralsList || prev.referralsList
-            }));
+          // 4. Đồng bộ hệ thống Affiliate THEO TỪNG TÀI KHOẢN (KHÔNG ghi đè mất đuôi link ref tự đặt của người dùng!)
+          const currentEmailForAff = (user.email || (typeof window !== 'undefined' ? localStorage.getItem('ava_user_email') : null) || '').toLowerCase().trim();
+          if (currentEmailForAff) {
+            const perUserAffRes = await fetchAffiliateFromSupabase(currentEmailForAff);
+            const cloudUserAff = perUserAffRes.success && perUserAffRes.data ? perUserAffRes.data : null;
+            const localSavedCode = typeof window !== 'undefined' ? localStorage.getItem(`ava_custom_ref_code_${currentEmailForAff}`) : null;
+            if (cloudUserAff && isMounted) {
+              const finalCustomCode = localSavedCode || cloudUserAff.refCode;
+              if (finalCustomCode && typeof window !== 'undefined' && !localSavedCode) {
+                try { localStorage.setItem(`ava_custom_ref_code_${currentEmailForAff}`, finalCustomCode); } catch {}
+              }
+              setAffiliateData(prev => {
+                const originUrl = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'https://avafollow.vn';
+                const resolvedCode = finalCustomCode || prev.refCode;
+                const mergedEvents = Array.from(
+                  new Map([...(prev.eventsLog || []), ...(cloudUserAff.eventsLog || [])].map(e => [e.id, e])).values()
+                ).slice(0, 150);
+                const mergedRefs = Array.from(
+                  new Map([...(cloudUserAff.referralsList || []), ...(prev.referralsList || [])].map(r => [r.id, r])).values()
+                );
+                return {
+                  ...prev,
+                  ...cloudUserAff,
+                  ownerEmail: currentEmailForAff,
+                  refCode: resolvedCode,
+                  refLink: `${originUrl}/?ref=${resolvedCode}`,
+                  refAliases: Array.from(new Set([...(prev.refAliases || []), ...(cloudUserAff.refAliases || [])].filter(Boolean))),
+                  totalClicks: Math.max(prev.totalClicks || 0, cloudUserAff.totalClicks || 0),
+                  totalVisits: Math.max(prev.totalVisits || 0, cloudUserAff.totalVisits || 0),
+                  totalSignups: Math.max(prev.totalSignups || 0, cloudUserAff.totalSignups || 0),
+                  totalCartAdds: Math.max(prev.totalCartAdds || 0, cloudUserAff.totalCartAdds || 0),
+                  totalPurchases: Math.max(prev.totalPurchases || 0, cloudUserAff.totalPurchases || 0),
+                  referralsList: mergedRefs,
+                  eventsLog: mergedEvents
+                };
+              });
+            }
           }
 
           // 5. Đồng bộ hồ sơ tài khoản hiện tại từ Cloud (nếu có)
@@ -2441,6 +2514,35 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
       } else if (msg.type === 'FORCE_FULL_SYNC') {
         refreshAllData();
+      } else if (msg.type === 'AFFILIATE_EVENT_RECORDED') {
+        const evt = msg.payload;
+        if (!evt || !evt.refCode) return;
+        const myEmail = (user.email || '').toLowerCase().trim();
+        const myPrefix = myEmail ? myEmail.split('@')[0].toUpperCase().replace(/[^A-Z0-9_-]/g, '') : '';
+        const ownedCodes = new Set<string>(
+          [affiliateData.refCode, user.customRefCode, myPrefix, myEmail.toUpperCase(), ...(affiliateData.refAliases || []), ...(user.refAliases || [])]
+            .map(s => String(s || '').trim().toUpperCase())
+            .filter(Boolean)
+        );
+        if (myEmail && ownedCodes.has(String(evt.refCode).trim().toUpperCase())) {
+          setAffiliateData(prev => {
+            if ((prev.eventsLog || []).some(e => e.id === evt.id)) return prev;
+            const next: AffiliateStats = {
+              ...prev,
+              totalClicks: prev.totalClicks + (evt.type === 'click' ? 1 : 0),
+              totalVisits: (prev.totalVisits || 0) + (evt.type === 'visit' ? 1 : 0),
+              totalSignups: prev.totalSignups + (evt.type === 'signup' ? 1 : 0),
+              totalCartAdds: (prev.totalCartAdds || 0) + (evt.type === 'add_to_cart' ? 1 : 0),
+              totalPurchases: (prev.totalPurchases || 0) + (evt.type === 'purchase' ? 1 : 0),
+              eventsLog: [evt, ...(prev.eventsLog || [])].slice(0, 150)
+            };
+            try {
+              localStorage.setItem(`ava_affiliate_data_${myEmail}`, JSON.stringify(next));
+              localStorage.setItem('ava_affiliate_stats', JSON.stringify(next));
+            } catch {}
+            return next;
+          });
+        }
       }
     };
 
@@ -4330,28 +4432,63 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const trackAffiliateEvent = (event: Omit<AffiliateEventRecord, 'id' | 'timestamp'>) => {
     const now = new Date();
     const ts = `${now.toLocaleDateString('vi-VN')} ${now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+    const cleanRef = (event.refCode || '').trim().toUpperCase();
     const newEvt: AffiliateEventRecord = {
       ...event,
+      refCode: cleanRef || event.refCode,
       id: `aff_evt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       timestamp: ts
     };
 
-    setAffiliateData(prev => {
-      const next: AffiliateStats = {
-        ...prev,
-        totalClicks: prev.totalClicks + (event.type === 'click' ? 1 : 0),
-        totalVisits: (prev.totalVisits || 0) + (event.type === 'visit' ? 1 : 0),
-        totalSignups: prev.totalSignups + (event.type === 'signup' ? 1 : 0),
-        totalCartAdds: (prev.totalCartAdds || 0) + (event.type === 'add_to_cart' ? 1 : 0),
-        totalPurchases: (prev.totalPurchases || 0) + (event.type === 'purchase' ? 1 : 0),
-        eventsLog: [newEvt, ...(prev.eventsLog || [])].slice(0, 150)
-      };
-      try {
-        localStorage.setItem('ava_affiliate_stats', JSON.stringify(next));
-      } catch {}
-      syncAffiliateToSupabase(next);
-      return next;
+    // Tìm chính xác email chủ sở hữu mã Ref từ danh sách thành viên (bao gồm cả mã cũ refAliases)
+    const matchedSponsor = adminUsers.find(u => {
+      const uEmail = (u.email || '').toLowerCase().trim();
+      const uPrefix = uEmail ? uEmail.split('@')[0].toUpperCase().replace(/[^A-Z0-9_-]/g, '') : '';
+      const uCustom = (u.customRefCode || '').toUpperCase().trim();
+      const uAliases = Array.isArray(u.refAliases) ? u.refAliases.map(a => a.toUpperCase().trim()) : [];
+      return Boolean(
+        cleanRef && (
+          uCustom === cleanRef ||
+          uPrefix === cleanRef ||
+          uEmail.toUpperCase() === cleanRef ||
+          uAliases.includes(cleanRef)
+        )
+      );
     });
+    const sponsorEmail = (matchedSponsor?.email || '').toLowerCase().trim();
+
+    const myEmail = (user?.email || '').toLowerCase().trim();
+    const myPrefix = myEmail ? myEmail.split('@')[0].toUpperCase().replace(/[^A-Z0-9_-]/g, '') : '';
+    const myOwnedCodes = new Set<string>(
+      [affiliateData.refCode, user?.customRefCode, myPrefix, myEmail.toUpperCase(), ...(affiliateData.refAliases || []), ...(user?.refAliases || [])]
+        .map(s => String(s || '').trim().toUpperCase())
+        .filter(Boolean)
+    );
+
+    if (myEmail && myOwnedCodes.has(cleanRef)) {
+      setAffiliateData(prev => {
+        const next: AffiliateStats = {
+          ...prev,
+          ownerEmail: myEmail,
+          totalClicks: prev.totalClicks + (event.type === 'click' ? 1 : 0),
+          totalVisits: (prev.totalVisits || 0) + (event.type === 'visit' ? 1 : 0),
+          totalSignups: prev.totalSignups + (event.type === 'signup' ? 1 : 0),
+          totalCartAdds: (prev.totalCartAdds || 0) + (event.type === 'add_to_cart' ? 1 : 0),
+          totalPurchases: (prev.totalPurchases || 0) + (event.type === 'purchase' ? 1 : 0),
+          eventsLog: [newEvt, ...(prev.eventsLog || [])].slice(0, 150)
+        };
+        try {
+          localStorage.setItem('ava_affiliate_stats', JSON.stringify(next));
+          localStorage.setItem(`ava_affiliate_data_${myEmail}`, JSON.stringify(next));
+        } catch {}
+        syncAffiliateToSupabase(next, myEmail);
+        return next;
+      });
+    }
+
+    // Lưu đồng bộ vào Sổ cái Affiliate toàn sàn trên Supabase & hồ sơ người giới thiệu + phát realtime cho Admin
+    appendAffiliateEventToSupabaseLedger(newEvt, sponsorEmail || undefined);
+    broadcastRealtimeEvent('AFFILIATE_EVENT_RECORDED', newEvt);
   };
 
   const isLoggingOutRef = useRef(false);
@@ -5597,6 +5734,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       coinsValueVND: `${curMissionInit.toLocaleString()}đ`,
       registrationSource: matchedAdminUser?.registrationSource || (effectiveReferredBy ? 'link' : 'direct'),
       referredBy: effectiveReferredBy,
+      customRefCode: (typeof window !== 'undefined' ? localStorage.getItem(`ava_custom_ref_code_${userEmailKey}`) : null) || matchedAdminUser?.customRefCode || undefined,
+      refAliases: matchedAdminUser?.refAliases || undefined,
       hasAllPermissions: hasAll,
       isWhitelisted: isWhite,
       canRunAnyCampaign: canRun,
@@ -5679,6 +5818,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         grantedPackagesTotal: updatedUser.grantedPackagesTotal,
         registrationSource: updatedUser.registrationSource || (effectiveReferredBy ? 'link' : 'direct'),
         referredBy: effectiveReferredBy,
+        customRefCode: updatedUser.customRefCode || matchedAdminUser?.customRefCode,
+        refAliases: updatedUser.refAliases || matchedAdminUser?.refAliases,
         missionCoins: curMissionInit,
         crossFollowCoins: curCrossInit,
         firstTaskCompleted: (updatedUser.completedTasksCount || 0) > 0,
@@ -5938,12 +6079,15 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return nextList;
     });
 
-    // Tự động tạo mã Ref cá nhân từ Gmail đăng ký của từng người dùng
+    // Giữ nguyên mã Ref đã tùy chỉnh của đúng tài khoản này (KHÔNG dùng nhầm mã của user khác)
     const customStoredCode = typeof window !== 'undefined' 
-      ? (localStorage.getItem(`ava_custom_ref_code_${userEmailKey}`) || localStorage.getItem('ava_custom_ref_code'))
-      : null;
+      ? (localStorage.getItem(`ava_custom_ref_code_${userEmailKey}`) || matchedAdminUser?.customRefCode || '')
+      : (matchedAdminUser?.customRefCode || '');
     const gmailPrefix = cleanEmail ? cleanEmail.split('@')[0].toUpperCase().replace(/[^A-Z0-9_-]/g, '') : 'USER';
     const userRefCode = customStoredCode || gmailPrefix || 'USER';
+    if (customStoredCode && typeof window !== 'undefined') {
+      try { localStorage.setItem(`ava_custom_ref_code_${userEmailKey}`, customStoredCode); } catch {}
+    }
     const dynamicRefLink = `${typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'https://avafollow.vn'}/?ref=${userRefCode}`;
 
     // Tải hoặc khởi tạo dữ liệu tiếp thị liên kết độc lập cho tài khoản người dùng này
@@ -6040,12 +6184,24 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             };
 
             localStorage.setItem(sponsorAffKey, JSON.stringify(sponsorAffData));
-            syncAffiliateToSupabase(sponsorAffData);
+            syncAffiliateToSupabase(sponsorAffData, sponsorKey);
           }
         }
       } catch (err) {
         console.warn('Lỗi ghi nhận bảo trợ cho sponsor:', err);
       }
+      trackAffiliateEvent({
+        type: 'signup',
+        refCode: activeRefSponsor,
+        actorName: updatedUser.name,
+        actorEmail: cleanEmail,
+        note: `Thành viên mới ${updatedUser.name} (${cleanEmail}) đã đăng ký qua link ref ?ref=${activeRefSponsor} — Chờ kết nối MXH & làm 1 NV để cộng +${REFERRAL_BONUS_COINS.toLocaleString()} Xu`
+      });
+      broadcastRealtimeEvent('REFERRAL_USER_JOINED', {
+        sponsorRef: activeRefSponsor,
+        newUserEmail: cleanEmail,
+        newUserName: updatedUser.name
+      });
     }
 
     // Đồng bộ tài khoản và quà chào mừng +50.000 Xu (Ô Thưởng Mua Gói) lên Supabase
@@ -8303,38 +8459,108 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return true;
   };
 
-  // Tùy chỉnh và lưu tên đuôi (Custom Alias / Suffix) Link Tiếp Thị Liên Kết
+  // Tùy chỉnh và LƯU VĨNH VIỄN tên đuôi (Custom Alias / Suffix) Link Tiếp Thị Liên Kết (Chỉ đổi khi người dùng bấm lưu)
   const updateCustomRefCode = (newCode: string): { success: boolean; message: string } => {
     const clean = newCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
-    if (!clean || clean.length < 3 || clean.length > 25) {
-      showToast('⚠️ Tên đuôi link ref phải từ 3 đến 25 ký tự chữ và số!');
-      return { success: false, message: 'Tên đuôi phải từ 3 đến 25 ký tự chữ và số' };
+    if (!clean || clean.length < 2 || clean.length > 30) {
+      showToast('⚠️ Tên đuôi link ref phải từ 2 đến 30 ký tự (chữ không dấu, số, dấu - hoặc _)!');
+      return { success: false, message: 'Tên đuôi phải từ 2 đến 30 ký tự chữ, số, - hoặc _' };
     }
 
-    const newLink = `${typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'https://avafollow.vn'}/?ref=${clean}`;
     const userEmailKey = (user.email || '').toLowerCase().trim();
+    const conflictUser = adminUsers.find(u => {
+      const uEmail = (u.email || '').toLowerCase().trim();
+      if (uEmail === userEmailKey) return false;
+      const uPrefix = uEmail ? uEmail.split('@')[0].toUpperCase().replace(/[^A-Z0-9_-]/g, '') : '';
+      const uCustom = (u.customRefCode || '').toUpperCase().trim();
+      return uCustom === clean || uPrefix === clean;
+    });
+    if (conflictUser) {
+      showToast(`⚠️ Đuôi link "${clean}" đã có thành viên khác sử dụng! Vui lòng chọn tên đuôi khác.`);
+      return { success: false, message: `Đuôi link "${clean}" đã được sử dụng` };
+    }
+
+    const originUrl = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'https://avafollowpro.vercel.app';
+    const newLink = `${originUrl}/?ref=${clean}`;
+    const prevCode = (affiliateData.refCode || user.customRefCode || '').toUpperCase().trim();
+    const nextAliases = Array.from(
+      new Set([
+        ...(affiliateData.refAliases || []),
+        ...(user.refAliases || []),
+        ...(prevCode && prevCode !== clean && prevCode !== 'THIENVUAAPP88' && prevCode !== 'AVA_VIP' ? [prevCode] : [])
+      ].filter(Boolean))
+    );
+
+    if (typeof window !== 'undefined') {
+      try {
+        if (userEmailKey) {
+          localStorage.setItem(`ava_custom_ref_code_${userEmailKey}`, clean);
+          localStorage.setItem(`ava_custom_ref_aliases_${userEmailKey}`, JSON.stringify(nextAliases));
+        } else {
+          localStorage.setItem('ava_custom_ref_code', clean);
+        }
+      } catch {}
+    }
+
+    setUser(prev => {
+      const updatedUser: UserProfileWallet = {
+        ...prev,
+        customRefCode: clean,
+        refAliases: nextAliases
+      };
+      try {
+        if (typeof window !== 'undefined') {
+          localStorage.setItem('ava_user_profile', JSON.stringify(updatedUser));
+        }
+      } catch {}
+      if (updatedUser.email) {
+        syncUserProfileToSupabase(updatedUser);
+      }
+      return updatedUser;
+    });
+
+    setAdminUsers(prev => {
+      const nextList = prev.map(u => {
+        if ((userEmailKey && u.email?.toLowerCase().trim() === userEmailKey) || u.id === user.id) {
+          return { ...u, customRefCode: clean, refAliases: nextAliases };
+        }
+        return u;
+      });
+      try {
+        if (typeof window !== 'undefined') {
+          localStorage.setItem('ava_admin_users', JSON.stringify(nextList));
+        }
+      } catch {}
+      syncMasterSnapshotToSupabase({ adminUsers: nextList });
+      return nextList;
+    });
 
     setAffiliateData(prev => {
-      const updated = {
+      const updated: AffiliateStats = {
         ...prev,
+        ownerEmail: userEmailKey || prev.ownerEmail,
         refCode: clean,
-        refLink: newLink
+        refLink: newLink,
+        refAliases: nextAliases
       };
       try {
         if (typeof window !== 'undefined') {
           localStorage.setItem('ava_affiliate_data', JSON.stringify(updated));
-          localStorage.setItem('ava_custom_ref_code', clean);
+          localStorage.setItem('ava_affiliate_stats', JSON.stringify(updated));
           if (userEmailKey) {
             localStorage.setItem(`ava_affiliate_data_${userEmailKey}`, JSON.stringify(updated));
-            localStorage.setItem(`ava_custom_ref_code_${userEmailKey}`, clean);
           }
         }
       } catch {}
-      syncAffiliateToSupabase(updated);
+      syncAffiliateToSupabase(updated, userEmailKey);
       return updated;
     });
 
-    showToast(`✓ Đã lưu thành công đuôi link tiếp thị: ${clean}`);
+    if (userEmailKey) {
+      registerRefCodeDirectoryOnSupabase(clean, userEmailKey, nextAliases);
+    }
+
+    showToast(`✓ Đã lưu vĩnh viễn đuôi link tiếp thị của bạn: ?ref=${clean}`);
     return { success: true, message: `Đã cập nhật đuôi link tiếp thị: ${clean}` };
   };
 

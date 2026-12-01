@@ -565,6 +565,8 @@ export async function syncUserProfileToSupabase(userProfile: any) {
       kyc_status: userProfile.kycStatus,
       bank_info: userProfile.bankInfo,
       transactions: userProfile.transactions,
+      custom_ref_code: userProfile.customRefCode || '',
+      referred_by: userProfile.referredBy || '',
       updated_at: new Date().toISOString()
     };
 
@@ -667,13 +669,98 @@ export async function syncTasksToSupabase(tasks: any[], livestreamTasks: any[]) 
 }
 
 /**
- * 10. ĐỒNG BỘ HOA HỒNG & MẠNG LƯỚI AFFILIATE LÊN SUPABASE
+ * 10. ĐỒNG BỘ HOA HỒNG & MẠNG LƯỚI AFFILIATE LÊN SUPABASE (THEO TỪNG TÀI KHOẢN + MỤC LỤC MÃ REF + NHẬT KÝ TOÀN SÀN)
  */
-export async function syncAffiliateToSupabase(affiliateData: any) {
+const REF_DIRECTORY_PATH = 'affiliate/ref_directory.json';
+const GLOBAL_AFF_LEDGER_PATH = 'affiliate/global_events_ledger.json';
+const userAffiliatePath = (email: string) =>
+  `affiliate/by_email/${email.toLowerCase().trim().replace(/[^a-z0-9._-]/g, '_')}.json`;
+
+async function downloadJsonFromSyncBucket<T = any>(path: string): Promise<T | null> {
   try {
+    const { data, error } = await supabaseAdmin.storage.from('ava_data_sync').download(path);
+    if (error || !data) return null;
+    const txt = await data.text();
+    return txt ? (JSON.parse(txt) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function registerRefCodeDirectoryOnSupabase(
+  refCode: string,
+  ownerEmail: string,
+  aliases?: string[]
+): Promise<{ success: boolean; conflictOwner?: string }> {
+  try {
+    const cleanCode = (refCode || '').trim().toUpperCase();
+    const cleanEmail = (ownerEmail || '').toLowerCase().trim();
+    if (!cleanCode || !cleanEmail) return { success: false };
+
+    const dir = (await downloadJsonFromSyncBucket<Record<string, string>>(REF_DIRECTORY_PATH)) || {};
+    const existingOwner = dir[cleanCode];
+    if (existingOwner && existingOwner.toLowerCase().trim() !== cleanEmail) {
+      return { success: false, conflictOwner: existingOwner };
+    }
+
+    dir[cleanCode] = cleanEmail;
+    if (Array.isArray(aliases)) {
+      aliases.forEach(a => {
+        const up = (a || '').trim().toUpperCase();
+        if (up && (!dir[up] || dir[up].toLowerCase().trim() === cleanEmail)) {
+          dir[up] = cleanEmail;
+        }
+      });
+    }
+
     await supabaseAdmin.storage
       .from('ava_data_sync')
-      .upload('affiliate/affiliate_stats.json', JSON.stringify(affiliateData), {
+      .upload(REF_DIRECTORY_PATH, JSON.stringify(dir), {
+        contentType: 'application/json',
+        upsert: true
+      });
+    return { success: true };
+  } catch {
+    return { success: true };
+  }
+}
+
+export async function resolveSponsorEmailFromRefDirectory(refCode: string): Promise<string | null> {
+  try {
+    const cleanCode = (refCode || '').trim().toUpperCase();
+    if (!cleanCode) return null;
+    if (cleanCode.includes('@')) return cleanCode.toLowerCase();
+    const dir = (await downloadJsonFromSyncBucket<Record<string, string>>(REF_DIRECTORY_PATH)) || {};
+    return dir[cleanCode] ? dir[cleanCode].toLowerCase().trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function syncAffiliateToSupabase(affiliateData: any, ownerEmail?: string) {
+  try {
+    const cleanOwner = (ownerEmail || affiliateData?.ownerEmail || '').toLowerCase().trim();
+    const payload = {
+      ...affiliateData,
+      ownerEmail: cleanOwner || affiliateData?.ownerEmail || '',
+      updatedAt: new Date().toISOString()
+    };
+
+    if (cleanOwner) {
+      await supabaseAdmin.storage
+        .from('ava_data_sync')
+        .upload(userAffiliatePath(cleanOwner), JSON.stringify(payload), {
+          contentType: 'application/json',
+          upsert: true
+        });
+      if (payload.refCode) {
+        registerRefCodeDirectoryOnSupabase(payload.refCode, cleanOwner, payload.refAliases).catch(() => {});
+      }
+    }
+
+    await supabaseAdmin.storage
+      .from('ava_data_sync')
+      .upload('affiliate/affiliate_stats.json', JSON.stringify(payload), {
         contentType: 'application/json',
         upsert: true
       });
@@ -682,6 +769,103 @@ export async function syncAffiliateToSupabase(affiliateData: any) {
   } catch (err: any) {
     console.warn('Lưu dữ liệu Affiliate lên Supabase:', err.message);
     return { success: false, error: err.message };
+  }
+}
+
+export async function fetchAffiliateFromSupabase(ownerEmail: string) {
+  try {
+    const cleanOwner = (ownerEmail || '').toLowerCase().trim();
+    if (!cleanOwner) return { success: false, data: null };
+    const data = await downloadJsonFromSyncBucket<any>(userAffiliatePath(cleanOwner));
+    return { success: Boolean(data), data };
+  } catch (err: any) {
+    return { success: false, data: null, error: err.message };
+  }
+}
+
+export async function appendAffiliateEventToSupabaseLedger(
+  event: any,
+  sponsorEmailHint?: string
+): Promise<void> {
+  try {
+    if (!event || !event.refCode) return;
+
+    // 1. Lưu vào sổ cái toàn sàn cho Admin Dashboard
+    const globalLedger = (await downloadJsonFromSyncBucket<any[]>(GLOBAL_AFF_LEDGER_PATH)) || [];
+    if (!globalLedger.some((e: any) => e.id === event.id)) {
+      const nextGlobal = [event, ...globalLedger].slice(0, 400);
+      await supabaseAdmin.storage
+        .from('ava_data_sync')
+        .upload(GLOBAL_AFF_LEDGER_PATH, JSON.stringify(nextGlobal), {
+          contentType: 'application/json',
+          upsert: true
+        });
+    }
+
+    // 2. Xác định chính xác email người giới thiệu để ghi thẳng vào hồ sơ Affiliate của họ
+    const resolvedSponsorEmail =
+      (sponsorEmailHint && sponsorEmailHint.includes('@') ? sponsorEmailHint.toLowerCase().trim() : null) ||
+      (await resolveSponsorEmailFromRefDirectory(event.refCode));
+
+    if (resolvedSponsorEmail) {
+      const sponsorAff = (await downloadJsonFromSyncBucket<any>(userAffiliatePath(resolvedSponsorEmail))) || {
+        refCode: String(event.refCode).toUpperCase(),
+        ownerEmail: resolvedSponsorEmail,
+        totalClicks: 0,
+        totalVisits: 0,
+        totalSignups: 0,
+        totalCartAdds: 0,
+        totalPurchases: 0,
+        availableCommissionVND: 0,
+        withdrawnCommissionVND: 0,
+        referralBonusCoinsTotal: 0,
+        referralPendingCoins: 0,
+        referralActivatedCount: 0,
+        referralPendingCount: 0,
+        totalCommissionVND: '0đ',
+        commissionRate: '20%',
+        tier: 'Bạc',
+        monthlyCommission: '0đ',
+        referralsList: [],
+        eventsLog: []
+      };
+
+      const existingLogs = Array.isArray(sponsorAff.eventsLog) ? sponsorAff.eventsLog : [];
+      if (!existingLogs.some((e: any) => e.id === event.id)) {
+        sponsorAff.eventsLog = [event, ...existingLogs].slice(0, 200);
+        if (event.type === 'click') sponsorAff.totalClicks = (sponsorAff.totalClicks || 0) + 1;
+        if (event.type === 'visit') sponsorAff.totalVisits = (sponsorAff.totalVisits || 0) + 1;
+        if (event.type === 'signup') sponsorAff.totalSignups = (sponsorAff.totalSignups || 0) + 1;
+        if (event.type === 'add_to_cart') sponsorAff.totalCartAdds = (sponsorAff.totalCartAdds || 0) + 1;
+        if (event.type === 'purchase') sponsorAff.totalPurchases = (sponsorAff.totalPurchases || 0) + 1;
+        sponsorAff.updatedAt = new Date().toISOString();
+
+        await supabaseAdmin.storage
+          .from('ava_data_sync')
+          .upload(userAffiliatePath(resolvedSponsorEmail), JSON.stringify(sponsorAff), {
+            contentType: 'application/json',
+            upsert: true
+          });
+      }
+    }
+  } catch {}
+}
+
+export async function fetchGlobalAffiliateSummaryFromSupabase(): Promise<{
+  eventsLog: any[];
+  refDirectory: Record<string, string>;
+}> {
+  try {
+    const [eventsLog, refDirectory] = await Promise.all([
+      downloadJsonFromSyncBucket<any[]>(GLOBAL_AFF_LEDGER_PATH),
+      downloadJsonFromSyncBucket<Record<string, string>>(REF_DIRECTORY_PATH)
+    ]);
+    return {
+      eventsLog: Array.isArray(eventsLog) ? eventsLog : [],
+      refDirectory: refDirectory || {}
+    };
+  } catch {
+    return { eventsLog: [], refDirectory: {} };
   }
 }
 
@@ -1070,6 +1254,7 @@ export async function creditReferrerAffiliateCommissionOnSupabase(
 
 export type RealtimeEventType =
   | 'ADMIN_GRANT_COINS'
+  | 'AFFILIATE_EVENT_RECORDED'
   | 'ADMIN_GRANT_PACKAGE'
   | 'ADMIN_GRANT_PERMISSIONS'
   | 'ADMIN_GRANT_FOLLOWERS'

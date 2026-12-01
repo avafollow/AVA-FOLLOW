@@ -94,6 +94,7 @@ import {
   testGeminiApiKey, 
   isGeminiAiConnected 
 } from '../../services/geminiSentinelBrain';
+import { fetchGlobalAffiliateSummaryFromSupabase } from '../../services/supabaseClient';
 import { FraudIncidentLog, AntiFraudStrategyDef } from '../../types';
 
 export interface StaffMember {
@@ -484,6 +485,21 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
   const [minWithdrawAmount, setMinWithdrawAmount] = useState(commissionSettings.minWithdrawAmount ?? 200000);
   const [withdrawFeePercent, setWithdrawFeePercent] = useState(commissionSettings.withdrawFeePercent ?? 5);
   const [isSavedSettings, setIsSavedSettings] = useState(false);
+
+  // Global Supabase Affiliate Ledger & Ref Code Directory for Master Admin Sync
+  const [globalAffEvents, setGlobalAffEvents] = useState<any[]>([]);
+  const [globalRefDirectory, setGlobalRefDirectory] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    fetchGlobalAffiliateSummaryFromSupabase()
+      .then(res => {
+        if (res) {
+          setGlobalAffEvents(res.eventsLog || []);
+          setGlobalRefDirectory(res.refDirectory || {});
+        }
+      })
+      .catch(() => {});
+  }, [activeTab]);
 
 
   // Staff Roles state (Khởi tạo chuẩn chỉ 1 Master Super Admin duy nhất, không dùng dữ liệu demo)
@@ -4451,39 +4467,111 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
             </div>
           </div>
 
-          {/* NHẬT KÝ TOÀN BỘ SỰ KIỆN TIẾP THỊ LIÊN KẾT (CLICK • VÀO WEB • ĐĂNG KÝ • GIỎ HÀNG • MUA GÓI • RÚT TIỀN) */}
-          <div className="p-4 rounded-2xl bg-black/40 border border-cyan-500/20 space-y-2.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-bold text-cyan-300 font-mono uppercase tracking-wider">
-                Nhật Ký Hoạt Động Tiếp Thị Liên Kết Realtime ({(affiliateData.eventsLog || []).length} Sự kiện)
-              </span>
-              <span className="text-[10px] text-emerald-400 font-mono">Đồng bộ Supabase 100%</span>
-            </div>
-            {(!affiliateData.eventsLog || affiliateData.eventsLog.length === 0) ? (
-              <div className="text-xs text-slate-500 font-mono py-3 text-center">
-                Chưa có sự kiện mới. Mọi lượt click link, vào trang web, đăng ký, thêm giỏ hàng, mua gói &amp; rút hoa hồng sẽ tự động hiển thị tại đây.
-              </div>
-            ) : (
-              <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
-                {(affiliateData.eventsLog || []).slice(0, 40).map(evt => (
-                  <div key={evt.id} className="p-2.5 rounded-xl bg-white/[0.03] border border-white/5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] font-mono">
-                    <div className="space-y-0.5 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 text-[9px] font-black uppercase">
-                          {evt.type}
-                        </span>
-                        <span className="text-white font-bold">{evt.actorName}</span>
-                        <span className="text-amber-300">[{evt.refCode}]</span>
-                        {evt.amountVND ? <span className="text-emerald-400 font-bold">{evt.amountVND.toLocaleString()}đ</span> : null}
-                      </div>
-                      <div className="text-slate-300">{evt.note}</div>
-                    </div>
-                    <span className="text-[10px] text-slate-500 shrink-0">{evt.timestamp}</span>
+          {/* NHẬT KÝ TOÀN BỘ SỰ KIỆN TIẾP THỊ LIÊN KẾT TOÀN SÀN (CLICK • VÀO WEB • ĐĂNG KÝ • GIỎ HÀNG • MUA GÓI • RÚT TIỀN) */}
+          {(() => {
+            const combinedEventsMap = new Map<string, any>();
+            [...globalAffEvents, ...(affiliateData.eventsLog || [])].forEach(e => {
+              if (e && e.id && !combinedEventsMap.has(e.id)) combinedEventsMap.set(e.id, e);
+            });
+            const allSystemAffEvents = Array.from(combinedEventsMap.values());
+            const originBase = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'https://avafollowpro.vercel.app';
+
+            const memberRefSummaryList = cleanValidUsers.map(member => {
+              const mEmail = (member.email || '').toLowerCase().trim();
+              const mPrefix = mEmail ? mEmail.split('@')[0].toUpperCase().replace(/[^A-Z0-9_-]/g, '') : '';
+              const mCode = (member.customRefCode || mPrefix || 'USER').toUpperCase();
+              const mOwnedSet = new Set<string>([
+                mCode,
+                mPrefix,
+                mEmail.toUpperCase(),
+                ...(member.refAliases || []).map(a => a.toUpperCase())
+              ].filter(Boolean));
+              const f1s = cleanValidUsers.filter(x => x.email?.toLowerCase().trim() !== mEmail && x.referredBy && (mOwnedSet.has(x.referredBy.toUpperCase().trim()) || x.referredBy.toLowerCase().trim() === mEmail));
+              const activatedF1s = f1s.filter(x => (x.completedTasksCount || 0) >= 1 || x.firstTaskCompleted);
+              const memberEvts = allSystemAffEvents.filter(e => e.refCode && mOwnedSet.has(String(e.refCode).toUpperCase().trim()));
+              return {
+                member,
+                mCode,
+                aliases: member.refAliases || [],
+                link: `${originBase}/?ref=${mCode}&src=affiliate`,
+                f1Count: f1s.length,
+                activatedCount: activatedF1s.length,
+                clicksCount: memberEvts.filter(e => e.type === 'click').length,
+                commVND: member.affiliateTotalEarnedVND || member.affiliateBalanceVND || 0
+              };
+            });
+
+            return (
+              <div className="space-y-4">
+                {/* Bảng Mã Đuôi Link Ref Tùy Chỉnh Của Toàn Bộ Thành Viên */}
+                <div className="p-4 rounded-2xl bg-black/45 border border-purple-500/25 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-purple-300 font-mono uppercase tracking-wider">
+                      Quản Lý Đuôi Link Ref &amp; Doanh Số Affiliate Từng Thành Viên ({memberRefSummaryList.length} Tài khoản)
+                    </span>
+                    <span className="text-[10px] text-emerald-400 font-mono">
+                      Thư mục Supabase: {Object.keys(globalRefDirectory).length} mã
+                    </span>
                   </div>
-                ))}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-1">
+                    {memberRefSummaryList.map(item => (
+                      <div key={item.member.id} className="p-3 rounded-xl bg-white/[0.03] border border-white/10 flex flex-col gap-1 text-xs font-mono">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-white truncate">{item.member.name} ({item.member.email})</span>
+                          <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/35 font-black text-[10px] shrink-0">
+                            ?ref={item.mCode}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-cyan-300 truncate">{item.link}</div>
+                        <div className="flex items-center justify-between text-[10px] text-slate-400 pt-0.5">
+                          <span>Click: <strong className="text-cyan-300">{item.clicksCount}</strong> • F1 ĐK: <strong className="text-purple-300">{item.f1Count}</strong> • Hoàn thành NV: <strong className="text-emerald-400">{item.activatedCount}</strong></span>
+                          <span className="text-amber-400 font-bold">HH: {item.commVND.toLocaleString()}đ</span>
+                        </div>
+                        {item.aliases.length > 0 && (
+                          <div className="text-[9px] text-slate-500 truncate">Mã cũ vẫn hoạt động: {item.aliases.join(', ')}</div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Nhật ký Sự Kiện Toàn Sàn */}
+                <div className="p-4 rounded-2xl bg-black/40 border border-cyan-500/20 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-cyan-300 font-mono uppercase tracking-wider">
+                      Nhật Ký Hoạt Động Tiếp Thị Liên Kết Toàn Hệ Thống ({allSystemAffEvents.length} Sự kiện)
+                    </span>
+                    <span className="text-[10px] text-emerald-400 font-mono">Đồng bộ Supabase 100%</span>
+                  </div>
+                  {allSystemAffEvents.length === 0 ? (
+                    <div className="text-xs text-slate-500 font-mono py-3 text-center">
+                      Chưa có sự kiện mới. Mọi lượt click link, vào trang web, đăng ký, thêm giỏ hàng, mua gói &amp; rút hoa hồng sẽ tự động hiển thị tại đây.
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+                      {allSystemAffEvents.slice(0, 60).map(evt => (
+                        <div key={evt.id} className="p-2.5 rounded-xl bg-white/[0.03] border border-white/5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] font-mono">
+                          <div className="space-y-0.5 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 text-[9px] font-black uppercase">
+                                {evt.type}
+                              </span>
+                              <span className="text-white font-bold">{evt.actorName}</span>
+                              {evt.actorEmail && <span className="text-slate-400">({evt.actorEmail})</span>}
+                              <span className="text-amber-300">[{evt.refCode}]</span>
+                              {evt.amountVND ? <span className="text-emerald-400 font-bold">{evt.amountVND.toLocaleString()}đ</span> : null}
+                            </div>
+                            <div className="text-slate-300">{evt.note}</div>
+                          </div>
+                          <span className="text-[10px] text-slate-500 shrink-0">{evt.timestamp}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
-            )}
-          </div>
+            );
+          })()}
 
           {/* 4 Cards Overview */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
@@ -4536,7 +4624,7 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                     <th className="p-2.5">Thành Viên Tuyến Dưới</th>
                     <th className="p-2.5">Ngày Tham Gia</th>
                     <th className="p-2.5">Trạng Thái Nhiệm Vụ (&gt;= 1 NV)</th>
-                    <th className="p-2.5 text-center">Ô Thưởng Mua Gói (+50.000)</th>
+                    <th className="p-2.5 text-center">Ô Thưởng Người Mời (+20.000)</th>
                     <th className="p-2.5 text-right">Hoa Hồng Mua Gói (Riêng)</th>
                     <th className="p-2.5 text-center">Hành Động Admin</th>
                   </tr>
@@ -4574,9 +4662,9 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                       </td>
                       <td className="p-2.5 text-center">
                         {ref.hasCompletedTask ? (
-                          <span className="font-bold text-purple-300 font-mono-numbers">+50.000 Xu (Mua gói)</span>
+                          <span className="font-bold text-purple-300 font-mono-numbers">+20.000 Xu (Mua gói)</span>
                         ) : (
-                          <span className="text-amber-300 font-mono-numbers">Chờ làm 1 NV</span>
+                          <span className="text-amber-300 font-mono-numbers">Chờ nối MXH &amp; 1 NV</span>
                         )}
                       </td>
                       <td className="p-2.5 text-right font-bold text-emerald-400 font-mono-numbers">
@@ -4586,13 +4674,13 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                         {!ref.hasCompletedTask ? (
                           <button
                             onClick={() => simulateFriendTaskAction(ref.id, 'Admin duyệt xác minh hoàn thành nhiệm vụ')}
-                            className="px-2 py-1 rounded bg-purple-600/30 hover:bg-purple-600 text-purple-200 hover:text-white text-[10px] font-bold transition-all"
-                            title="Admin xác nhận đã làm nhiệm vụ và cộng +50.000 Xu vào Ô Thưởng Mua Gói"
+                            className="px-2 py-1 rounded bg-purple-600/30 hover:bg-purple-600 text-purple-200 hover:text-white text-[10px] font-bold transition-all cursor-pointer"
+                            title="Admin xác nhận đã làm nhiệm vụ và cộng +20.000 Xu vào Ô Thưởng Mua Gói"
                           >
-                            Xác Nhận Đã Làm NV (+50K)
+                            Xác Nhận Đã Làm NV (+20K)
                           </button>
                         ) : (
-                          <span className="text-[10px] text-emerald-400 font-bold">✓ Đã Cộng 50K Mua Gói</span>
+                          <span className="text-[10px] text-emerald-400 font-bold">✓ Đã Cộng 20K Mua Gói</span>
                         )}
                       </td>
                     </tr>

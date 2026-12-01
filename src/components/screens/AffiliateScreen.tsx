@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Share2,
   Copy,
@@ -74,13 +74,20 @@ export const AffiliateScreen: React.FC<{
   const crossFollowBonusCoins = user.crossFollowCoins ?? 0;
   const MIN_AFF_WITHDRAW = 100000;
 
-  // Mã Ref gắn liền trực tiếp với tài khoản Gmail của từng người dùng
+  // Mã Ref gắn liền trực tiếp với tài khoản Gmail hoặc Đuôi Link Tùy Chỉnh của từng người dùng (KHÔNG tự ý đổi)
   const userGmailRef = user.email ? user.email.split('@')[0].toUpperCase().replace(/[^A-Z0-9_-]/g, '') : '';
-  const effectiveRefCode = (affiliateData.refCode && affiliateData.refCode !== 'THIENVUAAPP88' && affiliateData.refCode !== 'AVA_VIP')
-    ? affiliateData.refCode
-    : (userGmailRef || 'AVA2026');
+  const effectiveRefCode = user.customRefCode
+    ? user.customRefCode
+    : (affiliateData.refCode && affiliateData.refCode !== 'THIENVUAAPP88' && affiliateData.refCode !== 'AVA_VIP')
+      ? affiliateData.refCode
+      : (userGmailRef || 'AVA2026');
 
   const [customSlugInput, setCustomSlugInput] = useState(effectiveRefCode);
+  const [isEditingAffSlug, setIsEditingAffSlug] = useState(false);
+
+  useEffect(() => {
+    setCustomSlugInput(effectiveRefCode);
+  }, [effectiveRefCode]);
 
   const originUrl = typeof window !== 'undefined' && window.location?.origin
     ? window.location.origin
@@ -130,6 +137,7 @@ export const AffiliateScreen: React.FC<{
     const res = updateCustomRefCode(customSlugInput.trim());
     if (res.success) {
       setIsEditingSlug(false);
+      setIsEditingAffSlug(false);
     }
   };
 
@@ -158,7 +166,7 @@ export const AffiliateScreen: React.FC<{
       addNotification({
         type: 'system',
         title: `💬 Đã sao chép lời nhắn hỏi thăm ${ref.username}`,
-        message: `Đã copy sẵn tin nhắn hướng dẫn ${ref.username} làm 1 nhiệm vụ đầu tiên để bạn mở khóa +50.000 Xu vào Ô Thưởng Mua Gói.`
+        message: `Đã copy sẵn tin nhắn hướng dẫn ${ref.username} kết nối MXH & làm 1 nhiệm vụ đầu tiên để bạn mở khóa +20.000 Xu vào Ô Thưởng Mua Gói.`
       });
     } catch {}
     showToast(`💬 Đã copy tin nhắn hỏi thăm gửi cho "${ref.username}"! Hãy dán gửi qua Zalo/Messenger/TikTok để nhắc bạn ấy làm 1 nhiệm vụ.`);
@@ -208,10 +216,10 @@ export const AffiliateScreen: React.FC<{
               <span>2 HỆ THỐNG TÁCH RIÊNG MINH BẠCH • ĐỒNG BỘ REALTIME 100%</span>
             </div>
             <h2 className="text-xl sm:text-2xl font-black text-white font-display">
-              Trung Tâm Giới Thiệu Thành Viên (+50.000 Xu) &amp; Tiếp Thị Liên Kết (20%–35%)
+              Trung Tâm Giới Thiệu Thành Viên (+20.000 Xu / +50.000 Xu) &amp; Tiếp Thị Liên Kết (20%–35%)
             </h2>
             <p className="text-xs text-slate-300 max-w-3xl leading-relaxed">
-              Hệ thống tách bạch hoàn toàn <strong className="text-purple-300">Thưởng Giới Thiệu Người Mới (+50.000 Xu Đôi vào Ô Thưởng Mua Gói — không rút tiền)</strong> và <strong className="text-amber-300">Tiếp Thị Liên Kết Bán Gói (20%–35% Hoa Hồng VNĐ rút tiền mặt)</strong> để bạn kiểm soát chính xác từng người bấm link, từng người mới chưa làm nhiệm vụ và từng đơn hàng.
+              Hệ thống tách bạch hoàn toàn <strong className="text-purple-300">Thưởng Giới Thiệu Người Mới (Người mới +50.000 Xu • Người giới thiệu +20.000 Xu vào Ô Thưởng Mua Gói)</strong> và <strong className="text-amber-300">Tiếp Thị Liên Kết Bán Gói (20%–35% Hoa Hồng VNĐ rút tiền mặt)</strong>. Tên đuôi link Ref của bạn được lưu vĩnh viễn và chỉ thay đổi khi bạn chủ động sửa!
             </p>
           </div>
 
@@ -469,7 +477,7 @@ export const AffiliateScreen: React.FC<{
                   : 'bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 border border-emerald-500/30'
               }`}
             >
-              ✅ Đã làm nhiệm vụ (+50K Xu) ({activatedReferrals.length})
+              ✅ Đã làm nhiệm vụ (+20K Xu) ({activatedReferrals.length})
             </button>
             <button
               type="button"
@@ -577,12 +585,12 @@ export const AffiliateScreen: React.FC<{
                           {ref.hasCompletedTask ? (
                             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-500/35 text-emerald-300 text-[11px] font-mono font-bold">
                               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                              <span>Đã làm ít nhất 1 nhiệm vụ • Bạn đã nhận +50.000 Xu vào Ô Thưởng Mua Gói</span>
+                              <span>Đã nối MXH &amp; làm 1 nhiệm vụ • Bạn đã nhận +20.000 Xu vào Ô Thưởng Mua Gói</span>
                             </div>
                           ) : (
                             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-200 text-[11px] font-mono font-bold">
                               <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                              <span>Đã tham gia nhưng CHƯA làm nhiệm vụ — Hãy nhắn hỏi thăm để bạn ấy làm 1 nhiệm vụ mở khóa +50.000 Xu!</span>
+                              <span>Đã tham gia nhưng CHƯA làm nhiệm vụ — Hãy nhắn hỏi thăm để bạn ấy nối MXH &amp; làm 1 nhiệm vụ mở khóa +20.000 Xu!</span>
                             </div>
                           )}
                         </div>
@@ -623,7 +631,7 @@ export const AffiliateScreen: React.FC<{
                         ) : (
                           <div className="text-right font-mono px-3 py-1.5 rounded-xl bg-purple-500/15 border border-purple-500/30">
                             <div className="text-[10px] text-purple-200">Đã cộng Ô Thưởng Mua Gói:</div>
-                            <div className="text-sm font-black text-purple-300">+50.000 Xu</div>
+                            <div className="text-sm font-black text-purple-300">+20.000 Xu</div>
                           </div>
                         )}
                       </div>
@@ -660,21 +668,31 @@ export const AffiliateScreen: React.FC<{
           </span>
         </div>
 
-        {/* ĐƯỜNG LINK TIẾP THỊ LIÊN KẾT BÁN GÓI RIÊNG */}
-        <div className="p-4 rounded-2xl bg-amber-950/25 border border-amber-500/35 space-y-2.5 text-xs">
+        {/* ĐƯỜNG LINK TIẾP THỊ LIÊN KẾT BÁN GÓI RIÊNG & TÙY CHỈNH ĐUÔI LINK REF */}
+        <div className="p-4 rounded-2xl bg-amber-950/25 border border-amber-500/35 space-y-3 text-xs">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <span className="font-bold text-amber-200 font-mono uppercase flex items-center gap-1.5">
               <ShoppingBag className="w-3.5 h-3.5 text-amber-400" />
               <span>Đường Link Tiếp Thị Liên Kết Bán Gói Dịch Vụ (Nhận 20% – 35% Tiền Mặt):</span>
             </span>
             <span className="text-[10px] text-emerald-300 font-mono font-bold">
-              Lưu Cookie bảo trợ 30 ngày
+              Lưu Cookie bảo trợ 30 ngày • Đuôi Ref: {effectiveRefCode}
             </span>
           </div>
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
             <div className="flex-1 bg-black/60 px-3.5 py-2.5 rounded-xl border border-white/10 font-mono text-amber-300 font-bold truncate select-all">
               {affiliateSalesLink}
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                setCustomSlugInput(effectiveRefCode);
+                setIsEditingAffSlug(!isEditingAffSlug);
+              }}
+              className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-200 font-bold font-mono border border-amber-400/35 flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-all"
+            >
+              <span>{isEditingAffSlug ? 'Đóng' : '✏️ Đổi Đuôi Link'}</span>
+            </button>
             <button
               type="button"
               onClick={handleCopyAffiliateLink}
@@ -684,6 +702,35 @@ export const AffiliateScreen: React.FC<{
               <span>{copiedAff ? 'Đã Sao Chép Link Bán Gói' : 'Sao Chép Link Affiliate'}</span>
             </button>
           </div>
+
+          {isEditingAffSlug && (
+            <form onSubmit={handleSaveCustomSlug} className="p-3.5 rounded-2xl bg-black/65 border border-amber-500/40 space-y-2.5 animate-in fade-in duration-150">
+              <div className="flex items-center justify-between gap-2 flex-wrap text-[11px] font-mono">
+                <span className="font-bold text-amber-300 uppercase">⚙️ Đổi Tên Đuôi Link Ref Tùy Ý (Lưu Vĩnh Viễn • Không Tự Đổi):</span>
+                <span className="text-slate-400">Mã cũ vẫn hoạt động bình thường khi chia sẻ</span>
+              </div>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <div className="flex-1 flex items-center bg-slate-900 border border-white/20 rounded-xl overflow-hidden focus-within:border-amber-400">
+                  <span className="pl-3 pr-1 text-slate-500 font-mono text-[11px] shrink-0">{originUrl}/?ref=</span>
+                  <input
+                    type="text"
+                    value={customSlugInput}
+                    onChange={(e) => setCustomSlugInput(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))}
+                    placeholder="TEN_CUA_BAN"
+                    maxLength={30}
+                    className="flex-1 bg-transparent py-2 pr-2 text-amber-300 font-mono font-bold text-xs focus:outline-none min-w-0"
+                  />
+                  <span className="pr-3 text-slate-500 font-mono text-[11px] shrink-0">&amp;src=affiliate</span>
+                </div>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:brightness-110 text-white font-black text-xs font-mono cursor-pointer shrink-0 shadow"
+                >
+                  💾 Lưu Đuôi Link Ngay
+                </button>
+              </div>
+            </form>
+          )}
         </div>
 
         {/* 4 CHỈ SỐ PHỄU ĐƠN HÀNG TIẾP THỊ LIÊN KẾT */}

@@ -101,7 +101,8 @@ export const ProfileWalletScreen: React.FC<{
     openTaskDetail,
     dailyBundle,
     claimDailyBundle,
-    isInstantRewardEnabled
+    isInstantRewardEnabled,
+    updateCustomRefCode
   } = useTikTokApp();
 
   const [bankName, setBankName] = useState(user.bankInfo?.bankName || 'MB Bank (Ngân Hàng Quân Đội)');
@@ -114,6 +115,8 @@ export const ProfileWalletScreen: React.FC<{
   const [activityPeriod, setActivityPeriod] = useState<'day' | 'week' | 'month'>('day');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [copiedRef, setCopiedRef] = useState(false);
+  const [isEditingProfileRef, setIsEditingProfileRef] = useState(false);
+  const [profileRefInput, setProfileRefInput] = useState('');
   const [copiedContractId, setCopiedContractId] = useState<string | null>(null);
 
   const handleCopyContractLink = (contract: EscrowBookingContract) => {
@@ -261,9 +264,11 @@ export const ProfileWalletScreen: React.FC<{
   };
 
   const userGmailRef = user.email ? user.email.split('@')[0].toUpperCase().replace(/[^A-Z0-9_-]/g, '') : '';
-  const currentRefCode = (affiliateData.refCode && affiliateData.refCode !== 'THIENVUAAPP88' && affiliateData.refCode !== 'AVA_VIP')
-    ? affiliateData.refCode
-    : (userGmailRef || 'AVA2026');
+  const currentRefCode = user.customRefCode
+    ? user.customRefCode
+    : (affiliateData.refCode && affiliateData.refCode !== 'THIENVUAAPP88' && affiliateData.refCode !== 'AVA_VIP')
+      ? affiliateData.refCode
+      : (userGmailRef || 'AVA2026');
 
   const currentRefLink = typeof window !== 'undefined' && window.location?.origin
     ? `${window.location.origin}/?ref=${currentRefCode}`
@@ -1868,19 +1873,63 @@ export const ProfileWalletScreen: React.FC<{
               </div>
             </div>
 
-            {/* Referral Link Box */}
-            <div className="p-3 rounded-2xl bg-black/50 border border-white/10 flex flex-col sm:flex-row items-center justify-between gap-2.5 text-xs">
-              <div className="flex items-center gap-2 truncate w-full">
-                <span className="text-slate-400 font-mono shrink-0">Link ref của bạn:</span>
-                <span className="font-mono text-amber-400 font-bold truncate">{currentRefLink}</span>
+            {/* Referral Link Box + Custom Suffix Editor */}
+            <div className="p-3 rounded-2xl bg-black/50 border border-white/10 space-y-2.5 text-xs">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2 truncate w-full">
+                  <span className="text-slate-400 font-mono shrink-0">Link ref của bạn:</span>
+                  <span className="font-mono text-amber-400 font-bold truncate">{currentRefLink}</span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileRefInput(currentRefCode);
+                      setIsEditingProfileRef(!isEditingProfileRef);
+                    }}
+                    className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-amber-200 font-bold font-mono cursor-pointer transition-all"
+                  >
+                    {isEditingProfileRef ? 'Đóng' : '✏️ Đổi Đuôi Link'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCopyRef}
+                    className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-bold shrink-0 transition-all font-mono cursor-pointer"
+                  >
+                    {copiedRef ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+                    <span>{copiedRef ? 'Đã sao chép link' : 'Sao chép link ref'}</span>
+                  </button>
+                </div>
               </div>
-              <button
-                onClick={handleCopyRef}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-bold shrink-0 transition-all font-mono"
-              >
-                {copiedRef ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-                <span>{copiedRef ? 'Đã sao chép link' : 'Sao chép link ref'}</span>
-              </button>
+
+              {isEditingProfileRef && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const res = updateCustomRefCode(profileRefInput);
+                    if (res.success) setIsEditingProfileRef(false);
+                  }}
+                  className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-2 border-t border-white/10"
+                >
+                  <div className="flex-1 flex items-center bg-slate-900 border border-amber-500/40 rounded-xl overflow-hidden">
+                    <span className="pl-3 pr-1 text-slate-500 font-mono text-[11px] shrink-0">?ref=</span>
+                    <input
+                      type="text"
+                      value={profileRefInput}
+                      onChange={(e) => setProfileRefInput(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))}
+                      placeholder="TEN_DUOI_LINK_MOI"
+                      maxLength={30}
+                      className="flex-1 bg-transparent py-2 pr-2 text-amber-300 font-mono font-bold text-xs focus:outline-none min-w-0"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-black text-xs font-mono cursor-pointer shrink-0"
+                  >
+                    💾 Lưu Đuôi Link
+                  </button>
+                </form>
+              )}
             </div>
           </div>
 
@@ -1896,7 +1945,7 @@ export const ProfileWalletScreen: React.FC<{
                   </div>
                   <div>
                     <h4 className="text-xs font-black text-white uppercase font-mono">1. Ô Thưởng Giới Thiệu Người Mới (Chỉ Mua Gói)</h4>
-                    <span className="text-[10px] text-amber-300 font-mono">+50.000 Xu / bạn đã làm &gt;= 1 nhiệm vụ (Không rút tiền)</span>
+                    <span className="text-[10px] text-amber-300 font-mono">Người mời +20.000 Xu • Người mới +50.000 Xu (Không rút tiền)</span>
                   </div>
                 </div>
                 <span className="px-2 py-0.5 rounded text-[9px] font-bold bg-purple-500/20 text-purple-300 font-mono">

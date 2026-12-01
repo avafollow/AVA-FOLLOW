@@ -59,17 +59,19 @@ import { EscrowExtensionModal } from '../modals/EscrowExtensionModal';
 import { EscrowReviewModal } from '../modals/EscrowReviewModal';
 import { EscrowIncidentModal } from '../modals/EscrowIncidentModal';
 import { EscrowChatModal } from '../modals/EscrowChatModal';
-import { EscrowBookingContract } from '../../types';
+import { EscrowBookingContract, ScreenId } from '../../types';
 import { getTikTokSyncLogs, TikTokSyncLog } from '../../services/tiktokActionSync';
 import { getMultiPlatformTaskRecords } from '../../services/platformProfileSyncService';
 import { LegalSecurityComplianceView } from '../profile/LegalSecurityComplianceView';
 import { DualWalletCards } from '../common/DualWalletCards';
+import { DailyTaskReportCard } from '../common/DailyTaskReportCard';
 
 export const ProfileWalletScreen: React.FC<{
   darkMode: boolean;
   onOpenDeposit?: () => void;
   onOpenWithdraw?: () => void;
-}> = ({ darkMode }) => {
+  onNavigate?: (scr: ScreenId) => void;
+}> = ({ darkMode, onNavigate }) => {
   const { 
     user, 
     openDeposit, 
@@ -2604,6 +2606,12 @@ export const ProfileWalletScreen: React.FC<{
 
         return (
           <div className="space-y-6">
+            {/* Báo Cáo Nhiệm Vụ Mỗi Ngày: Làm được gì • Chưa làm gì • Còn thiếu bao nhiêu */}
+            <DailyTaskReportCard
+              variant="report"
+              onGoToTasks={onNavigate ? () => onNavigate('tasks') : undefined}
+            />
+
             {/* Header & Period Switcher */}
             <div className="p-6 rounded-3xl bg-[#0D111E] border border-white/10 space-y-4 shadow-xl">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

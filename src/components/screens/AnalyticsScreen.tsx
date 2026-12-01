@@ -19,8 +19,13 @@ import {
   Users
 } from 'lucide-react';
 import { useTikTokApp } from '../../context/TikTokAppContext';
+import { DailyTaskReportCard } from '../common/DailyTaskReportCard';
+import { ScreenId } from '../../types';
 
-export const AnalyticsScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
+export const AnalyticsScreen: React.FC<{
+  darkMode: boolean;
+  onNavigate?: (scr: ScreenId) => void;
+}> = ({ darkMode, onNavigate }) => {
   const { analytics, checkInDaily, user, openWithdraw, openLuckyWheel, getUserLiveQuota, isDailyChainCompleted } = useTikTokApp();
 
   const quota = getUserLiveQuota();
@@ -76,7 +81,7 @@ export const AnalyticsScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) =
   });
 
   const totalCalculated = followCoins + watchLikeCoins + commentCoins + liveCoins + shareRefCoins;
-  const baseTotal = totalCalculated > 0 ? totalCalculated : (user.avaliveCoins || 10000);
+  const baseTotal = totalCalculated > 0 ? totalCalculated : (user.avaliveCoins || 0);
 
   const followVal = totalCalculated > 0 ? followCoins : Math.round(baseTotal * 0.42);
   const watchLikeVal = totalCalculated > 0 ? watchLikeCoins : Math.round(baseTotal * 0.22);
@@ -126,6 +131,12 @@ export const AnalyticsScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) =
           </div>
         </div>
       </div>
+
+      {/* Báo Cáo Tiến Độ Nhiệm Vụ Mỗi Ngày (Ngắn Gọn • Rõ Ràng • Từng Bước) */}
+      <DailyTaskReportCard
+        variant="report"
+        onGoToTasks={onNavigate ? () => onNavigate('tasks') : undefined}
+      />
 
       {/* 4 Analytics Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

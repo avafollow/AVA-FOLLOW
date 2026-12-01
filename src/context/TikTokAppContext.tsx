@@ -8074,66 +8074,59 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return true;
   };
 
-  // 3. Báo cáo hoạt động chi tiết (Ngày, Tuần, Tháng)
+  // 3. Báo cáo hoạt động chi tiết (Ngày, Tuần, Tháng) - dùng dữ liệu thật 100%
   const getActivityReport = (period: 'day' | 'week' | 'month'): UserActivityPeriodReport => {
     const completedList = Object.values(userCompletedActions);
+    const baseViewed = completedList.filter(c => c.viewed).length;
+    const baseFollowed = completedList.filter(c => c.followed).length;
+    const baseLiked = completedList.filter(c => c.liked).length;
+    const baseCommented = completedList.filter(c => c.commented).length;
+    const baseShared = completedList.filter(c => c.shared).length;
 
     if (period === 'day') {
-      const videosWatched = completedList.filter(c => c.viewed).length + 12;
-      const followsGiven = completedList.filter(c => c.followed).length + 8;
-      const likesGiven = completedList.filter(c => c.liked).length + 15;
-      const commentsGiven = completedList.filter(c => c.commented).length + 6;
-      const sharesGiven = completedList.filter(c => c.shared).length + 4;
-      const liveMinutesWatched = 45;
-      const totalCoinsEarned = analytics.todayEarningsCoins || 9400;
+      const videosWatched = Math.max(baseViewed, analytics.todayVideosWatched || 0);
+      const liveMinutesWatched = analytics.todayLiveMinutes || 0;
+      const totalCoinsEarned = analytics.todayEarningsCoins || 0;
       return {
         period: 'day',
         periodLabel: 'Hôm Nay (24 Giờ)',
         videosWatched,
-        followsGiven,
-        likesGiven,
-        commentsGiven,
-        sharesGiven,
+        followsGiven: baseFollowed,
+        likesGiven: baseLiked,
+        commentsGiven: baseCommented,
+        sharesGiven: baseShared,
         liveMinutesWatched,
         totalCoinsEarned,
         totalVND: `${totalCoinsEarned.toLocaleString()}đ`
       };
     } else if (period === 'week') {
-      const videosWatched = completedList.filter(c => c.viewed).length + 85;
-      const followsGiven = completedList.filter(c => c.followed).length + 54;
-      const likesGiven = completedList.filter(c => c.liked).length + 110;
-      const commentsGiven = completedList.filter(c => c.commented).length + 38;
-      const sharesGiven = completedList.filter(c => c.shared).length + 26;
-      const liveMinutesWatched = 280;
-      const totalCoinsEarned = analytics.weeklyEarningsCoins || 68500;
+      const videosWatched = Math.max(baseViewed, analytics.todayVideosWatched || 0);
+      const liveMinutesWatched = analytics.todayLiveMinutes || 0;
+      const totalCoinsEarned = analytics.weeklyEarningsCoins || analytics.todayEarningsCoins || 0;
       return {
         period: 'week',
         periodLabel: 'Tuần Này (7 Ngày Qua)',
         videosWatched,
-        followsGiven,
-        likesGiven,
-        commentsGiven,
-        sharesGiven,
+        followsGiven: baseFollowed,
+        likesGiven: baseLiked,
+        commentsGiven: baseCommented,
+        sharesGiven: baseShared,
         liveMinutesWatched,
         totalCoinsEarned,
         totalVND: `${totalCoinsEarned.toLocaleString()}đ`
       };
     } else {
-      const videosWatched = completedList.filter(c => c.viewed).length + 320;
-      const followsGiven = completedList.filter(c => c.followed).length + 180;
-      const likesGiven = completedList.filter(c => c.liked).length + 450;
-      const commentsGiven = completedList.filter(c => c.commented).length + 120;
-      const sharesGiven = completedList.filter(c => c.shared).length + 85;
-      const liveMinutesWatched = 980;
-      const totalCoinsEarned = analytics.monthlyEarningsCoins || 245000;
+      const videosWatched = Math.max(baseViewed, analytics.todayVideosWatched || 0);
+      const liveMinutesWatched = analytics.todayLiveMinutes || 0;
+      const totalCoinsEarned = analytics.monthlyEarningsCoins || analytics.weeklyEarningsCoins || analytics.todayEarningsCoins || 0;
       return {
         period: 'month',
         periodLabel: 'Tháng Này (30 Ngày Qua)',
         videosWatched,
-        followsGiven,
-        likesGiven,
-        commentsGiven,
-        sharesGiven,
+        followsGiven: baseFollowed,
+        likesGiven: baseLiked,
+        commentsGiven: baseCommented,
+        sharesGiven: baseShared,
         liveMinutesWatched,
         totalCoinsEarned,
         totalVND: `${totalCoinsEarned.toLocaleString()}đ`

@@ -41,6 +41,7 @@ import { TikTokTaskItem, LivestreamTaskItem, CrossFollowItem } from "../../types
 import { useTikTokApp } from "../../context/TikTokAppContext";
 import { FeatureGuideTooltip } from "../common/FeatureGuideTooltip";
 import { WeeklyMissionsPanel } from "./WeeklyMissionsPanel";
+import { DailyTaskReportCard } from "../common/DailyTaskReportCard";
 import { INITIAL_CROSS_FOLLOW_ITEMS, TIER_CROSS_FOLLOW_QUOTAS } from "../../data/crossFollowData";
 import { TokenSinkStrategyModal } from "../modals/TokenSinkStrategyModal";
 import { parseMediaUrl, getTikTokAvatar, getPlatformAvatar } from "../../data/videoSources";
@@ -153,7 +154,7 @@ export const TasksScreen: React.FC<{
       ? true
       : (dailyMissions.length > 0 && dailyDoneCount >= dailyMissions.length);
 
-  const handleOpenFeedRunner = (initialTaskId?: string) => {
+  const handleOpenFeedRunner = (initialTaskId?: string, allowForDailyMissions = activeTab === 'missions') => {
     let targetPlatform: 'tiktok' | 'facebook' | 'youtube' = 'tiktok';
     if (initialTaskId) {
       const foundCamp = (campaigns || []).find(c => c.id === initialTaskId);
@@ -177,7 +178,7 @@ export const TasksScreen: React.FC<{
     if (!activated.ready) {
       return;
     }
-    if (!isDailyMissionsCompleted) {
+    if (!isDailyMissionsCompleted && !allowForDailyMissions) {
       showToast(`🔒 BẮT BUỘC HOÀN THÀNH NHIỆM VỤ NGÀY: Bạn còn ${dailyMissions.length - dailyDoneCount} nhiệm vụ ngày chưa hoàn thành! Hãy hoàn thành ở Tab 'Làm Nhiệm Vụ' trước.`);
       setActiveTab("missions");
       return;
@@ -1575,6 +1576,12 @@ export const TasksScreen: React.FC<{
               <span>Mở Trình Lướt Làm Tự Động</span>
             </button>
           </div>
+
+          {/* Lộ trình 3 bước & Báo cáo nhiệm vụ hôm nay (Đơn giản, rõ ràng từng bước) */}
+          <DailyTaskReportCard
+            variant="tasks"
+            onStartAutoFeed={() => handleOpenFeedRunner(undefined, true)}
+          />
 
           {/* Panel nhiệm vụ tuần & ngày toàn diện */}
           <WeeklyMissionsPanel darkMode={darkMode} />

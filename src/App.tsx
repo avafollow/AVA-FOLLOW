@@ -387,7 +387,9 @@ function AppContent() {
                       onOpenCreateCampaign={() => navigateToScreen('create_campaign')}
                     />
                   )}
-                  {scr === 'business_portal' && <BusinessPortalScreen darkMode={darkMode} />}
+                  {scr === 'business_portal' && (
+                    <BusinessPortalScreen darkMode={darkMode} onNavigate={navigateToScreen} />
+                  )}
                   {scr === 'app_marketplace' && <AppMarketplaceScreen darkMode={darkMode} />}
                   {scr === 'booking_escrow' && <BookingEscrowScreen />}
                   {scr === 'tasks' && (
@@ -405,7 +407,7 @@ function AppContent() {
                       onNavigate={navigateToScreen}
                     />
                   )}
-                  {scr === 'analytics' && <AnalyticsScreen darkMode={darkMode} />}
+                  {scr === 'analytics' && <AnalyticsScreen darkMode={darkMode} onNavigate={navigateToScreen} />}
                   {scr === 'tokenomics' && <TokenomicsScreen darkMode={darkMode} onNavigate={navigateToScreen} />}
                   {scr === 'affiliate' && (
                     <AffiliateScreen
@@ -415,7 +417,7 @@ function AppContent() {
                     />
                   )}
                   {scr === 'community' && <CommunityScreen darkMode={darkMode} />}
-                  {scr === 'profile_wallet' && <ProfileWalletScreen darkMode={darkMode} />}
+                  {scr === 'profile_wallet' && <ProfileWalletScreen darkMode={darkMode} onNavigate={navigateToScreen} />}
                   {scr === 'admin' && (
                     user.email === 'quocthiencr90@gmail.com' ? (
                       <AdminScreen darkMode={darkMode} />

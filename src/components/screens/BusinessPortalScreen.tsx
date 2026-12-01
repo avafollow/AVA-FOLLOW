@@ -36,9 +36,19 @@ import {
 } from 'lucide-react';
 import { useTikTokApp } from '../../context/TikTokAppContext';
 import { FeatureGuideTooltip } from '../common/FeatureGuideTooltip';
-import { ServiceOrder } from '../../types';
+import { ServiceOrder, ScreenId } from '../../types';
 
-export const BusinessPortalScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
+export const BusinessPortalScreen: React.FC<{
+  darkMode: boolean;
+  onNavigate?: (scr: ScreenId) => void;
+}> = ({ darkMode, onNavigate }) => {
+  const handleGoToMarketplace = () => {
+    if (onNavigate) {
+      onNavigate('marketplace');
+      return;
+    }
+    openOrderModal(growthServices[0]);
+  };
   const { 
     user, 
     campaigns,
@@ -213,7 +223,8 @@ export const BusinessPortalScreen: React.FC<{ darkMode: boolean }> = ({ darkMode
               </button>
 
               <button
-                onClick={() => openOrderModal(growthServices[0])}
+                type="button"
+                onClick={handleGoToMarketplace}
                 className="flex-1 px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs border border-white/10 flex items-center justify-center gap-1.5 transition-all font-display whitespace-nowrap cursor-pointer hover:scale-105 active:scale-95"
               >
                 <Zap className="w-4 h-4 text-amber-400" />
@@ -304,7 +315,8 @@ export const BusinessPortalScreen: React.FC<{ darkMode: boolean }> = ({ darkMode
             </div>
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
               <button
-                onClick={() => openOrderModal(growthServices[0])}
+                type="button"
+                onClick={handleGoToMarketplace}
                 className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold text-xs shadow-lg flex items-center gap-2 transition-all cursor-pointer hover:scale-105 active:scale-95"
               >
                 <Zap className="w-4 h-4 text-amber-300" />

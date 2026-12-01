@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { 
   UserPlus, 
   Heart, 
@@ -96,7 +96,8 @@ export const TasksScreen: React.FC<{
     isChannelFollowed,
     triggerImmediateFraudAlert,
     isUserTaskLocked,
-    taskLockoutDetails
+    taskLockoutDetails,
+    autoActivatePlatformAccountForTask
   } = useTikTokApp();
 
   // 5 TAB CHỨC NĂNG DẠNG LƯỚI HÀNG TRÊN CÙNG
@@ -114,7 +115,7 @@ export const TasksScreen: React.FC<{
 
   // Cross follow states & limits
   const [crossFollowItems, setCrossFollowItems] = useState<CrossFollowItem[]>(INITIAL_CROSS_FOLLOW_ITEMS);
-  const [crossFollowUsedCount, setCrossFollowUsedCount] = useState<number>(12);
+  const [crossFollowUsedCount, setCrossFollowUsedCount] = useState<number>(0);
   const [crossFollowTypeFilter, setCrossFollowTypeFilter] = useState<"all" | "follow" | "watch" | "like" | "comment" | "share">("all");
   const [enterpriseFilter, setEnterpriseFilter] = useState<"all" | "follow" | "watch" | "like" | "comment" | "targeted">("all");
   const [feedCategoryFilter, setFeedCategoryFilter] = useState<'all' | 'missions' | 'live' | 'partner' | 'cross_follow'>('all');
@@ -158,8 +159,9 @@ export const TasksScreen: React.FC<{
       const foundCamp = (campaigns || []).find(c => c.id === initialTaskId);
       const foundTask = (tasks || []).find(t => t.id === initialTaskId);
       const foundLive = (livestreamTasks || []).find(l => l.id === initialTaskId);
-      const targetUrl = foundCamp?.targetUrl || foundTask?.targetUrl || foundLive?.targetUrl || '';
-      const explicitPlat = foundCamp?.platform || foundTask?.platform || (foundLive as any)?.platform;
+      const foundCross = (crossFollowItems || []).find(cf => cf.id === initialTaskId);
+      const targetUrl = foundCamp?.targetUrl || foundTask?.targetUrl || foundLive?.targetUrl || foundCross?.targetUrl || '';
+      const explicitPlat = foundCamp?.platform || foundTask?.platform || (foundLive as any)?.platform || (foundCross as any)?.platform;
       if (explicitPlat === 'youtube' || explicitPlat === 'facebook' || explicitPlat === 'tiktok') {
         targetPlatform = explicitPlat;
       } else if (targetUrl.toLowerCase().includes('youtube.com') || targetUrl.toLowerCase().includes('youtu.be')) {
@@ -171,11 +173,8 @@ export const TasksScreen: React.FC<{
       targetPlatform = feedPlatformFilter;
     }
 
-    const platCheck = verifyPlatformAccountForTask(targetPlatform, user);
-    if (!platCheck.canExecute) {
-      try { localStorage.setItem('ava_oauth_reopen_tab', targetPlatform); } catch {}
-      showToast(platCheck.reason || `⚠️ BẮT BUỘC KẾT NỐI ${targetPlatform.toUpperCase()}: Bạn cần liên kết tài khoản thật chính chủ trước khi làm nhiệm vụ kiếm Xu!`);
-      openConnect();
+    const activated = autoActivatePlatformAccountForTask(targetPlatform);
+    if (!activated.ready) {
       return;
     }
     if (!isDailyMissionsCompleted) {
@@ -188,11 +187,8 @@ export const TasksScreen: React.FC<{
 
   const handleOpenRunner = (task: TikTokTaskItem) => {
     const taskPlatform = task.platform || 'tiktok';
-    const platCheck = verifyPlatformAccountForTask(taskPlatform, user);
-    if (!platCheck.canExecute) {
-      try { localStorage.setItem('ava_oauth_reopen_tab', taskPlatform); } catch {}
-      showToast(platCheck.reason || `⚠️ BẮT BUỘC KẾT NỐI ${taskPlatform.toUpperCase()}: Bạn cần liên kết tài khoản thật chính chủ trước khi làm nhiệm vụ kiếm Xu!`);
-      openConnect();
+    const activated = autoActivatePlatformAccountForTask(taskPlatform);
+    if (!activated.ready) {
       return;
     }
     if (!isDailyMissionsCompleted) {
@@ -205,11 +201,8 @@ export const TasksScreen: React.FC<{
 
   const handleOpenLiveRunner = (live: LivestreamTaskItem) => {
     const livePlatform = live.platform || 'tiktok';
-    const platCheck = verifyPlatformAccountForTask(livePlatform, user);
-    if (!platCheck.canExecute) {
-      try { localStorage.setItem('ava_oauth_reopen_tab', livePlatform); } catch {}
-      showToast(platCheck.reason || `⚠️ BẮT BUỘC KẾT NỐI ${livePlatform.toUpperCase()}: Bạn cần liên kết tài khoản thật chính chủ trước khi xem livestream nhận Xu!`);
-      openConnect();
+    const activated = autoActivatePlatformAccountForTask(livePlatform);
+    if (!activated.ready) {
       return;
     }
     if (!isDailyMissionsCompleted) {
@@ -225,10 +218,16 @@ export const TasksScreen: React.FC<{
 
   // Execute Cross Follow Action
   const handleExecuteCrossFollow = (item: CrossFollowItem) => {
-    const ttValid = validateRealAccountName(user.tiktokConnected || '');
-    if (!user.tiktokConnected || !user.tiktokConnected.trim() || user.tiktokConnected === '@chưa_kết_nối' || !ttValid.isValid) {
-      showToast(ttValid.reason || `⚠️ BẮT BUỘC KẾT NỐI TIKTOK: Bạn cần liên kết kênh TikTok thật chính chủ trước khi tham gia Follow chéo!`);
-      openConnect();
+    const cfPlatform = (
+      (item as any).platform ||
+      (item.targetUrl?.toLowerCase().includes('youtube.com') || item.targetUrl?.toLowerCase().includes('youtu.be')
+        ? 'youtube'
+        : item.targetUrl?.toLowerCase().includes('facebook.com')
+          ? 'facebook'
+          : 'tiktok')
+    ) as 'tiktok' | 'facebook' | 'youtube';
+    const activated = autoActivatePlatformAccountForTask(cfPlatform);
+    if (!activated.ready) {
       return;
     }
     if (!isDailyMissionsCompleted) {
@@ -328,8 +327,17 @@ export const TasksScreen: React.FC<{
     livestream_viewers: 6
   };
 
-  // Phân bổ công bằng danh sách nhiệm vụ theo từng thành viên mỗi ngày
+  // Phân bổ công bằng danh sách nhiệm vụ theo từng thành viên mỗi ngày & chia đều TikTok / Facebook / YouTube
+  // Tuyệt đối không chia lại nhiệm vụ/kênh mà tài khoản này đã từng làm (kể cả khi chiến dịch còn dư qua ngày mới)
   const memberAllocKey = user.email || user.id || user.handle || 'guest';
+  const excludedHandlesSet = useMemo(() => {
+    const s = new Set<string>();
+    Object.values(userCompletedActions || {}).forEach(h => {
+      if (h?.channelHandle) s.add(h.channelHandle.toLowerCase().replace(/^@+/, '').trim());
+    });
+    return s;
+  }, [userCompletedActions]);
+
   const sortedPartnerTasks = allocateTasksFairlyForMember(
     [...filteredPartnerTasks].sort((a, b) => {
       if (a.isBoosted && !b.isBoosted) return -1;
@@ -343,7 +351,12 @@ export const TasksScreen: React.FC<{
       if (!a.isUrgent && b.isUrgent) return 1;
       return 0;
     }),
-    memberAllocKey
+    memberAllocKey,
+    undefined,
+    {
+      excludeTaskIds: userCompletedActions,
+      excludeHandles: excludedHandlesSet
+    }
   );
 
   // Filtered Livestream Rooms (Lọc theo đúng nền tảng & chỉ hiển thị phòng Live đang phát sóng)
@@ -471,7 +484,7 @@ export const TasksScreen: React.FC<{
   const missionFeedCards = tasks
     .filter(t => {
       if (t.type === 'follow' && isChannelFollowed(t.channelHandle)) return false;
-      return t.status !== 'completed' && (t.remainingSlots === undefined || t.remainingSlots > 0) && !userCompletedActions?.[t.id];
+      return t.status !== 'completed' && (t.remainingSlots === undefined || t.remainingSlots > 0) && !isTaskFinishedByUser(t.id, t.type, t.channelHandle);
     })
     .map(t => ({
       id: t.id,
@@ -482,18 +495,18 @@ export const TasksScreen: React.FC<{
       channelHandle: t.channelHandle,
       channelAvatar: t.channelAvatar,
       thumbnail: t.videoPreviewUrl || t.channelAvatar,
-    rewardXu: t.rewardCoins || 200,
-    durationBadge: t.type === 'watch' ? '15 GIÂY' : 'NHẬN XU',
-    remainingSlots: t.remainingSlots || 50,
-    isRealCampaign: false,
-    isBoosted: false,
-    targetUrl: t.targetUrl,
-    platform: t.platform || 'tiktok'
-  }));
+      rewardXu: t.rewardCoins || 200,
+      durationBadge: t.type === 'watch' ? '15 GIÂY' : 'NHẬN XU',
+      remainingSlots: t.remainingSlots || 50,
+      isRealCampaign: false,
+      isBoosted: false,
+      targetUrl: t.targetUrl,
+      platform: (t.platform || (t.targetUrl?.toLowerCase().includes('youtube') ? 'youtube' : t.targetUrl?.toLowerCase().includes('facebook') ? 'facebook' : 'tiktok')) as 'tiktok' | 'facebook' | 'youtube'
+    }));
 
   // Map live stream tasks to feed cards (Tự động ẩn phòng live đã hoàn thành)
   const liveFeedCards = livestreamTasks
-    .filter(l => !userCompletedActions?.[l.id])
+    .filter(l => !isTaskFinishedByUser(l.id, 'livestream', l.channelHandle))
     .map(l => ({
       id: l.id,
       category: 'live' as const,
@@ -509,29 +522,32 @@ export const TasksScreen: React.FC<{
       isRealCampaign: false,
       isBoosted: false,
       targetUrl: l.targetUrl,
-      platform: (l as any).platform || 'tiktok'
+      platform: ((l as any).platform || 'tiktok') as 'tiktok' | 'facebook' | 'youtube'
     }));
 
   // Map cross follow items to feed cards (Tự động ẩn kênh chéo đã follow / hoàn thành)
   const crossFeedCards = crossFollowItems
-    .filter(cf => !userCompletedActions?.[cf.id] && !isChannelFollowed(cf.channelHandle))
-    .map(cf => ({
-      id: cf.id,
-      category: 'cross_follow' as const,
-      taskType: cf.type,
-      title: cf.title,
-      channelName: cf.channelName,
-      channelHandle: cf.channelHandle,
-      channelAvatar: cf.channelAvatar,
-      thumbnail: cf.channelAvatar,
-      rewardXu: cf.rewardXu || 200,
-      durationBadge: 'CHÉO KÊNH',
-      remainingSlots: Math.max(10, (cf.followersCount || 1000) - (cf.completedByUsersCount || 0)),
-      isRealCampaign: false,
-      isBoosted: false,
-      targetUrl: cf.targetUrl,
-      platform: 'tiktok'
-    }));
+    .filter(cf => !cf.isCompleted && !isTaskFinishedByUser(cf.id, cf.type, cf.channelHandle) && !isChannelFollowed(cf.channelHandle))
+    .map(cf => {
+      const cfPlat = ((cf as any).platform || (cf.targetUrl?.toLowerCase().includes('youtube') ? 'youtube' : cf.targetUrl?.toLowerCase().includes('facebook') ? 'facebook' : 'tiktok')) as 'tiktok' | 'facebook' | 'youtube';
+      return {
+        id: cf.id,
+        category: 'cross_follow' as const,
+        taskType: cf.type,
+        title: cf.title,
+        channelName: cf.channelName,
+        channelHandle: cf.channelHandle,
+        channelAvatar: cf.channelAvatar,
+        thumbnail: cf.channelAvatar,
+        rewardXu: cf.rewardXu || 200,
+        durationBadge: 'CHÉO KÊNH',
+        remainingSlots: Math.max(10, (cf.followersCount || 1000) - (cf.completedByUsersCount || 0)),
+        isRealCampaign: false,
+        isBoosted: false,
+        targetUrl: cf.targetUrl,
+        platform: cfPlat
+      };
+    });
 
   // Hàm khử trùng lặp triệt để và sắp xếp: Đẩy TOP 1 (100.000 Xu) lên đầu tiên
   const deduplicateAndSortCards = <T extends { targetUrl?: string; channelHandle?: string; id: string; isBoosted?: boolean; isRealCampaign?: boolean; platform?: string }>(cards: T[]): T[] => {
@@ -558,27 +574,40 @@ export const TasksScreen: React.FC<{
     });
   };
 
-  // Unified all feed cards: CHỈ HIỂN THỊ 100% CHIẾN DỊCH THẬT ĐÃ TẠO & PHÂN BỔ ĐỀU THEO NGÀY CHO TỪNG THÀNH VIÊN
-  const allUnifiedCards = allocateTasksFairlyForMember(deduplicateAndSortCards(createdFeedCards), memberAllocKey);
+  // Kết hợp Chiến Dịch Đang Chạy + Nhiệm Vụ Sàn; nếu chưa đủ hoặc không có gói mua -> Tự động lấy Follow Chéo lấp đầy & chia đều 3 nền tảng (TikTok/FB/YT)
+  const paidCardsCombined = deduplicateAndSortCards([...createdFeedCards, ...missionFeedCards, ...liveFeedCards]);
+  const combinedSourceCards = paidCardsCombined.length >= 6
+    ? paidCardsCombined
+    : deduplicateAndSortCards([...paidCardsCombined, ...crossFeedCards]);
+
+  const allUnifiedCards = allocateTasksFairlyForMember(
+    combinedSourceCards,
+    memberAllocKey,
+    undefined,
+    {
+      excludeTaskIds: userCompletedActions,
+      excludeHandles: excludedHandlesSet
+    }
+  );
 
   // Counts for watch_feed categories
   const feedCountAll = allUnifiedCards.length;
-  const feedCountMissions = allUnifiedCards.filter(c => c.category === 'partner' && c.taskType !== 'livestream' && c.taskType !== 'livestream_viewers').length;
+  const feedCountMissions = allUnifiedCards.filter(c => c.category === 'missions' || (c.category === 'partner' && c.taskType !== 'livestream' && c.taskType !== 'livestream_viewers')).length;
   const feedCountLive = allUnifiedCards.filter(c => c.category === 'live' || c.taskType === 'livestream' || c.taskType === 'livestream_viewers').length;
-  const feedCountPartner = allUnifiedCards.length;
-  const feedCountCross = 0;
+  const feedCountPartner = allUnifiedCards.filter(c => c.category === 'partner').length;
+  const feedCountCross = crossFeedCards.length;
 
   // Filtered cards according to feedCategoryFilter & feedPlatformFilter (Tự động ẩn 100% nhiệm vụ đã làm xong hoặc kênh đã follow)
-  const filteredFeedCards = allUnifiedCards.filter(card => {
+  const filteredFeedCards = (feedCategoryFilter === 'cross_follow' ? allocateTasksFairlyForMember(crossFeedCards, memberAllocKey, undefined, { excludeTaskIds: userCompletedActions, excludeHandles: excludedHandlesSet }) : allUnifiedCards).filter(card => {
     if (userCompletedActions?.[card.id]) return false;
     if (isTaskFinishedByUser(card.id, card.taskType, card.channelHandle)) return false;
     if (card.channelHandle && isChannelFollowed(card.channelHandle) && (card.taskType === 'follow' || (card.taskType as any) === 'combo' || card.taskType === 'multi_target')) return false;
     if (feedPlatformFilter !== 'all' && (card as any).platform && (card as any).platform !== feedPlatformFilter) return false;
     if (feedCategoryFilter === 'all') return true;
-    if (feedCategoryFilter === 'missions') return card.category === 'partner' && card.taskType !== 'livestream' && card.taskType !== 'livestream_viewers';
+    if (feedCategoryFilter === 'missions') return card.category === 'missions' || (card.category === 'partner' && card.taskType !== 'livestream' && card.taskType !== 'livestream_viewers');
     if (feedCategoryFilter === 'live') return card.category === 'live' || card.taskType === 'livestream' || card.taskType === 'livestream_viewers';
-    if (feedCategoryFilter === 'partner') return true;
-    if (feedCategoryFilter === 'cross_follow') return false;
+    if (feedCategoryFilter === 'partner') return card.category === 'partner';
+    if (feedCategoryFilter === 'cross_follow') return card.category === 'cross_follow';
     return true;
   });
 

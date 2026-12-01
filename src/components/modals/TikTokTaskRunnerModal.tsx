@@ -1011,7 +1011,24 @@ export const TikTokTaskRunnerModal: React.FC = () => {
         </div>
 
         {/* BOTTOM SECTION: 5 Ô VUÔNG HIỂN THỊ CHỨC NĂNG DẠNG LƯỚI & TIẾN TRÌNH XU */}
-        <div className="relative z-30 p-3 sm:p-4 bg-[#0B0E17] border-t border-white/10 space-y-3">
+        <div className="relative z-30 p-3 sm:p-4 bg-[#0B0E17] border-t border-white/10 space-y-2.5">
+          {/* Active Platform Account & Wallet Binding Banner */}
+          <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white/[0.04] border border-white/10 text-[10px] font-mono">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className={`px-1.5 py-0.5 rounded font-bold shrink-0 ${
+                isYouTube ? 'bg-red-500/25 text-red-300' : isFacebook ? 'bg-blue-500/25 text-blue-300' : 'bg-rose-500/25 text-rose-300'
+              }`}>
+                {platformDisplayName}
+              </span>
+              <span className="text-emerald-300 font-semibold truncate">
+                {performerAccount}
+              </span>
+            </div>
+            <span className="text-cyan-300 truncate max-w-[155px]" title="Xu thưởng chỉ cộng vào đúng tài khoản đang sử dụng">
+              Ví: {user.email || 'hiện tại'}
+            </span>
+          </div>
+
           {/* 5 Ô VUÔNG CHỨC NĂNG SIÊU ĐẸP (ASPECT-SQUARE - ĐỒNG BỘ 100%) */}
           <div className="grid grid-cols-5 gap-1.5 text-center">
             {/* Ô 1: Xem 15s FYP */}

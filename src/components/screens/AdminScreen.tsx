@@ -123,6 +123,7 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
     adminAddUser,
     adminUpdateUser,
     adminDeleteUser,
+    adminResetAllAccountsToZero,
     adminUpdateGrantedOrder,
     adminDeleteGrantedOrder,
     escrowBookings,
@@ -619,13 +620,24 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
     return true;
   });
 
-  const filteredUsers = adminUsers.filter(u => {
+  const cleanValidUsers = useMemo(() => {
+    return adminUsers.filter(u => {
+      const email = (u?.email || '').trim().toLowerCase();
+      const name = (u?.name || '').trim();
+      return Boolean(u && email && email.includes('@') && name && name !== 'Người dùng');
+    });
+  }, [adminUsers]);
+
+  const filteredUsers = cleanValidUsers.filter(u => {
     if (userRankFilter !== 'all' && u.rankLevel !== userRankFilter && getRankTierConfig(u.rankLevel).name !== userRankFilter) return false;
     if (userSearchQuery.trim()) {
       const q = userSearchQuery.toLowerCase();
       return u.name.toLowerCase().includes(q) || 
-             u.handle.toLowerCase().includes(q) || 
-             u.email.toLowerCase().includes(q);
+             (u.handle || '').toLowerCase().includes(q) || 
+             u.email.toLowerCase().includes(q) ||
+             (u.tiktokConnected || '').toLowerCase().includes(q) ||
+             (u.facebookConnected || '').toLowerCase().includes(q) ||
+             (u.youtubeConnected || '').toLowerCase().includes(q);
     }
     return true;
   });
@@ -2735,58 +2747,73 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
       {/* TAB 1: Quản Lý & Cấp Quyền Người Dùng Siêu Cấp                             */}
       {/* ========================================================================= */}
       {activeTab === 'users' && (
-        <div className="p-6 rounded-3xl bg-[#0D111E] border border-white/10 space-y-4 shadow-xl">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="p-5 sm:p-6 rounded-3xl bg-[#0D111E] border border-white/10 space-y-5 shadow-xl">
+          {/* Header & Controls */}
+          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-sm font-bold text-white uppercase font-mono tracking-wider flex items-center gap-2">
-                  <Users className="w-4 h-4 text-purple-400" />
-                  Danh Sách Hồ Sơ Người Dùng (Click vào Gmail để quản trị toàn quyền)
+                <h3 className="text-base font-black text-white tracking-tight flex items-center gap-2">
+                  <span className="p-1.5 rounded-xl bg-purple-500/20 border border-purple-500/40 text-purple-300">
+                    <Users className="w-4 h-4" />
+                  </span>
+                  Quản Trị Hồ Sơ Thành Viên Toàn Hệ Thống
                 </h3>
                 <FeatureGuideTooltip
                   title="Quản Trị Người Dùng & Cấp Quyền Trực Tiếp"
                   description="Quản trị viên có thể tìm kiếm bất kỳ thành viên nào qua tài khoản Gmail và can thiệp toàn bộ thông số trong tài khoản của họ."
                   steps={[
                     "Click vào Gmail hoặc Họ tên: Mở bảng thanh tra Inspector chi tiết",
-                    "Cấp Gói: Tặng ngay 1 trong 24 gói tăng trưởng mà không cần user trả tiền",
+                    "Cấp Gói: Tặng ngay gói tăng trưởng mà không cần user trả tiền",
                     "Cộng / Trừ Xu: Nạp Xu thưởng khuyến khích hoặc phạt trừ Xu vi phạm",
-                    "Follow Kênh: Cập nhật chỉ số follower thực tế hiển thị trên hồ sơ",
-                    "Khóa / Mở Khóa: Vô hiệu hóa tài khoản gian lận hoặc bot tự động"
+                    "Reset Về 0 Xu: Đưa toàn bộ tài khoản hiện tại về 0 Xu & chỉ tài khoản mới đăng ký sau mới có quà"
                   ]}
                   tips="Cấp gói cho user qua admin sẽ tự động tạo đơn hàng trong hệ thống và kích hoạt mạng lưới phân phối nhiệm vụ ngay lập tức."
                   badge="Toàn Quyền Can Thiệp"
                   placement="right"
                 />
               </div>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Cấp gói dịch vụ miễn phí, cộng Xu, điều chỉnh follower kênh, nâng hạng VIP và khóa tài khoản vi phạm.
+              <p className="text-xs text-slate-400 mt-1">
+                Hiển thị rõ ràng số dư Xu, liên kết đa nền tảng (TikTok • Facebook • YouTube), nguồn giới thiệu, gói đang chạy &amp; thao tác 1 chạm.
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={async () => {
+                  if (window.confirm('⚠️ Xác nhận RESET TOÀN BỘ tài khoản hiện tại về 0 Xu? Sau khi reset, chỉ tài khoản đăng ký mới hoàn toàn mới được nhận Xu chào mừng.')) {
+                    await adminResetAllAccountsToZero();
+                  }
+                }}
+                className="px-3 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600/35 text-rose-300 border border-rose-500/40 font-bold text-xs flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer"
+                title="Đưa toàn bộ tài khoản hiện tại về 0 Xu trên cả trình duyệt và Supabase"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Reset Tất Cả Về 0 Xu</span>
+              </button>
+
               <button
                 onClick={() => setAddUserModalOpen(true)}
-                className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md transition-all shrink-0 cursor-pointer"
+                className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-purple-950/40 transition-all whitespace-nowrap cursor-pointer"
               >
                 <PlusCircle className="w-3.5 h-3.5" />
                 <span>Thêm Người Dùng</span>
               </button>
 
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
-                  placeholder="Tìm Gmail, tên, @handle..."
+                  placeholder="Tìm Gmail, tên, @kênh..."
                   value={userSearchQuery}
                   onChange={(e) => setUserSearchQuery(e.target.value)}
-                  className="bg-slate-900 border border-slate-700 rounded-xl pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-purple-500 w-56"
+                  className="bg-slate-900/90 border border-slate-700/80 rounded-xl pl-8 pr-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-purple-500 w-52 sm:w-60"
                 />
               </div>
 
               <select
                 value={userRankFilter}
                 onChange={(e) => setUserRankFilter(e.target.value)}
-                className="bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-purple-500"
+                className="bg-slate-900/90 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-purple-500"
               >
                 <option value="all">Tất cả 10 Cấp Bậc</option>
                 {TEN_TIERS_LIST.map(t => (
@@ -2796,227 +2823,237 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-white/5 text-slate-400 font-mono uppercase text-[10px]">
-                <tr>
-                  <th className="p-3">Tài Khoản Gốc (Google / Gmail)</th>
-                  <th className="p-3">Hạng VIP</th>
-                  <th className="p-3">Mạng Xã Hội (TikTok • FB • YT)</th>
-                  <th className="p-3">Nguồn Đăng Ký &amp; Nhiệm Vụ</th>
-                  <th className="p-3">Số Dư Xu / Đã Cấp</th>
-                  <th className="p-3">Gói Dịch Vụ</th>
-                  <th className="p-3">Trạng Thái &amp; Quyền Hạn</th>
-                  <th className="p-3 text-right">Cấp Quyền &amp; Thao Tác</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5 text-slate-300">
-                {filteredUsers.map((u) => (
-                  <tr key={u.id} className="hover:bg-white/[0.03] transition-colors">
-                    <td className="p-3">
-                      <div 
-                        onClick={() => setInspectedUser(u)}
-                        className="flex items-center gap-2.5 cursor-pointer group"
-                      >
-                        <img 
-                          src={u.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=120&auto=format&fit=crop&q=80'} 
-                          alt={u.name} 
-                          className="w-8 h-8 rounded-full border border-purple-500/30 object-cover group-hover:ring-2 group-hover:ring-purple-400 shrink-0" 
+          {/* 4-KPI Summary Strip */}
+          {(() => {
+            const isValidSoc = (v?: string) => {
+              const s = (v || '').trim();
+              return Boolean(s && s !== '@chưa_kết_nối' && s !== '@creator' && s !== 'Chưa kết nối' && !s.includes('chưa_kết_nối'));
+            };
+            const connectedSocialUsers = cleanValidUsers.filter(u =>
+              isValidSoc(u.tiktokConnected) || isValidSoc(u.facebookConnected) || isValidSoc(u.youtubeConnected)
+            ).length;
+            const totalSystemCoins = cleanValidUsers.reduce((acc, u) => acc + Math.max(Number(u.coinsBalance) || 0, Number((u as any).avaliveCoins) || 0, Number(u.tokenBalance) || 0), 0);
+            const totalOrdersCount = cleanValidUsers.reduce((acc, u) => {
+              const orders = (u.orders || []).filter(o => o && !o.id?.startsWith('mock_') && !o.id?.startsWith('demo_') && o.status !== 'refunded');
+              return acc + Math.max(orders.length, u.grantedPackagesTotal || 0);
+            }, 0);
+            return (
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="p-3.5 rounded-2xl bg-slate-900/80 border border-white/10">
+                  <div className="text-[11px] text-slate-400 font-medium">Tổng Tài Khoản Thật</div>
+                  <div className="text-lg font-black text-white mt-0.5 font-mono-numbers">{cleanValidUsers.length} <span className="text-xs font-normal text-slate-400">thành viên</span></div>
+                </div>
+                <div className="p-3.5 rounded-2xl bg-slate-900/80 border border-cyan-500/20">
+                  <div className="text-[11px] text-cyan-300 font-medium">Đã Liên Kết MXH</div>
+                  <div className="text-lg font-black text-cyan-400 mt-0.5 font-mono-numbers">{connectedSocialUsers} <span className="text-xs font-normal text-slate-400">kênh thật</span></div>
+                </div>
+                <div className="p-3.5 rounded-2xl bg-slate-900/80 border border-amber-500/20">
+                  <div className="text-[11px] text-amber-300 font-medium">Tổng Số Dư Toàn Sàn</div>
+                  <div className="text-lg font-black text-amber-400 mt-0.5 font-mono-numbers">{totalSystemCoins.toLocaleString()} Xu</div>
+                </div>
+                <div className="p-3.5 rounded-2xl bg-slate-900/80 border border-purple-500/20">
+                  <div className="text-[11px] text-purple-300 font-medium">Gói Mua &amp; Gói Cấp</div>
+                  <div className="text-lg font-black text-purple-300 mt-0.5 font-mono-numbers">{totalOrdersCount} <span className="text-xs font-normal text-slate-400">đơn hàng</span></div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Luxury Spacious Member Cards List */}
+          {filteredUsers.length === 0 ? (
+            <div className="p-10 rounded-2xl bg-slate-900/50 border border-white/10 text-center space-y-2">
+              <Users className="w-8 h-8 text-slate-500 mx-auto" />
+              <div className="text-sm font-bold text-slate-300">Không tìm thấy hồ sơ thành viên phù hợp</div>
+              <div className="text-xs text-slate-500">Thử xóa từ khóa tìm kiếm hoặc chọn "Tất cả 10 Cấp Bậc".</div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredUsers.map((u) => {
+                const isValidSoc = (v?: string) => {
+                  const s = (v || '').trim();
+                  return Boolean(s && s !== '@chưa_kết_nối' && s !== '@creator' && s !== 'Chưa kết nối' && !s.includes('chưa_kết_nối'));
+                };
+                const cleanTt = isValidSoc(u.tiktokConnected) ? u.tiktokConnected! : '';
+                const cleanFb = isValidSoc(u.facebookConnected) ? u.facebookConnected! : '';
+                const cleanYt = isValidSoc(u.youtubeConnected) ? u.youtubeConnected! : '';
+
+                const effCoins = Math.max(
+                  Number(u.coinsBalance) || 0,
+                  Number((u as any).avaliveCoins) || 0,
+                  Number(u.tokenBalance) || 0
+                );
+                const missionCoinsVal = Number(u.missionCoins) || 0;
+                const crossCoinsVal = Number(u.crossFollowCoins) || 0;
+
+                const allOrders = (u.orders || []).filter(o => o && !o.id?.startsWith('mock_') && !o.id?.startsWith('demo_') && o.status !== 'refunded');
+                const paidOrders = allOrders.filter(o => !o.isAdminGrant && !o.id?.startsWith('ord_grant_'));
+                const grantedOrders = allOrders.filter(o => o.isAdminGrant || o.id?.startsWith('ord_grant_'));
+                const paidCount = paidOrders.length;
+                const grantedCount = grantedOrders.length || (u.grantedPackagesTotal || 0);
+                const rankCfg = getRankTierConfig(u.rankLevel);
+                const safeAvatar = (u.avatar && !u.avatar.includes('unsplash'))
+                  ? u.avatar
+                  : `https://ui-avatars.com/api/?name=${encodeURIComponent(u.name || u.email)}&background=0284C7&color=fff&bold=true`;
+
+                return (
+                  <div
+                    key={u.id}
+                    className="p-4 rounded-2xl bg-slate-900/70 hover:bg-slate-900/95 border border-white/10 hover:border-purple-500/35 transition-all shadow-lg"
+                  >
+                    <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-center">
+                      {/* 1. Identity & Rank (4 cols) */}
+                      <div className="xl:col-span-4 flex items-start gap-3 min-w-0">
+                        <img
+                          src={safeAvatar}
+                          alt={u.name}
+                          onClick={() => setInspectedUser(u)}
+                          className="w-11 h-11 rounded-2xl border border-purple-500/40 object-cover shrink-0 cursor-pointer hover:ring-2 hover:ring-purple-400"
                         />
-                        <div>
-                          <div className="font-bold text-white text-xs group-hover:text-purple-300 flex items-center gap-1.5 flex-wrap">
-                            <span>{u.name}</span>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <button
+                              onClick={() => setInspectedUser(u)}
+                              className="font-bold text-sm text-white hover:text-purple-300 truncate cursor-pointer text-left"
+                            >
+                              {u.name}
+                            </button>
                             {u.hasAllPermissions && (
-                              <span className="text-[9px] px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-mono font-black">
-                                👑 VIP TOÀN QUYỀN
+                              <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-bold whitespace-nowrap">
+                                👑 VIP Toàn Quyền
                               </span>
                             )}
-                            <Eye className="w-3 h-3 text-purple-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${
+                              u.status === 'active'
+                                ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                                : 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
+                            }`}>
+                              {u.status === 'active' ? '● Hoạt động' : '○ Bị Khóa'}
+                            </span>
                           </div>
-                          <div className="text-[11px] text-cyan-400 font-mono underline decoration-cyan-500/40">{u.email}</div>
+
+                          <div
+                            onClick={() => setInspectedUser(u)}
+                            className="text-xs text-cyan-400 font-mono truncate cursor-pointer hover:underline"
+                          >
+                            {u.email}
+                          </div>
+
+                          <div className="flex items-center gap-2 flex-wrap pt-0.5">
+                            <button
+                              onClick={() => {
+                                const nextTier = TEN_TIERS_LIST[rankCfg.tierNumber % 10];
+                                adminChangeUserRank(u.email || u.id, nextTier.name);
+                              }}
+                              title="Bấm để nâng cấp bậc tiếp theo"
+                              className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 hover:bg-amber-500/30 transition-colors whitespace-nowrap cursor-pointer"
+                            >
+                              {rankCfg.badge} Cấp {rankCfg.tierNumber} • {rankCfg.name.split(' - ')[1] || u.rankLevel} ✎
+                            </button>
+
+                            {u.registrationSource === 'link' || u.referredBy ? (
+                              <span className="px-2 py-0.5 rounded-lg bg-purple-500/15 text-purple-300 border border-purple-500/30 text-[10px] font-semibold whitespace-nowrap">
+                                🔗 Qua link ({u.referredBy || 'Ref'})
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-lg bg-slate-800 text-slate-400 border border-white/10 text-[10px] whitespace-nowrap">
+                                🌐 Trực tiếp
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
-                    </td>
-                    <td className="p-3 font-mono">
-                      <button
-                        onClick={() => {
-                          const currentCfg = getRankTierConfig(u.rankLevel);
-                          const nextTier = TEN_TIERS_LIST[currentCfg.tierNumber % 10];
-                          adminChangeUserRank(u.email || u.id, nextTier.name);
-                        }}
-                        title="Bấm để nâng lên cấp bậc tiếp theo (10 cấp bậc thăng tiến)"
-                        className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 hover:bg-amber-500/30 transition-colors flex items-center gap-1 cursor-pointer"
-                      >
-                        <span>{getRankTierConfig(u.rankLevel).badge}</span>
-                        <span>{getRankTierConfig(u.rankLevel).name.split(' - ')[1] || u.rankLevel} ✎</span>
-                      </button>
-                    </td>
-                    <td className="p-3 font-mono text-[11px] space-y-1">
-                      {/* TikTok */}
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[10px] px-1 py-0.2 rounded bg-black/60 border border-rose-500/30 text-rose-400 font-bold">TT</span>
-                        <span className="text-white font-semibold">{u.tiktokConnected || '@chưa_kết_nối'}</span>
-                        {u.tiktokConnected && (
-                          <span className="text-[10px] text-emerald-400 font-bold">({(u.tiktokFollowers || 0).toLocaleString()} flw)</span>
-                        )}
-                      </div>
-                      {/* Facebook & YouTube */}
-                      {(u.facebookConnected || u.youtubeConnected) && (
-                        <div className="flex items-center gap-2 text-[10px] pt-0.5">
-                          {u.facebookConnected && (
-                            <span className="text-blue-400 flex items-center gap-0.5" title={`Facebook: ${u.facebookConnected}`}>
-                              <span className="px-1 rounded bg-blue-500/20 border border-blue-500/30 font-bold">FB</span>
-                              <span className="truncate max-w-[80px]">{u.facebookConnected}</span>
-                            </span>
-                          )}
-                          {u.youtubeConnected && (
-                            <span className="text-rose-400 flex items-center gap-0.5" title={`YouTube: ${u.youtubeConnected}`}>
-                              <span className="px-1 rounded bg-rose-500/20 border border-rose-500/30 font-bold">YT</span>
-                              <span className="truncate max-w-[80px]">{u.youtubeConnected}</span>
-                            </span>
-                          )}
+
+                      {/* 2. Connected Social Channels (3 cols) */}
+                      <div className="xl:col-span-3 space-y-1.5 min-w-0">
+                        <div className="text-[10px] uppercase tracking-wider text-slate-500 font-mono">
+                          Tài khoản mạng xã hội đã liên kết
                         </div>
-                      )}
-                    </td>
-                    <td className="p-3 font-mono text-[11px]">
-                      <div className="flex items-center gap-1 text-slate-300">
-                        {u.registrationSource === 'link' || u.referredBy ? (
-                          <span className="px-1.5 py-0.2 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30 text-[9px] font-bold">
-                            🔗 Qua link ({u.referredBy || 'Ref'})
-                          </span>
+                        {!cleanTt && !cleanFb && !cleanYt ? (
+                          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-800/80 border border-white/10 text-[11px] text-slate-400">
+                            <span>Chưa liên kết kênh MXH</span>
+                          </div>
                         ) : (
-                          <span className="px-1.5 py-0.2 rounded bg-slate-700/50 text-slate-400 border border-white/5 text-[9px]">
-                            🌐 Trực tiếp
-                          </span>
-                        )}
-                      </div>
-                      <div className="mt-1 text-[10px]">
-                        {(u.completedTasksCount || 0) > 0 || u.firstTaskCompleted ? (
-                          <span className="text-emerald-400 font-bold flex items-center gap-1">
-                            <CheckCircle2 className="w-3 h-3" /> Đã làm ({u.completedTasksCount || 0} NV)
-                          </span>
-                        ) : (
-                          <span className="text-amber-400 font-bold flex items-center gap-1">
-                            <Clock className="w-3 h-3" /> Chưa làm NV
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="p-3 font-mono">
-                      {(() => {
-                        const effCoins = Math.max(Number(u.coinsBalance) || 0, Number((u as any).avaliveCoins) || 0, Number(u.grantedCoinsTotal) || 0, Number(u.tokenBalance) || 0);
-                        const hasGrant = (u.grantedCoinsTotal || 0) > 0;
-                        return (
-                          <div>
-                            <div className="font-bold text-amber-400">{effCoins.toLocaleString()} Xu</div>
-                            {hasGrant && (
-                              <div className="text-[10px] text-cyan-400 font-mono flex items-center gap-0.5">
-                                🎁 Cấp: {(u.grantedCoinsTotal || effCoins).toLocaleString()} Xu
+                          <div className="flex flex-col gap-1.5">
+                            {cleanTt && (
+                              <div className="flex items-center justify-between gap-2 px-2.5 py-1 rounded-xl bg-black/50 border border-rose-500/30 text-xs">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-mono text-[10px] font-bold shrink-0">TT</span>
+                                  <span className="text-white font-semibold truncate">{cleanTt}</span>
+                                </div>
+                                <span className="text-[11px] text-emerald-400 font-mono whitespace-nowrap">
+                                  {(u.tiktokFollowers || 0).toLocaleString()} flw
+                                </span>
+                              </div>
+                            )}
+                            {cleanFb && (
+                              <div className="flex items-center justify-between gap-2 px-2.5 py-1 rounded-xl bg-blue-950/30 border border-blue-500/30 text-xs">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span className="px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 font-mono text-[10px] font-bold shrink-0">FB</span>
+                                  <span className="text-blue-200 font-semibold truncate">{cleanFb}</span>
+                                </div>
+                                <span className="text-[11px] text-blue-300 font-mono whitespace-nowrap">
+                                  {(u.facebookFollowers || 0).toLocaleString()} flw
+                                </span>
+                              </div>
+                            )}
+                            {cleanYt && (
+                              <div className="flex items-center justify-between gap-2 px-2.5 py-1 rounded-xl bg-rose-950/30 border border-red-500/30 text-xs">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span className="px-1.5 py-0.5 rounded bg-red-500/20 text-red-300 font-mono text-[10px] font-bold shrink-0">YT</span>
+                                  <span className="text-rose-200 font-semibold truncate">{cleanYt}</span>
+                                </div>
+                                <span className="text-[11px] text-rose-300 font-mono whitespace-nowrap">
+                                  {(u.youtubeSubscribers || 0).toLocaleString()} sub
+                                </span>
                               </div>
                             )}
                           </div>
-                        );
-                      })()}
-                    </td>
-                    <td className="p-3 font-mono text-slate-300">
-                      {(() => {
-                        const allOrders = (u.orders || []).filter(o => o && !o.id?.startsWith('mock_') && !o.id?.startsWith('demo_') && o.status !== 'refunded');
-                        const paidOrders = allOrders.filter(o => !o.isAdminGrant && !o.id?.startsWith('ord_grant_'));
-                        const grantedOrders = allOrders.filter(o => o.isAdminGrant || o.id?.startsWith('ord_grant_'));
-                        const paidCount = paidOrders.length;
-                        const grantedCount = grantedOrders.length || (u.grantedPackagesTotal || 0);
-
-                        if (paidCount === 0 && grantedCount === 0) {
-                          return (
-                            <div>
-                              <span className="text-slate-500 font-mono font-medium">0 Gói</span>
-                              <div className="text-[10px] text-slate-600 font-mono">Chưa có gói</div>
-                            </div>
-                          );
-                        }
-
-                        if (grantedCount > 0 && paidCount === 0) {
-                          return (
-                            <div>
-                              <span className="text-amber-400 font-bold font-mono">{grantedCount} Gói</span>
-                              <div className="text-[10px] text-amber-300/80 font-mono flex items-center gap-0.5">
-                                🎁 Admin Cấp
-                              </div>
-                            </div>
-                          );
-                        }
-
-                        if (paidCount > 0 && grantedCount === 0) {
-                          const totalPaidNum = paidOrders.reduce((sum, o) => {
-                            const pStr = (o.price || '0').replace(/\D/g, '');
-                            return sum + (parseInt(pStr, 10) || 0);
-                          }, 0);
-                          return (
-                            <div>
-                              <span className="text-purple-300 font-bold font-mono">{paidCount} Gói (Mua)</span>
-                              <div className="text-[10px] text-emerald-400 font-mono">{totalPaidNum.toLocaleString()}đ Ký quỹ</div>
-                            </div>
-                          );
-                        }
-
-                        return (
-                          <div>
-                            <span className="text-purple-300 font-bold font-mono">{paidCount} Mua • <span className="text-amber-400">{grantedCount} Cấp</span></span>
-                            <div className="text-[10px] text-slate-400 font-mono">Tổng {paidCount + grantedCount} Gói</div>
-                          </div>
-                        );
-                      })()}
-                    </td>
-                    <td className="p-3">
-                      <div className="space-y-1">
-                        <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
-                          u.status === 'active'
-                            ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                            : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
-                        }`}>
-                          {u.status === 'active' ? '● Hoạt động' : '○ Bị Khóa'}
-                        </span>
-                        {u.isWhitelisted && (
-                          <div className="text-[9px] text-amber-300 font-mono font-bold">🛡️ Whitelist</div>
                         )}
                       </div>
-                    </td>
-                    <td className="p-3 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        
-                        {/* Sửa thông tin Modal Button */}
-                        <button
-                          onClick={() => {
-                            setEditingUser(u);
-                            setEditUserModalOpen(true);
-                          }}
-                          title="Sửa thông tin tài khoản"
-                          className="p-1.5 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/30 text-[11px] transition-all cursor-pointer"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
 
-                        {/* Báo Cáo Hoạt Động & Chống Gian Lận Button */}
+                      {/* 3. Balance, Packages & Tasks (2 cols) */}
+                      <div className="xl:col-span-2 grid grid-cols-2 xl:grid-cols-1 gap-2 bg-slate-950/50 rounded-2xl p-3 border border-white/5">
+                        <div>
+                          <div className="text-[10px] text-slate-400">Số dư ví Xu</div>
+                          <div className="text-sm font-black text-amber-400 font-mono-numbers whitespace-nowrap">
+                            {effCoins.toLocaleString()} Xu
+                          </div>
+                          {(missionCoinsVal > 0 || crossCoinsVal > 0) && (
+                            <div className="text-[10px] text-slate-400 font-mono">
+                              NV: {missionCoinsVal.toLocaleString()} • Quà: {crossCoinsVal.toLocaleString()}
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className={`font-semibold whitespace-nowrap ${(u.completedTasksCount || 0) > 0 ? 'text-emerald-400' : 'text-slate-400'}`}>
+                            {(u.completedTasksCount || 0) > 0 ? `✓ ${u.completedTasksCount} NV` : 'Chưa làm NV'}
+                          </span>
+                          <span className={`font-bold whitespace-nowrap ${paidCount + grantedCount > 0 ? 'text-purple-300' : 'text-slate-500'}`}>
+                            {paidCount + grantedCount > 0 ? `${paidCount + grantedCount} Gói` : '0 Gói'}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* 4. Actions Bar (3 cols) */}
+                      <div className="xl:col-span-3 flex flex-wrap xl:justify-end items-center gap-1.5">
                         <button
                           onClick={() => setInspectedUser(u)}
-                          title="Xem Báo Cáo Hoạt Động (Ngày/Tuần/Tháng) & Đối Soát"
-                          className="px-2 py-1 rounded-lg bg-rose-600/30 hover:bg-rose-600 text-rose-200 text-[11px] font-bold border border-rose-500/40 transition-all flex items-center gap-1 cursor-pointer"
+                          title="Xem Báo Cáo Hoạt Động & Đối Soát"
+                          className="px-2.5 py-1.5 rounded-xl bg-rose-600/25 hover:bg-rose-600 text-rose-200 text-xs font-bold border border-rose-500/40 transition-all flex items-center gap-1 whitespace-nowrap cursor-pointer"
                         >
-                          <Activity className="w-3 h-3 text-rose-300" />
+                          <Activity className="w-3.5 h-3.5" />
                           <span>Báo Cáo</span>
                         </button>
 
-                        {/* Cấp Gói Button */}
                         <button
                           onClick={() => setInspectedUser(u)}
                           title="Cấp Gói Dịch Vụ Miễn Phí"
-                          className="px-2 py-1 rounded-lg bg-purple-600/30 hover:bg-purple-600 text-purple-200 text-[11px] font-bold border border-purple-500/30 transition-all flex items-center gap-1 cursor-pointer"
+                          className="px-2.5 py-1.5 rounded-xl bg-purple-600/30 hover:bg-purple-600 text-purple-100 text-xs font-bold border border-purple-500/40 transition-all flex items-center gap-1 whitespace-nowrap cursor-pointer"
                         >
-                          <Gift className="w-3 h-3" />
+                          <Gift className="w-3.5 h-3.5" />
                           <span>Cấp Gói</span>
                         </button>
 
-                        {/* Adjust Coins Button */}
                         <button
                           onClick={() => {
                             const amountStr = prompt(`Cộng / trừ Xu cho ${u.name} (VD: 50000 hoặc -10000):`);
@@ -3028,25 +3065,34 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                             }
                           }}
                           title="Cộng/Trừ Xu"
-                          className="p-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 text-[11px] cursor-pointer"
+                          className="p-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 text-amber-300 border border-amber-500/30 transition-all cursor-pointer"
                         >
                           <Coins className="w-3.5 h-3.5" />
                         </button>
 
-                        {/* Ban / Unban Toggle */}
+                        <button
+                          onClick={() => {
+                            setEditingUser(u);
+                            setEditUserModalOpen(true);
+                          }}
+                          title="Sửa thông tin tài khoản"
+                          className="p-2 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/35 text-indigo-300 border border-indigo-500/30 transition-all cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+
                         <button
                           onClick={() => adminToggleUserStatus(u.email || u.id)}
                           title={u.status === 'active' ? 'Khóa tài khoản' : 'Mở khóa'}
-                          className={`p-1.5 rounded-lg text-[11px] border transition-all cursor-pointer ${
+                          className={`p-2 rounded-xl border transition-all cursor-pointer ${
                             u.status === 'active'
-                              ? 'bg-rose-500/20 hover:bg-rose-500/30 text-rose-400 border-rose-500/30'
-                              : 'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 border-emerald-500/30'
+                              ? 'bg-rose-500/20 hover:bg-rose-500/35 text-rose-400 border-rose-500/30'
+                              : 'bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-400 border-emerald-500/30'
                           }`}
                         >
                           {u.status === 'active' ? <UserX className="w-3.5 h-3.5" /> : <UserCheck className="w-3.5 h-3.5" />}
                         </button>
 
-                        {/* Xóa tài khoản Button */}
                         <button
                           onClick={() => {
                             if (window.confirm(`Bạn có chắc chắn muốn xóa tài khoản ${u.name} (${u.email}) khỏi hệ thống?`)) {
@@ -3054,17 +3100,17 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                             }
                           }}
                           title="Xóa tài khoản khỏi hệ thống"
-                          className="p-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-400 border border-red-500/30 text-[11px] transition-all cursor-pointer"
+                          className="p-2 rounded-xl bg-red-500/20 hover:bg-red-500/35 text-red-400 border border-red-500/30 transition-all cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
@@ -3232,7 +3278,7 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                             className="flex items-center gap-2.5 cursor-pointer group"
                           >
                             <img 
-                              src={u.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=120&auto=format&fit=crop&q=80'} 
+                              src={(u.avatar && !u.avatar.includes('unsplash')) ? u.avatar : `https://ui-avatars.com/api/?name=${encodeURIComponent(u.name || u.email)}&background=DC2626&color=fff&bold=true`} 
                               alt={u.name} 
                               className="w-8 h-8 rounded-full border border-red-500/50 object-cover group-hover:ring-2 group-hover:ring-red-400 shrink-0" 
                             />
@@ -3251,7 +3297,7 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                         <td className="p-3 font-mono text-[11px] space-y-1">
                           <div className="flex items-center gap-1.5">
                             <span className="text-[10px] px-1 py-0.2 rounded bg-black/60 border border-rose-500/30 text-rose-400 font-bold">TT</span>
-                            <span className="text-white font-semibold">{u.tiktokConnected || '@chưa_kết_nối'}</span>
+                            <span className="text-white font-semibold">{(u.tiktokConnected && !u.tiktokConnected.includes('chưa_kết_nối') && u.tiktokConnected !== '@creator') ? u.tiktokConnected : 'Chưa liên kết'}</span>
                             {u.tiktokConnected && (
                               <span className="text-[10px] text-emerald-400 font-bold">({(u.tiktokFollowers || 0).toLocaleString()} flw)</span>
                             )}

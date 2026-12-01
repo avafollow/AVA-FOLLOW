@@ -566,26 +566,98 @@ export function generateWeeklyMissions(
 }
 
 /**
- * Phân bổ đồng đều danh sách nhiệm vụ công khai trên toàn hệ thống cho từng thành viên theo từng ngày.
- * Mỗi thành viên nhận thứ tự xoay vòng riêng dựa trên seed (ngày + mã thành viên), giúp các chiến dịch
- * được chia đều cho toàn bộ thành viên trong ngày thay vì dồn vào cùng 1 nhiệm vụ đầu tiên.
+ * Phân bổ đồng đều danh sách nhiệm vụ đa nền tảng (TikTok ↔ Facebook ↔ YouTube) trên toàn hệ thống cho từng thành viên theo từng ngày.
+ * - Lọc tuyệt đối mọi nhiệm vụ/kênh mà tài khoản đó ĐÃ từng làm trước đây (qua ngày mới KHÔNG phân bổ lại cho người đã làm, chỉ phân bổ phần còn thiếu cho người chưa làm & thành viên mới).
+ * - Trộn xen kẽ đều giữa TikTok / Facebook / YouTube theo seed (ngày + mã thành viên) để mọi thành viên đều nhận nhiệm vụ đồng đều giữa các nền tảng.
  */
-export function allocateTasksFairlyForMember<T extends { id: string; isBoosted?: boolean; isUrgent?: boolean }>(
+export function allocateTasksFairlyForMember<
+  T extends {
+    id: string;
+    platform?: string;
+    channelHandle?: string;
+    remainingSlots?: number;
+    status?: string;
+    isBoosted?: boolean;
+    isUrgent?: boolean;
+  }
+>(
   items: T[],
   memberKey: string,
-  dateKey: string = new Date().toISOString().split('T')[0]
+  dateKey: string = new Date().toISOString().split('T')[0],
+  options?: {
+    excludeTaskIds?: Set<string> | Record<string, any>;
+    excludeHandles?: Set<string>;
+  }
 ): T[] {
-  if (!items || items.length <= 1) return items;
+  if (!items || items.length === 0) return [];
+
+  const excludedMap = options?.excludeTaskIds;
+  const excludedHandles = options?.excludeHandles;
+
+  const eligible = items.filter((item) => {
+    if (!item || !item.id) return false;
+    if (item.status === 'completed' || item.status === 'ended') return false;
+    if (typeof item.remainingSlots === 'number' && item.remainingSlots <= 0) return false;
+
+    if (excludedMap) {
+      if (excludedMap instanceof Set ? excludedMap.has(item.id) : Boolean(excludedMap[item.id])) {
+        return false;
+      }
+    }
+    if (excludedHandles && item.channelHandle) {
+      const normHandle = item.channelHandle.toLowerCase().replace(/^@+/, '').trim();
+      if (normHandle && excludedHandles.has(normHandle)) return false;
+    }
+    return true;
+  });
+
+  if (eligible.length <= 1) return eligible;
+
   const seedStr = `${dateKey}__${(memberKey || 'guest').toLowerCase().trim()}`;
   let seed = 2166136261;
   for (let i = 0; i < seedStr.length; i++) {
     seed ^= seedStr.charCodeAt(i);
     seed = Math.imul(seed, 16777619);
   }
-  const boosted = items.filter(t => t.isBoosted || t.isUrgent);
-  const regular = items.filter(t => !t.isBoosted && !t.isUrgent);
-  const rotatedBoosted = boosted.length > 1 ? shuffleWithSeed(boosted, seed >>> 0) : boosted;
-  const rotatedRegular = regular.length > 1 ? shuffleWithSeed(regular, (seed ^ 0x9e3779b9) >>> 0) : regular;
-  return [...rotatedBoosted, ...rotatedRegular];
+
+  const interleaveBalancedPlatforms = (list: T[], salt: number): T[] => {
+    if (list.length <= 1) return list;
+    const byPlat: Record<'tiktok' | 'facebook' | 'youtube', T[]> = {
+      tiktok: [],
+      facebook: [],
+      youtube: []
+    };
+    list.forEach((item) => {
+      const p = ((item.platform || 'tiktok').toLowerCase()) as 'tiktok' | 'facebook' | 'youtube';
+      if (p === 'facebook') byPlat.facebook.push(item);
+      else if (p === 'youtube') byPlat.youtube.push(item);
+      else byPlat.tiktok.push(item);
+    });
+
+    const tt = shuffleWithSeed(byPlat.tiktok, (seed ^ salt ^ 0x11111111) >>> 0);
+    const fb = shuffleWithSeed(byPlat.facebook, (seed ^ salt ^ 0x22222222) >>> 0);
+    const yt = shuffleWithSeed(byPlat.youtube, (seed ^ salt ^ 0x33333333) >>> 0);
+
+    // Xoay thứ tự nền tảng khởi đầu theo thành viên để công bằng 100% giữa TikTok / Facebook / YouTube
+    const queues = [tt, fb, yt];
+    const startOffset = Math.abs(seed) % 3;
+    const rotatedQueues = [...queues.slice(startOffset), ...queues.slice(0, startOffset)];
+
+    const result: T[] = [];
+    const maxLen = Math.max(tt.length, fb.length, yt.length);
+    for (let i = 0; i < maxLen; i++) {
+      for (const q of rotatedQueues) {
+        if (i < q.length) result.push(q[i]);
+      }
+    }
+    return result;
+  };
+
+  const boosted = eligible.filter(t => t.isBoosted || t.isUrgent);
+  const regular = eligible.filter(t => !t.isBoosted && !t.isUrgent);
+  return [
+    ...interleaveBalancedPlatforms(boosted, 0x13579bdf),
+    ...interleaveBalancedPlatforms(regular, 0x9e3779b9)
+  ];
 }
 

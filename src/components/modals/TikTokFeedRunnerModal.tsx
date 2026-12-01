@@ -31,6 +31,7 @@ import {
 import { useTikTokApp } from '../../context/TikTokAppContext';
 import { TASK_ACTION_REWARDS, TikTokTaskItem, LivestreamTaskItem } from '../../types';
 import { INITIAL_CROSS_FOLLOW_ITEMS } from '../../data/crossFollowData';
+import { allocateTasksFairlyForMember } from '../../data/weeklyMissions';
 import {
   parseMediaUrl,
   getTikTokAvatar,
@@ -129,7 +130,8 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     openFraudAppealModal,
     openConnect,
     isChannelFollowed,
-    triggerImmediateFraudAlert
+    triggerImmediateFraudAlert,
+    autoActivatePlatformAccountForTask
   } = useTikTokApp();
 
   const [filterMode, setFilterMode] = useState<'all' | 'missions' | 'cross_follow' | 'community' | 'partner' | 'live'>('all');
@@ -146,6 +148,12 @@ export const TikTokFeedRunnerModal: React.FC = () => {
   const [syncingAction, setSyncingAction] = useState<string | null>(null);
   const [inModalAlert, setInModalAlert] = useState<{ message: string; sub?: string; icon?: string } | null>(null);
   const [resolvedMetaMap, setResolvedMetaMap] = useState<Record<string, ResolvedMediaChannelMeta>>({});
+  const [pinnedSessionItemId, setPinnedSessionItemId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!isFeedRunnerOpen) {
+      setPinnedSessionItemId(null);
+    }
+  }, [isFeedRunnerOpen]);
   // Trạng thái chờ xác minh (tích hợp Anti-Fraud Engine)
   const [pendingVerification, setPendingVerification] = useState<{
     action: 'follow' | 'like' | 'comment' | 'share';
@@ -423,21 +431,63 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       };
     });
 
-  const allRawFeedItems: UnifiedFeedItem[] = [
+  const paidBaseFeedItems: UnifiedFeedItem[] = [
     ...(customTestItem ? [customTestItem] : []),
     ...createdCampaignFeedItems,
     ...tasksFeedItems,
     ...liveTasksFeedItems
-  ].filter(i => {
-    if (userCompletedActions?.[i.id]) return false;
-    if (i.type === 'follow' && isChannelFollowed(i.channelHandle)) return false;
-    // Lọc nghiêm ngặt đúng chủ đề nền tảng (TikTok chỉ hiện TikTok, Facebook chỉ hiện Facebook, YouTube chỉ hiện YouTube)
-    if (feedRunnerPlatform && feedRunnerPlatform !== 'all' && !i.id.startsWith('test_top1_')) {
-      const itemPlat = i.platform || 'tiktok';
-      if (itemPlat !== feedRunnerPlatform) return false;
-    }
-    return true;
-  });
+  ];
+
+  // Nếu không có / quá ít chiến dịch mua gói -> Tự động lấy danh sách Follow Chéo bù vào để thành viên luôn có nhiệm vụ đa nền tảng
+  const crossFallbackFeedItems: UnifiedFeedItem[] = paidBaseFeedItems.length >= 3
+    ? []
+    : INITIAL_CROSS_FOLLOW_ITEMS.map(cf => {
+        const cfPlat = ((cf as any).platform || (cf.targetUrl?.toLowerCase().includes('youtube') ? 'youtube' : cf.targetUrl?.toLowerCase().includes('facebook') ? 'facebook' : 'tiktok')) as 'tiktok' | 'youtube' | 'facebook';
+        return {
+          id: cf.id,
+          kind: 'video' as const,
+          title: cf.title,
+          type: cf.type,
+          requiresWatch: cf.type === 'watch',
+          channelName: cf.channelName,
+          channelHandle: cf.channelHandle,
+          channelAvatar: cf.channelAvatar || getPlatformAvatar(cfPlat, cf.channelHandle),
+          targetUrl: cf.targetUrl,
+          rewardCoins: cf.rewardXu || 200,
+          videoUrl: parseMediaUrl(cf.targetUrl || '', cf.channelHandle).streamUrl,
+          sampleComments: [
+            'Ủng hộ kênh bạn nhé ❤️',
+            'Tương tác chéo uy tín 100%!',
+            'Đã tương tác đầy đủ cho kênh!'
+          ],
+          guide: 'Nhiệm vụ Follow chéo cộng đồng — Hoàn thành ngay để nhận Xu thưởng.',
+          campaignCategory: 'community' as const,
+          partnerName: 'Follow Chéo Cộng Đồng',
+          partnerBadge: '🤝 Follow Chéo',
+          totalSlots: cf.followersCount || 1000,
+          remainingSlots: Math.max(10, (cf.followersCount || 1000) - (cf.completedByUsersCount || 0)),
+          isUrgent: false,
+          isBoosted: false,
+          platform: cfPlat
+        };
+      });
+
+  const allRawFeedItems: UnifiedFeedItem[] = allocateTasksFairlyForMember(
+    [...paidBaseFeedItems, ...crossFallbackFeedItems].filter(i => {
+      const isPinned = pinnedSessionItemId && i.id === pinnedSessionItemId;
+      if (!isPinned && userCompletedActions?.[i.id]) return false;
+      if (!isPinned && i.type === 'follow' && isChannelFollowed(i.channelHandle)) return false;
+      // Lọc nghiêm ngặt đúng chủ đề nền tảng (TikTok chỉ hiện TikTok, Facebook chỉ hiện Facebook, YouTube chỉ hiện YouTube)
+      if (feedRunnerPlatform && feedRunnerPlatform !== 'all' && !i.id.startsWith('test_top1_')) {
+        const itemPlat = i.platform || 'tiktok';
+        if (itemPlat !== feedRunnerPlatform) return false;
+      }
+      return true;
+    }),
+    user?.email || user?.id || 'guest',
+    undefined,
+    { excludeTaskIds: pinnedSessionItemId ? undefined : userCompletedActions }
+  );
 
   // CHỈ HIỂN THỊ 100% CHIẾN DỊCH & NHIỆM VỤ THẬT ĐANG CHẠY (ĐỒNG BỘ 100% TỪ MỌI NỀN TẢNG)
   const allFeedDeduplicated = deduplicateAndSortFeed(allRawFeedItems);
@@ -749,6 +799,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
   useEffect(() => {
     if (isWatchRequired && timeLeft === 0 && currentItem && !currentClaimed.watch && (isLiveItem || currentItem.type === 'watch')) {
       if (currentItem.kind === 'video') {
+        setPinnedSessionItemId(currentItem.id);
         const reward = claimTaskAction(currentItem.id, 'watch');
         setSessionCoinsEarned(prev => prev + (reward || 200));
         setTaskClaimedMap(prev => ({
@@ -761,6 +812,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
         showToast('🎉 Đã xem đủ thời gian giữ chân 40s - 60s (+200 Xu vào ví)! Bạn có thể tiếp tục xem trọn vẹn video hoặc bấm nút để chuyển tiếp.');
       } else if (currentItem.kind === 'livestream') {
         // Nhận thưởng xem live stream thật (30s, 1p, 3p...)
+        setPinnedSessionItemId(currentItem.id);
         const reward = claimTaskAction(currentItem.id, 'watch');
         const liveCoins = reward || currentItem.rewardCoins || 400;
         setSessionCoinsEarned(prev => prev + liveCoins);
@@ -862,6 +914,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       return;
     }
 
+    setPinnedSessionItemId(null);
     if (currentIndex < combinedFeed.length - 1) {
       setCurrentIndex(prev => prev + 1);
     } else {
@@ -871,6 +924,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
   };
 
   const handlePrevItem = () => {
+    setPinnedSessionItemId(null);
     if (currentIndex > 0) {
       setCurrentIndex(prev => prev - 1);
     } else {
@@ -921,8 +975,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
 
     const platCheck = verifyPlatformAccountForTask(itemPlatform, user);
     if (!platCheck.canExecute) {
-      showToast(platCheck.reason || `⚠️ BẮT BUỘC KẾT NỐI ${itemPlatformDisplayName.toUpperCase()}: Vui lòng kết nối tài khoản chính chủ của bạn để nhận Xu!`);
-      openConnect();
+      autoActivatePlatformAccountForTask(itemPlatform);
       return;
     }
 
@@ -1020,8 +1073,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
 
     const platCheck = verifyPlatformAccountForTask(itemPlatform, user);
     if (!platCheck.canExecute) {
-      showToast(platCheck.reason || `⚠️ BẮT BUỘC KẾT NỐI ${itemPlatformDisplayName.toUpperCase()}: Vui lòng kết nối tài khoản chính chủ của bạn để nhận Xu!`);
-      openConnect();
+      autoActivatePlatformAccountForTask(itemPlatform);
       return;
     }
 
@@ -1243,6 +1295,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       const actionKey = pv.action as 'follow' | 'like' | 'comment' | 'share';
       const alreadyClaimed = taskClaimedMap[pv.itemId]?.[actionKey];
       if (!alreadyClaimed) {
+        setPinnedSessionItemId(pv.itemId);
         const reward = claimTaskAction(pv.itemId, actionKey);
         const earned = reward || res.coinsEarned || pv.coinsToEarn;
         setSessionCoinsEarned(prev => prev + earned);
@@ -1312,8 +1365,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
 
     const platCheck = verifyPlatformAccountForTask(itemPlatform, user);
     if (!platCheck.canExecute) {
-      showToast(platCheck.reason || `⚠️ BẮT BUỘC KẾT NỐI ${itemPlatformDisplayName.toUpperCase()}: Vui lòng kết nối tài khoản chính chủ của bạn để nhận Xu!`);
-      openConnect();
+      autoActivatePlatformAccountForTask(itemPlatform);
       return;
     }
 
@@ -1403,8 +1455,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
 
     const platCheck = verifyPlatformAccountForTask(itemPlatform, user);
     if (!platCheck.canExecute) {
-      showToast(platCheck.reason || `⚠️ BẮT BUỘC KẾT NỐI ${itemPlatformDisplayName.toUpperCase()}: Vui lòng kết nối tài khoản chính chủ của bạn để nhận Xu!`);
-      openConnect();
+      autoActivatePlatformAccountForTask(itemPlatform);
       return;
     }
 
@@ -1758,6 +1809,36 @@ export const TikTokFeedRunnerModal: React.FC = () => {
             </button>
             <span className="ml-auto px-2 py-0.5 rounded-full bg-black/50 text-slate-400 text-[9px] shrink-0">
               {currentIndex + 1}/{combinedFeed.length}
+            </span>
+          </div>
+
+          {/* Row 3: Thanh hiển thị đúng tài khoản nền tảng đang kích hoạt & ví nhận Xu */}
+          <div className="flex items-center justify-between gap-2 px-2.5 py-1 rounded-xl bg-black/70 border border-white/10 text-[10px] font-mono">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className={`px-1.5 py-0.5 rounded font-bold shrink-0 ${
+                itemPlatform === 'youtube' ? 'bg-red-500/25 text-red-300' : itemPlatform === 'facebook' ? 'bg-blue-500/25 text-blue-300' : 'bg-rose-500/25 text-rose-300'
+              }`}>
+                {itemPlatformDisplayName}
+              </span>
+              {isItemAccountConnected ? (
+                <span className="text-emerald-300 font-semibold truncate">
+                  ✓ {itemPerformerAccount}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    autoActivatePlatformAccountForTask(itemPlatform);
+                  }}
+                  className="text-amber-300 font-bold underline cursor-pointer truncate"
+                >
+                  ⚠️ Kết nối {itemPlatformDisplayName} ngay
+                </button>
+              )}
+            </div>
+            <span className="text-cyan-300 truncate max-w-[140px]" title={`Cộng Xu vào tài khoản ${user.email || 'hiện tại'}`}>
+              Ví: {user.email || 'Chưa đăng nhập'}
             </span>
           </div>
         </div>

@@ -844,8 +844,9 @@ export async function fetchAllProfilesFromSupabase(): Promise<{ success: boolean
         .limit(200);
       if (!dbErr && dbUsers && Array.isArray(dbUsers)) {
         for (const u of dbUsers) {
-          const email = (u.email || '').toLowerCase();
-          if (email && !seenEmails.has(email)) {
+          const email = (u.email || '').toLowerCase().trim();
+          const name = (u.name || '').trim();
+          if (email && email.includes('@') && name && !seenEmails.has(email)) {
             seenEmails.add(email);
             profiles.push(u);
           }
@@ -905,6 +906,82 @@ export async function resetAllMissionStatsOnSupabase(): Promise<void> {
       })
       .neq('email', '');
   } catch (_) {}
+}
+
+/**
+ * 15b. HARD RESET TOÀN BỘ TÀI KHOẢN HIỆN TẠI VỀ 0 XU TRÊN SUPABASE (CHỈ TÀI KHOẢN ĐĂNG KÝ MỚI SAU NÀY MỚI ĐƯỢC CỘNG XU)
+ */
+export async function resetAllAccountsToZeroOnSupabase(): Promise<{ success: boolean }> {
+  try {
+    const nowIso = new Date().toISOString();
+    // 1. Xóa dòng rác không có email nếu có
+    try {
+      await supabaseAdmin.from('user_profiles').delete().or('email.is.null,email.eq.');
+    } catch {}
+
+    // 2. Đưa toàn bộ số dư Xu & Affiliate về 0 cho tất cả tài khoản hiện có trong Postgres
+    await supabaseAdmin
+      .from('user_profiles')
+      .update({
+        avalive_coins: 0,
+        mission_coins: 0,
+        cross_follow_coins: 0,
+        affiliate_balance_vnd: 0,
+        updated_at: nowIso
+      })
+      .neq('email', '');
+
+    // 3. Đưa toàn bộ file JSON profile trong Storage về 0 Xu và khóa flag đã nhận thưởng cũ (isNewUserBonusClaimed: true)
+    try {
+      const { data: fileList } = await supabaseAdmin.storage
+        .from('ava_data_sync')
+        .list('profiles', { limit: 200 });
+      if (Array.isArray(fileList) && fileList.length > 0) {
+        const jsonFiles = fileList.filter(f => f.name && f.name.endsWith('.json')).slice(0, 100);
+        await Promise.allSettled(
+          jsonFiles.map(async (f) => {
+            const { data: fileData } = await supabaseAdmin.storage
+              .from('ava_data_sync')
+              .download(`profiles/${f.name}`);
+            if (!fileData) return;
+            const parsed = JSON.parse(await fileData.text());
+            if (!parsed || !parsed.email) return;
+            const resetProfile = {
+              ...parsed,
+              avaliveCoins: 0,
+              missionCoins: 0,
+              crossFollowCoins: 0,
+              coinsValueVND: '0đ',
+              tokenBalance: 0,
+              affiliateBalanceVND: 0,
+              affiliateTotalEarnedVND: 0,
+              totalEarnedCoins: 0,
+              grantedCoinsTotal: 0,
+              grantedPackagesTotal: 0,
+              purchasedPackagesCount: 0,
+              completedTasksCount: 0,
+              dailyTasksCompleted: 0,
+              firstTaskCompleted: false,
+              isNewUserBonusClaimed: true,
+              legacyResetAt: nowIso,
+              myOrders: []
+            };
+            await supabaseAdmin.storage
+              .from('ava_data_sync')
+              .upload(`profiles/${f.name}`, JSON.stringify(resetProfile), {
+                contentType: 'application/json',
+                upsert: true
+              });
+          })
+        );
+      }
+    } catch {}
+
+    return { success: true };
+  } catch (err: any) {
+    console.warn('Reset toàn bộ tài khoản về 0 trên Supabase:', err?.message);
+    return { success: false };
+  }
 }
 
 /**

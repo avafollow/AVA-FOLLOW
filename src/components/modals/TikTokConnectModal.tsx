@@ -97,9 +97,14 @@ export const TikTokConnectModal: React.FC = () => {
     (cleanTikTok
       ? getTikTokAvatar(cleanTikTok)
       : `https://ui-avatars.com/api/?name=${encodeURIComponent(user.name || 'TT')}&background=010101&color=fff&bold=true`);
+  const fbNumModal = (user.facebookProfileUrl || '').match(/facebook\.com\/(\d{6,})(?:\/|\?|#|$)/i) || (user.facebookProfileUrl || '').match(/[?&]id=(\d{6,})/i);
+  const isGoogleLeakedModal = Boolean(user.facebookAvatar && (user.facebookAvatar.includes('googleusercontent.com') || user.facebookAvatar.includes('ggpht.com')));
   const currentFbAvatar =
-    user.facebookAvatar ||
-    `https://ui-avatars.com/api/?name=${encodeURIComponent(cleanFb || user.name || 'FB')}&background=1877F2&color=fff&bold=true`;
+    (!isGoogleLeakedModal && user.facebookAvatar)
+      ? user.facebookAvatar
+      : (fbNumModal?.[1]
+          ? `https://graph.facebook.com/${fbNumModal[1]}/picture?type=large&width=400&height=400`
+          : `https://ui-avatars.com/api/?name=${encodeURIComponent(cleanFb || user.name || 'FB')}&background=1877F2&color=fff&bold=true`);
   const currentYtAvatar =
     user.youtubeAvatar ||
     `https://ui-avatars.com/api/?name=${encodeURIComponent(cleanYt || user.name || 'YT')}&background=FF0000&color=fff&bold=true`;
@@ -555,6 +560,7 @@ export const TikTokConnectModal: React.FC = () => {
                         : currentYtAvatar
                   }
                   alt="Channel Avatar"
+                  referrerPolicy="no-referrer"
                   onError={(e) => {
                     const bg = activeTab === 'facebook' ? '1877F2' : activeTab === 'youtube' ? 'FF0000' : '010101';
                     (e.currentTarget as HTMLImageElement).src = `https://ui-avatars.com/api/?name=${encodeURIComponent(
@@ -665,11 +671,15 @@ export const TikTokConnectModal: React.FC = () => {
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
                     <Users className="w-3.5 h-3.5 text-cyan-400" />
-                    <span>Tài Khoản Đã Liên Kết ({currentPlatformAccounts.length})</span>
+                    <span>Tài Khoản Đã Liên Kết ({currentPlatformAccounts.length}/2 tối đa)</span>
                   </span>
                   <button
                     type="button"
                     onClick={() => {
+                      if (currentPlatformAccounts.length >= 2 && user.email !== 'quocthiencr90@gmail.com') {
+                        setErrorBanner({ message: '🚫 Mỗi thiết bị / địa chỉ IP chỉ được liên kết tối đa 2 tài khoản cho mỗi nền tảng (TikTok, Facebook, YouTube) để chống hack Xu!' });
+                        return;
+                      }
                       setIsEditing(true);
                       setInputVal('');
                       setErrorBanner(null);
@@ -686,6 +696,9 @@ export const TikTokConnectModal: React.FC = () => {
                     const active = isAccountActive(acc.handle);
                     const bgHex = activeTab === 'facebook' ? '1877F2' : activeTab === 'youtube' ? 'FF0000' : '010101';
                     const fallbackAva = `https://ui-avatars.com/api/?name=${encodeURIComponent((acc.displayName || acc.handle || 'AV').replace(/^@/, ''))}&background=${bgHex}&color=fff&bold=true`;
+                    const accAva = (activeTab === 'facebook' && acc.avatar && (acc.avatar.includes('googleusercontent.com') || acc.avatar.includes('ggpht.com')))
+                      ? currentFbAvatar
+                      : (acc.avatar || fallbackAva);
                     return (
                       <div
                         key={`${activeTab}_${acc.handle}`}
@@ -696,8 +709,9 @@ export const TikTokConnectModal: React.FC = () => {
                         }`}
                       >
                         <img
-                          src={acc.avatar || fallbackAva}
+                          src={accAva}
                           alt={acc.displayName || acc.handle}
+                          referrerPolicy="no-referrer"
                           onError={(e) => {
                             (e.currentTarget as HTMLImageElement).src = fallbackAva;
                           }}

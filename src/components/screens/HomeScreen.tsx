@@ -230,9 +230,17 @@ export const HomeScreen: React.FC<{
                   : 'bg-blue-950/30 border-blue-500/40 hover:border-blue-400'
               }`}
             >
-              {isFbConnected ? (
+              {isFbConnected ? (() => {
+                const fbNumHome = (user.facebookProfileUrl || '').match(/facebook\.com\/(\d{6,})(?:\/|\?|#|$)/i) || (user.facebookProfileUrl || '').match(/[?&]id=(\d{6,})/i);
+                const isGoogleAv = Boolean(user.facebookAvatar && (user.facebookAvatar.includes('googleusercontent.com') || user.facebookAvatar.includes('ggpht.com')));
+                const safeFbSrc = (!isGoogleAv && user.facebookAvatar)
+                  ? user.facebookAvatar
+                  : (fbNumHome?.[1]
+                      ? `https://graph.facebook.com/${fbNumHome[1]}/picture?type=large&width=400&height=400`
+                      : `https://ui-avatars.com/api/?name=${encodeURIComponent(user.facebookName || user.facebookConnected || 'FB')}&background=1877F2&color=fff&bold=true`);
+                return (
                 <img
-                  src={user.facebookAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.facebookName || user.facebookConnected || 'FB')}&background=1877F2&color=fff&bold=true`}
+                  src={safeFbSrc}
                   alt="Facebook"
                   referrerPolicy="no-referrer"
                   onError={(e) => {
@@ -240,7 +248,8 @@ export const HomeScreen: React.FC<{
                   }}
                   className="w-9 h-9 rounded-xl object-cover border border-blue-400/50 shrink-0"
                 />
-              ) : (
+                );
+              })() : (
                 <div className="w-9 h-9 rounded-xl bg-[#1877F2] flex items-center justify-center text-white shrink-0 text-sm font-black">
                   f
                 </div>

@@ -173,15 +173,23 @@ export async function fetchRealFacebookProfile(inputUrlOrHandle: string, customF
   }
 
   const profileUrl = inputUrlOrHandle.startsWith('http') ? inputUrlOrHandle : `https://www.facebook.com/${cleanFb}`;
-  let displayName = cleanFb.replace(/[._]/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
-  let avatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName)}&background=1877F2&color=fff&bold=true`;
+  const numericIdMatch =
+    profileUrl.match(/facebook\.com\/(\d{6,})(?:\/|\?|#|$)/i) ||
+    profileUrl.match(/[?&]id=(\d{6,})/i);
+  const directNumericId = numericIdMatch?.[1] || (/^\d{6,}$/.test(cleanFb) ? cleanFb : '');
+  let displayName = directNumericId ? `Facebook User` : cleanFb.replace(/[._]/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  let avatar = directNumericId
+    ? `https://graph.facebook.com/${directNumericId}/picture?type=large&width=400&height=400`
+    : `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName)}&background=1877F2&color=fff&bold=true`;
   let followers = customFollowers !== undefined && customFollowers > 0 ? customFollowers : 0;
 
   try {
     const meta = await resolveRealMediaChannelMeta(profileUrl);
     if (meta) {
       if (meta.channelName && meta.channelName !== 'Fanpage Facebook') displayName = meta.channelName;
-      if (meta.channelAvatar) avatar = meta.channelAvatar;
+      if (meta.channelAvatar && !meta.channelAvatar.includes('googleusercontent.com')) {
+        avatar = meta.channelAvatar;
+      }
       if (meta.followerCount && meta.followerCount > 0 && (!customFollowers || customFollowers <= 0)) {
         followers = meta.followerCount;
       }
@@ -288,11 +296,25 @@ export async function syncAllPlatformsRealtime(user: UserProfileWallet): Promise
   }
 
   if (user.facebookConnected) {
+    const fbTarget = user.facebookProfileUrl || user.facebookConnected;
     promises.push(
-      fetchRealFacebookProfile(user.facebookConnected).then(fb => {
-        updates.facebookName = fb.name;
-        updates.facebookAvatar = fb.avatar;
-        updates.facebookFollowers = fb.followers;
+      fetchRealFacebookProfile(fbTarget).then(fb => {
+        const hasRealExistingFbAvatar = Boolean(
+          user.facebookAvatar &&
+          !user.facebookAvatar.includes('ui-avatars.com') &&
+          !user.facebookAvatar.includes('googleusercontent.com') &&
+          !user.facebookAvatar.includes('ggpht.com')
+        );
+        const isNewFbAvatarFallback = fb.avatar.includes('ui-avatars.com');
+        if (fb.name && fb.name !== 'Facebook User') {
+          updates.facebookName = fb.name;
+        }
+        if (!isNewFbAvatarFallback || !hasRealExistingFbAvatar) {
+          updates.facebookAvatar = fb.avatar;
+        }
+        if (fb.followers > 0) {
+          updates.facebookFollowers = fb.followers;
+        }
         updates.facebookBio = fb.bio;
         updates.facebookLastSyncedAt = fb.syncedAt;
         updates.isFacebookVerified = true;

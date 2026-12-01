@@ -112,15 +112,15 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">
                 <h4 className="text-xs sm:text-sm font-black text-white font-display uppercase tracking-wide">
-                  Ô Thưởng Người Mới &amp; Giới Thiệu (50K)
+                  Ô Thưởng Người Mới (+50K) &amp; Giới Thiệu (+20K)
                 </h4>
                 <FeatureGuideTooltip
-                  title="Ô Thưởng Người Mới, Giới Thiệu (+50.000 Xu) & Follow Chéo (Chỉ Mua Gói — Không Rút Tiền)"
-                  description="Ô này chứa: (1) Quà chào mừng người mới +50.000 Xu (tặng 1 lần), (2) Thưởng giới thiệu +50.000 Xu/người (cộng sau khi người mới hoàn thành ít nhất 1 nhiệm vụ), và (3) Xu đi Follow chéo. Tách riêng 100% với Ô Nhiệm Vụ!"
+                  title="Ô Thưởng Người Mới (+50.000 Xu), Giới Thiệu (+20.000 Xu) & Follow Chéo (Chỉ Mua Gói — Không Rút Tiền)"
+                  description="Ô này chứa: (1) Quà chào mừng người mới +50.000 Xu (tối đa 1 lần/thiết bị), (2) Thưởng giới thiệu +20.000 Xu/người (cộng sau khi người mới kết nối MXH thật & hoàn thành 1 nhiệm vụ), và (3) Xu đi Follow chéo. Tách riêng 100% với Ô Nhiệm Vụ!"
                   steps={[
-                    'Toàn bộ 50.000 Xu người mới và 50.000 Xu giới thiệu CHỈ nằm tại ô thưởng này — tuyệt đối KHÔNG rớt vào Ô Nhiệm Vụ và KHÔNG rút thành tiền mặt.',
+                    'Toàn bộ 50.000 Xu người mới và 20.000 Xu giới thiệu CHỈ nằm tại ô thưởng này — tuyệt đối KHÔNG rớt vào Ô Nhiệm Vụ và KHÔNG rút thành tiền mặt.',
                     'Chỉ được dùng để nâng cấp / mua gói chạy dịch vụ Follow, Thả Tim, Like, View cho kênh của bạn.',
-                    'Người giới thiệu chỉ nhận +50.000 Xu khi người mới được giới thiệu đã hoàn thành ít nhất 1 nhiệm vụ thật.'
+                    'Người giới thiệu chỉ nhận +20.000 Xu khi người mới kết nối tài khoản MXH thật, hoàn thành 1 nhiệm vụ và không trùng thiết bị/IP.'
                   ]}
                   tips="Muốn rút tiền mặt (min 500.000đ), hãy tự đi làm Nhiệm Vụ chính thức để tích lũy vào Ví Xu Làm Nhiệm Vụ."
                   badge="CHỈ NÂNG CẤP MUA GÓI"

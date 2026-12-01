@@ -170,7 +170,12 @@ import {
   isUserNextTasksLocked,
   triggerCascadingTaskLockout,
   clearCascadingTaskLockout,
-  TaskLockoutStatus
+  TaskLockoutStatus,
+  checkAndRegisterDevicePlatformAccount,
+  canDeviceClaimWelcomeBonus,
+  markDeviceWelcomeBonusClaimed,
+  isSelfReferralOrDeviceAbuse,
+  registerSponsorDeviceIdentity
 } from '../services/antiFraudEngine';
 
 interface TaskActionDetails {
@@ -676,8 +681,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
         const effFb = userConn?.facebookConnected !== undefined ? userConn.facebookConnected : (parsed.facebookConnected || '');
         const effFbFollowers = userConn?.facebookFollowers !== undefined ? userConn.facebookFollowers : (parsed.facebookFollowers || 0);
-        const effFbAvatar = userConn?.facebookAvatar || (effFb ? `https://ui-avatars.com/api/?name=${encodeURIComponent(effFb)}&background=1877F2&color=fff&bold=true` : (parsed.facebookAvatar || ''));
         const effFbUrl = userConn?.facebookProfileUrl || parsed.facebookProfileUrl || (effFb ? (effFb.startsWith('http') ? effFb : `https://facebook.com/${effFb}`) : '');
+        const fbNumericMatchInit = effFbUrl.match(/facebook\.com\/(\d{6,})(?:\/|\?|#|$)/i) || effFbUrl.match(/[?&]id=(\d{6,})/i);
+        const rawFbAvInit = userConn?.facebookAvatar || parsed.facebookAvatar || '';
+        const cleanFbAvInit = (rawFbAvInit && !rawFbAvInit.includes('googleusercontent.com') && !rawFbAvInit.includes('ggpht.com')) ? rawFbAvInit : '';
+        const effFbAvatar = cleanFbAvInit || (fbNumericMatchInit?.[1] ? `https://graph.facebook.com/${fbNumericMatchInit[1]}/picture?type=large&width=400&height=400` : (effFb ? `https://ui-avatars.com/api/?name=${encodeURIComponent(effFb)}&background=1877F2&color=fff&bold=true` : ''));
 
         const savedYt = (typeof window !== 'undefined' ? localStorage.getItem('ava_youtube_connected') : null);
         const savedYtTitle = (typeof window !== 'undefined' ? localStorage.getItem('ava_youtube_title') : null);
@@ -757,8 +765,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
         const effFb = userConn?.facebookConnected || '';
         const effFbFollowers = userConn?.facebookFollowers || 0;
-        const effFbAvatar = userConn?.facebookAvatar || (effFb ? `https://ui-avatars.com/api/?name=${encodeURIComponent(effFb)}&background=1877F2&color=fff&bold=true` : '');
         const effFbUrl = userConn?.facebookProfileUrl || (effFb ? (effFb.startsWith('http') ? effFb : `https://facebook.com/${effFb}`) : '');
+        const fbNumericMatchGuest = effFbUrl.match(/facebook\.com\/(\d{6,})(?:\/|\?|#|$)/i) || effFbUrl.match(/[?&]id=(\d{6,})/i);
+        const rawFbAvGuest = userConn?.facebookAvatar || '';
+        const cleanFbAvGuest = (rawFbAvGuest && !rawFbAvGuest.includes('googleusercontent.com') && !rawFbAvGuest.includes('ggpht.com')) ? rawFbAvGuest : '';
+        const effFbAvatar = cleanFbAvGuest || (fbNumericMatchGuest?.[1] ? `https://graph.facebook.com/${fbNumericMatchGuest[1]}/picture?type=large&width=400&height=400` : (effFb ? `https://ui-avatars.com/api/?name=${encodeURIComponent(effFb)}&background=1877F2&color=fff&bold=true` : ''));
 
         const effYt = userConn?.youtubeConnected || '';
         const effYtTitle = userConn?.youtubeChannelTitle || (typeof window !== 'undefined' ? localStorage.getItem('ava_youtube_title') : '') || effYt;
@@ -1448,10 +1459,12 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const cleanUEmail = (u.email || u.id).toLowerCase().trim();
         const refId = `ref_${cleanUEmail.replace(/[^a-z0-9]/g, '_')}`;
         const tasksDone = u.completedTasksCount || 0;
-        const isDone = tasksDone >= 1 || Boolean(u.firstTaskCompleted);
+        const hasConnectedSocial = Boolean(u.tiktokConnected || u.facebookConnected || u.youtubeConnected);
+        const isDone = (tasksDone >= 1 || Boolean(u.firstTaskCompleted)) && hasConnectedSocial;
+        const selfRefCheck = isSelfReferralOrDeviceAbuse(cleanUEmail, affiliateData.refCode || user.email, clientIp);
         const existing = existingMap.get(refId);
 
-        if (isDone && !rewardedIds.includes(refId) && !(existing?.isClaimed && existing?.bonusCoins === 50000)) {
+        if (isDone && !selfRefCheck.blocked && !rewardedIds.includes(refId) && !(existing?.isClaimed && existing?.bonusCoins === REFERRAL_BONUS_COINS)) {
           rewardedIds.push(refId);
           newlyEarnedCrossBonus += REFERRAL_BONUS_COINS;
           newlyActivatedNames.push(u.name || cleanUEmail);
@@ -1468,15 +1481,17 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           facebookHandle: u.facebookConnected || existing?.facebookHandle || '',
           youtubeHandle: u.youtubeConnected || existing?.youtubeHandle || '',
           completedTasksCount: tasksDone,
-          hasCompletedTask: isDone,
+          hasCompletedTask: isDone && !selfRefCheck.blocked,
           taskCompletedType: isDone
-            ? (existing?.taskCompletedType && !existing.taskCompletedType.includes('Chờ') ? existing.taskCompletedType : `Đã hoàn thành ${tasksDone || 1} nhiệm vụ thật`)
-            : 'Chưa làm nhiệm vụ (Cần làm ít nhất 1 nhiệm vụ)',
-          status: isDone
-            ? '✅ Đã làm nhiệm vụ • Đã cộng +50.000 Xu vào Ô Thưởng Mua Gói'
-            : '⚠️ Đã tham gia — Chưa làm nhiệm vụ (Chờ làm 1 nhiệm vụ)',
-          bonusCoins: REFERRAL_BONUS_COINS,
-          isClaimed: isDone,
+            ? (selfRefCheck.blocked ? '🚫 Bị chặn tự giới thiệu cùng thiết bị/IP' : (existing?.taskCompletedType && !existing.taskCompletedType.includes('Chờ') ? existing.taskCompletedType : `Đã nối MXH & hoàn thành ${tasksDone || 1} nhiệm vụ`))
+            : 'Chưa nối MXH & làm 1 nhiệm vụ',
+          status: selfRefCheck.blocked
+            ? '🚫 Từ chối thưởng ref (Cùng thiết bị / IP)'
+            : isDone
+              ? `✅ Đã nối MXH & làm 1 NV • Đã cộng +${REFERRAL_BONUS_COINS.toLocaleString()} Xu vào Ô Thưởng Mua Gói`
+              : '⚠️ Đã tham gia — Chờ kết nối MXH & làm 1 nhiệm vụ',
+          bonusCoins: selfRefCheck.blocked ? 0 : REFERRAL_BONUS_COINS,
+          isClaimed: isDone && !selfRefCheck.blocked,
           packageSpentVND: existing?.packageSpentVND || '0đ',
           earnedVND: existing?.earnedVND || '0đ'
         };
@@ -1527,13 +1542,13 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const nextCross = curCross + newlyEarnedCrossBonus;
         const nextTotal = curMission + nextCross;
         const bonusTx: TransactionRecord = {
-          id: `tx_ref_50k_${Date.now()}`,
+          id: `tx_ref_20k_${Date.now()}`,
           type: 'earn',
-          title: `Thưởng giới thiệu thành viên mới (${newlyActivatedNames.join(', ')}) đã hoàn thành nhiệm vụ đầu tiên (+${newlyEarnedCrossBonus.toLocaleString()} Xu vào Ô Thưởng Mua Gói — Chỉ mua gói, không rút tiền)`,
+          title: `Thưởng giới thiệu thành viên mới (${newlyActivatedNames.join(', ')}) đã kết nối MXH & hoàn thành nhiệm vụ đầu tiên (+${newlyEarnedCrossBonus.toLocaleString()} Xu vào Ô Thưởng Mua Gói — Chỉ mua gói, không rút tiền)`,
           amount: `+${newlyEarnedCrossBonus.toLocaleString()} Xu (Ô Thưởng Mua Gói)`,
           isPositive: true,
           date: 'Vừa xong',
-          method: 'Thưởng Giới Thiệu 50K',
+          method: 'Thưởng Giới Thiệu 20K',
           status: 'success'
         };
         const updated = {
@@ -2378,11 +2393,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               const tx: TransactionRecord = {
                 id: `tx_ref_rt_${Date.now()}`,
                 type: 'earn',
-                title: `Thưởng giới thiệu F1 (${f1Name || f1Email}) vừa hoàn thành nhiệm vụ 1 (+50.000 Xu vào Ô Thưởng Mua Gói — Chỉ mua gói, không rút tiền)`,
-                amount: '+50.000 Xu (Ô Thưởng Mua Gói)',
+                title: `Thưởng giới thiệu F1 (${f1Name || f1Email}) vừa kết nối MXH & hoàn thành nhiệm vụ 1 (+${REFERRAL_BONUS_COINS.toLocaleString()} Xu vào Ô Thưởng Mua Gói — Chỉ mua gói, không rút tiền)`,
+                amount: `+${REFERRAL_BONUS_COINS.toLocaleString()} Xu (Ô Thưởng Mua Gói)`,
                 isPositive: true,
                 date: 'Vừa xong',
-                method: 'Thưởng Giới Thiệu 50K',
+                method: 'Thưởng Giới Thiệu 20K',
                 status: 'success'
               };
               const updated = {
@@ -2405,8 +2420,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                       completedTasksCount: Math.max(1, r.completedTasksCount || 1),
                       isClaimed: true,
                       bonusCoins: REFERRAL_BONUS_COINS,
-                      taskCompletedType: taskLabel || 'Đã hoàn thành nhiệm vụ đầu tiên',
-                      status: '✅ Đã làm nhiệm vụ • Đã cộng +50.000 Xu vào Ô Thưởng Mua Gói'
+                      taskCompletedType: taskLabel || 'Đã nối MXH & hoàn thành 1 nhiệm vụ',
+                      status: `✅ Đã nối MXH & làm 1 NV • Đã cộng +${REFERRAL_BONUS_COINS.toLocaleString()} Xu vào Ô Thưởng Mua Gói`
                     }
                   : r
               );
@@ -2421,7 +2436,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                 referralsList: updatedList
               };
             });
-            showToast(`🎁 Thành viên bạn giới thiệu (${f1Name || f1Email}) vừa hoàn thành nhiệm vụ đầu tiên -> Cộng ngay +50.000 Xu vào Ô Thưởng Mua Gói!`);
+            showToast(`🎁 Thành viên bạn giới thiệu (${f1Name || f1Email}) vừa kết nối MXH & hoàn thành nhiệm vụ 1 -> Cộng ngay +${REFERRAL_BONUS_COINS.toLocaleString()} Xu vào Ô Thưởng Mua Gói!`);
           }
         }
       } else if (msg.type === 'FORCE_FULL_SYNC') {
@@ -4548,15 +4563,33 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       // 1. LƯU THÔNG TIN KẾT NỐI TRƯỚC KHI GỌI loginWithGoogle() để loginWithGoogle nạp sẵn dữ liệu mới (tránh ghi đè rỗng!)
       if (provider === 'facebook' || cachedLinkingPlatform === 'facebook') {
-        const rawFbName = (meta.full_name || meta.name || meta.user_name || '').trim();
+        const identitiesArr = Array.isArray(session.user?.identities) ? session.user.identities : [];
+        const fbIdentity = identitiesArr.find((i: any) => i?.provider === 'facebook');
+        const fbIdData = fbIdentity?.identity_data || {};
+        const fbNumericId = String(
+          fbIdentity?.id ||
+          fbIdData.provider_id ||
+          fbIdData.sub ||
+          (provider === 'facebook' ? (meta.provider_id || meta.sub || '') : '')
+        ).replace(/[^0-9]/g, '');
+        const rawFbName = (fbIdData.full_name || fbIdData.name || meta.full_name || meta.name || meta.user_name || '').trim();
         const fbName = rawFbName || (rawSessionEmail ? rawSessionEmail.split('@')[0] : '');
         // Không bao giờ chấp nhận nick ảo/demo hoặc không có tên thật từ Meta
         if (!fbName || !validateRealAccountName(fbName).isValid) {
           showToast('⚠️ Không thể xác minh tài khoản Facebook thật từ phiên đăng nhập này! Vui lòng đăng nhập đúng tài khoản Facebook thật đang sử dụng.');
           return;
         }
-        const fbAvatar = meta.avatar_url || meta.picture || (fbSub ? `https://graph.facebook.com/${fbSub}/picture?type=large` : '');
-        const fbUrl = fbSub ? `https://www.facebook.com/${fbSub}` : `https://www.facebook.com/${encodeURIComponent(fbName)}`;
+        const fbCapCheck = checkAndRegisterDevicePlatformAccount('facebook', fbNumericId || fbName, clientIp, 2);
+        if (!fbCapCheck.allowed && bindEmail !== 'quocthiencr90@gmail.com') {
+          showToast(fbCapCheck.reason || '🚫 Mỗi IP/thiết bị chỉ được kết nối tối đa 2 tài khoản Facebook!');
+          return;
+        }
+        const rawIdentityAvatar = fbIdData.avatar_url || fbIdData.picture || (provider === 'facebook' ? (meta.avatar_url || meta.picture) : '') || '';
+        const isGooglePhoto = rawIdentityAvatar.includes('googleusercontent.com') || rawIdentityAvatar.includes('ggpht.com');
+        const fbAvatar = (!isGooglePhoto && rawIdentityAvatar)
+          ? rawIdentityAvatar
+          : (fbNumericId ? `https://graph.facebook.com/${fbNumericId}/picture?type=large&width=400&height=400` : '');
+        const fbUrl = fbNumericId ? `https://www.facebook.com/${fbNumericId}` : `https://www.facebook.com/${encodeURIComponent(fbName)}`;
 
         try {
           localStorage.setItem('ava_facebook_connected', fbName);
@@ -4578,9 +4611,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         loginWithGoogle(bindEmail, true);
 
         setUser(prev => {
-          const shouldGrant50k = !prev.isNewUserBonusClaimed && !isWelcomeBonusEverClaimed(bindEmail, fbName) && !isLegacyResetAccount(bindEmail);
+          const shouldGrant50k = !prev.isNewUserBonusClaimed && !isWelcomeBonusEverClaimed(bindEmail, fbName) && !isLegacyResetAccount(bindEmail) && canDeviceClaimWelcomeBonus(bindEmail, clientIp);
           if (shouldGrant50k) {
             recordPermanentBinding(bindEmail, fbName, true, false, prev.referredBy);
+            markDeviceWelcomeBonusClaimed(bindEmail, clientIp);
           }
           const addBonus = shouldGrant50k ? 50000 : 0;
           const curCross = prev.crossFollowCoins ?? 0;
@@ -4629,21 +4663,38 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         // Gọi Meta Graph API thật lấy ảnh HD + Tên thật + Số bạn bè/follower thật nếu có provider_token
         const fbToken = session.provider_token || localStorage.getItem('ava_facebook_oauth_token') || '';
         if (fbToken) {
-          fetch(`https://graph.facebook.com/v19.0/me?fields=id,name,email,picture.type(large)&access_token=${encodeURIComponent(fbToken)}`)
+          fetch(`https://graph.facebook.com/v19.0/me?fields=id,name,email,picture.type(large).width(400).height(400)&access_token=${encodeURIComponent(fbToken)}`)
             .then(r => (r.ok ? r.json() : null))
             .then(me => {
               if (me && me.id && me.name) {
-                const realAvatar = me.picture?.data?.url || `https://graph.facebook.com/${me.id}/picture?type=large`;
+                const realAvatar = me.picture?.data?.url || `https://graph.facebook.com/${me.id}/picture?type=large&width=400&height=400`;
                 const realUrl = `https://www.facebook.com/${me.id}`;
                 setUser(curr => {
+                  const updatedFbList = upsertLinkedAccount(curr.facebookAccounts, {
+                    handle: me.name,
+                    displayName: me.name,
+                    avatar: realAvatar,
+                    profileUrl: realUrl,
+                    followers: curr.facebookFollowers || 0,
+                    linkedAt: new Date().toISOString(),
+                    accountType: 'personal'
+                  });
+                  saveConnectionsForUser(bindEmail, {
+                    facebookConnected: me.name,
+                    facebookName: me.name,
+                    facebookProfileUrl: realUrl,
+                    facebookAvatar: realAvatar,
+                    isFacebookVerified: true,
+                    facebookAccounts: updatedFbList
+                  });
                   const upgraded: UserProfileWallet = {
                     ...curr,
-                    name: me.name,
-                    avatar: realAvatar || curr.avatar,
+                    name: curr.isAdmin ? curr.name : me.name,
                     facebookName: me.name,
                     facebookConnected: me.name,
                     facebookAvatar: realAvatar || curr.facebookAvatar,
                     facebookProfileUrl: realUrl,
+                    facebookAccounts: updatedFbList,
                     isFacebookVerified: true,
                     facebookLastSyncedAt: new Date().toISOString()
                   };
@@ -5008,15 +5059,22 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const realProfileUrl = meta.channelUrl || `https://www.tiktok.com/@${realClean}`;
       const targetEmail = (isAuthenticated && user.email) ? user.email : `${realClean.toLowerCase()}@tiktok.avafollow.vn`;
 
+      const ttCapCheck = checkAndRegisterDevicePlatformAccount('tiktok', realHandle, clientIp, 2);
+      if (!ttCapCheck.allowed && targetEmail !== 'quocthiencr90@gmail.com') {
+        showToast(ttCapCheck.reason || '🚫 Mỗi IP/thiết bị chỉ được kết nối tối đa 2 tài khoản TikTok!');
+        return;
+      }
+
       if (!isAuthenticated) {
         loginWithGoogle(targetEmail, true);
       }
 
       // Cập nhật atomic (không gọi connectTikTok đọc closure cũ!)
       setUser(prev => {
-        const shouldGrant50k = !prev.isNewUserBonusClaimed && !isWelcomeBonusEverClaimed(targetEmail, realHandle) && !isLegacyResetAccount(targetEmail);
+        const shouldGrant50k = !prev.isNewUserBonusClaimed && !isWelcomeBonusEverClaimed(targetEmail, realHandle) && !isLegacyResetAccount(targetEmail) && canDeviceClaimWelcomeBonus(targetEmail, clientIp);
         if (shouldGrant50k) {
           recordPermanentBinding(targetEmail, realHandle, true, false, prev.referredBy);
+          markDeviceWelcomeBonusClaimed(targetEmail, clientIp);
         }
         const addBonus = shouldGrant50k ? 50000 : 0;
         const curCross = prev.crossFollowCoins ?? 0;
@@ -5091,14 +5149,21 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             ? user.email
             : (silentFb.email || `fb_${silentFb.userId}@facebook.avafollow.vn`);
 
+          const fbCapSilent = checkAndRegisterDevicePlatformAccount('facebook', silentFb.userId || silentFb.name!, clientIp, 2);
+          if (!fbCapSilent.allowed && targetEmail !== 'quocthiencr90@gmail.com') {
+            showToast(fbCapSilent.reason || '🚫 Mỗi IP/thiết bị chỉ được kết nối tối đa 2 tài khoản Facebook!');
+            return;
+          }
+
           if (!isAuthenticated) {
             loginWithGoogle(targetEmail, true);
           }
 
           setUser(prev => {
-            const shouldGrant50k = !prev.isNewUserBonusClaimed && !isWelcomeBonusEverClaimed(targetEmail, silentFb.name!) && !isLegacyResetAccount(targetEmail);
+            const shouldGrant50k = !prev.isNewUserBonusClaimed && !isWelcomeBonusEverClaimed(targetEmail, silentFb.name!) && !isLegacyResetAccount(targetEmail) && canDeviceClaimWelcomeBonus(targetEmail, clientIp);
             if (shouldGrant50k) {
               recordPermanentBinding(targetEmail, silentFb.name!, true, false, prev.referredBy);
+              markDeviceWelcomeBonusClaimed(targetEmail, clientIp);
             }
             const addBonus = shouldGrant50k ? 50000 : 0;
             const curCross = prev.crossFollowCoins ?? 0;
@@ -5204,14 +5269,21 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const realFbUrl = fbMeta.channelUrl || probeFbUrl;
       const targetEmail = (isAuthenticated && user.email) ? user.email : `${cleanFb.replace(/[^a-zA-Z0-9._-]/g, '_')}@facebook.avafollow.vn`;
 
+      const fbCapCheck = checkAndRegisterDevicePlatformAccount('facebook', cleanFb, clientIp, 2);
+      if (!fbCapCheck.allowed && targetEmail !== 'quocthiencr90@gmail.com') {
+        showToast(fbCapCheck.reason || '🚫 Mỗi IP/thiết bị chỉ được kết nối tối đa 2 tài khoản Facebook!');
+        return;
+      }
+
       if (!isAuthenticated) {
         loginWithGoogle(targetEmail, true);
       }
 
       setUser(prev => {
-        const shouldGrant50k = !prev.isNewUserBonusClaimed && !isWelcomeBonusEverClaimed(targetEmail, realFbName) && !isLegacyResetAccount(targetEmail);
+        const shouldGrant50k = !prev.isNewUserBonusClaimed && !isWelcomeBonusEverClaimed(targetEmail, realFbName) && !isLegacyResetAccount(targetEmail) && canDeviceClaimWelcomeBonus(targetEmail, clientIp);
         if (shouldGrant50k) {
           recordPermanentBinding(targetEmail, realFbName, true, false, prev.referredBy);
+          markDeviceWelcomeBonusClaimed(targetEmail, clientIp);
         }
         const addBonus = shouldGrant50k ? 50000 : 0;
         const curCross = prev.crossFollowCoins ?? 0;
@@ -5330,6 +5402,12 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const ytUrl = ytMeta.channelUrl || probeYtUrl;
       const targetEmail = (isAuthenticated && user.email) ? user.email : `${cleanYt}@gmail.com`;
 
+      const ytCapCheck = checkAndRegisterDevicePlatformAccount('youtube', targetYt, clientIp, 2);
+      if (!ytCapCheck.allowed && targetEmail !== 'quocthiencr90@gmail.com') {
+        showToast(ytCapCheck.reason || '🚫 Mỗi IP/thiết bị chỉ được kết nối tối đa 2 kênh YouTube!');
+        return;
+      }
+
       try { localStorage.removeItem(`ava_require_reconnect_${targetEmail.toLowerCase().trim()}`); } catch {}
 
       if (!isAuthenticated) {
@@ -5337,9 +5415,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
 
       setUser(prev => {
-        const shouldGrant50k = !prev.isNewUserBonusClaimed && !isWelcomeBonusEverClaimed(targetEmail, targetYt) && !isLegacyResetAccount(targetEmail);
+        const shouldGrant50k = !prev.isNewUserBonusClaimed && !isWelcomeBonusEverClaimed(targetEmail, targetYt) && !isLegacyResetAccount(targetEmail) && canDeviceClaimWelcomeBonus(targetEmail, clientIp);
         if (shouldGrant50k) {
           recordPermanentBinding(targetEmail, targetYt, true, false, prev.referredBy);
+          markDeviceWelcomeBonusClaimed(targetEmail, clientIp);
         }
         const addBonus = shouldGrant50k ? 50000 : 0;
         const curCross = prev.crossFollowCoins ?? 0;
@@ -5411,15 +5490,22 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       currentIpGmails = savedGmails ? JSON.parse(savedGmails) : [];
     } catch {}
 
-    if (!isAdmin && !bypassIpLimit && !currentIpGmails.includes(targetEmail)) {
-      if (currentIpGmails.length >= MAX_GMAIL_ACCOUNTS_PER_IP) {
-        showToast(`⚠️ Địa chỉ IP (${clientIp}) đã đạt giới hạn tối đa ${MAX_GMAIL_ACCOUNTS_PER_IP} tài khoản Gmail theo chính sách bảo mật! Vui lòng sử dụng tài khoản đã tạo.`);
+    if (!isAdmin && !bypassIpLimit) {
+      const gmailCap = checkAndRegisterDevicePlatformAccount('gmail', targetEmail, clientIp, MAX_GMAIL_ACCOUNTS_PER_IP);
+      if (!gmailCap.allowed) {
+        showToast(gmailCap.reason || `⚠️ Thiết bị / IP (${clientIp}) đã đạt giới hạn tối đa ${MAX_GMAIL_ACCOUNTS_PER_IP} tài khoản Gmail theo chính sách chống hack Xu!`);
         return;
       }
-      currentIpGmails.push(targetEmail);
-      try {
-        localStorage.setItem(ipGmailListKey, JSON.stringify(currentIpGmails));
-      } catch {}
+      if (!currentIpGmails.includes(targetEmail)) {
+        if (currentIpGmails.length >= MAX_GMAIL_ACCOUNTS_PER_IP) {
+          showToast(`⚠️ Địa chỉ IP (${clientIp}) đã đạt giới hạn tối đa ${MAX_GMAIL_ACCOUNTS_PER_IP} tài khoản Gmail theo chính sách bảo mật! Vui lòng sử dụng tài khoản đã tạo.`);
+          return;
+        }
+        currentIpGmails.push(targetEmail);
+        try {
+          localStorage.setItem(ipGmailListKey, JSON.stringify(currentIpGmails));
+        } catch {}
+      }
     }
 
     // Tra cứu trong danh sách adminUsers để lấy đúng số dư và quyền đã cấp
@@ -5433,7 +5519,13 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const effectiveReferredBy = matchedAdminUser?.referredBy || safeCookieSponsor;
     const isBrandNewReferredSignup = !matchedAdminUser && Boolean(effectiveReferredBy);
 
-    const isBrandNewRegistration = !matchedAdminUser && !isLegacyResetAccount(targetEmail) && !isWelcomeBonusEverClaimed(targetEmail, '');
+    // Đăng ký dấu vết thiết bị của tài khoản để chặn tự giới thiệu / tạo nick ảo cùng máy
+    registerSponsorDeviceIdentity(myPrefixUpper, targetEmail, clientIp);
+
+    const isBrandNewRegistration = !matchedAdminUser && !isLegacyResetAccount(targetEmail) && !isWelcomeBonusEverClaimed(targetEmail, '') && canDeviceClaimWelcomeBonus(targetEmail, clientIp);
+    if (isBrandNewRegistration) {
+      markDeviceWelcomeBonusClaimed(targetEmail, clientIp);
+    }
     const curMissionInit = matchedAdminUser?.missionCoins ?? 0;
     const curCrossInit = matchedAdminUser?.crossFollowCoins ?? (isBrandNewRegistration ? 50000 : 0);
     const nextCoins = curMissionInit + curCrossInit;
@@ -5614,7 +5706,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         refCode: effectiveReferredBy,
         actorName: updatedUser.name,
         actorEmail: targetEmail,
-        note: `Thành viên mới ${updatedUser.name} (${targetEmail}) đã tham gia qua link giới thiệu ?ref=${effectiveReferredBy} — Trạng thái: Chờ làm ít nhất 1 nhiệm vụ để cộng +50.000 Xu cho người giới thiệu`
+        note: `Thành viên mới ${updatedUser.name} (${targetEmail}) đã tham gia qua link giới thiệu ?ref=${effectiveReferredBy} — Trạng thái: Chờ kết nối tài khoản MXH & làm ít nhất 1 nhiệm vụ để cộng +${REFERRAL_BONUS_COINS.toLocaleString()} Xu cho người giới thiệu`
       });
       broadcastRealtimeEvent('REFERRAL_USER_JOINED', {
         sponsorRef: effectiveReferredBy,
@@ -5655,27 +5747,38 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       currentIpGmails = savedGmails ? JSON.parse(savedGmails) : [];
     } catch {}
 
-    if (!isAdmin && !currentIpGmails.includes(cleanEmail)) {
-      if (currentIpGmails.length >= MAX_GMAIL_ACCOUNTS_PER_IP) {
-        showToast(`⚠️ Địa chỉ IP (${clientIp}) đã đạt giới hạn tối đa ${MAX_GMAIL_ACCOUNTS_PER_IP} tài khoản Gmail theo chính sách bảo mật! Vui lòng sử dụng tài khoản đã đăng ký.`);
+    if (!isAdmin) {
+      const gmailCap = checkAndRegisterDevicePlatformAccount('gmail', cleanEmail, clientIp, MAX_GMAIL_ACCOUNTS_PER_IP);
+      if (!gmailCap.allowed) {
+        showToast(gmailCap.reason || `⚠️ Thiết bị / IP (${clientIp}) đã đạt giới hạn tối đa ${MAX_GMAIL_ACCOUNTS_PER_IP} tài khoản Gmail theo chính sách chống hack Xu!`);
         return;
       }
-      currentIpGmails.push(cleanEmail);
-      try {
-        localStorage.setItem(ipGmailListKey, JSON.stringify(currentIpGmails));
-      } catch {}
+      if (!currentIpGmails.includes(cleanEmail)) {
+        if (currentIpGmails.length >= MAX_GMAIL_ACCOUNTS_PER_IP) {
+          showToast(`⚠️ Địa chỉ IP (${clientIp}) đã đạt giới hạn tối đa ${MAX_GMAIL_ACCOUNTS_PER_IP} tài khoản Gmail theo chính sách bảo mật! Vui lòng sử dụng tài khoản đã đăng ký.`);
+          return;
+        }
+        currentIpGmails.push(cleanEmail);
+        try {
+          localStorage.setItem(ipGmailListKey, JSON.stringify(currentIpGmails));
+        } catch {}
+      }
     }
 
     const matchedAdminUser = adminUsers.find(
       u => (u.email && u.email.toLowerCase().trim() === cleanEmail) || (u.id && u.id.toLowerCase().trim() === cleanEmail)
     );
 
-    const isBrandNewEmailReg = !matchedAdminUser && !isLegacyResetAccount(cleanEmail) && !isWelcomeBonusEverClaimed(cleanEmail, formattedHandle || '');
-    const bonusWelcome = isBrandNewEmailReg ? 50000 : 0; // Chỉ tài khoản ĐĂNG KÝ MỚI mới được +50.000 Xu chào mừng
+    const myRefPrefixEmail = cleanEmail.split('@')[0].toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    registerSponsorDeviceIdentity(myRefPrefixEmail, cleanEmail, clientIp);
+
+    const isBrandNewEmailReg = !matchedAdminUser && !isLegacyResetAccount(cleanEmail) && !isWelcomeBonusEverClaimed(cleanEmail, formattedHandle || '') && canDeviceClaimWelcomeBonus(cleanEmail, clientIp);
+    const bonusWelcome = isBrandNewEmailReg ? 50000 : 0; // Chỉ tài khoản ĐĂNG KÝ MỚI (lần đầu trên thiết bị) mới được +50.000 Xu chào mừng
     const curMissionEmail = matchedAdminUser?.missionCoins ?? 0;
     const curCrossEmail = matchedAdminUser?.crossFollowCoins ?? bonusWelcome;
     if (isBrandNewEmailReg) {
       recordPermanentBinding(cleanEmail, formattedHandle || cleanEmail, true, false, activeRefSponsor);
+      markDeviceWelcomeBonusClaimed(cleanEmail, clientIp);
     }
     const baseCoins = curMissionEmail + curCrossEmail;
     const nextRank = matchedAdminUser?.rankLevel || (isAdmin ? 'Khởi Nghiệp Cấp 2' : 'Đồng');
@@ -6985,13 +7088,17 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return updatedUser;
     });
 
-    if (isFirstTaskComp && user.referredBy) {
+    const userEmailSafe = user.email || '';
+    const hasSocialForComplete = Boolean(user.tiktokConnected || user.facebookConnected || user.youtubeConnected);
+    const selfRefCheckComplete = isSelfReferralOrDeviceAbuse(userEmailSafe, user.referredBy, clientIp);
+    if (isFirstTaskComp && user.referredBy && hasSocialForComplete && !selfRefCheckComplete.blocked && !isAffiliateSponsorPaid(userEmailSafe, user.tiktokConnected || user.facebookConnected || user.youtubeConnected || '')) {
+      recordPermanentBinding(userEmailSafe, user.tiktokConnected || userEmailSafe, true, true, user.referredBy);
       creditReferrerCrossFollowBonusOnSupabase(user.referredBy, REFERRAL_BONUS_COINS);
       broadcastRealtimeEvent('REFERRAL_TASK_ACTIVATED', {
         sponsorRef: user.referredBy,
         f1Email: user.email,
         f1Name: user.name,
-        taskLabel: `Đã hoàn thành nhiệm vụ 1 (${task.title})`
+        taskLabel: `Đã kết nối MXH & hoàn thành nhiệm vụ 1 (${task.title})`
       });
     }
 
@@ -7238,13 +7345,17 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     advanceDeliveryProgress(taskId, 1);
 
-    if (isFirstLiveComp && user.referredBy) {
+    const userEmailLive = user.email || '';
+    const hasSocialForLive = Boolean(user.tiktokConnected || user.facebookConnected || user.youtubeConnected);
+    const selfRefCheckLive = isSelfReferralOrDeviceAbuse(userEmailLive, user.referredBy, clientIp);
+    if (isFirstLiveComp && user.referredBy && hasSocialForLive && !selfRefCheckLive.blocked && !isAffiliateSponsorPaid(userEmailLive, user.tiktokConnected || user.facebookConnected || user.youtubeConnected || '')) {
+      recordPermanentBinding(userEmailLive, user.tiktokConnected || userEmailLive, true, true, user.referredBy);
       creditReferrerCrossFollowBonusOnSupabase(user.referredBy, REFERRAL_BONUS_COINS);
       broadcastRealtimeEvent('REFERRAL_TASK_ACTIVATED', {
         sponsorRef: user.referredBy,
         f1Email: user.email,
         f1Name: user.name,
-        taskLabel: `Đã xem Livestream 1 (${live.channelHandle})`
+        taskLabel: `Đã kết nối MXH & xem Livestream 1 (${live.channelHandle})`
       });
     }
 
@@ -7483,9 +7594,12 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return u;
       });
 
-      // Nếu đây là nhiệm vụ đầu tiên và người dùng có người giới thiệu -> Tự động cộng +50.000 Xu vào Ô Thưởng Mua Gói (crossFollowCoins) cho người giới thiệu!
-      // Lưu ý: CHỈ cộng sau khi người mới hoàn thành ít nhất 1 nhiệm vụ & CHỈ cộng vào Ô Thưởng Mua Gói (KHÔNG cộng vào Ví Nhiệm Vụ rút tiền!)
-      if (isFirstTask && user.referredBy) {
+      // Nếu đây là nhiệm vụ đầu tiên, đã nối MXH thật và không phải tự giới thiệu cùng thiết bị/IP -> Cộng +20.000 Xu vào Ô Thưởng Mua Gói cho người giới thiệu!
+      const userEmailAct = user.email || '';
+      const hasSocialForAction = Boolean(user.tiktokConnected || user.facebookConnected || user.youtubeConnected);
+      const selfRefAction = isSelfReferralOrDeviceAbuse(userEmailAct, user.referredBy, clientIp);
+      if (isFirstTask && user.referredBy && hasSocialForAction && !selfRefAction.blocked && !isAffiliateSponsorPaid(userEmailAct, user.tiktokConnected || user.facebookConnected || user.youtubeConnected || '')) {
+        recordPermanentBinding(userEmailAct, user.tiktokConnected || userEmailAct, true, true, user.referredBy);
         const sponsorRef = user.referredBy.toLowerCase().trim();
         const sponsorPrefix = sponsorRef.split('@')[0].toLowerCase();
         copy = copy.map(u => {
@@ -7514,7 +7628,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           return u;
         });
 
-        // Cộng trực tiếp +50.000 Xu vào cross_follow_coins của người giới thiệu trên Supabase Cloud
+        // Cộng trực tiếp +20.000 Xu vào cross_follow_coins của người giới thiệu trên Supabase Cloud
         creditReferrerCrossFollowBonusOnSupabase(user.referredBy, REFERRAL_BONUS_COINS);
 
         // Phát sự kiện realtime cho người giới thiệu nếu đang online
@@ -7522,7 +7636,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           sponsorRef: user.referredBy,
           f1Email: user.email,
           f1Name: user.name,
-          taskLabel: `Đã hoàn thành nhiệm vụ 1 (${label})`
+          taskLabel: `Đã kết nối MXH & hoàn thành nhiệm vụ 1 (${label})`
         });
 
         // Ghi sổ cái Supabase cho người bảo trợ
@@ -7532,8 +7646,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           tokenAmount: 0,
           tokenBalanceAfter: 0,
           vndEquivalent: REFERRAL_BONUS_COINS,
-          note: `Thưởng giới thiệu (+50.000 Xu vào Ô Thưởng Mua Gói — Không rút tiền) khi thành viên F1 (${user.name} - ${user.tiktokConnected || user.email}) hoàn thành nhiệm vụ 1`
+          note: `Thưởng giới thiệu (+${REFERRAL_BONUS_COINS.toLocaleString()} Xu vào Ô Thưởng Mua Gói — Không rút tiền) khi thành viên F1 (${user.name} - ${user.tiktokConnected || user.email}) kết nối MXH & hoàn thành nhiệm vụ 1`
         });
+      } else if (isFirstTask && user.referredBy && selfRefAction.blocked) {
+        showToast(selfRefAction.reason || '🚫 Phát hiện tài khoản giới thiệu cùng IP/thiết bị — không cộng Xu giới thiệu!');
       }
 
       try {
@@ -7570,7 +7686,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                     isClaimed: true,
                     bonusCoins: REFERRAL_BONUS_COINS,
                     taskCompletedType: `Đã hoàn thành nhiệm vụ 1 (${label})`,
-                    status: '✅ Đã làm nhiệm vụ • Đã cộng +50.000 Xu vào Ô Thưởng Mua Gói'
+                    status: `✅ Đã nối MXH & làm 1 NV • Đã cộng +${REFERRAL_BONUS_COINS.toLocaleString()} Xu vào Ô Thưởng Mua Gói`
                   };
                 }
                 return r;
@@ -7590,7 +7706,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                       completedTasksCount: 1,
                       hasCompletedTask: true,
                       taskCompletedType: `Đã hoàn thành nhiệm vụ 1 (${label})`,
-                      status: '✅ Đã làm nhiệm vụ • Đã cộng +50.000 Xu vào Ô Thưởng Mua Gói',
+                      status: `✅ Đã nối MXH & làm 1 NV • Đã cộng +${REFERRAL_BONUS_COINS.toLocaleString()} Xu vào Ô Thưởng Mua Gói`,
                       bonusCoins: REFERRAL_BONUS_COINS,
                       isClaimed: true,
                       packageSpentVND: '0đ',
@@ -8661,17 +8777,27 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     showToast(`Đã quy đổi ${tokenAmount} Token thành ${coinsToAdd.toLocaleString()} Xu theo giá thị trường!`);
   };
 
-  // Connect TikTok (Lưu danh sách tài khoản liên kết & hiển thị số liệu thật)
+  // Connect TikTok (Giới hạn chặt tối đa 2 tài khoản TikTok / IP & thiết bị chống hack Xu)
   const connectTikTok = (handle: string, followers?: number, avatarUrl?: string, nickname?: string) => {
     const cleanHandle = handle.startsWith('@') ? handle : `@${handle}`;
     const userEmail = (user.email || '').toLowerCase().trim();
+    const ttPairCheck = verifyTikTokGmailPair(userEmail, cleanHandle);
+    if (!ttPairCheck.valid && !user.isAdmin && userEmail !== 'quocthiencr90@gmail.com') {
+      showToast(ttPairCheck.reason || '🚫 Tài khoản TikTok này đã liên kết Gmail khác hoặc Gmail này đã cố định TikTok khác!');
+      return;
+    }
+    const ttCapCheck = checkAndRegisterDevicePlatformAccount('tiktok', cleanHandle, clientIp, MAX_TIKTOK_ACCOUNTS_PER_IP);
+    if (!ttCapCheck.allowed && !user.isAdmin && userEmail !== 'quocthiencr90@gmail.com') {
+      showToast(ttCapCheck.reason || `🚫 Mỗi IP/thiết bị chỉ được kết nối tối đa ${MAX_TIKTOK_ACCOUNTS_PER_IP} tài khoản TikTok!`);
+      return;
+    }
     try { if (userEmail) localStorage.removeItem(`ava_require_reconnect_${userEmail}`); } catch {}
 
-    // Lưu kênh vào danh sách thiết bị mà không chặn hay khóa người dùng kết nối 1 chạm
+    // Lưu kênh vào danh sách thiết bị (tối đa 2 tài khoản/IP)
     const currentList = ipAccountsMap[clientIp] || [];
     const isAlreadyConnectedOnIp = currentList.map(h => h.toLowerCase()).includes(cleanHandle.toLowerCase());
     if (!isAlreadyConnectedOnIp) {
-      const updatedList = [...currentList, cleanHandle];
+      const updatedList = [...currentList, cleanHandle].slice(0, MAX_TIKTOK_ACCOUNTS_PER_IP);
       saveIpAccounts({ ...ipAccountsMap, [clientIp]: updatedList });
     }
 
@@ -8684,11 +8810,12 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     let addedWelcomeBonus = 0;
     let newTransactions = [...user.transactions];
 
-    // Kiểm tra xem Email hoặc tài khoản này đã từng nhận thưởng chào mừng 50.000 Xu chưa (CHỈ TẶNG 1 LẦN DUY NHẤT cho cả TikTok / Facebook / YouTube!)
+    // Kiểm tra xem Email / thiết bị / kênh này đã từng nhận thưởng chào mừng 50.000 Xu chưa (CHỈ TẶNG 1 LẦN DUY NHẤT / thiết bị)
     const isBonusEverClaimed = isWelcomeBonusEverClaimed(userEmail, cleanHandle);
 
-    if (!user.isNewUserBonusClaimed && !isBonusEverClaimed && !isLegacyResetAccount(userEmail)) {
+    if (!user.isNewUserBonusClaimed && !isBonusEverClaimed && !isLegacyResetAccount(userEmail) && canDeviceClaimWelcomeBonus(userEmail, clientIp)) {
       addedWelcomeBonus = 50000;
+      markDeviceWelcomeBonusClaimed(userEmail, clientIp);
       const welcomeTx: TransactionRecord = {
         id: `tx_welcome_${Date.now()}`,
         type: 'earn',
@@ -8928,7 +9055,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     showToast('Đã ngắt kết nối tài khoản TikTok.');
   };
 
-  // Connect Facebook (Trang cá nhân, Fanpage, Hội nhóm — Kết nối 1 chạm không chặn rào cản)
+  // Connect Facebook (Giới hạn chặt tối đa 2 tài khoản Facebook / IP & thiết bị chống hack Xu)
   const connectFacebook = (urlOrHandle: string, fbType: 'personal' | 'fanpage' | 'group' = 'personal', followers?: number, avatarUrl?: string) => {
     const clean = urlOrHandle.trim()
       .replace(/^https?:\/\/(www\.|m\.)?facebook\.com\//i, '')
@@ -8936,7 +9063,17 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       .replace(/\/$/, '');
     const userEmail = (user.email || '').toLowerCase();
 
-    // Lưu danh sách tài khoản Facebook trên thiết bị không chặn giới hạn
+    const fbPairCheck = verifyFacebookGmailPair(userEmail, clean);
+    if (!fbPairCheck.valid && !user.isAdmin && userEmail !== 'quocthiencr90@gmail.com') {
+      showToast(fbPairCheck.reason || '🚫 Tài khoản Facebook này đã liên kết Gmail khác!');
+      return;
+    }
+    const fbCapCheck = checkAndRegisterDevicePlatformAccount('facebook', clean, clientIp, MAX_FACEBOOK_ACCOUNTS_PER_IP);
+    if (!fbCapCheck.allowed && !user.isAdmin && userEmail !== 'quocthiencr90@gmail.com') {
+      showToast(fbCapCheck.reason || `🚫 Mỗi IP/thiết bị chỉ được kết nối tối đa ${MAX_FACEBOOK_ACCOUNTS_PER_IP} tài khoản Facebook!`);
+      return;
+    }
+
     const ipFbKey = `ava_ip_fb_${clientIp}`;
     let ipFbList: string[] = [];
     try {
@@ -8945,7 +9082,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     } catch {}
 
     if (!ipFbList.map(f => f.toLowerCase()).includes(clean.toLowerCase())) {
-      ipFbList.push(clean.toLowerCase());
+      ipFbList = [...ipFbList, clean.toLowerCase()].slice(0, MAX_FACEBOOK_ACCOUNTS_PER_IP);
       try {
         localStorage.setItem(ipFbKey, JSON.stringify(ipFbList));
       } catch {}
@@ -8953,11 +9090,12 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     lockFacebookGmailBinding(userEmail, clean, clientIp);
 
-    // Thưởng chào mừng 50.000 Xu (= 50.000đ) đúng 1 LẦN DUY NHẤT -> CHỈ cộng vào Ví Xu Follow Chéo (mua gói kéo follow, KHÔNG rút tiền)
+    // Thưởng chào mừng 50.000 Xu (= 50.000đ) đúng 1 LẦN DUY NHẤT / thiết bị -> CHỈ cộng vào Ví Xu Follow Chéo
     let addedFbWelcome = 0;
     let nextFbTxs = [...user.transactions];
-    if (!user.isNewUserBonusClaimed && !isWelcomeBonusEverClaimed(userEmail, clean) && !isLegacyResetAccount(userEmail)) {
+    if (!user.isNewUserBonusClaimed && !isWelcomeBonusEverClaimed(userEmail, clean) && !isLegacyResetAccount(userEmail) && canDeviceClaimWelcomeBonus(userEmail, clientIp)) {
       addedFbWelcome = 50000;
+      markDeviceWelcomeBonusClaimed(userEmail, clientIp);
       recordPermanentBinding(userEmail, clean, true, false, user.referredBy);
       nextFbTxs = [
         {
@@ -8980,8 +9118,13 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const nextMissionFb = curMissionFb;
     const nextTotalFbCoins = nextMissionFb + nextCrossFb;
 
-    const finalFbAvatar = avatarUrl || user.facebookAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(clean)}&background=1877F2&color=fff&bold=true`;
+    const rawExistingFbAv = (user.facebookAvatar && !user.facebookAvatar.includes('googleusercontent.com') && !user.facebookAvatar.includes('ggpht.com')) ? user.facebookAvatar : '';
     const finalFbUrl = urlOrHandle.startsWith('http') ? urlOrHandle : `https://facebook.com/${clean}`;
+    const fbNumConnectMatch = finalFbUrl.match(/facebook\.com\/(\d{6,})(?:\/|\?|#|$)/i) || finalFbUrl.match(/[?&]id=(\d{6,})/i);
+    const graphFbAv = fbNumConnectMatch?.[1] ? `https://graph.facebook.com/${fbNumConnectMatch[1]}/picture?type=large&width=400&height=400` : '';
+    const finalFbAvatar = (avatarUrl && !avatarUrl.includes('googleusercontent.com'))
+      ? avatarUrl
+      : (rawExistingFbAv || graphFbAv || `https://ui-avatars.com/api/?name=${encodeURIComponent(clean)}&background=1877F2&color=fff&bold=true`);
     const resolvedFbName = clean.replace(/[._]/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
     const nextFbAccounts = upsertLinkedAccount(user.facebookAccounts, {
       handle: clean,
@@ -9091,28 +9234,31 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
     });
 
-    fetchRealFacebookProfile(clean).then(synced => {
-      if (synced && synced.name) {
+    fetchRealFacebookProfile(finalFbUrl).then(synced => {
+      if (synced && (synced.name || synced.avatar)) {
         setUser(curr => {
+          const curHasRealFb = Boolean(curr.facebookAvatar && !curr.facebookAvatar.includes('ui-avatars.com') && !curr.facebookAvatar.includes('googleusercontent.com'));
+          const nextFbAvatarResolved = (!synced.avatar.includes('ui-avatars.com') || !curHasRealFb) ? synced.avatar : curr.facebookAvatar!;
+          const resolvedTitle = (synced.name && synced.name !== 'Facebook User') ? synced.name : (curr.facebookName || clean);
           const enrichedFbAccounts = upsertLinkedAccount(curr.facebookAccounts, {
             handle: clean,
-            displayName: synced.name,
-            avatar: synced.avatar || curr.facebookAvatar || '',
+            displayName: resolvedTitle,
+            avatar: nextFbAvatarResolved,
             profileUrl: finalFbUrl,
             followers: (synced.followers > 0 ? synced.followers : curr.facebookFollowers) || 0,
             linkedAt: new Date().toISOString(),
             accountType: fbType
           });
           saveConnectionsForUser(userEmail, {
-            facebookName: synced.name,
-            facebookAvatar: synced.avatar || curr.facebookAvatar,
+            facebookName: resolvedTitle,
+            facebookAvatar: nextFbAvatarResolved,
             facebookFollowers: synced.followers > 0 ? synced.followers : curr.facebookFollowers,
             facebookAccounts: enrichedFbAccounts
           });
           const nextFbReal: UserProfileWallet = {
             ...curr,
-            facebookName: synced.name,
-            facebookAvatar: synced.avatar || curr.facebookAvatar,
+            facebookName: resolvedTitle,
+            facebookAvatar: nextFbAvatarResolved,
             facebookFollowers: synced.followers > 0 ? synced.followers : curr.facebookFollowers,
             facebookBio: synced.bio || curr.facebookBio,
             facebookAccounts: enrichedFbAccounts,
@@ -9193,7 +9339,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     showToast('Đã ngắt kết nối tài khoản Facebook.');
   };
 
-  // Connect YouTube (Kênh YouTube — Kết nối 1 chạm không chặn rào cản)
+  // Connect YouTube (Giới hạn chặt tối đa 2 kênh YouTube / IP & thiết bị chống hack Xu)
   const connectYoutube = (urlOrHandle: string, subscribers?: number, avatarUrl?: string, channelTitle?: string) => {
     const clean = (urlOrHandle || '')
       .replace(/^https?:\/\/(www\.|m\.)?youtube\.com\/(channel\/|c\/|user\/|@)?/i, '')
@@ -9205,9 +9351,19 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     const formattedYt = clean ? `@${clean}` : `@${user.name?.replace(/\s+/g, '').toLowerCase() || 'youtube_channel'}`;
     const userEmail = (user.email || '').toLowerCase().trim();
+    const ytPairCheck = verifyYouTubeGmailPair(userEmail, formattedYt);
+    if (!ytPairCheck.valid && !user.isAdmin && userEmail !== 'quocthiencr90@gmail.com') {
+      showToast(ytPairCheck.reason || '🚫 Kênh YouTube này đã liên kết Gmail khác!');
+      return;
+    }
+    const ytCapCheck = checkAndRegisterDevicePlatformAccount('youtube', formattedYt, clientIp, MAX_YOUTUBE_ACCOUNTS_PER_IP);
+    if (!ytCapCheck.allowed && !user.isAdmin && userEmail !== 'quocthiencr90@gmail.com') {
+      showToast(ytCapCheck.reason || `🚫 Mỗi IP/thiết bị chỉ được kết nối tối đa ${MAX_YOUTUBE_ACCOUNTS_PER_IP} kênh YouTube!`);
+      return;
+    }
     try { if (userEmail) localStorage.removeItem(`ava_require_reconnect_${userEmail}`); } catch {}
 
-    // Lưu danh sách kênh YouTube trên thiết bị không chặn giới hạn
+    // Lưu danh sách kênh YouTube trên thiết bị (tối đa 2 kênh / IP)
     const ipYtKey = `ava_ip_yt_${clientIp}`;
     let ipYtList: string[] = [];
     try {
@@ -9216,7 +9372,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     } catch {}
 
     if (!ipYtList.map(y => y.toLowerCase()).includes(formattedYt.toLowerCase())) {
-      ipYtList.push(formattedYt.toLowerCase());
+      ipYtList = [...ipYtList, formattedYt.toLowerCase()].slice(0, MAX_YOUTUBE_ACCOUNTS_PER_IP);
       try {
         localStorage.setItem(ipYtKey, JSON.stringify(ipYtList));
       } catch {}
@@ -9224,11 +9380,12 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     lockYouTubeGmailBinding(userEmail, formattedYt, clientIp);
 
-    // Thưởng chào mừng 50.000 Xu (= 50.000đ) đúng 1 LẦN DUY NHẤT -> CHỈ cộng vào Ví Xu Follow Chéo (mua gói kéo follow, KHÔNG rút tiền)
+    // Thưởng chào mừng 50.000 Xu (= 50.000đ) đúng 1 LẦN DUY NHẤT / thiết bị -> CHỈ cộng vào Ví Xu Follow Chéo
     let addedYtWelcome = 0;
     let nextYtTxs = [...user.transactions];
-    if (!user.isNewUserBonusClaimed && !isWelcomeBonusEverClaimed(userEmail, formattedYt) && !isLegacyResetAccount(userEmail)) {
+    if (!user.isNewUserBonusClaimed && !isWelcomeBonusEverClaimed(userEmail, formattedYt) && !isLegacyResetAccount(userEmail) && canDeviceClaimWelcomeBonus(userEmail, clientIp)) {
       addedYtWelcome = 50000;
+      markDeviceWelcomeBonusClaimed(userEmail, clientIp);
       recordPermanentBinding(userEmail, formattedYt, true, false, user.referredBy);
       nextYtTxs = [
         {
@@ -12273,7 +12430,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             completedTasksCount: Math.max(1, r.completedTasksCount || 1),
             taskCompletedType: taskType,
             bonusCoins: REFERRAL_BONUS_COINS,
-            status: '✅ Đã làm nhiệm vụ • Đã cộng +50.000 Xu vào Ô Thưởng Mua Gói',
+            status: `✅ Đã nối MXH & làm 1 NV • Đã cộng +${REFERRAL_BONUS_COINS.toLocaleString()} Xu vào Ô Thưởng Mua Gói`,
             isClaimed: true
           };
         }

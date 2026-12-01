@@ -2285,3 +2285,248 @@ export function removePermanentFacebookGmailPair(facebookHandle: string): void {
     localStorage.setItem(PERMANENT_FACEBOOK_GMAIL_PAIR_KEY, JSON.stringify(updated));
   } catch {}
 }
+
+// =========================================================================
+// ANTI-SELF-REFERRAL & STRICT MAX-2 PER DEVICE / IP PLATFORM LOCKDOWN
+// (Chống 1 người dùng tạo nhiều nick / link ref tự cày hack Xu)
+// =========================================================================
+
+const DEVICE_STICKY_ID_KEY = 'ava_device_sticky_hw_v1';
+const DEVICE_WELCOME_LOCK_KEY = 'ava_device_welcome_claimed_v1';
+const DEVICE_REF_REGISTRY_KEY = 'ava_device_ref_registry_v1';
+const DEVICE_PLATFORM_CAP_KEY = (platform: string, scopeId: string) =>
+  `ava_strict_cap2_${platform}_${scopeId.replace(/[^a-zA-Z0-9_.-]/g, '_')}`;
+
+function readStickyCookie(name: string): string {
+  if (typeof document === 'undefined') return '';
+  try {
+    const m = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+    return m ? decodeURIComponent(m[1]) : '';
+  } catch {
+    return '';
+  }
+}
+
+function writeStickyCookie(name: string, val: string): void {
+  if (typeof document === 'undefined') return;
+  try {
+    const expires = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toUTCString();
+    document.cookie = `${name}=${encodeURIComponent(val)}; expires=${expires}; path=/; SameSite=Lax`;
+  } catch {}
+}
+
+export function getPersistentDeviceId(): string {
+  if (typeof window === 'undefined') return 'AVA-DEV-SERVER';
+  try {
+    const fromLs = localStorage.getItem(DEVICE_STICKY_ID_KEY) || '';
+    const fromCookie = readStickyCookie(DEVICE_STICKY_ID_KEY);
+    const hwFp = getDeviceFingerprint();
+    const resolved = fromLs || fromCookie || `${hwFp}-${Date.now().toString(36).slice(-4)}`;
+    if (!fromLs) localStorage.setItem(DEVICE_STICKY_ID_KEY, resolved);
+    if (!fromCookie) writeStickyCookie(DEVICE_STICKY_ID_KEY, resolved);
+    return resolved;
+  } catch {
+    return getDeviceFingerprint();
+  }
+}
+
+function normalizePlatformAccountKey(platform: 'tiktok' | 'facebook' | 'youtube' | 'gmail', raw: string): string {
+  let s = (raw || '').toLowerCase().trim();
+  if (platform === 'facebook') {
+    s = s.replace(/^https?:\/\/(www\.|m\.|mbasic\.)?facebook\.com\//i, '').replace(/\?.*$/, '').replace(/\/$/, '').replace(/^@+/, '');
+  } else if (platform === 'youtube') {
+    s = s.replace(/^https?:\/\/(www\.|m\.)?youtube\.com\/(channel\/|c\/|user\/|@)?/i, '').replace(/\?.*$/, '').replace(/\/$/, '').replace(/^@+/, '');
+  } else if (platform === 'tiktok') {
+    s = s.replace(/^https?:\/\/(www\.|m\.)?tiktok\.com\/@?/i, '').replace(/\?.*$/, '').replace(/\/$/, '').replace(/^@+/, '');
+  }
+  return s;
+}
+
+/**
+ * Giới hạn nghiêm ngặt tối đa 2 tài khoản cho mỗi nền tảng (TikTok = 2, Facebook = 2, YouTube = 2, Gmail = 2)
+ * trên CÙNG 1 địa chỉ IP VÀ CÙNG 1 thiết bị / điện thoại.
+ */
+export function checkAndRegisterDevicePlatformAccount(
+  platform: 'tiktok' | 'facebook' | 'youtube' | 'gmail',
+  handleOrEmail: string,
+  clientIp: string,
+  maxAllowed: number = 2
+): { allowed: boolean; currentCount: number; maxAllowed: number; reason?: string } {
+  if (typeof window === 'undefined') return { allowed: true, currentCount: 0, maxAllowed };
+  const cleanKey = normalizePlatformAccountKey(platform, handleOrEmail);
+  if (!cleanKey) return { allowed: false, currentCount: 0, maxAllowed, reason: 'Tài khoản không hợp lệ.' };
+
+  const deviceId = getPersistentDeviceId();
+  const hwId = getDeviceFingerprint();
+  const scopes = Array.from(new Set([`ip_${clientIp}`, `dev_${deviceId}`, `hw_${hwId}`]));
+
+  const readScope = (scope: string): string[] => {
+    try {
+      const raw = localStorage.getItem(DEVICE_PLATFORM_CAP_KEY(platform, scope));
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  };
+
+  for (const scope of scopes) {
+    const list = readScope(scope);
+    if (!list.includes(cleanKey) && list.length >= maxAllowed) {
+      const label = platform === 'facebook' ? 'Facebook' : platform === 'youtube' ? 'YouTube' : platform === 'tiktok' ? 'TikTok' : 'Gmail';
+      return {
+        allowed: false,
+        currentCount: list.length,
+        maxAllowed,
+        reason: `🚫 CHỐNG HACK XU: Mỗi thiết bị / địa chỉ IP chỉ được liên kết tối đa ${maxAllowed} tài khoản ${label} (hiện đã dùng ${list.length}/${maxAllowed}: ${list.join(', ')}). Không thể thêm tài khoản thứ ${list.length + 1}!`
+      };
+    }
+  }
+
+  for (const scope of scopes) {
+    const list = readScope(scope);
+    if (!list.includes(cleanKey)) {
+      const next = [...list, cleanKey];
+      try {
+        localStorage.setItem(DEVICE_PLATFORM_CAP_KEY(platform, scope), JSON.stringify(next));
+      } catch {}
+    }
+  }
+
+  const masterList = readScope(`dev_${deviceId}`);
+  return { allowed: true, currentCount: masterList.length, maxAllowed };
+}
+
+export function getDevicePlatformAccountCount(
+  platform: 'tiktok' | 'facebook' | 'youtube' | 'gmail',
+  clientIp: string
+): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const deviceId = getPersistentDeviceId();
+    const hwId = getDeviceFingerprint();
+    const merged = new Set<string>();
+    [`ip_${clientIp}`, `dev_${deviceId}`, `hw_${hwId}`].forEach(scope => {
+      const raw = localStorage.getItem(DEVICE_PLATFORM_CAP_KEY(platform, scope));
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) arr.forEach(x => merged.add(String(x)));
+      }
+    });
+    return Array.from(merged);
+  } catch {
+    return [];
+  }
+}
+
+export function registerSponsorDeviceIdentity(refCode: string, sponsorEmail: string, clientIp: string): void {
+  if (typeof window === 'undefined') return;
+  const cleanEmail = (sponsorEmail || '').toLowerCase().trim();
+  const cleanCode = (refCode || '').toUpperCase().trim();
+  if (!cleanEmail && !cleanCode) return;
+
+  try {
+    const raw = localStorage.getItem(DEVICE_REF_REGISTRY_KEY);
+    const list: Array<{ refCode: string; email: string; deviceId: string; hwId: string; ip: string; updatedAt: string }> = raw ? JSON.parse(raw) : [];
+    const deviceId = getPersistentDeviceId();
+    const hwId = getDeviceFingerprint();
+    const filtered = list.filter(x => x.email !== cleanEmail);
+    filtered.push({
+      refCode: cleanCode,
+      email: cleanEmail,
+      deviceId,
+      hwId,
+      ip: clientIp,
+      updatedAt: new Date().toISOString()
+    });
+    localStorage.setItem(DEVICE_REF_REGISTRY_KEY, JSON.stringify(filtered.slice(-100)));
+  } catch {}
+}
+
+export function canDeviceClaimWelcomeBonus(email: string, clientIp: string): boolean {
+  if (typeof window === 'undefined') return true;
+  const cleanEmail = (email || '').toLowerCase().trim();
+  if (!cleanEmail) return false;
+  try {
+    const raw = localStorage.getItem(DEVICE_WELCOME_LOCK_KEY) || readStickyCookie(DEVICE_WELCOME_LOCK_KEY);
+    if (!raw) return true;
+    const record = JSON.parse(raw);
+    const curDev = getPersistentDeviceId();
+    const curHw = getDeviceFingerprint();
+    // Nếu thiết bị / IP này đã có 1 tài khoản khác nhận quà chào mừng +50.000 Xu -> Cấm tài khoản thứ 2 trên cùng máy nhận lặp!
+    if (
+      record?.claimedEmail &&
+      record.claimedEmail !== cleanEmail &&
+      (record.deviceId === curDev || record.hwId === curHw || record.ip === clientIp)
+    ) {
+      return false;
+    }
+    return record?.claimedEmail !== cleanEmail;
+  } catch {
+    return true;
+  }
+}
+
+export function markDeviceWelcomeBonusClaimed(email: string, clientIp: string): void {
+  if (typeof window === 'undefined') return;
+  const cleanEmail = (email || '').toLowerCase().trim();
+  if (!cleanEmail) return;
+  try {
+    const payload = JSON.stringify({
+      claimedEmail: cleanEmail,
+      deviceId: getPersistentDeviceId(),
+      hwId: getDeviceFingerprint(),
+      ip: clientIp,
+      claimedAt: new Date().toISOString()
+    });
+    localStorage.setItem(DEVICE_WELCOME_LOCK_KEY, payload);
+    writeStickyCookie(DEVICE_WELCOME_LOCK_KEY, payload);
+  } catch {}
+}
+
+export function isSelfReferralOrDeviceAbuse(
+  newUserEmail: string,
+  sponsorRef: string | undefined,
+  clientIp: string
+): { blocked: boolean; reason?: string } {
+  if (!sponsorRef) return { blocked: false };
+  const cleanNew = (newUserEmail || '').toLowerCase().trim();
+  const cleanSponsorRef = sponsorRef.toLowerCase().trim();
+  const newPrefix = cleanNew.split('@')[0];
+
+  if (cleanNew && (cleanNew === cleanSponsorRef || newPrefix === cleanSponsorRef)) {
+    return { blocked: true, reason: 'Không thể tự giới thiệu chính mình để nhận Xu!' };
+  }
+
+  if (typeof window === 'undefined') return { blocked: false };
+  try {
+    const curDev = getPersistentDeviceId();
+    const curHw = getDeviceFingerprint();
+    const raw = localStorage.getItem(DEVICE_REF_REGISTRY_KEY);
+    const list: Array<{ refCode: string; email: string; deviceId: string; hwId: string; ip: string }> = raw ? JSON.parse(raw) : [];
+    const sponsorEntry = list.find(x =>
+      (x.email && (x.email === cleanSponsorRef || x.email.split('@')[0] === cleanSponsorRef)) ||
+      (x.refCode && x.refCode.toLowerCase() === cleanSponsorRef)
+    );
+    if (sponsorEntry) {
+      if (sponsorEntry.deviceId === curDev || sponsorEntry.hwId === curHw || sponsorEntry.ip === clientIp) {
+        return {
+          blocked: true,
+          reason: '🚫 CHỐNG TỰ GIỚI THIỆU HACK XU: Tài khoản mới và người giới thiệu sử dụng cùng thiết bị / địa chỉ IP nên không được cộng thưởng giới thiệu +20.000 Xu!'
+        };
+      }
+    }
+
+    // Kiểm tra thêm: Nếu trên chính trình duyệt này đã từng đăng ký >= 2 Gmail (clone acc) -> chặn thưởng ref
+    const knownGmails = getDevicePlatformAccountCount('gmail', clientIp);
+    const localSponsorKnown = list.some(x => knownGmails.includes(x.email));
+    if (localSponsorKnown && knownGmails.includes(cleanNew)) {
+      return {
+        blocked: true,
+        reason: '🚫 CHỐNG CLONE REF: Phát hiện tài khoản tạo cùng thiết bị với người giới thiệu!'
+      };
+    }
+  } catch {}
+
+  return { blocked: false };
+}

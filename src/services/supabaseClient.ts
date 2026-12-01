@@ -985,12 +985,12 @@ export async function resetAllAccountsToZeroOnSupabase(): Promise<{ success: boo
 }
 
 /**
- * 16. CỘNG +50.000 XU GIỚI THIỆU VÀO Ô THƯỞNG MUA GÓI (cross_follow_coins) CỦA NGƯỜI BẢO TRỢ TRÊN SUPABASE
- * CHỈ chạy sau khi người mới được giới thiệu hoàn thành ít nhất 1 nhiệm vụ thật!
+ * 16. CỘNG +20.000 XU GIỚI THIỆU VÀO Ô THƯỞNG MUA GÓI (cross_follow_coins) CỦA NGƯỜI BẢO TRỢ TRÊN SUPABASE
+ * CHỈ chạy sau khi người mới được giới thiệu kết nối tài khoản MXH thật & hoàn thành ít nhất 1 nhiệm vụ thật!
  */
 export async function creditReferrerCrossFollowBonusOnSupabase(
   sponsorRefOrEmail: string,
-  bonusCoins: number = 50000
+  bonusCoins: number = 20000
 ): Promise<void> {
   try {
     const cleanRef = (sponsorRefOrEmail || '').trim();

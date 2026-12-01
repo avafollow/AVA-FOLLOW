@@ -500,8 +500,9 @@ export const FLEXIBLE_LIVESTREAM_TIERS: LivestreamFlexibleDurationTier[] = [
 ];
 
 // Chính sách Tặng Thưởng Giới Thiệu Bạn Bè (Referral Economics)
-// Tặng 50.000 Xu cho người được mời (vào Ô Thưởng Người Mới / Mua Gói) & 50.000 Xu cho người giới thiệu SAU KHI người mới hoàn thành ít nhất 1 nhiệm vụ (CHỈ dùng mua gói Follow/Tim/Like, KHÔNG rút tiền mặt!)
-export const REFERRAL_BONUS_COINS = 50000; // 50.000 Xu (= 50.000 VNĐ dùng mua gói)
+// Người mới được mời nhận +50.000 Xu (tại Ô Thưởng Người Mới / Mua Gói, tối đa 1 lần/thiết bị).
+// Người giới thiệu nhận +20.000 Xu SAU KHI người mới kết nối tài khoản MXH thật & hoàn thành ít nhất 1 nhiệm vụ (CHỈ dùng mua gói, KHÔNG rút tiền mặt!)
+export const REFERRAL_BONUS_COINS = 20000; // 20.000 Xu thưởng người giới thiệu (= 20.000 VNĐ dùng mua gói)
 
 // Thông báo Phát Live Cộng Đồng (Khi Người Mua Gói mở phòng Live & dán link)
 export interface LiveBroadcastNotification {

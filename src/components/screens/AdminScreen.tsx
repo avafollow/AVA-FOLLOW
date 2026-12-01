@@ -4388,28 +4388,28 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                   <Gift className="w-5 h-5" />
                 </div>
                 <h3 className="text-sm font-bold text-white uppercase font-mono tracking-wider">
-                  Trung Tâm Kiểm Soát Giới Thiệu (+50.000 Xu Ô Thưởng Mua Gói) &amp; Tiếp Thị Liên Kết (Riêng Biệt)
+                  Trung Tâm Kiểm Soát Giới Thiệu (+20.000 Xu Người Mời • +50.000 Xu Người Mới) &amp; Tiếp Thị Liên Kết
                 </h3>
                 <FeatureGuideTooltip
-                  title="Cơ Chế Tách Biệt Giới Thiệu 50K Xu & Tiếp Thị Liên Kết Của Admin"
-                  description="Người mới đăng ký nhận +50.000 Xu (1 lần) vào Ô Thưởng Mua Gói. Người giới thiệu BẮT BUỘC chỉ nhận +50.000 Xu SAU KHI người mới hoàn thành ít nhất 1 nhiệm vụ thật (cộng vào crossFollowCoins — chỉ mua gói Follow/Tim/Like, không rút tiền). Tách riêng hoàn toàn với Hoa hồng Affiliate VNĐ bán gói!"
+                  title="Cơ Chế Thưởng Giới Thiệu 20K / 50K & Chống Tự Giới Thiệu Hack Xu"
+                  description="Người mới đăng ký nhận +50.000 Xu (tối đa 1 lần/thiết bị). Người giới thiệu nhận +20.000 Xu SAU KHI người mới kết nối MXH thật & hoàn thành ít nhất 1 nhiệm vụ (tự động chặn tự ref cùng IP/thiết bị và khóa tối đa 2 TK/nền tảng/IP)."
                   steps={[
-                    "Kiểm tra người bấm link, người mới chưa làm nhiệm vụ và người đã làm >= 1 nhiệm vụ",
-                    "50.000 Xu giới thiệu chỉ vào Ô Thưởng Mua Gói (crossFollowCoins), không cộng vào Ví Nhiệm Vụ rút tiền",
+                    "Kiểm tra người bấm link, người mới chưa nối MXH/chưa làm NV và người đã hoàn tất",
+                    "20.000 Xu giới thiệu chỉ vào Ô Thưởng Mua Gói (crossFollowCoins), không cộng vào Ví Nhiệm Vụ rút tiền",
                     "Hoa hồng 20% - 35% bán gói hạch toán riêng bằng VNĐ (rút min 100K lúc 10:00 Sáng Thứ Hai)"
                   ]}
-                  badge="Tách Riêng 100%"
+                  badge="Chống Hack Xu 100%"
                   placement="bottom"
                 />
               </div>
               <p className="text-xs text-slate-400 mt-1">
-                Giám sát tách biệt lưu lượng giới thiệu người mới (+50.000 Xu mua gói khi làm &gt;= 1 NV) và doanh số tiếp thị liên kết bán gói (20%–35% VNĐ).
+                Giám sát tách biệt lưu lượng giới thiệu người mới (+20.000 Xu cho người mời khi F1 nối MXH &amp; làm 1 NV) và doanh số tiếp thị liên kết bán gói (20%–35% VNĐ).
               </p>
             </div>
 
             <div className="flex items-center gap-2">
               <span className="px-3 py-1 rounded-xl bg-purple-500/15 text-purple-300 font-mono text-xs font-bold border border-purple-500/30">
-                Thưởng Giới Thiệu: +50.000 Xu Mua Gói (Khi F1 làm &gt;= 1 NV)
+                Thưởng Người Mời: +20.000 Xu Mua Gói (F1 nối MXH &amp; làm 1 NV)
               </span>
             </div>
           </div>

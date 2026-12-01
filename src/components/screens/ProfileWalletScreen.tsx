@@ -292,12 +292,16 @@ export const ProfileWalletScreen: React.FC<{
       
       {/* Top Banner: User Profile Header + Wallet Balance */}
       <div className="p-6 sm:p-8 rounded-3xl bg-[#0D111E] border border-white/10 space-y-6 shadow-xl">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="flex items-center gap-4">
-            <div className="relative">
+        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
+          <div className="flex items-start gap-4 flex-1 min-w-0">
+            <div className="relative shrink-0">
               <img
                 src={user.avatar}
-                alt=""
+                alt={user.name}
+                referrerPolicy="no-referrer"
+                onError={(e) => {
+                  (e.currentTarget as HTMLImageElement).src = `https://ui-avatars.com/api/?name=${encodeURIComponent(user.name || user.email || 'AVA')}&background=0284C7&color=fff&bold=true`;
+                }}
                 className="h-16 w-16 rounded-2xl object-cover ring-2 ring-rose-500 shrink-0"
               />
               {user.isTikTokVerified && (
@@ -306,20 +310,21 @@ export const ProfileWalletScreen: React.FC<{
                 </div>
               )}
             </div>
-            <div>
+            <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="text-lg font-black text-white">{user.name}</h2>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30 whitespace-nowrap">
                   Hạng {user.rankLevel}
                 </span>
                 {(user.hasAllPermissions || user.isAdmin) && (
-                  <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-black bg-gradient-to-r from-amber-500/30 to-yellow-500/30 text-amber-300 border border-amber-500/50">
+                  <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-black bg-gradient-to-r from-amber-500/30 to-yellow-500/30 text-amber-300 border border-amber-500/50 whitespace-nowrap">
                     👑 TOÀN QUYỀN VIP
                   </span>
                 )}
                 <button
+                  type="button"
                   onClick={openPolicy}
-                  className="text-[10px] text-amber-400 hover:underline font-mono flex items-center gap-1"
+                  className="text-[10px] text-amber-400 hover:underline font-mono flex items-center gap-1 cursor-pointer whitespace-nowrap"
                 >
                   <BookOpen className="h-3 w-3" />
                   <span>Quyền lợi cấp bậc</span>
@@ -341,11 +346,12 @@ export const ProfileWalletScreen: React.FC<{
                 {/* 2. Social Execution Channels (TikTok, Facebook, YouTube) — Đầy đủ Logo thật, Tên kênh thật, Số Follow/Sub thật */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
                   {/* TikTok */}
-                  <div className="flex items-center gap-2 p-2 rounded-xl bg-black/60 border border-rose-500/30 text-[11px] font-mono">
+                  <div className="flex items-center gap-2 p-2 rounded-xl bg-black/60 border border-rose-500/30 text-[11px] font-mono min-w-0">
                     {user.tiktokConnected ? (
                       <img
                         src={user.tiktokAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.tiktokNickname || user.tiktokConnected)}&background=010101&color=fff&bold=true`}
                         alt="TikTok"
+                        referrerPolicy="no-referrer"
                         onError={(e) => {
                           (e.currentTarget as HTMLImageElement).src = `https://ui-avatars.com/api/?name=${encodeURIComponent(user.tiktokNickname || 'TT')}&background=010101&color=fff&bold=true`;
                         }}
@@ -362,34 +368,51 @@ export const ProfileWalletScreen: React.FC<{
                     </div>
                   </div>
 
-                  {/* Facebook */}
-                  <div className="flex items-center gap-2 p-2 rounded-xl bg-black/60 border border-blue-500/30 text-[11px] font-mono">
-                    {user.facebookConnected ? (
-                      <img
-                        src={user.facebookAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.facebookName || user.facebookConnected)}&background=1877F2&color=fff&bold=true`}
-                        alt="Facebook"
-                        onError={(e) => {
-                          (e.currentTarget as HTMLImageElement).src = `https://ui-avatars.com/api/?name=${encodeURIComponent(user.facebookName || 'FB')}&background=1877F2&color=fff&bold=true`;
-                        }}
-                        className="w-8 h-8 rounded-lg object-cover border border-blue-400/50 shrink-0"
-                      />
-                    ) : (
-                      <span className="w-8 h-8 rounded-lg bg-[#1877F2] flex items-center justify-center text-white font-bold shrink-0">f</span>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="font-bold text-white truncate">{user.facebookName || user.facebookConnected || 'Chưa nối Facebook'}</div>
-                      <div className="text-[10px] text-blue-300 truncate">
-                        {user.facebookConnected ? `fb.com/${user.facebookConnected} • ${(user.facebookFollowers || 0).toLocaleString()} FL` : 'Bấm Kết Nối MXH'}
+                  {/* Facebook (Luôn ưu tiên ảnh đại diện Facebook thật + slug/ID chuẩn xác như YouTube) */}
+                  {(() => {
+                    const fbNumMatch = (user.facebookProfileUrl || '').match(/facebook\.com\/(\d{6,})(?:\/|\?|#|$)/i) || (user.facebookProfileUrl || '').match(/[?&]id=(\d{6,})/i);
+                    const fbSlugRaw = (user.facebookProfileUrl || '').replace(/^https?:\/\/(www\.|m\.|mbasic\.)?facebook\.com\//i, '').replace(/\?.*$/, '').replace(/\/$/, '').trim();
+                    const isGoogleLeaked = Boolean(user.facebookAvatar && (user.facebookAvatar.includes('googleusercontent.com') || user.facebookAvatar.includes('ggpht.com')));
+                    const fbAvatarSrc = (!isGoogleLeaked && user.facebookAvatar)
+                      ? user.facebookAvatar
+                      : (fbNumMatch?.[1]
+                          ? `https://graph.facebook.com/${fbNumMatch[1]}/picture?type=large&width=400&height=400`
+                          : `https://ui-avatars.com/api/?name=${encodeURIComponent(user.facebookName || user.facebookConnected || 'FB')}&background=1877F2&color=fff&bold=true`);
+                    const fbSubText = (fbSlugRaw && !fbSlugRaw.includes(' '))
+                      ? `fb.com/${fbSlugRaw}`
+                      : `fb.com/${user.facebookConnected}`;
+                    return (
+                      <div className="flex items-center gap-2 p-2 rounded-xl bg-black/60 border border-blue-500/30 text-[11px] font-mono min-w-0">
+                        {user.facebookConnected ? (
+                          <img
+                            src={fbAvatarSrc}
+                            alt="Facebook"
+                            referrerPolicy="no-referrer"
+                            onError={(e) => {
+                              (e.currentTarget as HTMLImageElement).src = `https://ui-avatars.com/api/?name=${encodeURIComponent(user.facebookName || 'FB')}&background=1877F2&color=fff&bold=true`;
+                            }}
+                            className="w-8 h-8 rounded-lg object-cover border border-blue-400/50 shrink-0"
+                          />
+                        ) : (
+                          <span className="w-8 h-8 rounded-lg bg-[#1877F2] flex items-center justify-center text-white font-bold shrink-0">f</span>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="font-bold text-white truncate">{user.facebookName || user.facebookConnected || 'Chưa nối Facebook'}</div>
+                          <div className="text-[10px] text-blue-300 truncate">
+                            {user.facebookConnected ? `${fbSubText} • ${(user.facebookFollowers || 0).toLocaleString()} FL` : 'Bấm Kết Nối MXH'}
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  </div>
+                    );
+                  })()}
 
                   {/* YouTube */}
-                  <div className="flex items-center gap-2 p-2 rounded-xl bg-black/60 border border-red-500/30 text-[11px] font-mono">
+                  <div className="flex items-center gap-2 p-2 rounded-xl bg-black/60 border border-red-500/30 text-[11px] font-mono min-w-0">
                     {user.youtubeConnected ? (
                       <img
                         src={user.youtubeAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.youtubeChannelTitle || user.youtubeConnected)}&background=FF0000&color=fff&bold=true`}
                         alt="YouTube"
+                        referrerPolicy="no-referrer"
                         onError={(e) => {
                           (e.currentTarget as HTMLImageElement).src = `https://ui-avatars.com/api/?name=${encodeURIComponent(user.youtubeChannelTitle || 'YT')}&background=FF0000&color=fff&bold=true`;
                         }}
@@ -409,10 +432,11 @@ export const ProfileWalletScreen: React.FC<{
 
                 <div className="pt-1">
                   <button
+                    type="button"
                     onClick={openConnect}
                     className="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] text-cyan-300 font-mono font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5 border border-white/10"
                   >
-                    <span>⚡ Quản Lý / Đổi Tài Khoản MXH (Thưởng +50.000 Xu = 50.000đ 1 lần)</span>
+                    <span>⚡ Quản Lý / Đổi Tài Khoản MXH (Tối đa 2 TK / nền tảng • Người mới +50K Xu)</span>
                   </button>
                 </div>
               </div>
@@ -420,19 +444,21 @@ export const ProfileWalletScreen: React.FC<{
           </div>
 
           {/* Quick Action Buttons */}
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
+              type="button"
               onClick={openDeposit}
-              className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-purple-600 text-white font-extrabold text-xs shadow-md hover:opacity-95 font-mono transition-all flex items-center gap-1.5"
+              className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-purple-600 hover:brightness-110 text-white font-extrabold text-xs shadow-md shadow-rose-950/40 font-mono transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer active:scale-95"
             >
-              <QrCode className="h-4 w-4" />
+              <QrCode className="h-4 w-4 shrink-0" />
               <span>Nạp Tiền VietQR</span>
             </button>
             <button
+              type="button"
               onClick={openWithdraw}
-              className="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-extrabold text-xs border border-white/10 transition-all font-mono flex items-center gap-1.5"
+              className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:brightness-110 text-white font-extrabold text-xs border border-emerald-400/40 shadow-md shadow-emerald-950/40 transition-all font-mono flex items-center gap-1.5 whitespace-nowrap cursor-pointer active:scale-95"
             >
-              <CreditCard className="h-4 w-4" />
+              <CreditCard className="h-4 w-4 shrink-0" />
               <span>Rút Về ATM</span>
             </button>
           </div>
@@ -1821,13 +1847,13 @@ export const ProfileWalletScreen: React.FC<{
               <div className="space-y-1">
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-mono font-bold">
                   <Gift className="w-3.5 h-3.5 text-amber-400" />
-                  <span>TẶNG 5,000 XU CHO MỖI BẠN KÍCH HOẠT • HOA HỒNG BÁN GÓI 25% TRỌN ĐỜI</span>
+                  <span>NGƯỜI MỚI +50.000 XU • GIỚI THIỆU +20.000 XU • HOA HỒNG BÁN GÓI 25%</span>
                 </div>
                 <h3 className="text-lg sm:text-xl font-black text-white font-display">
-                  Chương Trình Giới Thiệu (+50.000 Xu Mua Gói) &amp; Tiếp Thị Liên Kết (Tách Riêng)
+                  Chương Trình Giới Thiệu (Người Mới +50K • Người Mời +20K) &amp; Tiếp Thị Liên Kết
                 </h3>
                 <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
-                  <strong>1. Giới thiệu người mới (+50.000 Xu Đôi vào Ô Thưởng Mua Gói — không rút tiền)</strong>: Người mới nhận +50.000 Xu (1 lần); bạn nhận <strong>+50.000 Xu SAU KHI người mới làm ít nhất 1 nhiệm vụ</strong> (chỉ dùng mua gói chạy Follow/Tim/Like). <br />
+                  <strong>1. Giới thiệu người mới (Ô Thưởng Mua Gói — không rút tiền)</strong>: Người mới nhận <strong>+50.000 Xu</strong> (1 lần/thiết bị); người giới thiệu nhận <strong>+20.000 Xu SAU KHI người mới kết nối MXH &amp; làm 1 nhiệm vụ</strong> (chặn tự ref &amp; giới hạn 2 TK/nền tảng/IP). <br />
                   <strong>2. Tiếp thị liên kết bán gói (Tách riêng)</strong>: Hưởng <strong>20% – 35% hoa hồng VNĐ</strong> khi thành viên mua gói dịch vụ (rút tiền mặt min 100.000đ Thứ Hai hàng tuần).
                 </p>
               </div>

@@ -35,7 +35,7 @@ const TikTokFeedRunnerModal = lazy(() => import('./components/modals/TikTokFeedR
 const LivestreamRunnerModal = lazy(() => import('./components/modals/LivestreamRunnerModal').then(m => ({ default: m.LivestreamRunnerModal })));
 const LuckyWheelModal = lazy(() => import('./components/modals/LuckyWheelModal').then(m => ({ default: m.LuckyWheelModal })));
 const TikTokConnectModal = lazy(() => import('./components/modals/TikTokConnectModal').then(m => ({ default: m.TikTokConnectModal })));
-const BankWithdrawModal = lazy(() => import('./components/modals/BankWithdrawModal').then(m => ({ default: m.BankWithdrawModal })));
+import { BankWithdrawModal } from './components/modals/BankWithdrawModal';
 const KycVerificationModal = lazy(() => import('./components/modals/KycVerificationModal').then(m => ({ default: m.KycVerificationModal })));
 const PolicyGuideModal = lazy(() => import('./components/modals/PolicyGuideModal').then(m => ({ default: m.PolicyGuideModal })));
 const PaymentModal = lazy(() => import('./components/common/PaymentModal').then(m => ({ default: m.PaymentModal })));

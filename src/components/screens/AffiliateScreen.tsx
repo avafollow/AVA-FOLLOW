@@ -108,7 +108,7 @@ export const AffiliateScreen: React.FC<{
       navigator.clipboard.writeText(inviteNewUserLink);
     }
     setCopiedInvite(true);
-    showToast(`✓ Đã sao chép Link Giới Thiệu Người Mới (+50.000 Xu Đôi vào Ô Thưởng Mua Gói)!`);
+    showToast(`✓ Đã sao chép Link Giới Thiệu (Bạn nhận +20.000 Xu, người mới nhận +50.000 Xu vào Ô Thưởng Mua Gói)!`);
     setTimeout(() => setCopiedInvite(false), 2000);
   };
 
@@ -265,7 +265,7 @@ export const AffiliateScreen: React.FC<{
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-black text-purple-200 uppercase font-display flex items-center gap-1.5">
                 <Gift className="w-4 h-4 text-purple-400" />
-                <span>A. Ô Thưởng Người Mới &amp; Giới Thiệu (+50.000 Xu)</span>
+                <span>A. Ô Thưởng Người Mới (+50K) &amp; Giới Thiệu (+20K)</span>
               </span>
               <span className="px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-200 text-[10px] font-mono font-bold border border-purple-400/30 flex items-center gap-1">
                 <Lock className="w-3 h-3 text-amber-400" /> CHỈ MUA GÓI • KHÔNG RÚT
@@ -277,7 +277,7 @@ export const AffiliateScreen: React.FC<{
                   {crossFollowBonusCoins.toLocaleString()} Xu
                 </div>
                 <div className="text-[11px] text-slate-300 font-mono">
-                  Đã nhận từ giới thiệu: <strong className="text-amber-300">{affiliateData.referralBonusCoinsTotal.toLocaleString()} Xu</strong> ({activatedReferrals.length} người đã làm NV)
+                  Đã nhận từ giới thiệu: <strong className="text-amber-300">{affiliateData.referralBonusCoinsTotal.toLocaleString()} Xu</strong> ({activatedReferrals.length} người đã nối MXH &amp; làm NV)
                 </div>
               </div>
               {onNavigate && (
@@ -291,7 +291,7 @@ export const AffiliateScreen: React.FC<{
               )}
             </div>
             <p className="text-[11px] text-purple-200/90 leading-snug font-mono">
-              * Người mới nhận +50.000 Xu (1 lần). Người giới thiệu nhận +50.000 Xu <strong>SAU KHI người mới làm ít nhất 1 nhiệm vụ</strong>. Chỉ dùng mua gói Follow / Thả Tim / Like / View, không cộng vào Ô Nhiệm Vụ rút tiền!
+              * Người mới nhận +50.000 Xu (1 lần/thiết bị). Người giới thiệu nhận +20.000 Xu <strong>SAU KHI người mới kết nối MXH thật &amp; làm 1 nhiệm vụ</strong>. Mỗi IP/điện thoại tối đa 2 TK/nền tảng chống hack Xu!
             </p>
           </div>
 
@@ -324,14 +324,14 @@ export const AffiliateScreen: React.FC<{
               </button>
             </div>
             <p className="text-[11px] text-amber-200/90 leading-snug font-mono">
-              * Tách riêng hoàn toàn với 50.000 Xu giới thiệu! Chỉ phát sinh khi thành viên tuyến dưới thanh toán mua gói dịch vụ tăng trưởng.
+              * Tách riêng hoàn toàn với 20.000 Xu thưởng giới thiệu! Chỉ phát sinh khi thành viên tuyến dưới thanh toán mua gói dịch vụ tăng trưởng.
             </p>
           </div>
         </div>
       </div>
 
       {/* ======================================================================== */}
-      {/* PHẦN 1 (RIÊNG BIỆT): CHƯƠNG TRÌNH GIỚI THIỆU NGƯỜI MỚI (+50.000 XU ĐÔI)  */}
+      {/* PHẦN 1 (RIÊNG BIỆT): CHƯƠNG TRÌNH GIỚI THIỆU NGƯỜI MỚI (+20K / +50K XU)  */}
       {/* ======================================================================== */}
       <div className="p-5 sm:p-6 rounded-3xl bg-[#0D111E] border-2 border-purple-500/35 space-y-5 shadow-xl">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
@@ -342,22 +342,22 @@ export const AffiliateScreen: React.FC<{
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="text-sm sm:text-base font-black text-white uppercase font-display">
-                  Phần 1: Chương Trình Giới Thiệu Người Mới (+50.000 Xu Đôi Vào Ô Thưởng Mua Gói)
+                  Phần 1: Giới Thiệu Người Mới (Người Giới Thiệu +20.000 Xu • Người Mới +50.000 Xu)
                 </h3>
                 <FeatureGuideTooltip
-                  title="Quy Định Thưởng Giới Thiệu +50.000 Xu Đôi (Chỉ Mua Gói)"
-                  description="Người mới tham gia qua link của bạn nhận +50.000 Xu (1 lần duy nhất). Bạn nhận +50.000 Xu NGAY KHI người mới đó hoàn thành ít nhất 1 nhiệm vụ thật."
+                  title="Quy Định Thưởng Giới Thiệu (+20.000 Xu) & Người Mới (+50.000 Xu)"
+                  description="Người mới tham gia qua link của bạn nhận +50.000 Xu (tối đa 1 lần/thiết bị). Người giới thiệu nhận +20.000 Xu NGAY KHI người mới kết nối tài khoản MXH thật & hoàn thành 1 nhiệm vụ (tự động chặn clone/cùng thiết bị/IP)."
                   steps={[
-                    '50.000 Xu giới thiệu rớt trực tiếp vào Ô Thưởng Người Mới & Mua Gói (crossFollowCoins), tuyệt đối KHÔNG rớt vào Ô Nhiệm Vụ rút tiền.',
-                    'Số Xu này chỉ được dùng để nâng cấp / mua gói chạy dịch vụ Follow, Thả Tim, Like, View — KHÔNG quy đổi rút tiền mặt.',
-                    'Nếu người mới đăng ký mà chưa làm nhiệm vụ, hệ thống hiển thị rõ ở tab "Chưa làm nhiệm vụ" để bạn nhắn tin hỏi thăm hướng dẫn họ làm ít nhất 1 nhiệm vụ!'
+                    '20.000 Xu thưởng giới thiệu rớt trực tiếp vào Ô Thưởng Mua Gói (crossFollowCoins), tuyệt đối KHÔNG rớt vào Ô Nhiệm Vụ rút tiền.',
+                    'Mỗi IP/thiết bị chỉ được kết nối tối đa 2 TikTok, 2 Facebook, 2 YouTube và 2 Gmail để chống tự tạo link ref hack Xu.',
+                    'Số Xu này chỉ được dùng để nâng cấp / mua gói chạy dịch vụ — KHÔNG quy đổi rút tiền mặt.'
                   ]}
-                  badge="PHẢI LÀM >= 1 NHIỆM VỤ"
+                  badge="NỐI MXH + 1 NHIỆM VỤ"
                   size="sm"
                 />
               </div>
               <p className="text-xs text-purple-300 font-mono mt-0.5">
-                Người mới +50.000 Xu • Người giới thiệu +50.000 Xu (Mở khóa khi người mới làm ít nhất 1 nhiệm vụ • Chỉ dùng mua gói Follow/Tim/Like)
+                Người mới +50.000 Xu • Người giới thiệu +20.000 Xu (Mở khóa khi người mới kết nối MXH &amp; làm 1 nhiệm vụ • Giới hạn 2 TK/IP)
               </p>
             </div>
           </div>
@@ -809,7 +809,7 @@ export const AffiliateScreen: React.FC<{
                 Tài Khoản Ngân Hàng Nhận Hoa Hồng Tiếp Thị Liên Kết (VNĐ)
               </h3>
               <p className="text-[11px] text-slate-400 font-mono">
-                Giải ngân định kỳ <strong className="text-amber-300">10:00 Sáng Thứ Hai hàng tuần</strong> • Mức rút tối thiểu <strong className="text-emerald-300">{MIN_AFF_WITHDRAW.toLocaleString()}đ</strong> (Chỉ áp dụng cho Hoa Hồng Bán Gói VNĐ, không áp dụng cho 50.000 Xu giới thiệu mua gói)
+                Giải ngân định kỳ <strong className="text-amber-300">10:00 Sáng Thứ Hai hàng tuần</strong> • Mức rút tối thiểu <strong className="text-emerald-300">{MIN_AFF_WITHDRAW.toLocaleString()}đ</strong> (Chỉ áp dụng cho Hoa Hồng Bán Gói VNĐ, không áp dụng cho 20.000 Xu giới thiệu mua gói)
               </p>
             </div>
           </div>

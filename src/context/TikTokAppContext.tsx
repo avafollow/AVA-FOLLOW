@@ -233,6 +233,11 @@ interface TikTokAppContextType {
   // Instant Reward Toggle
   isInstantRewardEnabled: boolean;
   toggleInstantReward: () => void;
+
+  // Admin Master Switch: Ẩn / Mở bán toàn bộ Gói Tăng Trưởng & Thanh Toán
+  isGrowthPackagesHidden: boolean;
+  toggleGrowthPackagesHidden: () => void;
+  setGrowthPackagesHidden: (hidden: boolean) => void;
   
   // Auth state
   isAuthenticated: boolean;
@@ -2724,6 +2729,49 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [commissionSettings, setCommissionSettings] = useState<PlatformCommissionSettings>(PLATFORM_COMMISSION_DEFAULTS);
   const [isInstantRewardEnabled, setIsInstantRewardEnabled] = useState<boolean>(false);
   const toggleInstantReward = () => setIsInstantRewardEnabled(prev => !prev);
+
+  // Admin Master Switch: Ẩn toàn bộ Gói Tăng Trưởng & Thanh Toán ở giai đoạn tích lũy cộng đồng (mặc định: ẨN)
+  const GROWTH_PACKAGES_HIDDEN_KEY = 'ava_hide_growth_packages_v1';
+  const [isGrowthPackagesHidden, setIsGrowthPackagesHiddenState] = useState<boolean>(() => {
+    try {
+      if (typeof window === 'undefined') return true;
+      const saved = localStorage.getItem(GROWTH_PACKAGES_HIDDEN_KEY);
+      if (saved === null) return true; // Mặc định ban đầu: Ẩn gói tăng trưởng & thanh toán
+      return saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+
+  const setGrowthPackagesHidden = (hidden: boolean) => {
+    setIsGrowthPackagesHiddenState(hidden);
+    try {
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(GROWTH_PACKAGES_HIDDEN_KEY, hidden ? 'true' : 'false');
+      }
+    } catch {}
+    if (hidden) {
+      setIsDepositOpen(false);
+      setIsSepayModalOpen(false);
+      setIsOrderModalOpen(false);
+    }
+  };
+
+  const toggleGrowthPackagesHidden = () => {
+    setGrowthPackagesHidden(!isGrowthPackagesHidden);
+  };
+
+  // Đồng bộ trạng thái Ẩn / Mở Gói Tăng Trưởng giữa các tab trình duyệt theo thời gian thực
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onStorageSync = (e: StorageEvent) => {
+      if (e.key === GROWTH_PACKAGES_HIDDEN_KEY && e.newValue !== null) {
+        setIsGrowthPackagesHiddenState(e.newValue === 'true');
+      }
+    };
+    window.addEventListener('storage', onStorageSync);
+    return () => window.removeEventListener('storage', onStorageSync);
+  }, []);
 
   // 7-Layer Security & IP Account Limit state (Tối đa 5 tài khoản / 1 IP)
   const [clientIp] = useState<string>(DEFAULT_CLIENT_IP);
@@ -7005,6 +7053,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const openOrderModal = (pkg: GrowthServiceItem) => {
+    if (isGrowthPackagesHidden) {
+      showToast('🌱 Hệ thống đang mở chế độ Tương Tác Chéo cộng đồng miễn phí. Gói tăng trưởng sẽ sớm mở bán!');
+      return;
+    }
     setSelectedPackageForOrder(pkg);
     setIsOrderModalOpen(true);
   };
@@ -7782,10 +7834,20 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const openWithdraw = () => setIsWithdrawOpen(true);
   const closeWithdraw = () => setIsWithdrawOpen(false);
 
-  const openDeposit = () => setIsDepositOpen(true);
+  const openDeposit = () => {
+    if (isGrowthPackagesHidden) {
+      showToast('🌱 Hệ thống đang ở giai đoạn phát triển cộng đồng Tương Tác Chéo miễn phí. Hãy làm nhiệm vụ hoặc mời bạn bè (+20.000 Xu) để có thêm Xu!');
+      return;
+    }
+    setIsDepositOpen(true);
+  };
   const closeDeposit = () => setIsDepositOpen(false);
 
   const openSepayModal = (item: SepayCheckoutItem) => {
+    if (isGrowthPackagesHidden) {
+      showToast('🌱 Cổng thanh toán đang tạm ẩn trong giai đoạn tích lũy cộng đồng Tương Tác Chéo.');
+      return;
+    }
     setSepayCheckoutItem(item);
     setIsSepayModalOpen(true);
   };
@@ -11354,8 +11416,12 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const totalCampCoins = curCrossCamp + curMissionCamp;
 
     if (totalCampCoins < rawBudget) {
-      showToast(`❌ Số dư Xu không đủ (${totalCampCoins.toLocaleString()} Xu < ${rawBudget.toLocaleString()} Xu). Vui lòng nạp thêm Xu để chạy chiến dịch!`);
-      setIsDepositOpen(true);
+      if (isGrowthPackagesHidden) {
+        showToast(`❌ Số dư Xu không đủ (${totalCampCoins.toLocaleString()} Xu < ${rawBudget.toLocaleString()} Xu). Hãy đi làm nhiệm vụ Tương Tác Chéo hoặc mời bạn bè (+20.000 Xu) để tích thêm Xu!`);
+      } else {
+        showToast(`❌ Số dư Xu không đủ (${totalCampCoins.toLocaleString()} Xu < ${rawBudget.toLocaleString()} Xu). Vui lòng nạp thêm Xu để chạy chiến dịch!`);
+        setIsDepositOpen(true);
+      }
       return false;
     }
     // Ưu tiên trừ Ví Xu Follow Chéo (gồm 50.000 Xu quà tặng & Xu follow chéo) trước -> thiếu mới trừ sang Ví Xu Nhiệm Vụ
@@ -13558,6 +13624,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         updateCommissionSettings,
         isInstantRewardEnabled,
         toggleInstantReward,
+        isGrowthPackagesHidden,
+        toggleGrowthPackagesHidden,
+        setGrowthPackagesHidden,
         isKocModalOpen,
         openKocModal,
         closeKocModal,

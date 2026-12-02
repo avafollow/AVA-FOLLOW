@@ -184,7 +184,8 @@ function AppContent() {
     isSubmitDemoModalOpen,
     isShareModalOpen,
     isMarqueeBoostModalOpen,
-    isMarqueeHistoryModalOpen
+    isMarqueeHistoryModalOpen,
+    isGrowthPackagesHidden
   } = useTikTokApp();
 
   // Ref tới phần tử nội dung cuộn chính
@@ -238,6 +239,13 @@ function AppContent() {
       navigateToScreen('home');
     }
   }, [isAuthenticated, user?.email, navigateToScreen]);
+
+  // Khi Admin đang bật chế độ Ẩn Gói Tăng Trưởng & Thanh Toán, tự động chuyển hướng nếu user đang ở tab marketplace / app_marketplace
+  useEffect(() => {
+    if (isGrowthPackagesHidden && (currentScreen === 'marketplace' || currentScreen === 'app_marketplace')) {
+      navigateToScreen('home');
+    }
+  }, [isGrowthPackagesHidden, currentScreen, navigateToScreen]);
 
   // Check SePay Payment return query params (?payment=success / ?payment=cancel)
   useEffect(() => {
@@ -361,14 +369,16 @@ function AppContent() {
                 <ArrowLeft className="w-4 h-4 text-rose-500 shrink-0" />
                 <span>← Quay Lại Trang Chủ</span>
               </button>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => navigateToScreen('marketplace')}
-                  className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 text-black font-black text-xs font-mono shadow-sm flex items-center gap-1 active:scale-95 transition-transform cursor-pointer"
-                >
-                  <span>🔥 MUA GÓI 1+1</span>
-                </button>
-              </div>
+              {!isGrowthPackagesHidden && (
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => navigateToScreen('marketplace')}
+                    className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 text-black font-black text-xs font-mono shadow-sm flex items-center gap-1 active:scale-95 transition-transform cursor-pointer"
+                  >
+                    <span>🔥 MUA GÓI 1+1</span>
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
@@ -390,7 +400,7 @@ function AppContent() {
                   {scr === 'business_portal' && (
                     <BusinessPortalScreen darkMode={darkMode} onNavigate={navigateToScreen} />
                   )}
-                  {scr === 'app_marketplace' && <AppMarketplaceScreen darkMode={darkMode} />}
+                  {scr === 'app_marketplace' && !isGrowthPackagesHidden && <AppMarketplaceScreen darkMode={darkMode} />}
                   {scr === 'booking_escrow' && <BookingEscrowScreen />}
                   {scr === 'tasks' && (
                     <TasksScreen
@@ -400,7 +410,7 @@ function AppContent() {
                     />
                   )}
                   {scr === 'create_campaign' && <CreateCampaignScreen darkMode={darkMode} />}
-                  {scr === 'marketplace' && (
+                  {scr === 'marketplace' && !isGrowthPackagesHidden && (
                     <MarketplaceScreen
                       darkMode={darkMode}
                       onOrderService={() => {}}
@@ -508,7 +518,7 @@ function AppContent() {
         )}
 
         {/* SePay VietQR Deposit Modal */}
-        {isDepositOpen && (
+        {isDepositOpen && !isGrowthPackagesHidden && (
           <PaymentModal
             isOpen={isDepositOpen}
             onClose={closeDeposit}
@@ -518,7 +528,7 @@ function AppContent() {
         )}
 
         {/* SePay Universal Checkout Modal */}
-        {isSepayModalOpen && (
+        {isSepayModalOpen && !isGrowthPackagesHidden && (
           <SepayUniversalCheckoutModal
             isOpen={isSepayModalOpen}
             item={sepayCheckoutItem}

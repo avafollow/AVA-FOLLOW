@@ -34,7 +34,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({
   currentScreen,
   onSelectScreen
 }) => {
-  const { tasks, growthServices, openFeedRunner, openPwaModal, logout, user } = useTikTokApp();
+  const { tasks, growthServices, openFeedRunner, openPwaModal, logout, user, isGrowthPackagesHidden } = useTikTokApp();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const openTasksCount = tasks.filter(t => t.status === 'open').length;
 
@@ -43,11 +43,13 @@ export const MobileNav: React.FC<MobileNavProps> = ({
     { id: 'create_campaign', label: 'Tạo Chiến Dịch', icon: PlusCircle, badge: 'HOT', desc: 'Tăng tương tác thật cho TikTok, Facebook & YouTube', color: 'from-rose-500/20 to-pink-500/20 text-rose-400 border-rose-500/30' },
     { id: 'tasks', label: 'Kiếm Tiền Ngay', icon: UserCheck, badge: `${openTasksCount} Mới`, desc: 'Làm nhiệm vụ kiếm Xu rút tiền mặt', color: 'from-emerald-500/20 to-teal-500/20 text-emerald-400 border-emerald-500/30' },
     { id: 'booking_escrow', label: 'Kết Nối KOC', icon: Video, badge: 'ESCROW', desc: 'Booking KOC/KOL ký quỹ an toàn 3 bên', color: 'from-purple-500/20 to-pink-500/20 text-purple-300 border-purple-500/30' },
-    { id: 'business_portal', label: 'Quản Lý Chiến Dịch', icon: Building2, badge: 'VIP', desc: 'Quản lý gói dịch vụ & tiến độ phân phối', color: 'from-cyan-500/20 to-blue-500/20 text-cyan-300 border-cyan-500/30' },
-    { id: 'marketplace', label: 'Gói Tăng Trưởng', icon: ShoppingBag, badge: `${growthServices.length} GÓI`, desc: 'Follow, View, Like, Cmt, Share, Live (TT/FB/YT)', color: 'from-amber-500/20 to-rose-500/20 text-amber-300 border-amber-500/40' },
-    { id: 'app_marketplace', label: 'App Kiếm Tiền', icon: Cpu, badge: 'AUTO', desc: 'Phần mềm tự động & công cụ tăng trưởng', color: 'from-violet-500/20 to-purple-500/20 text-violet-300 border-violet-500/30' },
+    { id: 'business_portal', label: 'Quản Lý Chiến Dịch', icon: Building2, badge: 'VIP', desc: isGrowthPackagesHidden ? 'Quản lý chiến dịch & tiến độ phân phối' : 'Quản lý gói dịch vụ & tiến độ phân phối', color: 'from-cyan-500/20 to-blue-500/20 text-cyan-300 border-cyan-500/30' },
+    ...(!isGrowthPackagesHidden ? [
+      { id: 'marketplace' as ScreenId, label: 'Gói Tăng Trưởng', icon: ShoppingBag, badge: `${growthServices.length} GÓI`, desc: 'Follow, View, Like, Cmt, Share, Live (TT/FB/YT)', color: 'from-amber-500/20 to-rose-500/20 text-amber-300 border-amber-500/40' },
+      { id: 'app_marketplace' as ScreenId, label: 'App Kiếm Tiền', icon: Cpu, badge: 'AUTO', desc: 'Phần mềm tự động & công cụ tăng trưởng', color: 'from-violet-500/20 to-purple-500/20 text-violet-300 border-violet-500/30' }
+    ] : []),
     { id: 'analytics', label: 'Báo Cáo Thu Nhập', icon: BarChart3, desc: 'Thống kê Xu, số dư và biểu đồ tăng trưởng', color: 'from-indigo-500/20 to-cyan-500/20 text-indigo-300 border-indigo-500/30' },
-    { id: 'affiliate', label: 'Tiếp Thị Liên Kết', icon: Share2, badge: '35%', desc: 'Chia sẻ link nhận 20% - 35% hoa hồng', color: 'from-amber-500/20 to-yellow-500/20 text-amber-300 border-amber-500/30' },
+    { id: 'affiliate', label: isGrowthPackagesHidden ? 'Giới Thiệu Bạn Bè' : 'Tiếp Thị Liên Kết', icon: Share2, badge: isGrowthPackagesHidden ? '+20K XU' : '30%', desc: isGrowthPackagesHidden ? 'Mời bạn mới nhận +20.000 Xu • Bạn mới +50.000 Xu' : 'Chia sẻ link nhận 20% - 30% hoa hồng', color: 'from-amber-500/20 to-yellow-500/20 text-amber-300 border-amber-500/30' },
     { id: 'community', label: 'Cộng Đồng Creator', icon: Users, desc: 'Giao lưu học hỏi cùng 154K+ nhà sáng tạo', color: 'from-teal-500/20 to-emerald-500/20 text-teal-300 border-teal-500/30' },
     { id: 'profile_wallet', label: 'Hồ Sơ & Ví Xu', icon: Wallet, desc: 'Rút tiền ngân hàng & cài đặt tài khoản', color: 'from-rose-500/20 to-orange-500/20 text-rose-300 border-rose-500/30' },
     { id: 'policy_guide', label: 'Chính Sách Cấp Bậc', icon: BookOpen, desc: 'Bảng quyền lợi Đồng, Bạc, Vàng, Kim Cương', color: 'from-slate-500/20 to-slate-400/20 text-slate-300 border-slate-500/30' },
@@ -113,22 +115,40 @@ export const MobileNav: React.FC<MobileNavProps> = ({
             <span className="text-[10px] font-black text-rose-400 mt-0.5">LƯỚT FEED</span>
           </button>
 
-          {/* Mua Gói Tăng Trưởng (Marketplace) */}
-          <button
-            onTouchStart={() => preloadScreen('marketplace')}
-            onClick={() => onSelectScreen('marketplace')}
-            className={`relative flex flex-col items-center py-1 px-2 rounded-xl transition-colors ${
-              currentScreen === 'marketplace' ? 'text-rose-500 font-bold' : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <div className="relative">
-              <ShoppingBag className="h-5 w-5" />
-              <span className="absolute -top-1.5 -right-2 px-1 py-0.2 rounded-full bg-amber-500 text-black text-[8px] font-mono font-bold">
-                MUA
-              </span>
-            </div>
-            <span className="text-[10px] mt-0.5">Mua gói</span>
-          </button>
+          {/* Slot 4: Khi ẩn Gói -> Tạo Chiến Dịch Chéo (giữ 5 nút cân đối); Khi mở -> Mua Gói Tăng Trưởng */}
+          {isGrowthPackagesHidden ? (
+            <button
+              onTouchStart={() => preloadScreen('create_campaign')}
+              onClick={() => onSelectScreen('create_campaign')}
+              className={`relative flex flex-col items-center py-1 px-2 rounded-xl transition-colors ${
+                currentScreen === 'create_campaign' ? 'text-rose-500 font-bold' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <div className="relative">
+                <PlusCircle className="h-5 w-5" />
+                <span className="absolute -top-1.5 -right-2 px-1 py-0.2 rounded-full bg-purple-500 text-white text-[8px] font-mono font-bold">
+                  CHÉO
+                </span>
+              </div>
+              <span className="text-[10px] mt-0.5">Tạo kèo</span>
+            </button>
+          ) : (
+            <button
+              onTouchStart={() => preloadScreen('marketplace')}
+              onClick={() => onSelectScreen('marketplace')}
+              className={`relative flex flex-col items-center py-1 px-2 rounded-xl transition-colors ${
+                currentScreen === 'marketplace' ? 'text-rose-500 font-bold' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <div className="relative">
+                <ShoppingBag className="h-5 w-5" />
+                <span className="absolute -top-1.5 -right-2 px-1 py-0.2 rounded-full bg-amber-500 text-black text-[8px] font-mono font-bold">
+                  MUA
+                </span>
+              </div>
+              <span className="text-[10px] mt-0.5">Mua gói</span>
+            </button>
+          )}
 
           {/* Tất Cả Menu Drawer */}
           <button
@@ -167,27 +187,29 @@ export const MobileNav: React.FC<MobileNavProps> = ({
               </button>
             </div>
 
-            {/* Prominent CTA: Mua Gói Tăng Trưởng 1+1 */}
-            <div className="p-3 bg-gradient-to-r from-amber-500/10 via-rose-500/10 to-purple-500/10 border-b border-amber-500/20 shrink-0">
-              <div 
-                onClick={() => handleSelect('marketplace')}
-                className="cursor-pointer p-3 rounded-2xl bg-gradient-to-r from-amber-500/20 via-rose-500/20 to-purple-500/20 border border-amber-400/40 flex items-center justify-between gap-3 shadow-md hover:scale-[1.01] transition-transform"
-              >
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-400 to-rose-500 flex items-center justify-center text-slate-950 shadow-md">
-                    <Sparkles className="w-5 h-5 text-black" />
-                  </div>
-                  <div>
-                    <div className="text-xs font-black text-white flex items-center gap-1.5">
-                      <span>MUA GÓI TĂNG TRƯỞNG KÊNH</span>
-                      <span className="px-1.5 py-0.2 rounded bg-rose-600 text-white text-[8px] font-mono font-bold">1:1</span>
+            {/* Prominent CTA: Mua Gói Tăng Trưởng 1+1 (Chỉ hiện khi Admin mở bán gói) */}
+            {!isGrowthPackagesHidden && (
+              <div className="p-3 bg-gradient-to-r from-amber-500/10 via-rose-500/10 to-purple-500/10 border-b border-amber-500/20 shrink-0">
+                <div 
+                  onClick={() => handleSelect('marketplace')}
+                  className="cursor-pointer p-3 rounded-2xl bg-gradient-to-r from-amber-500/20 via-rose-500/20 to-purple-500/20 border border-amber-400/40 flex items-center justify-between gap-3 shadow-md hover:scale-[1.01] transition-transform"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-400 to-rose-500 flex items-center justify-center text-slate-950 shadow-md">
+                      <Sparkles className="w-5 h-5 text-black" />
                     </div>
-                    <p className="text-[10px] text-amber-200">Mua gói Follow tặng kèm Lượt Xem tỷ lệ 1:1</p>
+                    <div>
+                      <div className="text-xs font-black text-white flex items-center gap-1.5">
+                        <span>MUA GÓI TĂNG TRƯỞNG KÊNH</span>
+                        <span className="px-1.5 py-0.2 rounded bg-rose-600 text-white text-[8px] font-mono font-bold">1:1</span>
+                      </div>
+                      <p className="text-[10px] text-amber-200">Mua gói Follow tặng kèm Lượt Xem tỷ lệ 1:1</p>
+                    </div>
                   </div>
+                  <ArrowRight className="w-4 h-4 text-amber-300 shrink-0" />
                 </div>
-                <ArrowRight className="w-4 h-4 text-amber-300 shrink-0" />
               </div>
-            </div>
+            )}
 
             {/* Screen Items Grid */}
             <div className="p-4 overflow-y-auto space-y-2 flex-1">

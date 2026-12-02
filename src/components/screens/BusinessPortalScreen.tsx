@@ -59,7 +59,8 @@ export const BusinessPortalScreen: React.FC<{
     openBookingModal,
     refundLivestreamOrder,
     updateOrderTargetUrl,
-    showToast
+    showToast,
+    isGrowthPackagesHidden
   } = useTikTokApp();
 
   // 100% Genuine User Orders from State + Campaigns
@@ -196,18 +197,30 @@ export const BusinessPortalScreen: React.FC<{
             </div>
             
             <h1 className="text-xl sm:text-3xl font-black text-white leading-tight font-display">
-              Tăng Trưởng Doanh Số &amp; Bảng Điều Khiển Trả Gói Tự Động
+              {isGrowthPackagesHidden
+                ? 'Bảng Điều Khiển & Theo Dõi Chiến Dịch Tương Tác Chéo'
+                : 'Tăng Trưởng Doanh Số & Bảng Điều Khiển Trả Gói Tự Động'}
             </h1>
             
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed font-sans">
-              Quản lý và theo dõi <strong>100% gói dịch vụ thật</strong> đang phân bổ. Tự động áp dụng cơ chế <strong>chạy dư +2% bù trừ hao hụt</strong> cho video/follow và <strong>đối soát hoàn tiền phần thiếu minh bạch</strong> nếu phiên livestream chưa đạt đủ chỉ tiêu.
+              {isGrowthPackagesHidden ? (
+                <>
+                  Quản lý và theo dõi <strong>100% chiến dịch tương tác thật</strong> từ cộng đồng đang phân bổ. Tự động cập nhật tiến độ thời gian thực, thay đổi link đích linh hoạt và ký quỹ hợp đồng KOC minh bạch.
+                </>
+              ) : (
+                <>
+                  Quản lý và theo dõi <strong>100% gói dịch vụ thật</strong> đang phân bổ. Tự động áp dụng cơ chế <strong>chạy dư +2% bù trừ hao hụt</strong> cho video/follow và <strong>đối soát hoàn tiền phần thiếu minh bạch</strong> nếu phiên livestream chưa đạt đủ chỉ tiêu.
+                </>
+              )}
             </p>
           </div>
 
           {/* Quick CTA Actions & Status */}
           <div className="flex flex-col sm:flex-row lg:flex-col gap-2.5 shrink-0">
             <div className="px-4 py-2 rounded-2xl bg-black/40 border border-white/10 text-center flex items-center justify-between lg:justify-center gap-3">
-              <span className="text-[10px] text-slate-400 font-mono uppercase">Gói Đang Phân Phối:</span>
+              <span className="text-[10px] text-slate-400 font-mono uppercase">
+                {isGrowthPackagesHidden ? 'Chiến Dịch Đang Chạy:' : 'Gói Đang Phân Phối:'}
+              </span>
               <span className="text-sm font-black text-emerald-400 font-mono">
                 {activeOrdersCount} Đang Chạy (100% Thật)
               </span>
@@ -222,14 +235,25 @@ export const BusinessPortalScreen: React.FC<{
                 <span>Thuê KOC Ký Quỹ</span>
               </button>
 
-              <button
-                type="button"
-                onClick={handleGoToMarketplace}
-                className="flex-1 px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs border border-white/10 flex items-center justify-center gap-1.5 transition-all font-display whitespace-nowrap cursor-pointer hover:scale-105 active:scale-95"
-              >
-                <Zap className="w-4 h-4 text-amber-400" />
-                <span>Mua Gói Tăng Trưởng</span>
-              </button>
+              {isGrowthPackagesHidden ? (
+                <button
+                  type="button"
+                  onClick={() => onNavigate && onNavigate('create_campaign')}
+                  className="flex-1 px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs border border-white/10 flex items-center justify-center gap-1.5 transition-all font-display whitespace-nowrap cursor-pointer hover:scale-105 active:scale-95"
+                >
+                  <PlusCircle className="w-4 h-4 text-cyan-400" />
+                  <span>Tạo Chiến Dịch Chéo</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleGoToMarketplace}
+                  className="flex-1 px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs border border-white/10 flex items-center justify-center gap-1.5 transition-all font-display whitespace-nowrap cursor-pointer hover:scale-105 active:scale-95"
+                >
+                  <Zap className="w-4 h-4 text-amber-400" />
+                  <span>Mua Gói Tăng Trưởng</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -308,20 +332,35 @@ export const BusinessPortalScreen: React.FC<{
               <Building2 className="w-8 h-8 opacity-70" />
             </div>
             <div className="space-y-1">
-              <h4 className="text-base font-bold text-white font-display">Chưa Có Gói Dịch Vụ Nào Đang Chạy</h4>
+              <h4 className="text-base font-bold text-white font-display">
+                {isGrowthPackagesHidden ? 'Chưa Có Chiến Dịch Nào Đang Chạy' : 'Chưa Có Gói Dịch Vụ Nào Đang Chạy'}
+              </h4>
               <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
-                Tất cả các gói tăng trưởng follow, video, mắt livestream hoặc booking KOC của bạn sẽ xuất hiện tại đây với đầy đủ thông số thời gian thực và chính sách đối soát hoàn tiền minh bạch.
+                {isGrowthPackagesHidden
+                  ? 'Tất cả chiến dịch tương tác chéo (Follow chéo, Thả tim chéo, Xem video & Xem Livestream chéo) hoặc booking KOC của bạn sẽ xuất hiện tại đây với thông số thời gian thực.'
+                  : 'Tất cả các gói tăng trưởng follow, video, mắt livestream hoặc booking KOC của bạn sẽ xuất hiện tại đây với đầy đủ thông số thời gian thực và chính sách đối soát hoàn tiền minh bạch.'}
               </p>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-              <button
-                type="button"
-                onClick={handleGoToMarketplace}
-                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold text-xs shadow-lg flex items-center gap-2 transition-all cursor-pointer hover:scale-105 active:scale-95"
-              >
-                <Zap className="w-4 h-4 text-amber-300" />
-                <span>Chọn Mua Gói Tăng Trưởng</span>
-              </button>
+              {isGrowthPackagesHidden ? (
+                <button
+                  type="button"
+                  onClick={() => onNavigate && onNavigate('create_campaign')}
+                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold text-xs shadow-lg flex items-center gap-2 transition-all cursor-pointer hover:scale-105 active:scale-95"
+                >
+                  <PlusCircle className="w-4 h-4 text-cyan-300" />
+                  <span>Tạo Chiến Dịch Tương Tác Chéo</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleGoToMarketplace}
+                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold text-xs shadow-lg flex items-center gap-2 transition-all cursor-pointer hover:scale-105 active:scale-95"
+                >
+                  <Zap className="w-4 h-4 text-amber-300" />
+                  <span>Chọn Mua Gói Tăng Trưởng</span>
+                </button>
+              )}
               <button
                 onClick={() => openBookingModal()}
                 className="px-5 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white font-bold text-xs border border-white/10 flex items-center gap-2 transition-all cursor-pointer"

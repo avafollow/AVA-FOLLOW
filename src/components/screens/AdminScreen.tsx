@@ -27,6 +27,9 @@ import {
   Sparkles,
   ArrowRight,
   Eye,
+  EyeOff,
+  ShoppingBag,
+  Unlock,
   Settings,
   LayoutDashboard,
   Key,
@@ -171,7 +174,9 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
     reviewFraudAppeal,
     campaignAuditTrail,
     isInstantRewardEnabled,
-    toggleInstantReward
+    toggleInstantReward,
+    isGrowthPackagesHidden,
+    toggleGrowthPackagesHidden
   } = useTikTokApp();
 
   const [activeTab, setActiveTab] = useState<'overview' | 'grant_permissions' | 'software_apps' | 'users' | 'locked_users' | 'referrals' | 'kyc' | 'token_ledger' | 'settings' | 'escrow' | 'campaigns' | 'missions' | 'staff_roles' | 'security_7layers' | 'appeals_audit'>('overview');
@@ -1048,6 +1053,78 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
       {/* ========================================================================= */}
       {activeTab === 'overview' && (
         <div className="space-y-6 animate-in fade-in duration-200">
+          {/* 🎛️ CÔNG TẮC CHIẾN LƯỢC ADMIN: ẨN / MỞ BÁN TOÀN BỘ GÓI TĂNG TRƯỞNG & THANH TOÁN */}
+          <div className={`p-5 sm:p-6 rounded-3xl border-2 shadow-2xl transition-all duration-300 ${
+            isGrowthPackagesHidden
+              ? 'bg-gradient-to-r from-amber-950/50 via-[#121024] to-[#0D111E] border-amber-500/50'
+              : 'bg-gradient-to-r from-emerald-950/50 via-[#0C1726] to-[#0D111E] border-emerald-500/50'
+          }`}>
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="flex items-start gap-3.5 min-w-0">
+                <div className={`w-12 h-12 rounded-2xl border flex items-center justify-center shrink-0 shadow-lg ${
+                  isGrowthPackagesHidden
+                    ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
+                    : 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300'
+                }`}>
+                  {isGrowthPackagesHidden ? <EyeOff className="w-6 h-6" /> : <ShoppingBag className="w-6 h-6" />}
+                </div>
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-sm sm:text-base font-black text-white uppercase font-display tracking-wide">
+                      Điều Khiển Hiển Thị Gói Tăng Trưởng &amp; Cổng Thanh Toán Toàn Sàn
+                    </h3>
+                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-black border ${
+                      isGrowthPackagesHidden
+                        ? 'bg-amber-500/20 text-amber-300 border-amber-400/50'
+                        : 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
+                    }`}>
+                      {isGrowthPackagesHidden
+                        ? '🔒 ĐANG ẨN TOÀN BỘ GÓI & THANH TOÁN (GIAI ĐOẠN 1: TÍCH LŨY CỘNG ĐỒNG)'
+                        : '🟢 ĐANG MỞ BÁN ĐẦY ĐỦ 100% GÓI & THANH TOÁN (GIAI ĐOẠN 2: THƯƠNG MẠI)'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    {isGrowthPackagesHidden
+                      ? 'Toàn bộ tab Gói Tăng Trưởng, nút Mua Gói 1+1, nút Nạp Xu VietQR / SePay, hoa hồng bán gói và nội dung liên quan đến mua gói đang được ẩn sạch trên mọi trang. Người dùng tập trung 100% vào Tương Tác Chéo (Follow / Tim / Comment / Share / Xem Live chéo bằng Xu thưởng — khấu hao 60% về sàn).'
+                      : 'Toàn bộ 65+ Gói Tăng Trưởng, nút Mua Gói 1+1, cổng thanh toán SePay VietQR 24/7, App Kiếm Tiền và Hệ thống Hoa hồng Tiếp Thị Liên Kết 20%–30% đang hiển thị đầy đủ, gọn gàng như nguyên bản trên toàn hệ thống.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextHidden = !isGrowthPackagesHidden;
+                    toggleGrowthPackagesHidden();
+                    showToast(
+                      nextHidden
+                        ? '🔒 Đã ẨN toàn bộ Gói Tăng Trưởng & Thanh Toán trên toàn sàn! Giao diện đã tự động sắp xếp gọn gàng cho chế độ Tương Tác Chéo.'
+                        : '🔓 Đã MỞ BÁN & KHÔI PHỤC nguyên bản 100% Gói Tăng Trưởng, nút Mua Gói và Cổng Thanh Toán trên toàn hệ thống!'
+                    );
+                  }}
+                  className={`px-5 py-3 rounded-2xl font-black text-xs font-mono uppercase tracking-wide flex items-center gap-2 shadow-xl transition-all cursor-pointer active:scale-95 whitespace-nowrap ${
+                    isGrowthPackagesHidden
+                      ? 'bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 hover:brightness-110 text-slate-950 shadow-emerald-500/30'
+                      : 'bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 hover:brightness-110 text-slate-950 shadow-amber-500/30'
+                  }`}
+                >
+                  {isGrowthPackagesHidden ? (
+                    <>
+                      <Unlock className="w-4 h-4" />
+                      <span>Mở Bán Gói Tăng Trưởng (Khôi Phục 100%)</span>
+                    </>
+                  ) : (
+                    <>
+                      <EyeOff className="w-4 h-4" />
+                      <span>Ẩn Gói Tăng Trưởng &amp; Thanh Toán</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+
           {/* 🛡️ KÉT ĐỐI CHỨNG AN TOÀN TÀI CHÍNH TOÀN SÀN (SOLVENCY AUDIT 24/7 — 0% LỦNG SÀN) */}
           <div className={`p-5 sm:p-6 rounded-3xl border-2 shadow-2xl space-y-4 ${
             solvencyReport.status === 'safe'
@@ -1110,10 +1187,10 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
               </div>
 
               <div className="p-3.5 rounded-2xl bg-black/50 border border-purple-500/30 space-y-1">
-                <div className="text-[10px] text-purple-300 font-bold">🔄 Quỹ Xu Miễn Phí / Kho Chéo</div>
+                <div className="text-[10px] text-purple-300 font-bold">🔄 Quỹ Xu Miễn Phí &amp; Khấu Hao Đốt 60%</div>
                 <div className="text-lg font-black text-purple-300">{solvencyReport.totalFreeCrossPoolXu.toLocaleString()} Xu</div>
                 <div className="text-[9px] text-emerald-400">
-                  ✓ 0đ nghĩa vụ rút ATM ({solvencyReport.freeCrossCampaignsRunning} kèo chéo đang chạy)
+                  ✓ 0đ nợ ATM • 🔥 Đã đốt về sàn: {(solvencyReport.totalCrossCoinsBurnedXu || 0).toLocaleString()} Xu (60%)
                 </div>
               </div>
 
@@ -4365,6 +4442,43 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                 {isInstantRewardEnabled 
                   ? "✅ ĐANG BẬT MỞ KHÓA: Người dùng sẽ nhận được xu vào thẳng tài khoản ngay lập tức khi hoàn thành từng nhiệm vụ đơn lẻ." 
                   : "🔒 ĐANG KHÓA: Người dùng phải hoàn thành 100% tất cả các chặng nhiệm vụ trong một chiến dịch mới được mở khóa để nhận toàn bộ Xu."}
+              </p>
+            </div>
+
+            {/* 4. ẨN / MỞ BÁN GÓI TĂNG TRƯỞNG & THANH TOÁN TOÀN SÀN */}
+            <div className="p-4 rounded-2xl bg-slate-900 border border-amber-500/30 space-y-4">
+              <div className="flex justify-between items-center gap-3">
+                <label className="text-sm font-bold text-white flex items-center gap-2">
+                  {isGrowthPackagesHidden ? <EyeOff className="w-4 h-4 text-amber-400" /> : <ShoppingBag className="w-4 h-4 text-emerald-400" />}
+                  Ẩn Toàn Bộ Gói Tăng Trưởng &amp; Cổng Thanh Toán
+                </label>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    const nextHidden = !isGrowthPackagesHidden;
+                    toggleGrowthPackagesHidden();
+                    showToast(
+                      nextHidden
+                        ? '🔒 Đã BẬT chế độ ẨN toàn bộ Gói Tăng Trưởng & Thanh Toán!'
+                        : '🔓 Đã MỞ LẠI toàn bộ Gói Tăng Trưởng & Thanh Toán y như cũ!'
+                    );
+                  }}
+                  className={`relative w-14 h-7 rounded-full transition-colors cursor-pointer shrink-0 ${
+                    isGrowthPackagesHidden ? 'bg-amber-500' : 'bg-emerald-500'
+                  }`}
+                >
+                  <div
+                    className={`absolute top-1 w-5 h-5 bg-white rounded-full transition-transform shadow-md ${
+                      isGrowthPackagesHidden ? 'left-8' : 'left-1'
+                    }`}
+                  />
+                </button>
+              </div>
+              <p className="text-xs text-slate-400">
+                {isGrowthPackagesHidden
+                  ? '🔒 ĐANG ẨN: Toàn bộ tab Gói Tăng Trưởng, nút Mua Gói, nút Nạp Xu VietQR/SePay và nội dung bán gói đều đang ẩn hoàn toàn khỏi giao diện người dùng.'
+                  : '✅ ĐANG MỞ BÁN: Toàn bộ Gói Tăng Trưởng, nút Mua Gói 1+1 và Cổng Thanh Toán SePay đang hoạt động đầy đủ như cấu hình nguyên bản.'}
               </p>
             </div>
 

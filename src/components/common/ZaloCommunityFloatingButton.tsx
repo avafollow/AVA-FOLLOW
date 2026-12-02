@@ -13,7 +13,8 @@ export const ZaloCommunityFloatingButton: React.FC = () => {
     isConnectOpen,
     isFeedRunnerOpen,
     isRunnerOpen,
-    isLiveRunnerOpen
+    isLiveRunnerOpen,
+    isGrowthPackagesHidden
   } = useTikTokApp();
   const [isOpenModal, setIsOpenModal] = useState<boolean>(false);
   const [isCopied, setIsCopied] = useState<boolean>(false);
@@ -114,10 +115,14 @@ export const ZaloCommunityFloatingButton: React.FC = () => {
                 <span>ĐẶC QUYỀN THÀNH VIÊN MỚI &amp; GIỚI THIỆU</span>
               </span>
               <div className="text-2xl sm:text-3xl font-black font-mono text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400">
-                TẶNG NGAY +50.000 XU MUA GÓI
+                {isGrowthPackagesHidden ? 'TẶNG NGAY +50.000 XU TƯƠNG TÁC CHÉO' : 'TẶNG NGAY +50.000 XU MUA GÓI'}
               </div>
               <p className="text-xs text-slate-200">
-                Vào <strong>Ô Thưởng Mua Gói</strong> để chạy Follow, Thả Tim, Like cho kênh của bạn (không rút tiền mặt)!
+                {isGrowthPackagesHidden ? (
+                  <>Vào <strong>Ví Tương Tác Chéo</strong> để tạo chiến dịch Follow, Thả Tim, Like, Xem Live chéo cho kênh của bạn (không rút tiền mặt)!</>
+                ) : (
+                  <>Vào <strong>Ô Thưởng Mua Gói</strong> để chạy Follow, Thả Tim, Like cho kênh của bạn (không rút tiền mặt)!</>
+                )}
               </p>
             </div>
 

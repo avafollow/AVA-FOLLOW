@@ -163,7 +163,8 @@ export const CreateCampaignScreen: React.FC<{
     openMarqueeBoostModal,
     openMarqueeHistoryModal,
     createLivestreamBannerCampaign,
-    bannerCampaigns
+    bannerCampaigns,
+    isGrowthPackagesHidden
   } = useTikTokApp();
 
   // LỌC NGHIÊM NGẶT QUYỀN RIÊNG TƯ: Người dùng chỉ nhìn thấy chiến dịch do chính mình tạo ra
@@ -903,13 +904,15 @@ export const CreateCampaignScreen: React.FC<{
             <Clock className="w-3.5 h-3.5 text-indigo-400" />
             <span>Lịch Sử Bảng Điện</span>
           </button>
-          <button
-            type="button"
-            onClick={openDeposit}
-            className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:opacity-95 text-black font-extrabold text-xs transition-all shadow-md shadow-amber-500/20"
-          >
-            + Nạp Thêm Xu VietQR
-          </button>
+          {!isGrowthPackagesHidden && (
+            <button
+              type="button"
+              onClick={openDeposit}
+              className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:opacity-95 text-black font-extrabold text-xs transition-all shadow-md shadow-amber-500/20 cursor-pointer"
+            >
+              + Nạp Thêm Xu VietQR
+            </button>
+          )}
         </div>
       </div>
 
@@ -2526,7 +2529,11 @@ export const CreateCampaignScreen: React.FC<{
               {(user.avaliveCoins || 0) < BANNER_COST_XU && (
                 <div className="flex items-center gap-2 text-[10px] text-rose-300 font-mono">
                   <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                  <span>Số dư không đủ! Cần nạp thêm {(BANNER_COST_XU - (user.avaliveCoins || 0)).toLocaleString()} Xu.</span>
+                  <span>
+                    {isGrowthPackagesHidden
+                      ? `Số dư không đủ! Cần tích thêm ${(BANNER_COST_XU - (user.avaliveCoins || 0)).toLocaleString()} Xu từ nhiệm vụ tương tác chéo.`
+                      : `Số dư không đủ! Cần nạp thêm ${(BANNER_COST_XU - (user.avaliveCoins || 0)).toLocaleString()} Xu.`}
+                  </span>
                 </div>
               )}
               <button

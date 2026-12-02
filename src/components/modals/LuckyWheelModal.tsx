@@ -30,7 +30,8 @@ export const LuckyWheelModal: React.FC = () => {
     userMissions,
     user, 
     showToast, 
-    openDeposit
+    openDeposit,
+    isGrowthPackagesHidden
   } = useTikTokApp();
 
   const [rotation, setRotation] = useState<number>(0);
@@ -404,7 +405,7 @@ export const LuckyWheelModal: React.FC = () => {
 
           {/* Secondary Actions */}
           <div className="grid grid-cols-1 gap-2 pt-1">
-            {!canAffordWithCoins && freeSpinsAvailable <= 0 && (
+            {!canAffordWithCoins && freeSpinsAvailable <= 0 && !isGrowthPackagesHidden && (
               <button
                 onClick={() => {
                   closeLuckyWheel();

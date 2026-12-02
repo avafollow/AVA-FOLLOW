@@ -80,7 +80,8 @@ export const HomeScreen: React.FC<{
     userCompletedActions,
     isChannelFollowed,
     affiliateData,
-    showToast
+    showToast,
+    isGrowthPackagesHidden
   } = useTikTokApp();
 
   const [isKocModalOpen, setIsKocModalOpen] = useState(false);
@@ -130,7 +131,9 @@ export const HomeScreen: React.FC<{
               </span>
             </div>
             <span className="text-[10px] text-amber-300 font-mono font-bold">
-              🎁 Tặng +50.000 Xu (= 50.000đ) vào Ví Follow Chéo (mua gói kéo follow, 1 lần duy nhất)
+              {isGrowthPackagesHidden
+                ? '🎁 Tặng +50.000 Xu vào Ví Tương Tác Chéo (tạo chiến dịch kéo Follow / Tim / Live, 1 lần duy nhất)'
+                : '🎁 Tặng +50.000 Xu (= 50.000đ) vào Ví Follow Chéo (mua gói kéo follow, 1 lần duy nhất)'}
             </span>
           </div>
 
@@ -314,7 +317,7 @@ export const HomeScreen: React.FC<{
         {/* ========================================================================= */}
         <DualWalletCards
           onOpenWithdraw={onOpenWithdraw}
-          onNavigateToMarketplace={() => onNavigate('marketplace')}
+          onNavigateToMarketplace={isGrowthPackagesHidden ? undefined : () => onNavigate('marketplace')}
           compact
         />
 
@@ -332,8 +335,17 @@ export const HomeScreen: React.FC<{
                 🚀 Hãy Chia Sẻ Link Của Bạn Ngay — Mời Nhiều Người Tham Gia Để Cùng Bùng Nổ Thu Nhập!
               </h2>
               <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
-                Càng nhiều người tham gia qua link của bạn → cộng đồng càng lớn mạnh, càng nhiều người <strong>Mua Gói Tăng Trưởng</strong>, <strong>Làm Nhiệm Vụ mỗi ngày</strong> và <strong>Tương Tác Chéo</strong> (<em>Follow chéo, Thả tim chéo, Chia sẻ chéo, Bình luận chéo, Xem video chéo</em>)!
-                Bạn nhận ngay <strong className="text-amber-300">+20.000 Xu/người mới</strong> + <strong className="text-emerald-300">Hoa hồng 20%–35% VNĐ</strong> (Người mới nhận <strong className="text-cyan-300">+50.000 Xu</strong>).
+                {isGrowthPackagesHidden ? (
+                  <>
+                    Càng nhiều người tham gia qua link của bạn → cộng đồng càng lớn mạnh, càng nhiều người <strong>Làm Nhiệm Vụ mỗi ngày</strong> và <strong>Tương Tác Chéo</strong> (<em>Follow chéo, Thả tim chéo, Chia sẻ chéo, Bình luận chéo, Xem video &amp; Xem Live chéo</em>)!
+                    Bạn nhận ngay <strong className="text-amber-300">+20.000 Xu/người mới</strong> (Người mới nhận <strong className="text-cyan-300">+50.000 Xu</strong> vào Ví Tương Tác Chéo).
+                  </>
+                ) : (
+                  <>
+                    Càng nhiều người tham gia qua link của bạn → cộng đồng càng lớn mạnh, càng nhiều người <strong>Mua Gói Tăng Trưởng</strong>, <strong>Làm Nhiệm Vụ mỗi ngày</strong> và <strong>Tương Tác Chéo</strong> (<em>Follow chéo, Thả tim chéo, Chia sẻ chéo, Bình luận chéo, Xem video chéo</em>)!
+                    Bạn nhận ngay <strong className="text-amber-300">+20.000 Xu/người mới</strong> + <strong className="text-emerald-300">Hoa hồng 20%–30% VNĐ</strong> (Người mới nhận <strong className="text-cyan-300">+50.000 Xu</strong>).
+                  </>
+                )}
               </p>
             </div>
 
@@ -343,7 +355,9 @@ export const HomeScreen: React.FC<{
                 onClick={() =>
                   openShareModal({
                     targetUrl: homeInviteLink,
-                    title: 'Chia sẻ AVA FOLLOW — Nhận +50.000 Xu & Hoa hồng 20%–35% VNĐ!'
+                    title: isGrowthPackagesHidden
+                      ? 'Chia sẻ AVA FOLLOW — Nhận +50.000 Xu Tương Tác Chéo & +20.000 Xu/bạn mới!'
+                      : 'Chia sẻ AVA FOLLOW — Nhận +50.000 Xu & Hoa hồng 20%–30% VNĐ!'
                   })
                 }
                 className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-pink-600 to-rose-600 hover:opacity-95 text-white font-black text-xs font-mono shadow-lg flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
@@ -1187,16 +1201,18 @@ export const HomeScreen: React.FC<{
               ≈ {user.coinsValueVND} (Tỷ giá 1 Xu = 1 VNĐ)
             </div>
 
-            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/5">
-              <button
-                onClick={onOpenDeposit}
-                className="py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-[11px] transition-colors"
-              >
-                + Nạp Xu
-              </button>
+            <div className={`grid ${isGrowthPackagesHidden ? 'grid-cols-1' : 'grid-cols-2'} gap-2 pt-2 border-t border-white/5`}>
+              {!isGrowthPackagesHidden && (
+                <button
+                  onClick={onOpenDeposit}
+                  className="py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-[11px] transition-colors cursor-pointer"
+                >
+                  + Nạp Xu
+                </button>
+              )}
               <button
                 onClick={onOpenWithdraw}
-                className="py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-[11px] transition-colors"
+                className="py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-[11px] transition-colors cursor-pointer"
               >
                 Rút Tiền
               </button>
@@ -1347,7 +1363,15 @@ export const HomeScreen: React.FC<{
             </span>
           </div>
           <p className="text-[11px] text-slate-200 leading-snug">
-            Rủ bạn bè gia nhập: <strong className="text-amber-300">Cả 2 cùng nhận +50.000 Xu</strong> vào Ô Thưởng Mua Gói (bạn nhận ngay khi người mới hoàn thành ít nhất 1 nhiệm vụ) để chạy Follow, Thả Tim, Like xây kênh — không rút tiền mặt!
+            {isGrowthPackagesHidden ? (
+              <>
+                Rủ bạn bè gia nhập: <strong className="text-amber-300">Bạn mới +50.000 Xu • Bạn +20.000 Xu</strong> vào Ví Tương Tác Chéo (mở khóa ngay khi người mới nối MXH &amp; làm 1 nhiệm vụ) để tạo chiến dịch Follow, Thả Tim, Like, Xem Live chéo — không rút tiền mặt!
+              </>
+            ) : (
+              <>
+                Rủ bạn bè gia nhập: <strong className="text-amber-300">Cả 2 cùng nhận +50.000 Xu</strong> vào Ô Thưởng Mua Gói (bạn nhận ngay khi người mới hoàn thành ít nhất 1 nhiệm vụ) để chạy Follow, Thả Tim, Like xây kênh — không rút tiền mặt!
+              </>
+            )}
           </p>
           <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono pt-1 border-t border-white/5">
             <span className="text-emerald-400 font-bold">✓ Theo dõi người mới chưa làm NV &amp; nhắn hỏi thăm</span>

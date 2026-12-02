@@ -59,13 +59,15 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     onClose();
   };
 
-  const { user } = useTikTokApp();
+  const { user, isGrowthPackagesHidden } = useTikTokApp();
 
   const QUICK_ACTIONS = [
-    { label: 'Tạo chiến dịch tăng 10,000 Follow thật', screen: 'create_campaign' as ScreenId, icon: PlusCircle, badge: 'Hot' },
+    { label: 'Tạo chiến dịch tăng Follow & Tương tác chéo thật', screen: 'create_campaign' as ScreenId, icon: PlusCircle, badge: 'Hot' },
     { label: 'Nhận nhiệm vụ Follow & Tương tác nhận Xu', screen: 'tasks' as ScreenId, icon: UserCheck, badge: '+500 Xu' },
-    { label: 'Xem bảng giá Gói Xây Kênh & Booking KOC', screen: 'marketplace' as ScreenId, icon: ShoppingBag, badge: 'Ưu đãi' },
-    { label: 'Lấy link Tiếp thị liên kết (Hoa hồng 25%)', screen: 'affiliate' as ScreenId, icon: Share2, badge: 'Passive' },
+    ...(!isGrowthPackagesHidden
+      ? [{ label: 'Xem bảng giá Gói Xây Kênh & Booking KOC', screen: 'marketplace' as ScreenId, icon: ShoppingBag, badge: 'Ưu đãi' }]
+      : []),
+    { label: isGrowthPackagesHidden ? 'Lấy link Giới Thiệu Cộng Đồng (+20.000 Xu / bạn mới)' : 'Lấy link Tiếp thị liên kết (Hoa hồng 20%-30%)', screen: 'affiliate' as ScreenId, icon: Share2, badge: isGrowthPackagesHidden ? '+20K Xu' : 'Passive' },
     { label: 'Ví Xu & Rút tiền tự động về Ngân hàng / MoMo', screen: 'profile_wallet' as ScreenId, icon: Wallet, badge: 'Rút Thật 100%' },
     ...(user.email === 'quocthiencr90@gmail.com' ? [
       { label: 'Quản trị hệ thống & Giám sát phân phối Follow', screen: 'admin' as ScreenId, icon: ShieldCheck, badge: 'Admin' }
@@ -90,7 +92,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Tìm kiếm kênh, chiến dịch follow, gói dịch vụ tăng trưởng (hoặc ⌘K)..."
+            placeholder={isGrowthPackagesHidden ? 'Tìm kiếm kênh, chiến dịch tương tác chéo, nhiệm vụ (hoặc ⌘K)...' : 'Tìm kiếm kênh, chiến dịch follow, gói dịch vụ tăng trưởng (hoặc ⌘K)...'}
             className="w-full bg-transparent text-sm text-white placeholder-slate-500 focus:outline-none"
           />
           {query && (

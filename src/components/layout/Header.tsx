@@ -85,7 +85,8 @@ export const Header: React.FC<HeaderProps> = ({
     openConnect,
     connectedAccountsOnIp,
     maxAccountsPerIp,
-    openPwaModal
+    openPwaModal,
+    isGrowthPackagesHidden
   } = useTikTokApp();
 
   const [isNotificationsOpen, setIsNotificationsOpen] = React.useState(false);
@@ -274,32 +275,34 @@ export const Header: React.FC<HeaderProps> = ({
             />
           </div>
 
-          {/* Buyer Live Portal Trigger Button */}
-          <div className="flex items-center gap-1">
-            <button
-              onClick={openBuyerPortal}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-rose-500/20 via-pink-500/20 to-purple-500/20 hover:from-rose-500/30 hover:to-pink-500/30 border border-rose-500/50 hover:border-rose-400 text-rose-300 text-xs font-bold transition-all shadow-sm group"
-              title="Dành cho chủ shop / idol TikTok đã mua gói mắt xem live"
-            >
-              <div className="relative flex h-2.5 w-2.5 items-center justify-center">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-rose-500"></span>
-              </div>
-              <Radio className="w-3.5 h-3.5 text-rose-400 group-hover:scale-110 transition-transform" />
-              <span className="font-display font-bold">Kích Hoạt Live (Chủ Shop)</span>
-            </button>
-            <FeatureGuideTooltip 
-              title="Cổng Quản Trị & Kích Hoạt Live Dành Cho Chủ Shop"
-              description="Dành riêng cho khách hàng đã mua gói mắt xem live. Khi bắt đầu phiên live thật trên TikTok, bạn dán link phòng live vào đây và bấm Bắt Đầu."
-              steps={[
-                'Dán link TikTok Live của bạn.',
-                'Chọn gói mắt xem đã mua trong tài khoản.',
-                'Bấm Kích Hoạt: Toàn bộ 154,200+ người dùng sẽ nhận thông báo đỏ vào đẩy mắt xem, thả tim và comment.'
-              ]}
-              tips="Cam kết 100% người thật, bảo hành giữ mắt xem 60 ngày không lo tụt."
-              size="xs"
-            />
-          </div>
+          {/* Buyer Live Portal Trigger Button (Chỉ hiện khi Admin mở bán gói tăng trưởng) */}
+          {!isGrowthPackagesHidden && (
+            <div className="flex items-center gap-1">
+              <button
+                onClick={openBuyerPortal}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-rose-500/20 via-pink-500/20 to-purple-500/20 hover:from-rose-500/30 hover:to-pink-500/30 border border-rose-500/50 hover:border-rose-400 text-rose-300 text-xs font-bold transition-all shadow-sm group"
+                title="Dành cho chủ shop / idol TikTok đã mua gói mắt xem live"
+              >
+                <div className="relative flex h-2.5 w-2.5 items-center justify-center">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-rose-500"></span>
+                </div>
+                <Radio className="w-3.5 h-3.5 text-rose-400 group-hover:scale-110 transition-transform" />
+                <span className="font-display font-bold">Kích Hoạt Live (Chủ Shop)</span>
+              </button>
+              <FeatureGuideTooltip 
+                title="Cổng Quản Trị & Kích Hoạt Live Dành Cho Chủ Shop"
+                description="Dành riêng cho khách hàng đã mua gói mắt xem live. Khi bắt đầu phiên live thật trên TikTok, bạn dán link phòng live vào đây và bấm Bắt Đầu."
+                steps={[
+                  'Dán link TikTok Live của bạn.',
+                  'Chọn gói mắt xem đã mua trong tài khoản.',
+                  'Bấm Kích Hoạt: Toàn bộ 154,200+ người dùng sẽ nhận thông báo đỏ vào đẩy mắt xem, thả tim và comment.'
+                ]}
+                tips="Cam kết 100% người thật, bảo hành giữ mắt xem 60 ngày không lo tụt."
+                size="xs"
+              />
+            </div>
+          )}
         </div>
 
         {/* Right: Search, Balance, Connect, Notifications & User Avatar — Clean & Zero Overflow on Mobile */}

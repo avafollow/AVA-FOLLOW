@@ -17,7 +17,7 @@ import {
 import { useTikTokApp } from '../../context/TikTokAppContext';
 
 export const ShareVideoModal: React.FC = () => {
-  const { isShareModalOpen, shareVideoData, closeShareModal, showToast, affiliateData } = useTikTokApp();
+  const { isShareModalOpen, shareVideoData, closeShareModal, showToast, affiliateData, isGrowthPackagesHidden } = useTikTokApp();
   const [copiedLink, setCopiedLink] = useState<'video' | 'affiliate' | null>(null);
 
   if (!isShareModalOpen || !shareVideoData) return null;
@@ -31,7 +31,13 @@ export const ShareVideoModal: React.FC = () => {
   const copyToClipboard = (text: string, type: 'video' | 'affiliate') => {
     navigator.clipboard.writeText(text);
     setCopiedLink(type);
-    showToast(type === 'video' ? '✓ Đã copy link video chiến dịch!' : '✓ Đã copy link giới thiệu (+50.000 Xu mua gói khi bạn mới làm 1 nhiệm vụ)!');
+    showToast(
+      type === 'video'
+        ? '✓ Đã copy link video chiến dịch!'
+        : isGrowthPackagesHidden
+          ? '✓ Đã copy link giới thiệu (Bạn mới +50.000 Xu • Bạn +20.000 Xu Tương Tác Chéo)!'
+          : '✓ Đã copy link giới thiệu (+50.000 Xu mua gói khi bạn mới làm 1 nhiệm vụ)!'
+    );
     setTimeout(() => setCopiedLink(null), 2500);
   };
 
@@ -147,12 +153,20 @@ export const ShareVideoModal: React.FC = () => {
               </div>
               <div className="flex items-center gap-1 text-[10px] font-black text-amber-400 bg-amber-500/20 px-2 py-0.5 rounded-full border border-amber-500/30">
                 <Coins className="w-3 h-3" />
-                <span>+50.000 XU MUA GÓI</span>
+                <span>{isGrowthPackagesHidden ? '+50.000 XU CHÉO' : '+50.000 XU MUA GÓI'}</span>
               </div>
             </div>
 
             <p className="text-xs text-zinc-300 mb-2.5 leading-relaxed">
-              Mời người mới tham gia: Cả hai nhận <strong className="text-amber-300">+50.000 Xu</strong> vào Ô Thưởng Mua Gói (bạn nhận ngay khi bạn mới làm ít nhất 1 nhiệm vụ). Tách riêng với <strong className="text-pink-400">20% - 35% hoa hồng</strong> bán gói!
+              {isGrowthPackagesHidden ? (
+                <>
+                  Mời người mới tham gia: Người mới nhận <strong className="text-amber-300">+50.000 Xu</strong>, bạn nhận <strong className="text-emerald-300">+20.000 Xu</strong> vào Ví Tương Tác Chéo (ngay khi bạn mới nối MXH &amp; làm ít nhất 1 nhiệm vụ)!
+                </>
+              ) : (
+                <>
+                  Mời người mới tham gia: Người mới nhận <strong className="text-amber-300">+50.000 Xu</strong>, bạn nhận <strong className="text-emerald-300">+20.000 Xu</strong> vào Ô Thưởng Mua Gói (khi bạn mới làm ít nhất 1 nhiệm vụ). Tách riêng với <strong className="text-pink-400">20% - 30% hoa hồng</strong> bán gói!
+                </>
+              )}
             </p>
 
             <div className="flex items-center gap-2 p-2.5 rounded-xl bg-black/60 border border-zinc-800 text-xs font-mono text-zinc-400 mb-3">

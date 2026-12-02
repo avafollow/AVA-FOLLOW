@@ -49,7 +49,7 @@ export const AnalyticsScreen: React.FC<{
   darkMode: boolean;
   onNavigate?: (scr: ScreenId) => void;
 }> = ({ darkMode, onNavigate }) => {
-  const { analytics, checkInDaily, user, openWithdraw, openLuckyWheel, getUserLiveQuota, isDailyChainCompleted } = useTikTokApp();
+  const { analytics, checkInDaily, user, openWithdraw, openLuckyWheel, getUserLiveQuota, isDailyChainCompleted, isGrowthPackagesHidden } = useTikTokApp();
 
   const quota = getUserLiveQuota();
   const userRankTier = getRankTierConfig(user?.rankLevel || 'Cấp 1 - Tập Sự');
@@ -75,11 +75,11 @@ export const AnalyticsScreen: React.FC<{
   const taskDailyVND = Math.round(activeSimTier.dailyEstimatedEarningsXu * completionRatio);
   const taskMonthlyVND = taskDailyVND * 30;
 
-  // 2. Hoa hồng Tiếp thị Liên kết bán gói dịch vụ (20% - 35% VNĐ tiền mặt rút ATM)
+  // 2. Hoa hồng Tiếp thị Liên kết bán gói dịch vụ (20% - 30% VNĐ tiền mặt rút ATM — tự về 0 khi đang ẩn gói)
   const activeAffTier = AFFILIATE_TIER_LEVELS[affTierIndex] || AFFILIATE_TIER_LEVELS[0];
   const AVG_PACKAGE_VALUE_VND = 500000;
   const affCommissionRate = (activeAffTier?.ratePercent || 20) / 100;
-  const affMonthlyCashVND = Math.round(monthlyAffOrders * AVG_PACKAGE_VALUE_VND * affCommissionRate);
+  const affMonthlyCashVND = isGrowthPackagesHidden ? 0 : Math.round(monthlyAffOrders * AVG_PACKAGE_VALUE_VND * affCommissionRate);
   const affDailyCashVND = Math.round(affMonthlyCashVND / 30);
 
   // 3. Thưởng chia sẻ Link Ref mời người mới kết nối MXH & làm 1 NV (+20.000 Xu/người -> Quỹ Xu mua gói)
@@ -414,7 +414,9 @@ export const AnalyticsScreen: React.FC<{
                       ~{sampleDailyWithAff.toLocaleString()}đ/ngày
                     </div>
                     <div className="text-[8px] text-slate-400 truncate">
-                      NV {Math.round(tierInfo.dailyEstimatedEarningsXu / 1000)}K + Aff {Math.round(affDailyCashVND / 1000)}K
+                      {isGrowthPackagesHidden
+                        ? `Nhiệm vụ Cấp ${tierNum}: ${Math.round(tierInfo.dailyEstimatedEarningsXu / 1000)}K/ngày`
+                        : `NV ${Math.round(tierInfo.dailyEstimatedEarningsXu / 1000)}K + Aff ${Math.round(affDailyCashVND / 1000)}K`}
                     </div>
                   </button>
                 );
@@ -457,45 +459,51 @@ export const AnalyticsScreen: React.FC<{
           <div className="p-3.5 rounded-2xl bg-gradient-to-br from-purple-950/30 to-black/50 border border-purple-500/30 space-y-3">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <span className="text-[11px] font-mono font-bold text-purple-200">
-                3. Thu nhập Tiếp Thị Liên Kết & Chia Sẻ Link Ref:
+                {isGrowthPackagesHidden
+                  ? '3. Thưởng Chia Sẻ Link Giới Thiệu Cộng Đồng (+20.000 Xu/người):'
+                  : '3. Thu nhập Tiếp Thị Liên Kết & Chia Sẻ Link Ref:'}
               </span>
-              <div className="flex items-center gap-1">
-                {AFFILIATE_TIER_LEVELS.map((lvl, idx) => (
-                  <button
-                    key={lvl.tierId}
-                    type="button"
-                    onClick={() => setAffTierIndex(idx)}
-                    className={`px-2 py-0.5 rounded-lg text-[9px] font-mono font-bold border transition-all cursor-pointer ${
-                      affTierIndex === idx
-                        ? 'bg-purple-500 text-white border-purple-300'
-                        : 'bg-black/40 text-slate-400 border-white/10 hover:text-white'
-                    }`}
-                  >
-                    {lvl.ratePercent}%
-                  </button>
-                ))}
-              </div>
+              {!isGrowthPackagesHidden && (
+                <div className="flex items-center gap-1">
+                  {AFFILIATE_TIER_LEVELS.map((lvl, idx) => (
+                    <button
+                      key={lvl.tierId}
+                      type="button"
+                      onClick={() => setAffTierIndex(idx)}
+                      className={`px-2 py-0.5 rounded-lg text-[9px] font-mono font-bold border transition-all cursor-pointer ${
+                        affTierIndex === idx
+                          ? 'bg-purple-500 text-white border-purple-300'
+                          : 'bg-black/40 text-slate-400 border-white/10 hover:text-white'
+                      }`}
+                    >
+                      {lvl.ratePercent}%
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-[10px] font-mono">
-                  <span className="text-slate-300">Đơn bán gói / tháng (từ Link Ref):</span>
-                  <span className="text-purple-300 font-black">{monthlyAffOrders} đơn × 500K</span>
+            <div className={`grid grid-cols-1 ${isGrowthPackagesHidden ? '' : 'sm:grid-cols-2'} gap-3`}>
+              {!isGrowthPackagesHidden && (
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[10px] font-mono">
+                    <span className="text-slate-300">Đơn bán gói / tháng (từ Link Ref):</span>
+                    <span className="text-purple-300 font-black">{monthlyAffOrders} đơn × 500K</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="0"
+                    max="20"
+                    step="1"
+                    value={monthlyAffOrders}
+                    onChange={(e) => setMonthlyAffOrders(parseInt(e.target.value, 10))}
+                    className="w-full accent-purple-500 cursor-pointer"
+                  />
+                  <div className="text-[9px] font-mono text-emerald-400">
+                    Hoa hồng {activeAffTier.ratePercent}% rút ATM: +{affMonthlyCashVND.toLocaleString()}đ/tháng
+                  </div>
                 </div>
-                <input
-                  type="range"
-                  min="0"
-                  max="20"
-                  step="1"
-                  value={monthlyAffOrders}
-                  onChange={(e) => setMonthlyAffOrders(parseInt(e.target.value, 10))}
-                  className="w-full accent-purple-500 cursor-pointer"
-                />
-                <div className="text-[9px] font-mono text-emerald-400">
-                  Hoa hồng {activeAffTier.ratePercent}% rút ATM: +{affMonthlyCashVND.toLocaleString()}đ/tháng
-                </div>
-              </div>
+              )}
 
               <div className="space-y-1">
                 <div className="flex items-center justify-between text-[10px] font-mono">
@@ -512,7 +520,7 @@ export const AnalyticsScreen: React.FC<{
                   className="w-full accent-amber-500 cursor-pointer"
                 />
                 <div className="text-[9px] font-mono text-amber-300">
-                  Quỹ Xu mua gói: +{refDailyBonusXu.toLocaleString()} Xu/ngày
+                  {isGrowthPackagesHidden ? 'Quỹ Xu Tương Tác Chéo' : 'Quỹ Xu mua gói'}: +{refDailyBonusXu.toLocaleString()} Xu/ngày
                 </div>
               </div>
             </div>
@@ -529,7 +537,9 @@ export const AnalyticsScreen: React.FC<{
                   {totalCashDailyVND.toLocaleString()}đ
                 </div>
                 <div className="text-[9px] text-slate-400 font-mono mt-0.5">
-                  NV: {taskDailyVND.toLocaleString()}đ + Aff: {affDailyCashVND.toLocaleString()}đ
+                  {isGrowthPackagesHidden
+                    ? `Từ nhiệm vụ hằng ngày (Cấp ${activeSimTier.tierNumber})`
+                    : `NV: ${taskDailyVND.toLocaleString()}đ + Aff: ${affDailyCashVND.toLocaleString()}đ`}
                 </div>
               </div>
 
@@ -541,14 +551,16 @@ export const AnalyticsScreen: React.FC<{
                   {totalCashMonthlyVND.toLocaleString()}đ
                 </div>
                 <div className="text-[9px] text-slate-400 font-mono mt-0.5">
-                  NV: {taskMonthlyVND.toLocaleString()}đ + Aff: {affMonthlyCashVND.toLocaleString()}đ
+                  {isGrowthPackagesHidden
+                    ? `Từ nhiệm vụ hằng tháng (Cấp ${activeSimTier.tierNumber})`
+                    : `NV: ${taskMonthlyVND.toLocaleString()}đ + Aff: ${affMonthlyCashVND.toLocaleString()}đ`}
                 </div>
               </div>
             </div>
 
             <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[10px] font-mono">
               <span className="text-amber-200">
-                🎁 Cộng thêm Thưởng Mời F1 ({dailyRefInvites} người/ngày × 20K Xu mua gói):
+                🎁 Cộng thêm Thưởng Mời F1 ({dailyRefInvites} người/ngày × 20K Xu {isGrowthPackagesHidden ? 'tương tác chéo' : 'mua gói'}):
               </span>
               <span className="font-black text-neonGold">
                 Tổng giá trị: {totalEcosystemDaily.toLocaleString()}đ/ngày (~{totalEcosystemMonthly.toLocaleString()}đ/tháng)

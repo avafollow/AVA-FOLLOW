@@ -30,7 +30,7 @@ import {
 } from '../../data/livePolicyData';
 
 export const PolicyGuideModal: React.FC = () => {
-  const { isPolicyOpen, closePolicy, openRunner, tasks } = useTikTokApp();
+  const { isPolicyOpen, closePolicy, openRunner, tasks, isGrowthPackagesHidden } = useTikTokApp();
   const [activeTab, setActiveTab] = useState<'rewards' | 'livestream' | 'tiers' | 'unfollow' | 'blueprint' | 'clients'>('rewards');
 
   if (!isPolicyOpen) return null;
@@ -73,7 +73,7 @@ export const PolicyGuideModal: React.FC = () => {
             { id: 'tiers', label: 'Cấp Bậc & Tăng Cấp' },
             { id: 'unfollow', label: 'Chống Gian Lận (0% Bot)' },
             { id: 'blueprint', label: 'Lộ Trình Kiếm 1 Triệu/Ngày' },
-            { id: 'clients', label: 'Dành Cho Khách Mua Gói' }
+            ...(!isGrowthPackagesHidden ? [{ id: 'clients', label: 'Dành Cho Khách Mua Gói' }] : [])
           ].map((tab) => (
             <button
               key={tab.id}

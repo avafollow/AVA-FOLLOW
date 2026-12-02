@@ -23,12 +23,37 @@ export const WORKER_BUDGET_SPLIT = {
   DAILY_ALL_CLEAR_BONUS_RATIO: 0.07,
   LUCKY_WHEEL_POOL_RATIO: 0.03,
   TOTAL_WORKER_CAP_RATIO: 0.40,
+  CROSS_COIN_BURN_RATIO: 0.60, // 60% Xu tương tác chéo khấu hao đốt về sàn (VD: 500 Xu -> 200 Xu cộng đồng, 300 Xu về sàn)
   MAX_AFFILIATE_RATIO: 0.30,
   WARRANTY_INFRA_RATIO: 0.15,
   MIN_PLATFORM_PROFIT_RATIO: 0.15
 } as const;
 
 export type FundingSourceType = 'cash' | 'free_coins';
+
+/**
+ * Tính khấu hao đốt Xu Tương Tác Chéo về sàn (Follow / Tim / Xem Video / Xem Live chéo):
+ * - Tổng chi phí 1 lượt bên tạo chiến dịch trả bằng Xu thưởng/chéo = 100% (VD: 500 Xu)
+ * - Cộng đồng người làm nhận tối đa 40% (30% trả trực tiếp + 7% thưởng ngày + 3% Vòng Quay = 200 Xu)
+ * - Sàn thu hồi & đốt vĩnh viễn 60% (300 Xu) -> triệt tiêu lạm phát Xu miễn phí!
+ */
+export const calculateCrossInteractionBurn = (unitCostXu: number): {
+  unitCostXu: number;
+  workerDirectXu: number;
+  workerTotalPoolXu: number;
+  platformBurnedXu: number;
+} => {
+  const safeCost = Math.max(0, Math.round(unitCostXu || 0));
+  const workerDirectXu = Math.round(safeCost * WORKER_BUDGET_SPLIT.DIRECT_ACTION_RATIO);
+  const workerTotalPoolXu = Math.round(safeCost * WORKER_BUDGET_SPLIT.TOTAL_WORKER_CAP_RATIO);
+  const platformBurnedXu = Math.max(0, safeCost - workerTotalPoolXu);
+  return {
+    unitCostXu: safeCost,
+    workerDirectXu,
+    workerTotalPoolXu,
+    platformBurnedXu
+  };
+};
 
 /**
  * Xác định nguồn vốn thực tế của gói / chiến dịch để chống rửa Xu miễn phí ra tiền mặt ATM.
@@ -82,6 +107,7 @@ export interface PlatformSolvencyReport {
   dailyTempTodayVND: number;           // Ví Tạm Hôm Nay (chờ 00:00 VN chốt sang 7 ngày)
   affiliatePayableVND: number;         // Hoa hồng Affiliate tiền mặt chờ rút
   totalFreeCrossPoolXu: number;        // Tổng Xu Miễn Phí / Kho Chéo (0đ nghĩa vụ tiền mặt!)
+  totalCrossCoinsBurnedXu: number;     // Tổng Xu Tương Tác Chéo đã khấu hao 60% đốt thu hồi về sàn
   netCashBufferVND: number;            // Chênh lệch két tiền mặt ròng (Thu - Nghĩa vụ)
   solvencyRatio: number;               // Tỷ lệ bảo chứng két (>= 1.50 là AN TOÀN TUYỆT ĐỐI)
   status: 'safe' | 'warning' | 'critical';
@@ -158,14 +184,18 @@ export const computePlatformSolvencyReport = (params: {
   let freeCrossCampaignsRunning = 0;
   let paidCashRemainingSlots = 0;
   let cashCampaignsBudgetVND = 0;
+  let totalCrossCoinsBurnedXu = 0;
 
   (campaigns || []).forEach((c) => {
     const isFree = c.fundingSource === 'free_coins' || c.isBonusGiftCampaign;
     const rem = Math.max(0, (c.targetQuantity || 0) - (c.completedQuantity || 0));
+    const firstChunk = String(c.budgetTotal || '').split(/Xu|\(|đ/i)[0];
+    const budgetNum = parseInt(firstChunk.replace(/\D/g, ''), 10) || 0;
     if (!isFree) {
-      const firstChunk = String(c.budgetTotal || '').split(/Xu|\(|đ/i)[0];
-      const budgetNum = parseInt(firstChunk.replace(/\D/g, ''), 10) || 0;
       cashCampaignsBudgetVND += budgetNum;
+    } else if (budgetNum > 0) {
+      // 60% ngân sách chiến dịch Tương Tác Chéo được sàn thu hồi khấu hao (Coin Burn Sink)
+      totalCrossCoinsBurnedXu += Math.round(budgetNum * WORKER_BUDGET_SPLIT.CROSS_COIN_BURN_RATIO);
     }
     if (c.status === 'running' && rem > 0) {
       if (isFree) {
@@ -199,6 +229,7 @@ export const computePlatformSolvencyReport = (params: {
     dailyTempTodayVND,
     affiliatePayableVND,
     totalFreeCrossPoolXu,
+    totalCrossCoinsBurnedXu,
     netCashBufferVND,
     solvencyRatio,
     status,

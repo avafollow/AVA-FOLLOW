@@ -14,7 +14,7 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
   onNavigateToMarketplace,
   compact = false
 }) => {
-  const { user, openWithdraw, dailyTempMissionCoins, pendingHoldCoins } = useTikTokApp();
+  const { user, openWithdraw, dailyTempMissionCoins, pendingHoldCoins, isGrowthPackagesHidden } = useTikTokApp();
 
   const crossFollowCoins = user.crossFollowCoins ?? 0;
   const missionCoins = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - crossFollowCoins);
@@ -135,26 +135,36 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
                   Ô Thưởng Người Mới (+50K) &amp; Giới Thiệu (+20K)
                 </h4>
                 <FeatureGuideTooltip
-                  title="Ô Thưởng Người Mới (+50.000 Xu), Giới Thiệu (+20.000 Xu) & Follow Chéo (Chỉ Mua Gói — Không Rút Tiền)"
-                  description="Ô này chứa: (1) Quà chào mừng người mới +50.000 Xu (tối đa 1 lần/thiết bị), (2) Thưởng giới thiệu +20.000 Xu/người (cộng sau khi người mới kết nối MXH thật & hoàn thành 1 nhiệm vụ), và (3) Xu đi Follow chéo. Tách riêng 100% với Ô Nhiệm Vụ!"
+                  title={
+                    isGrowthPackagesHidden
+                      ? 'Ô Thưởng Người Mới (+50.000 Xu), Giới Thiệu (+20.000 Xu) & Tương Tác Chéo (Không Rút Tiền)'
+                      : 'Ô Thưởng Người Mới (+50.000 Xu), Giới Thiệu (+20.000 Xu) & Follow Chéo (Chỉ Mua Gói — Không Rút Tiền)'
+                  }
+                  description="Ô này chứa: (1) Quà chào mừng người mới +50.000 Xu (tối đa 1 lần/thiết bị), (2) Thưởng giới thiệu +20.000 Xu/người (cộng sau khi người mới kết nối MXH thật & hoàn thành 1 nhiệm vụ), và (3) Xu đi Follow / Tương tác chéo. Tách riêng 100% với Ô Nhiệm Vụ!"
                   steps={[
                     'Toàn bộ 50.000 Xu người mới và 20.000 Xu giới thiệu CHỈ nằm tại ô thưởng này — tuyệt đối KHÔNG rớt vào Ô Nhiệm Vụ và KHÔNG rút thành tiền mặt.',
-                    'Chỉ được dùng để nâng cấp / mua gói chạy dịch vụ Follow, Thả Tim, Like, View cho kênh của bạn.',
+                    isGrowthPackagesHidden
+                      ? 'Dùng để tạo chiến dịch Tương Tác Chéo (Follow chéo, Thả tim chéo, Comment, Share, Xem video & Xem Live chéo) kéo kênh của bạn.'
+                      : 'Chỉ được dùng để nâng cấp / mua gói chạy dịch vụ Follow, Thả Tim, Like, View cho kênh của bạn.',
                     'Người giới thiệu chỉ nhận +20.000 Xu khi người mới kết nối tài khoản MXH thật, hoàn thành 1 nhiệm vụ và không trùng thiết bị/IP.'
                   ]}
                   tips="Muốn rút tiền mặt (min 500.000đ), hãy tự đi làm Nhiệm Vụ chính thức để tích lũy vào Ví Xu Làm Nhiệm Vụ."
-                  badge="CHỈ NÂNG CẤP MUA GÓI"
+                  badge={isGrowthPackagesHidden ? 'CHỈ TƯƠNG TÁC CHÉO' : 'CHỈ NÂNG CẤP MUA GÓI'}
                   size="sm"
                 />
               </div>
               <span className="text-[10px] font-mono text-purple-300 font-bold flex items-center gap-1">
                 <Lock className="w-3 h-3 text-amber-400 shrink-0" />
-                <span>Chỉ mua gói Follow / Tim / Like • Không rút tiền</span>
+                <span>
+                  {isGrowthPackagesHidden
+                    ? 'Dùng tạo chiến dịch Follow / Tim / Live chéo • Không rút tiền'
+                    : 'Chỉ mua gói Follow / Tim / Like • Không rút tiền'}
+                </span>
               </span>
             </div>
           </div>
 
-          {onNavigateToMarketplace && (
+          {onNavigateToMarketplace && !isGrowthPackagesHidden && (
             <button
               type="button"
               onClick={onNavigateToMarketplace}
@@ -172,7 +182,12 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
               {crossFollowCoins.toLocaleString()} <span className="text-sm text-pink-300">Xu</span>
             </div>
             <div className="text-[11px] text-slate-300 font-mono mt-1">
-              Trạng thái: <strong className="text-amber-300">Mua được tất cả gói tăng trưởng</strong>
+              Trạng thái:{' '}
+              <strong className="text-amber-300">
+                {isGrowthPackagesHidden
+                  ? 'Sẵn sàng tạo chiến dịch Tương Tác Chéo'
+                  : 'Mua được tất cả gói tăng trưởng'}
+              </strong>
             </div>
           </div>
           <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-purple-500/20 text-purple-200 border border-purple-400/35">
@@ -183,7 +198,11 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
         <div className="p-2.5 rounded-xl bg-black/40 border border-white/5 text-[10px] text-slate-300 font-mono flex items-center justify-between gap-2 relative z-10">
           <span className="flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5 text-purple-400 shrink-0" />
-            <span>Tự động ưu tiên dùng Xu Follow Chéo khi mua gói</span>
+            <span>
+              {isGrowthPackagesHidden
+                ? 'Tự động ưu tiên dùng Xu Tương Tác Chéo khi tạo chiến dịch'
+                : 'Tự động ưu tiên dùng Xu Follow Chéo khi mua gói'}
+            </span>
           </span>
         </div>
       </div>

@@ -34,7 +34,8 @@ export const TokenomicsScreen: React.FC<TokenomicsScreenProps> = ({ darkMode, on
     openDeposit,
     openWithdraw,
     openKycModal,
-    showToast 
+    showToast,
+    isGrowthPackagesHidden
   } = useTikTokApp();
 
   return (
@@ -81,15 +82,17 @@ export const TokenomicsScreen: React.FC<TokenomicsScreenProps> = ({ darkMode, on
             ≈ {user.coinsValueVND} Tiền mặt
           </div>
           <div className="pt-3 border-t border-white/5 flex items-center gap-2">
-            <button
-              onClick={openDeposit}
-              className="flex-1 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-xs transition-colors"
-            >
-              + Nạp Xu
-            </button>
+            {!isGrowthPackagesHidden && (
+              <button
+                onClick={openDeposit}
+                className="flex-1 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-xs transition-colors cursor-pointer"
+              >
+                + Nạp Xu
+              </button>
+            )}
             <button
               onClick={openWithdraw}
-              className="flex-1 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs transition-colors"
+              className="flex-1 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs transition-colors cursor-pointer"
             >
               Rút Tiền
             </button>

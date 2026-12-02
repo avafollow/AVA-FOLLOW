@@ -58,7 +58,8 @@ export const AffiliateScreen: React.FC<{
     saveBankInfo,
     openChatWithUser,
     addNotification,
-    user
+    user,
+    isGrowthPackagesHidden
   } = useTikTokApp();
 
   const [copiedInvite, setCopiedInvite] = useState(false);
@@ -216,10 +217,20 @@ export const AffiliateScreen: React.FC<{
               <span>2 HỆ THỐNG TÁCH RIÊNG MINH BẠCH • ĐỒNG BỘ REALTIME 100%</span>
             </div>
             <h2 className="text-xl sm:text-2xl font-black text-white font-display">
-              Trung Tâm Giới Thiệu Thành Viên (+20.000 Xu / +50.000 Xu) &amp; Tiếp Thị Liên Kết (20%–35%)
+              {isGrowthPackagesHidden
+                ? 'Trung Tâm Giới Thiệu Thành Viên Cộng Đồng (+20.000 Xu / +50.000 Xu)'
+                : 'Trung Tâm Giới Thiệu Thành Viên (+20.000 Xu / +50.000 Xu) & Tiếp Thị Liên Kết (20%–30%)'}
             </h2>
             <p className="text-xs text-slate-300 max-w-3xl leading-relaxed">
-              Hệ thống tách bạch hoàn toàn <strong className="text-purple-300">Thưởng Giới Thiệu Người Mới (Người mới +50.000 Xu • Người giới thiệu +20.000 Xu vào Ô Thưởng Mua Gói)</strong> và <strong className="text-amber-300">Tiếp Thị Liên Kết Bán Gói (20%–35% Hoa Hồng VNĐ rút tiền mặt)</strong>. Tên đuôi link Ref của bạn được lưu vĩnh viễn và chỉ thay đổi khi bạn chủ động sửa!
+              {isGrowthPackagesHidden ? (
+                <>
+                  Chia sẻ đường link giới thiệu để xây dựng cộng đồng Tương Tác Chéo lớn mạnh: <strong className="text-purple-300">Người mới nhận +50.000 Xu • Người giới thiệu nhận +20.000 Xu vào Ví Tương Tác Chéo</strong> (tự động mở khóa ngay khi người mới kết nối MXH thật &amp; hoàn thành 1 nhiệm vụ). Tên đuôi link Ref của bạn được lưu vĩnh viễn!
+                </>
+              ) : (
+                <>
+                  Hệ thống tách bạch hoàn toàn <strong className="text-purple-300">Thưởng Giới Thiệu Người Mới (Người mới +50.000 Xu • Người giới thiệu +20.000 Xu vào Ô Thưởng Mua Gói)</strong> và <strong className="text-amber-300">Tiếp Thị Liên Kết Bán Gói (20%–30% Hoa Hồng VNĐ rút tiền mặt)</strong>. Tên đuôi link Ref của bạn được lưu vĩnh viễn và chỉ thay đổi khi bạn chủ động sửa!
+                </>
+              )}
             </p>
           </div>
 
@@ -266,17 +277,17 @@ export const AffiliateScreen: React.FC<{
           </form>
         )}
 
-        {/* 2 Ô TÓM TẮT ĐỘC LẬP */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 pt-1">
-          {/* Ô A: Ví Thưởng Giới Thiệu & Người Mới (50K Xu Mua Gói) */}
+        {/* 2 Ô TÓM TẮT ĐỘC LẬP (Khi ẩn gói: chỉ hiển thị Ô A full-width cân đối) */}
+        <div className={`grid grid-cols-1 ${isGrowthPackagesHidden ? '' : 'md:grid-cols-2'} gap-3.5 pt-1`}>
+          {/* Ô A: Ví Thưởng Giới Thiệu & Người Mới */}
           <div className="p-4 rounded-2xl bg-purple-950/35 border border-purple-500/40 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-black text-purple-200 uppercase font-display flex items-center gap-1.5">
                 <Gift className="w-4 h-4 text-purple-400" />
-                <span>A. Ô Thưởng Người Mới (+50K) &amp; Giới Thiệu (+20K)</span>
+                <span>{isGrowthPackagesHidden ? 'Ví Thưởng Người Mới (+50K) & Giới Thiệu (+20K)' : 'A. Ô Thưởng Người Mới (+50K) & Giới Thiệu (+20K)'}</span>
               </span>
               <span className="px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-200 text-[10px] font-mono font-bold border border-purple-400/30 flex items-center gap-1">
-                <Lock className="w-3 h-3 text-amber-400" /> CHỈ MUA GÓI • KHÔNG RÚT
+                <Lock className="w-3 h-3 text-amber-400" /> {isGrowthPackagesHidden ? 'CHỈ TƯƠNG TÁC CHÉO • KHÔNG RÚT' : 'CHỈ MUA GÓI • KHÔNG RÚT'}
               </span>
             </div>
             <div className="flex items-baseline justify-between gap-2">
@@ -291,10 +302,10 @@ export const AffiliateScreen: React.FC<{
               {onNavigate && (
                 <button
                   type="button"
-                  onClick={() => onNavigate('marketplace')}
+                  onClick={() => onNavigate(isGrowthPackagesHidden ? 'create_campaign' : 'marketplace')}
                   className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-black text-[11px] font-mono cursor-pointer shrink-0"
                 >
-                  Dùng Mua Gói →
+                  {isGrowthPackagesHidden ? 'Tạo Chiến Dịch Chéo →' : 'Dùng Mua Gói →'}
                 </button>
               )}
             </div>
@@ -303,38 +314,40 @@ export const AffiliateScreen: React.FC<{
             </p>
           </div>
 
-          {/* Ô B: Hoa Hồng Tiếp Thị Liên Kết Bán Gói (Tiền Mặt VNĐ) */}
-          <div className="p-4 rounded-2xl bg-amber-950/35 border border-amber-500/40 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-black text-amber-200 uppercase font-display flex items-center gap-1.5">
-                <DollarSign className="w-4 h-4 text-amber-400" />
-                <span>B. Ví Hoa Hồng Tiếp Thị Liên Kết (20%–35% VNĐ)</span>
-              </span>
-              <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-mono font-bold border border-emerald-400/30">
-                RÚT TIỀN MIN 100K
-              </span>
-            </div>
-            <div className="flex items-baseline justify-between gap-2">
-              <div>
-                <div className="text-2xl font-black text-amber-400 font-mono">
-                  {availableAffVND.toLocaleString()}đ
-                </div>
-                <div className="text-[11px] text-slate-300 font-mono">
-                  Trả 10:00 Sáng Thứ Hai hàng tuần • Hoặc dùng mua bất kỳ gói nào
-                </div>
+          {/* Ô B: Hoa Hồng Tiếp Thị Liên Kết Bán Gói (Tiền Mặt VNĐ — Ẩn khi Admin tắt bán gói) */}
+          {!isGrowthPackagesHidden && (
+            <div className="p-4 rounded-2xl bg-amber-950/35 border border-amber-500/40 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-black text-amber-200 uppercase font-display flex items-center gap-1.5">
+                  <DollarSign className="w-4 h-4 text-amber-400" />
+                  <span>B. Ví Hoa Hồng Tiếp Thị Liên Kết (20%–30% VNĐ)</span>
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-mono font-bold border border-emerald-400/30">
+                  RÚT TIỀN MIN 100K
+                </span>
               </div>
-              <button
-                type="button"
-                onClick={handleOpenAffiliateWithdraw}
-                className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] font-mono cursor-pointer shrink-0"
-              >
-                💰 Rút Tiền
-              </button>
+              <div className="flex items-baseline justify-between gap-2">
+                <div>
+                  <div className="text-2xl font-black text-amber-400 font-mono">
+                    {availableAffVND.toLocaleString()}đ
+                  </div>
+                  <div className="text-[11px] text-slate-300 font-mono">
+                    Trả 10:00 Sáng Thứ Hai hàng tuần • Hoặc dùng mua bất kỳ gói nào
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleOpenAffiliateWithdraw}
+                  className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] font-mono cursor-pointer shrink-0"
+                >
+                  💰 Rút Tiền
+                </button>
+              </div>
+              <p className="text-[11px] text-amber-200/90 leading-snug font-mono">
+                * Tách riêng hoàn toàn với 20.000 Xu thưởng giới thiệu! Chỉ phát sinh khi thành viên tuyến dưới thanh toán mua gói dịch vụ tăng trưởng.
+              </p>
             </div>
-            <p className="text-[11px] text-amber-200/90 leading-snug font-mono">
-              * Tách riêng hoàn toàn với 20.000 Xu thưởng giới thiệu! Chỉ phát sinh khi thành viên tuyến dưới thanh toán mua gói dịch vụ tăng trưởng.
-            </p>
-          </div>
+          )}
         </div>
       </div>
 
@@ -645,8 +658,10 @@ export const AffiliateScreen: React.FC<{
       </div>
 
       {/* ======================================================================== */}
-      {/* PHẦN 2 (RIÊNG BIỆT 100%): TIẾP THỊ LIÊN KẾT BÁN GÓI (20% - 35% VNĐ)      */}
+      {/* PHẦN 2 (RIÊNG BIỆT 100%): TIẾP THỊ LIÊN KẾT BÁN GÓI (Ẩn khi tắt gói)     */}
       {/* ======================================================================== */}
+      {!isGrowthPackagesHidden && (
+      <>
       <div className="p-5 sm:p-6 rounded-3xl bg-[#0D111E] border-2 border-amber-500/35 space-y-5 shadow-xl">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
           <div className="flex items-start gap-3">
@@ -926,6 +941,8 @@ export const AffiliateScreen: React.FC<{
           </button>
         </div>
       </form>
+      </>
+      )}
     </div>
   );
 };

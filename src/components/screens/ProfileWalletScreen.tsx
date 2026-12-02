@@ -107,7 +107,8 @@ export const ProfileWalletScreen: React.FC<{
     dailyBundle,
     claimDailyBundle,
     isInstantRewardEnabled,
-    updateCustomRefCode
+    updateCustomRefCode,
+    isGrowthPackagesHidden
   } = useTikTokApp();
 
   const [bankName, setBankName] = useState(user.bankInfo?.bankName || 'MB Bank (Ngân Hàng Quân Đội)');
@@ -115,6 +116,12 @@ export const ProfileWalletScreen: React.FC<{
   const [accountHolder, setAccountHolder] = useState(user.bankInfo?.accountHolder || user.name.toUpperCase());
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [activeProfileTab, setActiveProfileTab] = useState<'kyc_profile' | 'packages' | 'software' | 'escrow' | 'affiliate' | 'transactions' | 'bank' | 'activity' | 'fraud_appeals' | 'legal_compliance'>('kyc_profile');
+
+  React.useEffect(() => {
+    if (isGrowthPackagesHidden && (activeProfileTab === 'packages' || activeProfileTab === 'software')) {
+      setActiveProfileTab('kyc_profile');
+    }
+  }, [isGrowthPackagesHidden, activeProfileTab]);
   const [txFilterTab, setTxFilterTab] = useState<'balance' | 'tiktok_sync'>('balance');
   const [txCategoryFilter, setTxCategoryFilter] = useState<'all' | 'tasks' | 'live' | 'wheel' | 'referral' | 'other'>('all');
   const [activityPeriod, setActivityPeriod] = useState<'day' | 'week' | 'month'>('day');
@@ -455,14 +462,16 @@ export const ProfileWalletScreen: React.FC<{
 
           {/* Quick Action Buttons */}
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={openDeposit}
-              className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-purple-600 hover:brightness-110 text-white font-extrabold text-xs shadow-md shadow-rose-950/40 font-mono transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer active:scale-95"
-            >
-              <QrCode className="h-4 w-4 shrink-0" />
-              <span>Nạp Tiền VietQR</span>
-            </button>
+            {!isGrowthPackagesHidden && (
+              <button
+                type="button"
+                onClick={openDeposit}
+                className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-purple-600 hover:brightness-110 text-white font-extrabold text-xs shadow-md shadow-rose-950/40 font-mono transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer active:scale-95"
+              >
+                <QrCode className="h-4 w-4 shrink-0" />
+                <span>Nạp Tiền VietQR</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={openWithdraw}
@@ -633,33 +642,36 @@ export const ProfileWalletScreen: React.FC<{
           {kycStatus === 'unsubmitted' && <span className="px-1.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[9px] font-mono">Cần cập nhật</span>}
         </button>
 
-        {/* 1 */}
-        <button
-          onClick={() => setActiveProfileTab('packages')}
-          className={`flex flex-col items-center justify-center gap-1.5 p-3 rounded-2xl font-bold transition-all aspect-square sm:aspect-auto sm:py-3 ${
-            activeProfileTab === 'packages'
-              ? 'bg-purple-600 text-white shadow-md'
-              : 'text-slate-400 hover:text-white bg-slate-900/60 border border-white/5'
-          }`}
-        >
-          <ShoppingBag className="w-5 h-5 shrink-0" />
-          <span className="text-center leading-tight text-[10px]">Gói Đang Chạy</span>
-          <span className="px-1.5 py-0.5 rounded-full bg-white/10 text-[9px] font-mono">{user.myOrders?.length || 0}</span>
-        </button>
+        {/* 1 & 2: Ẩn tab Gói Đang Chạy & Phần Mềm AI khi Admin đang bật chế độ Ẩn Gói Tăng Trưởng */}
+        {!isGrowthPackagesHidden && (
+          <>
+            <button
+              onClick={() => setActiveProfileTab('packages')}
+              className={`flex flex-col items-center justify-center gap-1.5 p-3 rounded-2xl font-bold transition-all aspect-square sm:aspect-auto sm:py-3 ${
+                activeProfileTab === 'packages'
+                  ? 'bg-purple-600 text-white shadow-md'
+                  : 'text-slate-400 hover:text-white bg-slate-900/60 border border-white/5'
+              }`}
+            >
+              <ShoppingBag className="w-5 h-5 shrink-0" />
+              <span className="text-center leading-tight text-[10px]">Gói Đang Chạy</span>
+              <span className="px-1.5 py-0.5 rounded-full bg-white/10 text-[9px] font-mono">{user.myOrders?.length || 0}</span>
+            </button>
 
-        {/* 2 */}
-        <button
-          onClick={() => setActiveProfileTab('software')}
-          className={`flex flex-col items-center justify-center gap-1.5 p-3 rounded-2xl font-bold transition-all aspect-square sm:aspect-auto sm:py-3 ${
-            activeProfileTab === 'software'
-              ? 'bg-gradient-to-br from-purple-600 to-indigo-600 text-white shadow-md'
-              : 'text-slate-400 hover:text-white bg-slate-900/60 border border-white/5'
-          }`}
-        >
-          <Cpu className="w-5 h-5 shrink-0 text-cyan-400" />
-          <span className="text-center leading-tight text-[10px]">Phần Mềm AI</span>
-          <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-mono">MỞ KHÓA</span>
-        </button>
+            <button
+              onClick={() => setActiveProfileTab('software')}
+              className={`flex flex-col items-center justify-center gap-1.5 p-3 rounded-2xl font-bold transition-all aspect-square sm:aspect-auto sm:py-3 ${
+                activeProfileTab === 'software'
+                  ? 'bg-gradient-to-br from-purple-600 to-indigo-600 text-white shadow-md'
+                  : 'text-slate-400 hover:text-white bg-slate-900/60 border border-white/5'
+              }`}
+            >
+              <Cpu className="w-5 h-5 shrink-0 text-cyan-400" />
+              <span className="text-center leading-tight text-[10px]">Phần Mềm AI</span>
+              <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-mono">MỞ KHÓA</span>
+            </button>
+          </>
+        )}
 
         {/* 3 */}
         <button
@@ -1917,8 +1929,8 @@ export const ProfileWalletScreen: React.FC<{
             </div>
           </div>
 
-          {/* 2 SEPARATED STREAMS: XU TẶNG GIỚI THIỆU vs HOA HỒNG MUA GÓI */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* 2 SEPARATED STREAMS: XU TẶNG GIỚI THIỆU vs HOA HỒNG MUA GÓI (Ẩn Stream 2 khi Admin tắt bán gói) */}
+          <div className={`grid grid-cols-1 ${isGrowthPackagesHidden ? '' : 'md:grid-cols-2'} gap-4`}>
             
             {/* STREAM 1: Quỹ Xu Giới Thiệu Bạn Bè */}
             <div className="p-5 rounded-3xl bg-[#0D111E] border border-amber-500/30 space-y-3 shadow-lg">
@@ -1928,18 +1940,22 @@ export const ProfileWalletScreen: React.FC<{
                     <Coins className="w-4 h-4" />
                   </div>
                   <div>
-                    <h4 className="text-xs font-black text-white uppercase font-mono">1. Ô Thưởng Giới Thiệu Người Mới (Chỉ Mua Gói)</h4>
+                    <h4 className="text-xs font-black text-white uppercase font-mono">
+                      {isGrowthPackagesHidden ? 'Quỹ Xu Giới Thiệu Người Mới (Tương Tác Chéo)' : '1. Ô Thưởng Giới Thiệu Người Mới (Chỉ Mua Gói)'}
+                    </h4>
                     <span className="text-[10px] text-amber-300 font-mono">Người mời +20.000 Xu • Người mới +50.000 Xu (Không rút tiền)</span>
                   </div>
                 </div>
                 <span className="px-2 py-0.5 rounded text-[9px] font-bold bg-purple-500/20 text-purple-300 font-mono">
-                  CHỈ MUA GÓI
+                  {isGrowthPackagesHidden ? 'TƯƠNG TÁC CHÉO' : 'CHỈ MUA GÓI'}
                 </span>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div className="p-3 rounded-xl bg-black/40 border border-white/5">
-                  <span className="text-[10px] text-slate-400 font-mono block">Xu Giới Thiệu Đã Cộng (Ô Thưởng Mua Gói):</span>
+                  <span className="text-[10px] text-slate-400 font-mono block">
+                    {isGrowthPackagesHidden ? 'Xu Giới Thiệu Đã Cộng (Ví Chéo):' : 'Xu Giới Thiệu Đã Cộng (Ô Thưởng Mua Gói):'}
+                  </span>
                   <div className="text-xl font-black text-amber-400 font-mono font-mono-numbers mt-0.5">
                     {affiliateData.referralBonusCoinsTotal.toLocaleString()} Xu
                   </div>
@@ -1960,11 +1976,14 @@ export const ProfileWalletScreen: React.FC<{
               </div>
 
               <p className="text-[10px] text-slate-400 leading-relaxed font-mono">
-                💡 Người mới phải hoàn thành ít nhất 1 nhiệm vụ thì bạn mới nhận +50.000 Xu vào Ô Thưởng Mua Gói (dùng chạy Follow, Tim, Like — không cộng vào Ô Nhiệm Vụ rút tiền).
+                {isGrowthPackagesHidden
+                  ? '💡 Người mới cần kết nối MXH thật & hoàn thành ít nhất 1 nhiệm vụ để bạn nhận +20.000 Xu vào Ví Tương Tác Chéo (dùng tạo chiến dịch Follow, Tim, Like, Live chéo — không rút tiền mặt).'
+                  : '💡 Người mới phải hoàn thành ít nhất 1 nhiệm vụ thì bạn mới nhận +20.000 Xu vào Ô Thưởng Mua Gói (dùng chạy Follow, Tim, Like — không cộng vào Ô Nhiệm Vụ rút tiền).'}
               </p>
             </div>
 
-            {/* STREAM 2: Quỹ Hoa Hồng Mua Gói (20% - 35% VNĐ) */}
+            {/* STREAM 2: Quỹ Hoa Hồng Mua Gói (20% - 30% VNĐ) */}
+            {!isGrowthPackagesHidden && (
             <div className="p-5 rounded-3xl bg-[#0D111E] border border-purple-500/30 space-y-3 shadow-lg">
               <div className="flex items-center justify-between border-b border-white/5 pb-2.5">
                 <div className="flex items-center gap-2">
@@ -1973,7 +1992,7 @@ export const ProfileWalletScreen: React.FC<{
                   </div>
                   <div>
                     <h4 className="text-xs font-black text-white uppercase font-mono">2. Quỹ Hoa Hồng Mua Gói</h4>
-                    <span className="text-[10px] text-purple-300 font-mono">20% - 35% cho đơn hàng của cấp dưới</span>
+                    <span className="text-[10px] text-purple-300 font-mono">20% - 30% cho đơn hàng đầu tiên của F1</span>
                   </div>
                 </div>
                 <span className="px-2 py-0.5 rounded text-[9px] font-bold bg-purple-500/20 text-purple-300 font-mono">
@@ -2000,9 +2019,10 @@ export const ProfileWalletScreen: React.FC<{
               </div>
 
               <p className="text-[10px] text-slate-400 leading-relaxed font-mono">
-                💰 Nhận hoa hồng 20% - 35% cho đơn nạp hoặc kích hoạt gói dịch vụ của thành viên F1 được ghi nhận thành công.
+                💰 Nhận hoa hồng 20% - 30% cho đơn kích hoạt gói dịch vụ đầu tiên của thành viên F1 được ghi nhận thành công.
               </p>
             </div>
+            )}
 
           </div>
 

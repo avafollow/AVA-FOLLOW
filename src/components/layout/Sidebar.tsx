@@ -34,7 +34,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
   onSelectScreen,
   darkMode
 }) => {
-  const { user, tasks, growthServices, openFeedRunner } = useTikTokApp();
+  const { user, tasks, growthServices, openFeedRunner, isGrowthPackagesHidden } = useTikTokApp();
   const openTasksCount = tasks.filter(t => t.status === 'open').length;
 
   const navItems: NavItem[] = [
@@ -43,7 +43,9 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
     { id: 'tasks', label: 'NHIỆM VỤ TƯƠNG TÁC', icon: UserCheck, badge: openTasksCount > 0 ? `${openTasksCount}` : undefined },
     { id: 'booking_escrow', label: 'KÝ QUỸ KOC ESCROW', icon: Video, badge: 'ESCROW' },
     { id: 'business_portal', label: 'QUẢN LÝ CHIẾN DỊCH', icon: Building2 },
-    { id: 'marketplace', label: 'GÓI TĂNG TRƯỞNG', icon: ShoppingBag, badge: `${growthServices.length} GÓI` },
+    ...(!isGrowthPackagesHidden
+      ? [{ id: 'marketplace' as const, label: 'GÓI TĂNG TRƯỞNG', icon: ShoppingBag, badge: `${growthServices.length} GÓI` }]
+      : []),
     { id: 'analytics', label: 'BÁO CÁO & THỐNG KÊ', icon: BarChart3 },
     { id: 'community', label: 'CỘNG ĐỒNG CREATOR', icon: Users },
     ...(user.email === 'quocthiencr90@gmail.com'

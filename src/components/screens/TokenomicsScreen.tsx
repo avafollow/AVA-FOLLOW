@@ -103,7 +103,7 @@ export const TokenomicsScreen: React.FC<TokenomicsScreenProps> = ({ darkMode, on
             <CheckCircle2 className="w-5 h-5 text-emerald-400" />
           </div>
           <div className="text-3xl font-black text-white font-mono">
-            {user.completedTasksCount || 48} <span className="text-sm font-normal text-slate-400">lượt</span>
+            {user.completedTasksCount || 0} <span className="text-sm font-normal text-slate-400">lượt</span>
           </div>
           <div className="text-xs text-slate-400 font-mono">
             Tích lũy Xu trực tiếp vào ví cá nhân
@@ -125,7 +125,7 @@ export const TokenomicsScreen: React.FC<TokenomicsScreenProps> = ({ darkMode, on
             <Sparkles className="w-5 h-5 text-purple-400" />
           </div>
           <div className="text-3xl font-black text-purple-400 font-mono">
-            {user.createdCampaignsCount || 3} <span className="text-sm font-normal text-slate-400">kênh</span>
+            {user.createdCampaignsCount || 0} <span className="text-sm font-normal text-slate-400">kênh</span>
           </div>
           <div className="text-xs text-slate-400 font-mono">
             Follow, Tim, Seeding, Mắt Live

@@ -586,7 +586,7 @@ export const HomeScreen: React.FC<{
 
             // 3. Booking KOC & Escrow
             const completedKocList = actionsList.filter(a => a.taskId?.startsWith('booking_') || a.taskId?.startsWith('koc_'));
-            const kocEarnedFromActions = completedKocList.reduce((sum, a) => sum + (a.totalCoinsEarned || 50000), 0);
+            const kocEarnedFromActions = completedKocList.reduce((sum, a) => sum + (a.totalCoinsEarned || 0), 0);
             const kocEarnedFromTx = (user.transactions || []).filter(tx => (tx.missionType === 'koc' || tx.missionType === 'review' || tx.method?.includes('Booking')) && tx.isPositive).reduce((sum, tx) => {
               const num = parseInt(tx.amount.replace(/[^0-9]/g, ''), 10) || 0;
               return sum + num;
@@ -1028,7 +1028,7 @@ export const HomeScreen: React.FC<{
                               channelAvatar={live.channelAvatar}
                               channelHandle={live.channelHandle}
                               isLive={true}
-                              viewersCount={live.currentViewers || 580}
+                              viewersCount={live.currentViewers || 0}
                               className="w-full h-full"
                             />
                           </div>

@@ -74,6 +74,26 @@ export interface UserTaskActionHistory {
   platform?: 'tiktok' | 'facebook' | 'youtube';
   performerAccount?: string;
   txHash?: string;
+  revoked?: boolean;
+  revokedAt?: string;
+  revokedReason?: string;
+}
+
+// Sổ cái Ví Tạm Giữ 7 Ngày (168 giờ) chống hủy Follow / hoàn tác tương tác
+export interface PendingHoldEntry {
+  id: string;
+  taskId: string;
+  platform: 'tiktok' | 'facebook' | 'youtube';
+  actionType: 'follow' | 'like' | 'comment' | 'share' | 'watch' | 'live' | 'mission' | 'gift';
+  channelHandle: string;
+  channelName: string;
+  targetUrl?: string;
+  coinsHeld: number;
+  giftCoinsHeld?: number;
+  earnedAt: string;
+  unlockAt: string; // +7 ngày (168 giờ)
+  status: 'holding' | 'released' | 'clawed_back';
+  clawbackReason?: string;
 }
 
 // Sổ cái ghi nhận nhiệm vụ đa nền tảng thời gian thực (TikTok, Facebook, YouTube)
@@ -1158,6 +1178,8 @@ export interface UserProfileWallet {
   avaliveCoins: number;         // Tổng Xu hiện có (missionCoins + crossFollowCoins)
   missionCoins?: number;        // Ví 1: Xu Làm Nhiệm Vụ & Thưởng (Được rút tiền mặt từ 500.000đ = 500.000 Xu & mua gói)
   crossFollowCoins?: number;    // Ví 2: Xu Follow Chéo (CHỈ dùng để mua gói, KHÔNG rút thành tiền mặt)
+  pendingHoldCoins?: number;    // Số Xu đang bị tạm giữ 7 ngày chờ đối soát chống hủy follow/tương tác
+  pendingHoldEntries?: PendingHoldEntry[];
   affiliateBalanceVND?: number; // Số dư Hoa hồng Tiếp thị liên kết khả dụng (Mua gói hoặc rút min 100.000đ mỗi 10h Sáng Thứ 2)
   affiliateTotalEarnedVND?: number;
   totalEarnedCoins?: number;

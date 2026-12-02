@@ -31,6 +31,7 @@ import {
   PartnerCampaignAnnouncement,
   UserNotificationItem,
   UserTaskActionHistory,
+  PendingHoldEntry,
   UserActivityPeriodReport,
   CommunityFriendItem,
   ChatMessageItem,
@@ -91,6 +92,7 @@ import {
   PLATFORM_COMMISSION_DEFAULTS 
 } from '../data/growthPackages';
 import { getTikTokAvatar, getPlatformAvatar, resolveRealMediaChannelMeta } from '../data/videoSources';
+import { getVietnamDateKey } from '../utils/vnTime';
 import { 
   fetchRealTikTokProfile, 
   fetchRealFacebookProfile, 
@@ -579,6 +581,16 @@ interface TikTokAppContextType {
   // Gói Nhiệm Vụ Ngày (Daily Mission Package Bundle - Nhận Xu Tổng Khi 100% Hoàn Tất)
   dailyBundle: DailyMissionPackageBundle;
   claimDailyBundle: () => void;
+
+  // Ví Tạm Giữ 7 Ngày & Tự Động Rà Soát Thu Hồi Khi Hủy Follow / Hoàn Tác
+  pendingHoldEntries: PendingHoldEntry[];
+  pendingHoldCoins: number;
+  revokeCanceledTaskAction: (
+    taskIdOrHandle: string,
+    canceledAction?: 'follow' | 'like' | 'comment' | 'share' | 'watch',
+    customReason?: string
+  ) => { reclaimedCoins: number; channelLabel: string };
+  runAutomatedRetentionAudit: () => { releasedCount: number; clawedBackCount: number };
 
   // Hệ Thống Banner Quảng Cáo Livestream (100.000 Xu • 3s Pop-up • 50% Khung Hình • AI Duyệt Tối Đa 5 Phút)
   bannerCampaigns: LivestreamBannerCampaign[];
@@ -1399,6 +1411,65 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       // 5. Reset toàn bộ hồ sơ trên Supabase Database & Storage về 0
       resetAllAccountsToZeroOnSupabase();
+    } catch {}
+  }, []);
+
+  // CLEAN ZERO & VN-TIMEZONE RESET V2: Bảo đảm mọi chỉ số demo (streak 5/7, 18/30, retention giả) được đưa về 0 triệt để
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const CLEAN_V2_KEY = 'AVA_ZERO_CLEAN_VN_2026_12_02';
+    try {
+      if (localStorage.getItem(CLEAN_V2_KEY) === 'done') return;
+      localStorage.setItem(CLEAN_V2_KEY, 'done');
+
+      [
+        'avalive_mission_streak',
+        'ava_daily_bundle',
+        'ava_analytics_data',
+        'ava_pending_hold_entries'
+      ].forEach(k => localStorage.removeItem(k));
+
+      setMissionStreak(prev => ({
+        ...prev,
+        dailyCompletedCount: 0,
+        isDailyAllClear: false,
+        dailyBonusClaimed: false,
+        weeklyStreakDays: 0,
+        isWeeklyStreakDone: false,
+        weeklyBonusClaimed: false,
+        monthlyStreakDays: 0,
+        isMonthlyStreakDone: false,
+        monthlyBonusClaimed: false
+      }));
+
+      setAnalytics(prev => ({
+        ...prev,
+        todayWatchMinutes: 0,
+        todayVideosWatched: 0,
+        retentionScore: 0,
+        completedToday: 0,
+        todayEarningsCoins: 0,
+        weeklyEarningsCoins: 0,
+        monthlyEarningsCoins: 0,
+        todayLiveMinutes: 0,
+        todayLiveSessionsCompleted: 0,
+        todayLiveCoinsEarned: 0,
+        liveRetentionRate: 0,
+        liveWatchHistory: [],
+        dailyStreak: 0,
+        checkedInToday: false
+      }));
+
+      setPendingHoldEntries([]);
+      setUser(prev => {
+        const cleaned = {
+          ...prev,
+          pendingHoldCoins: 0,
+          pendingHoldEntries: []
+        };
+        try { localStorage.setItem('ava_user_profile', JSON.stringify(cleaned)); } catch {}
+        return cleaned;
+      });
     } catch {}
   }, []);
 
@@ -3064,14 +3135,14 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     };
   });
 
-  // Helper tạo Gói Nhiệm Vụ Ngày (Daily Mission Package Bundle) - Tối thiểu 100.000 Xu cho Cấp 1, tăng dần 10 cấp đến 1.200.000 Xu
+  // Helper tạo Gói Nhiệm Vụ Ngày (Daily Mission Package Bundle) - Chuẩn đơn giá thực tế từ Cấp 1 -> Cấp 10
   const createInitialDailyBundle = (currentRank?: string): DailyMissionPackageBundle => {
-    const todayKey = new Date().toISOString().split('T')[0];
+    const todayKey = getVietnamDateKey();
     const rankKey = currentRank || USER_PROFILE_WALLET.rankLevel || 'Cấp 1 - Tập Sự';
     const tier = getRankTierConfig(rankKey);
-    const targetDailyXu = tier.dailyEstimatedEarningsXu || 100000;
-    const taskRewardTotal = tier.dailyTaskRewardTotal || 65000;
-    const bundleClearBonus = tier.dailyBundleRewardXu || 35000;
+    const targetDailyXu = tier.dailyEstimatedEarningsXu || 2000;
+    const taskRewardTotal = tier.dailyTaskRewardTotal || 800;
+    const bundleClearBonus = tier.dailyBundleRewardXu || 1200;
 
     const count = Math.max(2, Math.min(12, tier.dailyMissionsCount));
     const basePerTask = Math.floor(taskRewardTotal / count);
@@ -3120,14 +3191,292 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const saved = typeof window !== 'undefined' ? localStorage.getItem('ava_daily_bundle') : null;
       if (saved) {
         const parsed = JSON.parse(saved);
-        const todayKey = new Date().toISOString().split('T')[0];
-        if (parsed && parsed.dateKey === todayKey && parsed.totalRewardCoins >= 100000) {
+        const todayKey = getVietnamDateKey();
+        if (parsed && parsed.dateKey === todayKey) {
           return parsed;
         }
       }
     } catch {}
     return createInitialDailyBundle();
   });
+
+  // ===== VÍ TẠM GIỮ 7 NGÀY & TỰ ĐỘNG RÀ SOÁT THU HỒI KHI HỦY FOLLOW / HOÀN TÁC =====
+  const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+  const [pendingHoldEntries, setPendingHoldEntries] = useState<PendingHoldEntry[]>(() => {
+    try {
+      const saved = typeof window !== 'undefined' ? localStorage.getItem('ava_pending_hold_entries') : null;
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return [];
+  });
+
+  const pendingHoldCoins = React.useMemo(
+    () =>
+      pendingHoldEntries
+        .filter((e) => e.status === 'holding')
+        .reduce((sum, e) => sum + (e.coinsHeld || 0) + (e.giftCoinsHeld || 0), 0),
+    [pendingHoldEntries]
+  );
+
+  useEffect(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('ava_pending_hold_entries', JSON.stringify(pendingHoldEntries));
+      }
+    } catch {}
+  }, [pendingHoldEntries]);
+
+  const addPendingHoldEntry = (params: {
+    taskId: string;
+    platform: 'tiktok' | 'facebook' | 'youtube';
+    actionType: PendingHoldEntry['actionType'];
+    channelHandle: string;
+    channelName: string;
+    targetUrl?: string;
+    coinsHeld: number;
+    giftCoinsHeld?: number;
+  }) => {
+    if ((params.coinsHeld || 0) <= 0 && (params.giftCoinsHeld || 0) <= 0) return;
+    const nowMs = Date.now();
+    const entry: PendingHoldEntry = {
+      id: `hold_${nowMs}_${Math.random().toString(36).slice(2, 7)}`,
+      taskId: params.taskId,
+      platform: params.platform,
+      actionType: params.actionType,
+      channelHandle: params.channelHandle,
+      channelName: params.channelName || params.channelHandle,
+      targetUrl: params.targetUrl,
+      coinsHeld: params.coinsHeld,
+      giftCoinsHeld: params.giftCoinsHeld || 0,
+      earnedAt: new Date(nowMs).toISOString(),
+      unlockAt: new Date(nowMs + SEVEN_DAYS_MS).toISOString(),
+      status: 'holding'
+    };
+    setPendingHoldEntries((prev) => [entry, ...prev].slice(0, 500));
+  };
+
+  const revokeCanceledTaskAction = (
+    taskIdOrHandle: string,
+    canceledAction: 'follow' | 'like' | 'comment' | 'share' | 'watch' = 'follow',
+    customReason?: string
+  ): { reclaimedCoins: number; channelLabel: string } => {
+    const cleanNeedle = (taskIdOrHandle || '').toLowerCase().replace(/^@+/, '').trim();
+    const matchedEntries = pendingHoldEntries.filter((e) => {
+      if (e.status !== 'holding') return false;
+      const eHandle = (e.channelHandle || '').toLowerCase().replace(/^@+/, '').trim();
+      return e.taskId === taskIdOrHandle || (cleanNeedle && eHandle === cleanNeedle);
+    });
+
+    const fallbackAction = userCompletedActions?.[taskIdOrHandle];
+    let reclaimTaskCoins = matchedEntries.reduce((s, e) => s + (e.coinsHeld || 0), 0);
+    let reclaimGiftCoins = matchedEntries.reduce((s, e) => s + (e.giftCoinsHeld || 0), 0);
+    if (reclaimTaskCoins === 0 && fallbackAction && !fallbackAction.revoked) {
+      reclaimTaskCoins = fallbackAction.totalCoinsEarned || 200;
+    }
+
+    const totalReclaim = reclaimTaskCoins + reclaimGiftCoins;
+    const firstMatch = matchedEntries[0];
+    const channelLabel =
+      firstMatch?.channelHandle ||
+      fallbackAction?.channelHandle ||
+      taskIdOrHandle ||
+      '@unknown_channel';
+    const channelName =
+      firstMatch?.channelName || fallbackAction?.channelName || channelLabel;
+    const actionLabelMap: Record<string, string> = {
+      follow: 'hủy Follow/Sub kênh',
+      like: 'bỏ Thả tim/Like',
+      comment: 'xóa Bình luận',
+      share: 'xóa Chia sẻ',
+      watch: 'thoát sớm video'
+    };
+    const actionText = actionLabelMap[canceledAction] || 'hủy tương tác';
+    const reasonText =
+      customReason ||
+      `Phát hiện ${actionText} tài khoản "${channelName}" (${channelLabel}). Hệ thống tự động thu hồi toàn bộ ${totalReclaim.toLocaleString()} Xu (gồm ${reclaimTaskCoins.toLocaleString()} Xu nhiệm vụ${reclaimGiftCoins > 0 ? ` + ${reclaimGiftCoins.toLocaleString()} Xu quà tặng` : ''}) từ Ví Tạm Giữ 7 Ngày và trừ -20 điểm uy tín.`;
+
+    if (matchedEntries.length > 0) {
+      const matchedIds = new Set(matchedEntries.map((m) => m.id));
+      setPendingHoldEntries((prev) =>
+        prev.map((e) =>
+          matchedIds.has(e.id)
+            ? { ...e, status: 'clawed_back' as const, clawbackReason: reasonText }
+            : e
+        )
+      );
+    }
+
+    const now = new Date();
+    const exactTime = `${now.toLocaleDateString('vi-VN')} ${now.toLocaleTimeString('vi-VN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit'
+    })}`;
+
+    if (totalReclaim > 0) {
+      setUser((prev) => {
+        const curMission = prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - (prev.crossFollowCoins ?? 0));
+        const curCross = prev.crossFollowCoins ?? 0;
+        const nextMission = Math.max(0, curMission - reclaimTaskCoins);
+        const nextCross = Math.max(0, curCross - reclaimGiftCoins);
+        const nextTotal = nextMission + nextCross;
+        const clawTx: TransactionRecord = {
+          id: `tx_clawback_${Date.now()}`,
+          type: 'spend',
+          title: `Thu hồi do ${actionText}: ${channelName} (${channelLabel})`,
+          amount: `-${totalReclaim.toLocaleString()} Xu`,
+          isPositive: false,
+          date: exactTime,
+          exactTime,
+          balanceAfter: nextTotal,
+          missionType: 'penalty',
+          missionName: `Thu hồi ${actionText}`,
+          method: 'Ví Tạm Giữ 7 Ngày',
+          status: 'rejected'
+        };
+        const updated: UserProfileWallet = {
+          ...prev,
+          missionCoins: nextMission,
+          crossFollowCoins: nextCross,
+          avaliveCoins: nextTotal,
+          coinsValueVND: `${nextMission.toLocaleString()}đ`,
+          pendingHoldCoins: Math.max(0, (prev.pendingHoldCoins || pendingHoldCoins) - totalReclaim),
+          transactions: [clawTx, ...(prev.transactions || [])]
+        };
+        try {
+          localStorage.setItem('ava_user_profile', JSON.stringify(updated));
+        } catch {}
+        syncUserProfileToSupabase(updated);
+        return updated;
+      });
+    }
+
+    setUserCompletedActions((prev) => {
+      const next = { ...prev };
+      Object.keys(next).forEach((k) => {
+        const item = next[k];
+        const normH = (item.channelHandle || '').toLowerCase().replace(/^@+/, '').trim();
+        if (k === taskIdOrHandle || (cleanNeedle && normH === cleanNeedle)) {
+          next[k] = {
+            ...item,
+            followed: canceledAction === 'follow' ? false : item.followed,
+            revoked: true,
+            revokedAt: exactTime,
+            revokedReason: reasonText
+          };
+        }
+      });
+      return next;
+    });
+
+    const notifItem: UserNotificationItem = {
+      id: `notif_clawback_${Date.now()}`,
+      title: `🚨 THU HỒI -${totalReclaim.toLocaleString()} XU: Hủy tương tác ${channelLabel}`,
+      message: reasonText,
+      timestamp: exactTime,
+      type: 'system',
+      isRead: false
+    };
+    setUserNotifications((prev) => [notifItem, ...(prev || [])]);
+
+    showToast(`🚨 Thu hồi -${totalReclaim.toLocaleString()} Xu do ${actionText} ${channelLabel}!`);
+    return { reclaimedCoins: totalReclaim, channelLabel };
+  };
+
+  const runAutomatedRetentionAudit = (): { releasedCount: number; clawedBackCount: number } => {
+    const nowMs = Date.now();
+    let releasedCount = 0;
+    let clawedBackCount = 0;
+
+    setPendingHoldEntries((prev) => {
+      let changed = false;
+      const next = prev.map((entry) => {
+        if (entry.status !== 'holding') return entry;
+        if (nowMs >= new Date(entry.unlockAt).getTime()) {
+          changed = true;
+          releasedCount++;
+          return { ...entry, status: 'released' as const };
+        }
+        return entry;
+      });
+      return changed ? next : prev;
+    });
+
+    // Tự động kiểm tra tín hiệu hủy follow từ lịch sử (nếu đã đánh dấu thu hồi trước đó)
+    Object.values(userCompletedActions || {}).forEach((act) => {
+      if (act.revoked) return;
+      if (act.followed && (user.tiktokFollowingCount || 0) > 0) {
+        // Khi có đồng bộ số Đang theo dõi sụt giảm bất thường ở kênh TikTok đã kết nối, hệ thống sẽ đối soát delta
+      }
+    });
+
+    return { releasedCount, clawedBackCount };
+  };
+
+  // Tự động chạy đối soát Ví Tạm Giữ 7 Ngày mỗi 45 giây
+  useEffect(() => {
+    runAutomatedRetentionAudit();
+    const timer = setInterval(() => {
+      runAutomatedRetentionAudit();
+    }, 45000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // TỰ ĐỘNG RESET TOÀN BỘ CHỈ SỐ NGÀY VỀ 0 LÚC 00:00 ĐÊM GIỜ VIỆT NAM (UTC+7 / Asia/Ho_Chi_Minh)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const LAST_VN_RESET_KEY = 'ava_last_vn_reset_date';
+
+    const checkAndRunVietnamMidnightReset = () => {
+      const todayVN = getVietnamDateKey();
+      const lastResetDate = localStorage.getItem(LAST_VN_RESET_KEY);
+      if (lastResetDate === todayVN) return;
+
+      localStorage.setItem(LAST_VN_RESET_KEY, todayVN);
+
+      // Nếu chuyển sang ngày mới (sau 00:00 đêm giờ VN) -> đưa toàn bộ nhiệm vụ ngày và thống kê ngày về 0
+      if (lastResetDate && lastResetDate !== todayVN) {
+        setUserMissions((prev) =>
+          prev.map((m) =>
+            m.category === 'daily'
+              ? {
+                  ...m,
+                  completedCount: 0,
+                  status: 'active' as const,
+                  subMilestones: buildMissionSubMilestones(m.type, m.targetCount, 0, m.rewardXu)
+                }
+              : m
+          )
+        );
+        setDailyBundle(createInitialDailyBundle(user?.rankLevel));
+        setAnalytics((prev) => ({
+          ...prev,
+          todayWatchMinutes: 0,
+          todayVideosWatched: 0,
+          retentionScore: 0,
+          completedToday: 0,
+          todayEarningsCoins: 0,
+          todayLiveMinutes: 0,
+          todayLiveSessionsCompleted: 0,
+          todayLiveCoinsEarned: 0,
+          liveRetentionRate: 0,
+          liveWatchHistory: [],
+          checkedInToday: false
+        }));
+        setMissionStreak((prev) => ({
+          ...prev,
+          dailyCompletedCount: 0,
+          isDailyAllClear: false,
+          dailyBonusClaimed: false
+        }));
+        setUser((prev) => ({ ...prev, dailyTasksCompleted: 0 }));
+      }
+    };
+
+    checkAndRunVietnamMidnightReset();
+    const midnightTimer = setInterval(checkAndRunVietnamMidnightReset, 30000);
+    return () => clearInterval(midnightTimer);
+  }, [user?.rankLevel]);
 
   // State Quản Lý Banner Quảng Cáo Livestream (100.000 Xu • 3s Pop-up • 50% Khung Hình • AI Duyệt Tối Đa 5 Phút)
   const [bannerCampaigns, setBannerCampaigns] = useState<LivestreamBannerCampaign[]>(() => {
@@ -3228,7 +3577,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const updatedMilestones = m.subMilestones ? m.subMilestones.map(ms => ({
           ...ms,
           isDone: next >= ms.targetCount
-        })) : buildMissionSubMilestones(m.type, m.targetCount, next);
+        })) : buildMissionSubMilestones(m.type, m.targetCount, next, m.rewardXu);
 
         if (isDone) {
           newlyCompletedMission = { ...m, completedCount: next, status: 'completed' as const, subMilestones: updatedMilestones };
@@ -3258,9 +3607,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     // 2. Cập nhật Gói Nhiệm Vụ Ngày (Daily Mission Package Bundle)
     setDailyBundle(prev => {
-      const todayKey = new Date().toISOString().split('T')[0];
+      const todayKey = getVietnamDateKey();
       let current = prev;
-      if (prev.dateKey !== todayKey || (prev.totalRewardCoins && prev.totalRewardCoins < 100000)) {
+      if (prev.dateKey !== todayKey) {
         current = createInitialDailyBundle(user?.rankLevel);
       }
       if (current.isClaimed) return current;
@@ -3476,20 +3825,47 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setActiveGlobalBanner(null);
   };
 
-  // Người dùng bấm vào nút "Hoàn Thành" để nhận Xu của từng nhiệm vụ
+  // Người dùng bấm vào nút "Hoàn Thành" để nhận Xu của từng nhiệm vụ (Trừ phần chặng nhỏ đã nhận để không trả trùng)
   const claimMissionReward = (defId: string) => {
     const mission = userMissions.find(m => m.defId === defId);
     if (!mission || mission.status === 'claimed' || (mission.status !== 'completed' && mission.completedCount < mission.targetCount)) return;
 
-    setUserMissions(prev => prev.map(m => m.defId === defId ? { ...m, status: 'claimed' as const } : m));
+    const alreadyClaimedSubXu = (mission.subMilestones || [])
+      .filter(s => s.isClaimed)
+      .reduce((s, item) => s + (item.rewardXu || 0), 0);
+    const reward = Math.max(0, mission.rewardXu - alreadyClaimedSubXu);
 
-    const reward = mission.rewardXu;
+    setUserMissions(prev => prev.map(m =>
+      m.defId === defId
+        ? {
+            ...m,
+            status: 'claimed' as const,
+            subMilestones: m.subMilestones?.map(s => ({ ...s, isDone: true, isClaimed: true }))
+          }
+        : m
+    ));
+
+    if (reward === 0) {
+      showToast(`✓ Nhiệm vụ "${mission.title}" đã được quyết toán đủ ${mission.rewardXu.toLocaleString()} Xu qua các chặng nhỏ!`);
+      return;
+    }
+
     const curCross = user.crossFollowCoins ?? 0;
     const curMission = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - curCross);
     const nextMission = curMission + reward;
     const newCoins = nextMission + curCross;
     const now = new Date();
     const exactTime = `${now.toLocaleDateString('vi-VN')} ${now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+
+    addPendingHoldEntry({
+      taskId: mission.defId,
+      platform: 'tiktok',
+      actionType: 'mission',
+      channelHandle: mission.defId,
+      channelName: mission.title,
+      coinsHeld: reward,
+      giftCoinsHeld: 0
+    });
 
     const newTx: TransactionRecord = {
       id: `tx_mission_${Date.now()}`,
@@ -3502,7 +3878,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       balanceAfter: newCoins,
       missionType: mission.type,
       missionName: mission.title,
-      method: 'Nhiệm Vụ Tuần',
+      method: 'Nhiệm Vụ Ngày/Tuần (Ví Tạm Giữ 7 Ngày)',
       status: 'success'
     };
 
@@ -3515,6 +3891,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         avaliveCoins: pTotal,
         missionCoins: pMission,
         coinsValueVND: `${pMission.toLocaleString()}đ`,
+        pendingHoldCoins: (prev.pendingHoldCoins || 0) + reward,
         transactions: [newTx, ...prev.transactions]
       };
     });
@@ -3530,12 +3907,12 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       badge: '🎁 TẤT TOÁN THÙ LAO NHIỆM VỤ',
       title: `CHÚC MỪNG BẠN ĐÃ NHẬN THƯỞNG!`,
       subtitle: `${mission.title}`,
-      rewardText: `+${reward.toLocaleString()} XU VÀO VÍ`,
-      message: `Chúc mừng bạn đã nỗ lực hoàn thành xuất sắc nhiệm vụ được giao. Từng lượt tương tác của bạn là một bước tiến vững chắc đưa tài khoản thăng cấp bứt phá!`
+      rewardText: `+${reward.toLocaleString()} XU (KHÓA ĐỐI SOÁT 7 NGÀY)`,
+      message: `Chúc mừng bạn đã hoàn thành nhiệm vụ. Phần thưởng đã ghi nhận vào Ví Tạm Giữ 7 Ngày để bảo chứng chất lượng tương tác thật!`
     });
   };
 
-  // Nhận xu riêng cho từng nhiệm vụ con (sub-milestone) khi hoàn thành từng chặng nhỏ
+  // Nhận xu riêng cho từng nhiệm vụ con (sub-milestone) - chia đúng tỷ lệ tổng rewardXu của nhiệm vụ chính
   const claimSubMissionReward = (defId: string, subStep: number) => {
     const mission = userMissions.find(m => m.defId === defId);
     if (!mission || !mission.subMilestones) return;
@@ -3543,21 +3920,19 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const sub = mission.subMilestones.find(s => s.step === subStep);
     if (!sub || !sub.isDone || sub.isClaimed) return;
 
-    const reward = sub.rewardXu;
-    const tierCfg = getRankTierConfig(user.rankLevel);
-    const bonusXu = tierCfg.subMissionCompleteBonusXu ?? 1000;
-
-    // Kiểm tra xem đây có phải nhiệm vụ con cuối cùng chưa claim không
+    const totalPayout = sub.rewardXu;
     const updatedMilestones = mission.subMilestones.map(s =>
       s.step === subStep ? { ...s, isClaimed: true } : s
     );
-    const allDoneAndClaimed = updatedMilestones.every(s => !s.isDone || s.isClaimed);
-    const totalPayout = allDoneAndClaimed ? reward + bonusXu : reward;
+    const allSubsClaimed = updatedMilestones.every(s => s.isDone && s.isClaimed);
 
-    // Cập nhật trạng thái claim của sub-milestone
     setUserMissions(prev => prev.map(m =>
       m.defId === defId
-        ? { ...m, subMilestones: updatedMilestones }
+        ? {
+            ...m,
+            subMilestones: updatedMilestones,
+            status: allSubsClaimed && m.completedCount >= m.targetCount ? ('claimed' as const) : m.status
+          }
         : m
     ));
 
@@ -3565,12 +3940,20 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const now = new Date();
     const exactTime = `${now.toLocaleDateString('vi-VN')} ${now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
 
+    addPendingHoldEntry({
+      taskId: `${defId}_sub_${subStep}`,
+      platform: 'tiktok',
+      actionType: 'mission',
+      channelHandle: defId,
+      channelName: `${mission.title} (${sub.label})`,
+      coinsHeld: totalPayout,
+      giftCoinsHeld: 0
+    });
+
     const newTx: TransactionRecord = {
       id: `tx_sub_${defId}_${subStep}_${Date.now()}`,
       type: 'earn',
-      title: allDoneAndClaimed
-        ? `🎊 Hoàn thành toàn bộ chặng nhỏ: ${mission.title} (+${bonusXu.toLocaleString()} Xu thưởng thêm!)`
-        : `✅ Chặng #${subStep}: ${sub.label} | ${mission.title}`,
+      title: `✅ Chặng #${subStep}: ${sub.label} | ${mission.title}`,
       amount: `+${totalPayout.toLocaleString()} Xu`,
       isPositive: true,
       date: exactTime,
@@ -3578,7 +3961,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       balanceAfter: newCoins,
       missionType: mission.type,
       missionName: mission.title,
-      method: 'Nhiệm Vụ Con',
+      method: 'Nhiệm Vụ Con (Ví Tạm Giữ 7 Ngày)',
       status: 'success'
     };
 
@@ -3591,6 +3974,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         avaliveCoins: pTotal,
         missionCoins: pMission,
         coinsValueVND: `${pMission.toLocaleString()}đ`,
+        pendingHoldCoins: (prev.pendingHoldCoins || 0) + totalPayout,
         transactions: [newTx, ...prev.transactions]
       };
     });
@@ -3601,28 +3985,16 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       weeklyEarningsCoins: prev.weeklyEarningsCoins + totalPayout
     }));
 
-    if (allDoneAndClaimed) {
-      showToast(`🎊 Hoàn thành toàn bộ chặng! Nhận ${totalPayout.toLocaleString()} Xu (+${bonusXu.toLocaleString()} Xu thưởng thêm)!`);
-      triggerFireworks({
-        type: 'mission',
-        badge: `🎁 HOÀN THÀNH TRỌN VẸN NHIỆM VỤ CON!`,
-        title: `XIN CHÚC MỪNG! BẠN ĐÃ XONG HẾT CHẶNG NHỎ!`,
-        subtitle: mission.title,
-        rewardText: `+${totalPayout.toLocaleString()} XU (gồm +${bonusXu.toLocaleString()} Xu thưởng thêm 🎁)`,
-        message: `Xuất sắc! Bạn đã hoàn thành tất cả chặng nhiệm vụ con của "${mission.title}". Nhận thêm +${bonusXu.toLocaleString()} Xu thưởng tất toán!`
-      });
-    } else {
-      showToast(`✅ Chặng #${subStep} hoàn thành! Nhận +${reward.toLocaleString()} Xu vào ví!`);
-    }
+    showToast(`✅ Chặng #${subStep} hoàn thành! +${totalPayout.toLocaleString()} Xu (Ví Tạm Giữ 7 Ngày).`);
   };
 
-  // Nhận toàn bộ thưởng Xu khi hoàn thành 100% tất cả nhiệm vụ trong danh mục (All-or-Nothing Pool)
+  // Nhận toàn bộ thưởng Xu khi hoàn thành 100% tất cả nhiệm vụ trong danh mục
   const claimAllCategoryMissions = (category: 'daily' | 'weekly' | 'special') => {
     const categoryMissions = userMissions.filter(m => m.category === category);
     if (categoryMissions.length === 0) return;
 
     const allCompleted = categoryMissions.every(m => m.completedCount >= m.targetCount);
-    const alreadyClaimed = categoryMissions.every(m => m.status === 'claimed');
+    const alreadyClaimed = categoryMissions.every(m => m.status === 'claimed') && (category !== 'daily' || missionStreak.dailyBonusClaimed);
 
     if (alreadyClaimed) {
       showToast('⚠️ Bạn đã nhận trọn bộ quỹ thưởng này rồi!');
@@ -3635,15 +4007,17 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return;
     }
 
-    // Lấy thông tin tier cấp bậc hiện tại của người dùng (10 cấp bậc)
     const tierCfg = getRankTierConfig(user.rankLevel);
     const spinsBonus = tierCfg.wheelSpinsBonus || 1;
-    const bundleBonusXu = category === 'daily' ? (tierCfg.dailyBundleRewardXu || 35000) : 0;
+    const bundleBonusXu = category === 'daily' && !missionStreak.dailyBonusClaimed ? (tierCfg.dailyBundleRewardXu || 1200) : 0;
 
-    // Tính tổng Xu chưa nhận của các nhiệm vụ trong danh mục + Thưởng tất toán trọn gói
+    // Trừ phần chặng nhỏ đã nhận trước đó để bảo đảm không trả trùng
     const unclaimedReward = categoryMissions
       .filter(m => m.status !== 'claimed')
-      .reduce((sum, m) => sum + m.rewardXu, 0);
+      .reduce((sum, m) => {
+        const subClaimed = (m.subMilestones || []).filter(s => s.isClaimed).reduce((acc, s) => acc + (s.rewardXu || 0), 0);
+        return sum + Math.max(0, m.rewardXu - subClaimed);
+      }, 0);
     const totalPayout = unclaimedReward + bundleBonusXu;
 
     if (totalPayout <= 0) {
@@ -3651,13 +4025,31 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return;
     }
 
-    // Cập nhật tất cả mission trong danh mục thành 'claimed'
-    setUserMissions(prev => prev.map(m => m.category === category ? { ...m, status: 'claimed' as const } : m));
+    setUserMissions(prev =>
+      prev.map(m =>
+        m.category === category
+          ? {
+              ...m,
+              status: 'claimed' as const,
+              subMilestones: m.subMilestones?.map(s => ({ ...s, isDone: true, isClaimed: true }))
+            }
+          : m
+      )
+    );
 
-    // Cộng Xu & Vòng Quay May Mắn vào tài khoản và ghi sổ giao dịch
     const newCoins = user.avaliveCoins + totalPayout;
     const now = new Date();
     const exactTime = `${now.toLocaleDateString('vi-VN')} ${now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+
+    addPendingHoldEntry({
+      taskId: `bundle_${category}_${getVietnamDateKey()}`,
+      platform: 'tiktok',
+      actionType: 'gift',
+      channelHandle: `${category}_bundle`,
+      channelName: `Trọn gói ${category === 'daily' ? 'Ngày' : category === 'weekly' ? 'Tuần' : 'VIP'}`,
+      coinsHeld: unclaimedReward,
+      giftCoinsHeld: bundleBonusXu
+    });
 
     const categoryLabels = {
       daily: 'Gói Tất Toán Nhiệm Vụ Ngày',
@@ -3677,7 +4069,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       balanceAfter: newCoins,
       missionType: category,
       missionName: catLabel,
-      method: 'Quỹ Thưởng Chuỗi',
+      method: 'Quỹ Thưởng Chuỗi (Ví Tạm Giữ 7 Ngày)',
       status: 'success'
     };
 
@@ -3690,6 +4082,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         avaliveCoins: pTotal,
         missionCoins: pMission,
         coinsValueVND: `${pMission.toLocaleString()}đ`,
+        pendingHoldCoins: (prev.pendingHoldCoins || 0) + totalPayout,
         luckyWheelFreeSpins: (prev.luckyWheelFreeSpins || 0) + spinsBonus,
         transactions: [newTx, ...prev.transactions]
       };
@@ -3701,14 +4094,22 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       weeklyEarningsCoins: prev.weeklyEarningsCoins + totalPayout
     }));
 
-    // Tự động kích hoạt rương ngày nếu là daily
     if (category === 'daily') {
-      setMissionStreak(prev => ({
-        ...prev,
-        isDailyAllClear: true,
-        dailyCompletedCount: categoryMissions.length,
-        dailyTotalCount: categoryMissions.length
-      }));
+      setMissionStreak(prev => {
+        const nextWeekly = prev.dailyBonusClaimed ? prev.weeklyStreakDays : Math.min(7, prev.weeklyStreakDays + 1);
+        const nextMonthly = prev.dailyBonusClaimed ? prev.monthlyStreakDays : Math.min(30, prev.monthlyStreakDays + 1);
+        return {
+          ...prev,
+          isDailyAllClear: true,
+          dailyBonusClaimed: true,
+          dailyCompletedCount: categoryMissions.length,
+          dailyTotalCount: categoryMissions.length,
+          weeklyStreakDays: nextWeekly,
+          isWeeklyStreakDone: nextWeekly >= 7,
+          monthlyStreakDays: nextMonthly,
+          isMonthlyStreakDone: nextMonthly >= 30
+        };
+      });
     }
 
     showToast(`🎁 Đã tất toán trọn bộ +${totalPayout.toLocaleString()} Xu & tặng +${spinsBonus} lượt quay may mắn!`);
@@ -3719,7 +4120,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       title: `XUẤT SẮC HOÀN THÀNH 100% TẤT CẢ NHIỆM VỤ!`,
       subtitle: `${categoryMissions.length}/${categoryMissions.length} Nhiệm vụ hoàn tất • ${tierCfg.name}`,
       rewardText: `+${totalPayout.toLocaleString()} XU & +${spinsBonus} LƯỢT QUAY MAY MẮN 🎡`,
-      message: `Tuyệt vời! Bạn đã hoàn thành trọn vẹn 100% toàn bộ nhiệm vụ ${catLabel.toLowerCase()} được giao ở ${tierCfg.shortTitle}. Quỹ thưởng Xu tổng đã được giải ngân và sàn tặng thêm cho bạn +${spinsBonus} lượt quay vòng quay may mắn!`
+      message: `Tuyệt vời! Bạn đã hoàn thành 100% toàn bộ nhiệm vụ ${catLabel.toLowerCase()}. Phần thưởng đã ghi nhận vào Ví Tạm Giữ 7 Ngày và mở khóa +${spinsBonus} lượt Vòng Quay May Mắn!`
     });
   };
 
@@ -7307,17 +7708,18 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return { coinsEarned: totalCoins, vndEarned: totalVND };
   };
 
-  // Hạn mức và tỷ lệ thưởng theo cấp bậc người dùng (Đồng -> Bạc -> Vàng -> Kim Cương)
+  // Hạn mức và tỷ lệ thưởng theo cấp bậc người dùng (10 cấp bậc)
   const getUserLiveQuota = () => {
     const rank = user.rankLevel;
+    const tierNum = getRankTierConfig(rank).tierNumber;
     let maxLivePerDay = 5;
-    const multiplier = 1.0; // Chuẩn cố định 1.0, không dùng hệ số nhân
-    if (rank === 'Bạc') {
-      maxLivePerDay = 12;
-    } else if (rank === 'Vàng') {
-      maxLivePerDay = 25;
-    } else if (rank === 'Kim Cương') {
+    const multiplier = 1.0; // Chuẩn cố định 1.0, không dùng hệ số nhân ảo
+    if (tierNum >= 8) {
       maxLivePerDay = 999;
+    } else if (tierNum >= 5) {
+      maxLivePerDay = 25;
+    } else if (tierNum >= 3) {
+      maxLivePerDay = 12;
     }
     const completedToday = analytics.todayLiveSessionsCompleted || 0;
     const remainingToday = Math.max(0, maxLivePerDay - completedToday);
@@ -7676,11 +8078,26 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     const finalBalance = newCoins;
 
+    // Ghi sổ cái Ví Tạm Giữ 7 Ngày (168 giờ) nếu được cộng Xu
+    if (isInstantRewardEnabled && finalReward > 0) {
+      addPendingHoldEntry({
+        taskId,
+        platform: taskPlatform as 'tiktok' | 'facebook' | 'youtube',
+        actionType,
+        channelHandle: targetChannelHandle || taskId,
+        channelName: (taskObj && 'channelName' in taskObj && taskObj.channelName) || targetChannelHandle || taskId,
+        targetUrl: taskObj?.targetUrl,
+        coinsHeld: finalReward,
+        giftCoinsHeld: 0
+      });
+    }
+
     const updatedUser: UserProfileWallet = {
       ...user,
       avaliveCoins: finalBalance,
       missionCoins: nextMission,
       crossFollowCoins: nextCross,
+      pendingHoldCoins: (user.pendingHoldCoins || pendingHoldCoins) + (isInstantRewardEnabled ? finalReward : 0),
       totalEarnedCoins: isInstantRewardEnabled ? (user.totalEarnedCoins || 0) + finalReward : user.totalEarnedCoins,
       coinsValueVND: `${nextMission.toLocaleString()}đ`,
       completedTasksCount: isInstantRewardEnabled ? nextCompletedTasks : (user.completedTasksCount || 0),
@@ -12981,6 +13398,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         // Gói Nhiệm Vụ Ngày (Daily Mission Package Bundle)
         dailyBundle,
         claimDailyBundle,
+        // Ví Tạm Giữ 7 Ngày & Tự Động Rà Soát Thu Hồi Khi Hủy Follow
+        pendingHoldEntries,
+        pendingHoldCoins,
+        revokeCanceledTaskAction,
+        runAutomatedRetentionAudit,
         // Hệ Thống Banner Quảng Cáo Livestream (100.000 Xu • Pop-up 3s)
         bannerCampaigns,
         activeGlobalBanner,

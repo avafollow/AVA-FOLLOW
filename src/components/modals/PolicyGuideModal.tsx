@@ -460,20 +460,20 @@ export const PolicyGuideModal: React.FC = () => {
                 <div className="p-3.5 rounded-xl bg-black/40 border border-white/10 space-y-1">
                   <div className="font-bold text-white flex items-center gap-1.5">
                     <Share2 className="w-3.5 h-3.5 text-purple-400" />
-                    <span>3. Chia Sẻ Hợp Lệ & Cam Kết Giữ Follow 30 Ngày:</span>
+                    <span>3. Ví Tạm Giữ 7 Ngày &amp; Thu Hồi Tự Động Nếu Hủy Follow / Hoàn Tác:</span>
                   </div>
                   <p className="text-slate-400">
-                    Nhiệm vụ chia sẻ phải được hệ thống ghi nhận liên kết chia sẻ thành công. Nhiệm vụ Follow áp dụng cam kết giữ follow 30 ngày; nếu cố tình hủy follow sớm, hệ thống sẽ tự động trừ gấp đôi số Xu đã nhận.
+                    Toàn bộ Xu &amp; quà tặng từ nhiệm vụ được đưa vào <strong>Ví Tạm Giữ 7 Ngày (168 giờ)</strong> để tự động rà soát định kỳ. Mỗi tài khoản chỉ làm <strong>1 lần duy nhất</strong> cho 1 kênh/mục tiêu và phải giữ Follow tối thiểu 30 ngày. Nếu phát hiện hủy follow, unlike hoặc xóa bình luận, hệ thống <strong>tự động thu hồi 100% Xu + quà tặng, trừ điểm uy tín và gửi thông báo đích danh tài khoản đã hủy</strong>.
                   </p>
                 </div>
 
                 <div className="p-3.5 rounded-xl bg-black/40 border border-white/10 space-y-1">
                   <div className="font-bold text-white flex items-center gap-1.5">
                     <ShieldCheck className="w-3.5 h-3.5 text-neonGold" />
-                    <span>4. Khóa Cố Định 1 TikTok ⇔ 1 Gmail Chính Chủ:</span>
+                    <span>4. Reset 00:00 Đêm (Giờ VN) &amp; Khóa Tối Đa 2 Kênh/IP/Thiết Bị:</span>
                   </div>
                   <p className="text-slate-400">
-                    Mỗi tài khoản TikTok chỉ được liên kết với đúng 1 Gmail chính chủ duy nhất trên hệ thống. Ngăn chặn triệt để hành vi xoay vòng tài khoản ảo để trục lợi ngân sách.
+                    Đúng <strong>00:00 đêm (Giờ Việt Nam UTC+7)</strong>, toàn bộ tiến độ nhiệm vụ ngày tự động reset về <strong>0</strong>. Mỗi IP/thiết bị chỉ được kết nối tối đa <strong>2 tài khoản mỗi nền tảng</strong> và chiến dịch trả phí được phân bổ đồng đều trên toàn hệ thống.
                   </p>
                 </div>
               </div>

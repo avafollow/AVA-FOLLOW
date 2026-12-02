@@ -31,9 +31,8 @@ export const AnalyticsScreen: React.FC<{
   const quota = getUserLiveQuota();
   const [workingHours, setWorkingHours] = useState<number>(2);
 
-  // Income Calculator Formula
-  // 1 hour = ~60 tasks (Follow + Like + Comment) ≈ 150,000đ + 1 live/review ≈ 300,000đ/hour
-  const estimatedDailyEarnings = workingHours * 250000;
+  // Bảng tính dựa trên đơn giá thực tế: 1 giờ ~ 40 tác vụ (xem 200 Xu, follow 200 Xu, tim 100 Xu, live 300 Xu/phút) ≈ 8.000 Xu/giờ
+  const estimatedDailyEarnings = workingHours * 8000;
   const estimatedMonthlyEarnings = estimatedDailyEarnings * 30;
 
   const streakRewards = [
@@ -157,9 +156,11 @@ export const AnalyticsScreen: React.FC<{
             <CheckCircle2 className="h-4 w-4 text-emerald-400" />
           </div>
           <div className="text-2xl font-black text-emerald-400 font-mono">
-            {analytics.retentionScore}%
+            {(analytics.todayVideosWatched || 0) > 0 ? analytics.retentionScore : 0}%
           </div>
-          <p className="text-[10px] text-emerald-400 font-mono">Đạt chuẩn đề xuất For You Page (FYP)</p>
+          <p className="text-[10px] text-emerald-400 font-mono">
+            {(analytics.todayVideosWatched || 0) > 0 ? 'Đạt chuẩn đề xuất For You Page (FYP)' : 'Chưa có dữ liệu xem video hôm nay'}
+          </p>
         </div>
 
         <div className="p-5 rounded-3xl bg-[#0D111E] border border-white/10 space-y-1 shadow-lg">
@@ -414,9 +415,11 @@ export const AnalyticsScreen: React.FC<{
           <div className="p-4 rounded-2xl bg-black/40 border border-white/5 space-y-1">
             <span className="text-[10px] text-slate-400 font-mono">Tỷ Lệ Giữ Mắt Thật</span>
             <div className="text-xl font-black text-emerald-400 font-mono">
-              {analytics.liveRetentionRate || 99.4}%
+              {(analytics.todayLiveSessionsCompleted || 0) > 0 ? (analytics.liveRetentionRate || 100) : 0}%
             </div>
-            <p className="text-[9px] text-emerald-400 font-mono">0% Bot • Đạt chuẩn TikTok</p>
+            <p className="text-[9px] text-emerald-400 font-mono">
+              {(analytics.todayLiveSessionsCompleted || 0) > 0 ? '0% Bot • Đạt chuẩn TikTok' : 'Chưa có phiên live hôm nay'}
+            </p>
           </div>
         </div>
 

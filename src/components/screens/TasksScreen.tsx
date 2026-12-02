@@ -1693,11 +1693,13 @@ export const TasksScreen: React.FC<{
                           className={`px-3 py-1.5 rounded-xl text-[10px] font-mono font-bold flex items-center gap-1 transition-all cursor-pointer ${
                             completed
                               ? "bg-emerald-600/30 text-emerald-300 border border-emerald-500/40"
-                              : "bg-gradient-to-r from-rose-600 to-pink-600 hover:opacity-90 text-white font-black shadow-md"
+                              : !isConnected
+                                ? "bg-amber-500/20 text-amber-200 border border-amber-500/40 hover:bg-amber-500/30"
+                                : "bg-gradient-to-r from-rose-600 to-pink-600 hover:opacity-90 text-white font-black shadow-md"
                           }`}
                         >
                           {completed ? <Check className="w-3 h-3" /> : <Play className="w-3 h-3 fill-current" />}
-                          <span>{completed ? "Đã Xong" : "Làm Ngay"}</span>
+                          <span>{completed ? "Đã Xong" : !isConnected ? `Nối ${taskPlat === 'youtube' ? 'YouTube' : taskPlat === 'facebook' ? 'Facebook' : 'TikTok'} ➔` : "Làm Ngay"}</span>
                         </button>
                       </div>
                     </div>

@@ -7,8 +7,9 @@ import {
   Compass, ArrowUpRight
 } from 'lucide-react';
 import { UserWeeklyMission, MissionType, MissionDifficulty } from '../../types';
-import { RANK_MISSION_CONFIG, STREAK_REWARDS, TEN_TIERS_LIST, getRankTierConfig, getNextRankTier } from '../../data/weeklyMissions';
+import { RANK_MISSION_CONFIG, STREAK_REWARDS, TEN_TIERS_LIST, MISSION_UNIT_RATES_XU, getRankTierConfig, getNextRankTier } from '../../data/weeklyMissions';
 import { useTikTokApp } from '../../context/TikTokAppContext';
+import { getTimeUntilVietnamMidnight, getVietnamTimeParts } from '../../utils/vnTime';
 
 const TYPE_ICONS: Record<MissionType, React.ReactNode> = {
   follow:  <UserPlus className="w-4 h-4" />,
@@ -67,13 +68,13 @@ export const WeeklyMissionsPanel: React.FC<{ darkMode?: boolean }> = () => {
   const nextTierCfg = getNextRankTier(user.rankLevel);
   const hasPkg = !!(user.myOrders && user.myOrders.length > 0);
 
-  const now = new Date();
-  const dayOfWeek = now.getDay() || 7;
+  const vnParts = getVietnamTimeParts();
+  const vnDate = new Date(Date.UTC(vnParts.year, vnParts.month - 1, vnParts.day));
+  const dayOfWeek = vnDate.getUTCDay() || 7;
   const daysLeft = 8 - dayOfWeek;
 
-  // Tính giờ còn lại tới 00:00 ngày mai
-  const hoursLeftToday = 23 - now.getHours();
-  const minutesLeftToday = 59 - now.getMinutes();
+  // Tính giờ còn lại tới 00:00 đêm theo đúng Giờ Việt Nam (UTC+7)
+  const { hours: hoursLeftToday, minutes: minutesLeftToday } = getTimeUntilVietnamMidnight();
 
   const dailyMissions   = useMemo(() => userMissions.filter(m => m.category === 'daily'),   [userMissions]);
   const weeklyMissions  = useMemo(() => userMissions.filter(m => m.category === 'weekly'),  [userMissions]);
@@ -197,27 +198,27 @@ export const WeeklyMissionsPanel: React.FC<{ darkMode?: boolean }> = () => {
             <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
               <div className="text-emerald-400 font-black mb-1">① HOÀN THÀNH TỪNG CHẶNG NHỎ</div>
               <p className="text-slate-300 leading-relaxed">
-                Mỗi nhiệm vụ chính gồm <strong>các chặng nhỏ</strong>. Làm xong từng chặng → bấm <strong>🎁 NHẬN NGAY +{currentTierCfg.subMissionRewardXu?.toLocaleString()} XU</strong> vào ví tức thì!
+                Mỗi nhiệm vụ chính chia thành các chặng nhỏ theo đúng đơn giá ({MISSION_UNIT_RATES_XU.watch} Xu/video, {MISSION_UNIT_RATES_XU.follow} Xu/follow, {MISSION_UNIT_RATES_XU.like} Xu/tim). Làm xong có thể nhận ngay vào Ví Tạm Giữ 7 ngày!
               </p>
             </div>
             {/* Bước 2 */}
             <div className="p-2 rounded-xl bg-cyan-500/10 border border-cyan-500/30">
-              <div className="text-cyan-400 font-black mb-1">② THƯỞNG THÊM KHI XONG HẾT CHẶNG</div>
+              <div className="text-cyan-400 font-black mb-1">② VÍ TẠM GIỮ 7 NGÀY &amp; CHỐNG HỦY</div>
               <p className="text-slate-300 leading-relaxed">
-                Hoàn thành <strong>TẤT CẢ chặng nhỏ</strong> của 1 nhiệm vụ chính → nhận thêm <strong>+{currentTierCfg.subMissionCompleteBonusXu?.toLocaleString()} Xu thưởng tất toán</strong> trực tiếp vào ví!
+                Xu kiếm được sẽ khóa kiểm duyệt <strong>7 ngày</strong>. Nếu hệ thống phát hiện bạn <strong>hủy follow / hoàn tác</strong>, hệ thống tự động <strong>thu hồi 100% Xu + quà &amp; thông báo đích danh</strong>.
               </p>
             </div>
             {/* Bước 3 */}
             <div className="p-2 rounded-xl bg-pink-500/10 border border-pink-500/30">
               <div className="text-pink-400 font-black mb-1">③ THƯỞNG GÓI NGÀY (100%)</div>
               <p className="text-slate-300 leading-relaxed">
-                Hoàn thành <strong>100% tất cả nhiệm vụ ngày</strong> → nhận thêm <strong>+{currentTierCfg.dailyBundleRewardXu.toLocaleString()} Xu</strong> + <strong>+{currentTierCfg.wheelSpinsBonus} lượt Vòng Quay May Mắn</strong> miễn phí!
+                Hoàn thành <strong>100% ({currentTierCfg.dailyMissionsCount}/{currentTierCfg.dailyMissionsCount}) nhiệm vụ ngày</strong> → nhận thêm <strong>+{currentTierCfg.dailyBundleRewardXu.toLocaleString()} Xu</strong> + <strong>+{currentTierCfg.wheelSpinsBonus} lượt Vòng Quay May Mắn</strong>!
               </p>
             </div>
           </div>
           <div className="p-2 rounded-xl bg-red-500/10 border border-red-500/30 text-[10px] font-mono">
-            <span className="text-red-400 font-black">⚠️ LƯU Ý: </span>
-            <span className="text-slate-300">Không hoàn thành hết chặng trong ngày → <strong className="text-red-300">KHÔNG nhận được Thưởng Gói Ngày</strong> và <strong className="text-red-300">KHÔNG có lượt Vòng Quay</strong>. Reset lúc 00:00 hàng ngày. Nhiệm vụ hết hạn sẽ không được tính!</span>
+            <span className="text-red-400 font-black">⏰ RESET 00:00 ĐÊM (GIỜ VIỆT NAM): </span>
+            <span className="text-slate-300">Đúng <strong className="text-white">00:00 (UTC+7)</strong> mỗi ngày, toàn bộ tiến độ ngày tự động reset về <strong className="text-white">0</strong> để bắt đầu hành trình mới. Chỉ làm 1 lần cho mỗi tài khoản đích!</span>
           </div>
         </div>
 
@@ -491,9 +492,9 @@ export const WeeklyMissionsPanel: React.FC<{ darkMode?: boolean }> = () => {
                     {activeTab === 'special' && 'KHUNG NHIỆM VỤ ĐẶC BIỆT DÀNH CHO VIP'}
                   </h3>
                   <p className="text-[11px] text-slate-300">
-                    {activeTab === 'daily' && `Tự động reset và cấp danh sách nhiệm vụ mới sau: ${hoursLeftToday} giờ ${minutesLeftToday} phút (00:00 hàng ngày)`}
+                    {activeTab === 'daily' && `Tự động reset về 0 lúc 00:00 đêm (Giờ Việt Nam) — Còn: ${hoursLeftToday} giờ ${minutesLeftToday} phút`}
                     {activeTab === 'weekly' && `Chu kỳ tính theo tuần. Tự động reset và làm mới sau: ${daysLeft} ngày (Thứ Hai tuần tới)`}
-                    {activeTab === 'special' && 'Dành riêng cho cấp bậc cao với số lượng chỉ tiêu lớn và thù lao siêu khủng.'}
+                    {activeTab === 'special' && 'Dành riêng cho cấp bậc cao với số lượng chỉ tiêu lớn và thù lao tương xứng.'}
                   </p>
                 </div>
               </div>
@@ -687,7 +688,6 @@ export const WeeklyMissionsPanel: React.FC<{ darkMode?: boolean }> = () => {
                       </div>
                       <div className="space-y-1">
                         {mission.subMilestones.map((sub, sIdx) => {
-                          const isLastSub = sIdx === mission.subMilestones!.length - 1;
                           const allPrevClaimed = sIdx === 0 || mission.subMilestones!.slice(0, sIdx).every(s => !s.isDone || s.isClaimed);
                           return (
                             <div key={sIdx} className={`rounded-xl p-2 border transition-all ${
@@ -709,7 +709,6 @@ export const WeeklyMissionsPanel: React.FC<{ darkMode?: boolean }> = () => {
                                 )}
                                 <span className={`text-[9px] font-mono flex-1 truncate ${sub.isClaimed ? 'text-emerald-400' : sub.isDone ? 'text-amber-300 font-bold' : 'text-slate-500'}`}>
                                   {sub.label}
-                                  {isLastSub && !sub.isClaimed && <span className="ml-1 text-pink-400">(+{currentTierCfg.subMissionCompleteBonusXu?.toLocaleString()} Xu bonus!)</span>}
                                 </span>
                                 {sub.isClaimed ? (
                                   <span className="text-[9px] font-mono text-emerald-400 font-bold shrink-0">✓ +{sub.rewardXu.toLocaleString()}</span>
@@ -718,7 +717,7 @@ export const WeeklyMissionsPanel: React.FC<{ darkMode?: boolean }> = () => {
                                     onClick={() => claimSubMissionReward(mission.defId, sub.step)}
                                     className="shrink-0 px-2 py-0.5 rounded-lg bg-gradient-to-r from-amber-500 to-yellow-500 text-black text-[9px] font-mono font-black hover:scale-105 active:scale-95 transition-all cursor-pointer border border-amber-400 animate-pulse"
                                   >
-                                    🎁 +{isLastSub ? (sub.rewardXu + (currentTierCfg.subMissionCompleteBonusXu ?? 1000)).toLocaleString() : sub.rewardXu.toLocaleString()} Xu
+                                    🎁 +{sub.rewardXu.toLocaleString()} Xu
                                   </button>
                                 ) : !sub.isDone ? (
                                   <span className="text-[9px] font-mono text-slate-500 shrink-0">+{sub.rewardXu.toLocaleString()} Xu</span>
@@ -769,10 +768,13 @@ export const WeeklyMissionsPanel: React.FC<{ darkMode?: boolean }> = () => {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-3">
             <div>
               <div className="text-xs sm:text-sm font-mono font-black text-purple-300 flex items-center gap-1.5 uppercase">
-                <TrendingUp className="w-4 h-4 text-purple-400" /> BẢNG THU NHẬP 10 CẤP BẬC TỪ NHIỆM VỤ NGÀY
+                <TrendingUp className="w-4 h-4 text-purple-400" /> BẢNG ĐƠN GIÁ &amp; THU NHẬP 10 CẤP BẬC MINH BẠCH
               </div>
               <p className="text-[11px] text-slate-300 mt-0.5">
-                Cấp 1 khởi đầu nhận trung bình <strong>100.000 Xu/ngày</strong> • Tăng dần đều qua 10 cấp lên tới <strong>1.200.000 Xu/ngày</strong> ở Cấp 10 (Huyền Thoại).
+                Đơn giá thật 100%: <strong>Xem video +{MISSION_UNIT_RATES_XU.watch} Xu</strong> • <strong>Follow +{MISSION_UNIT_RATES_XU.follow} Xu</strong> • <strong>Thả tim +{MISSION_UNIT_RATES_XU.like} Xu</strong> • <strong>Bình luận +{MISSION_UNIT_RATES_XU.comment} Xu</strong> • <strong>Chia sẻ +{MISSION_UNIT_RATES_XU.share} Xu</strong> • <strong>Xem live +{MISSION_UNIT_RATES_XU.liveMinute} Xu/phút</strong>.
+              </p>
+              <p className="text-[10px] text-emerald-300 mt-0.5 font-mono">
+                Cấp 1 khởi đầu <strong>2.000 Xu/ngày</strong> → tăng dần tới <strong>100.000 Xu/ngày</strong> ở Cấp 10 (Tổng Ngày = Thù Lao Từng NV + Thưởng Gói 100%).
               </p>
             </div>
             {nextTierCfg && (

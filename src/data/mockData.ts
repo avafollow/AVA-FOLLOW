@@ -113,7 +113,7 @@ export const LIVESTREAM_TASKS: LivestreamTaskItem[] = [];
 export const USER_ANALYTICS: UserAnalyticsData = {
   todayWatchMinutes: 0,
   todayVideosWatched: 0,
-  retentionScore: 100,
+  retentionScore: 0,
   completedToday: 0,
   todayEarningsCoins: 0,
   weeklyEarningsCoins: 0,
@@ -121,7 +121,7 @@ export const USER_ANALYTICS: UserAnalyticsData = {
   todayLiveMinutes: 0,
   todayLiveSessionsCompleted: 0,
   todayLiveCoinsEarned: 0,
-  liveRetentionRate: 100,
+  liveRetentionRate: 0,
   liveWatchHistory: [],
   incomeBreakdown: {
     followPercent: 0,

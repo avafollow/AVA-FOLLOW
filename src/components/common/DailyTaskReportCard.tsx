@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useTikTokApp } from '../../context/TikTokAppContext';
 import { getRankTierConfig } from '../../data/weeklyMissions';
+import { getTimeUntilVietnamMidnight } from '../../utils/vnTime';
 
 interface DailyTaskReportCardProps {
   variant?: 'tasks' | 'report';
@@ -70,9 +71,9 @@ export const DailyTaskReportCard: React.FC<DailyTaskReportCardProps> = ({
   const isAllDone = totalDaily > 0 && remainingCount === 0;
   const isAllClaimed = totalDaily > 0 && dailyMissions.every((m) => m.status === 'claimed');
 
-  const now = new Date();
-  const hoursLeft = 23 - now.getHours();
-  const minutesLeft = 59 - now.getMinutes();
+  const vnReset = getTimeUntilVietnamMidnight();
+  const hoursLeft = vnReset.hours;
+  const minutesLeft = vnReset.minutes;
 
   const connectedPlatforms: string[] = [];
   if (!isPlaceholderConnection(user.tiktokConnected)) connectedPlatforms.push('TikTok');
@@ -100,7 +101,7 @@ export const DailyTaskReportCard: React.FC<DailyTaskReportCardProps> = ({
             </span>
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-slate-300 text-[10px] font-mono">
               <Clock className="w-3 h-3 text-rose-400" />
-              <span>Reset sau {hoursLeft}g {minutesLeft}p (00:00)</span>
+              <span>Reset 00:00 (VN) — Còn {hoursLeft}g {minutesLeft}p</span>
             </span>
           </div>
 

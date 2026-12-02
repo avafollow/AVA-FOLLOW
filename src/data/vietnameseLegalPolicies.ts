@@ -257,8 +257,8 @@ export const VIETNAMESE_LEGAL_POLICIES: LegalPolicyCategory[] = [
       {
         clauseId: 'fraud-3',
         clauseNumber: 'Điều 6.3',
-        title: 'Chế tài thu hồi điểm thưởng và cấm vĩnh viễn',
-        content: 'Người dùng có hành vi gian lận bị phát hiện sẽ bị trừ 100% số Xu tích lũy, hủy tư cách thành viên, cấm vĩnh viễn địa chỉ IP và địa chỉ MAC thiết bị trên toàn bộ mạng lưới hệ sinh thái.'
+        title: 'Ví Tạm Giữ 7 Ngày, Tự Động Rà Soát & Thu Hồi Đích Danh Khi Hủy Tương Tác',
+        content: 'Toàn bộ Xu nhiệm vụ và quà tặng liên quan được khóa kiểm duyệt trong Ví Tạm Giữ 7 Ngày (168 giờ) và tự động rà soát định kỳ. Mỗi tài khoản chỉ thực hiện duy nhất 1 lần cho 1 kênh/mục tiêu; nghiêm cấm hủy follow, bỏ tim hoặc xóa bình luận sau khi làm. Mọi hành vi hủy sẽ bị tự động thu hồi 100% Xu + quà tặng, trừ điểm uy tín và gửi thông báo đích danh tài khoản đã hủy; tái phạm bị cấm vĩnh viễn IP và thiết bị.'
       }
     ]
   },

@@ -89,6 +89,8 @@ export const ProfileWalletScreen: React.FC<{
     showToast,
     getActivityReport,
     userCompletedActions,
+    pendingHoldCoins,
+    pendingHoldEntries,
     tasks,
     requestContractExtension,
     respondToContractExtension,
@@ -527,32 +529,13 @@ export const ProfileWalletScreen: React.FC<{
             <div className="absolute top-0 right-0 w-24 h-24 bg-blue-500/10 rounded-full blur-2xl -mr-10 -mt-10 pointer-events-none" />
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-blue-400" />
-              <span className="text-xs font-bold text-blue-400 uppercase tracking-wider font-mono">Bảo Chứng 7 Ngày</span>
+              <span className="text-xs font-bold text-blue-400 uppercase tracking-wider font-mono">Ví Tạm Giữ 7 Ngày</span>
             </div>
             <div className="text-xl font-black text-white font-mono">
-              {(() => {
-                const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
-                let lockedCoins = 0;
-                const safeTransactions = user.transactions || [];
-                safeTransactions.forEach(tx => {
-                  if (tx.type === 'earn' && tx.id.startsWith('tx_')) {
-                    // tx.id format: tx_1727170000000 or tx_act_1727170000000
-                    const timestampMatch = tx.id.match(/\d{13}/);
-                    if (timestampMatch) {
-                      const ts = parseInt(timestampMatch[0]);
-                      if (ts > sevenDaysAgo) {
-                        const amountStr = tx.amount.replace(/[^0-9]/g, '');
-                        lockedCoins += parseInt(amountStr || '0');
-                      }
-                    }
-                  }
-                });
-                // Tránh lỗi hiển thị số âm hoặc 0 nếu không có giao dịch
-                return (lockedCoins || Math.floor(user.avaliveCoins * 0.15)).toLocaleString() + ' Xu';
-              })()}
+              {(pendingHoldCoins || 0).toLocaleString()} Xu
             </div>
             <p className="text-[10px] text-slate-400 leading-relaxed">
-              Khóa tạm 7 ngày để đảm bảo không hủy follow/like (tự động cuốn chiếu). Mở khóa đúng phần Xu của ngày thứ 7 trước đó.
+              Khóa tạm 7 ngày (168h) để rà soát tự động chống hủy follow / hoàn tác tương tác ({(pendingHoldEntries || []).filter(e => e.status === 'holding').length} khoản đang giữ • {(pendingHoldEntries || []).filter(e => e.status === 'clawed_back').length} khoản bị thu hồi).
             </p>
           </div>
         </div>

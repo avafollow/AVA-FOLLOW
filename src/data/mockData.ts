@@ -155,7 +155,7 @@ export const GROWTH_SERVICES: GrowthServiceItem[] = COMPREHENSIVE_GROWTH_PACKAGE
 // Danh sách chiến dịch đang chạy trong hệ thống
 export const ACTIVE_CAMPAIGNS: CampaignItem[] = [];
 
-// Bảng cấp bậc hoa hồng Affiliate theo quy mô cộng đồng (20% - 35% • Nhận 1 lần duy nhất)
+// Bảng cấp bậc hoa hồng Affiliate theo quy mô cộng đồng (20% - 30% • Nhận 1 lần duy nhất đơn đầu F1 để luôn bảo đảm 15% - 25% lợi nhuận ròng sàn)
 export const AFFILIATE_TIER_LEVELS: AffiliateTierInfo[] = [
   {
     tierId: 'silver',
@@ -164,34 +164,34 @@ export const AFFILIATE_TIER_LEVELS: AffiliateTierInfo[] = [
     minMembers: 1,
     maxMembers: 20,
     ratePercent: 20,
-    description: 'Dành cho người mới bắt đầu (1 - 20 thành viên F1). Nhận 20% hoa hồng cho đơn mua đầu tiên của mỗi tài khoản.'
+    description: 'Dành cho người mới bắt đầu (1 - 20 thành viên F1). Nhận 20% hoa hồng tiền mặt cho đơn mua đầu tiên của mỗi tài khoản.'
   },
   {
     tierId: 'gold',
     name: 'Hạng Vàng (Affiliate Chuyên Nghiệp)',
-    badge: '🥇 VÀNG (25%)',
+    badge: '🥇 VÀNG (23%)',
     minMembers: 21,
     maxMembers: 50,
-    ratePercent: 25,
-    description: 'Cộng đồng vừa và nhỏ (21 - 50 thành viên F1). Nhận 25% hoa hồng cho đơn mua đầu tiên của mỗi tài khoản.'
+    ratePercent: 23,
+    description: 'Cộng đồng vừa và nhỏ (21 - 50 thành viên F1). Nhận 23% hoa hồng tiền mặt cho đơn mua đầu tiên của mỗi tài khoản.'
   },
   {
     tierId: 'platinum',
     name: 'Hạng Bạch Kim (KOL / Leader)',
-    badge: '🏆 BẠCH KIM (30%)',
+    badge: '🏆 BẠCH KIM (27%)',
     minMembers: 51,
     maxMembers: 100,
-    ratePercent: 30,
-    description: 'Leader cộng đồng năng động (51 - 100 thành viên F1). Nhận 30% hoa hồng cho đơn mua đầu tiên của mỗi tài khoản.'
+    ratePercent: 27,
+    description: 'Leader cộng đồng năng động (51 - 100 thành viên F1). Nhận 27% hoa hồng tiền mặt cho đơn mua đầu tiên của mỗi tài khoản.'
   },
   {
     tierId: 'diamond',
     name: 'Hạng Kim Cương (Thủ Lĩnh Cộng Đồng Lớn)',
-    badge: '💎 KIM CƯƠNG (35%)',
+    badge: '💎 KIM CƯƠNG (30%)',
     minMembers: 101,
     maxMembers: 999999,
-    ratePercent: 35,
-    description: 'Dành cho thủ lĩnh có cộng đồng lớn (trên 100 thành viên F1). Nhận mức hoa hồng cao nhất 35% cho đơn mua đầu tiên của mỗi tài khoản.'
+    ratePercent: 30,
+    description: 'Dành cho thủ lĩnh có cộng đồng lớn (trên 100 thành viên F1). Nhận trần hoa hồng bền vững 30% cho đơn mua đầu tiên của mỗi tài khoản.'
   }
 ];
 

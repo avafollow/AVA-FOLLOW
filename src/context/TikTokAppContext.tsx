@@ -72,6 +72,14 @@ import {
   getPackageLivestreamMinutes,
   resolveLivestreamTaskBreakdown
 } from '../utils/livestreamPricing';
+import {
+  calculateDirectActionReward,
+  calculateSafeDailyAllClearBonus,
+  computePlatformSolvencyReport,
+  FundingSourceType,
+  PlatformSolvencyReport,
+  resolveCampaignFundingSource
+} from '../utils/financialSolvency';
 import { TaskHistoryItemDetail } from '../components/modals/TaskHistoryDetailModal';
 import { ActiveLivestreamBanner } from '../components/common/LivestreamBannerPopup';
 import { 
@@ -598,10 +606,12 @@ interface TikTokAppContextType {
   dailyBundle: DailyMissionPackageBundle;
   claimDailyBundle: () => void;
 
-  // Ví Tạm Làm Nhiệm Vụ Hôm Nay -> Ví Tạm Giữ 7 Ngày Cuốn Chiếu -> Ví Tổng Nhiệm Vụ
+  // Ví Tạm Làm Nhiệm Vụ Hôm Nay -> Ví Tạm Giữ 7 Ngày Cuốn Chiếu -> Ví Tổng Nhiệm Vụ & Két Đối Chứng Solvency
   dailyTempMissionCoins: number;
   pendingHoldEntries: PendingHoldEntry[];
   pendingHoldCoins: number;
+  solvencyReport: PlatformSolvencyReport;
+  paidCashSurgeActive: boolean;
   revokeCanceledTaskAction: (
     taskIdOrHandle: string,
     canceledAction?: 'follow' | 'like' | 'comment' | 'share' | 'watch',
@@ -3855,31 +3865,36 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return;
     }
 
-    const reward = dailyBundle.totalRewardCoins;
+    const safeBundle = calculateSafeDailyAllClearBonus(user.dailyTempMissionCoins || 0, dailyBundle.totalRewardCoins);
+    const reward = safeBundle.totalDisplayedXu;
     const now = new Date();
     const exactTime = `${now.toLocaleDateString('vi-VN')} ${now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
 
     const newTx: TransactionRecord = {
       id: `tx_daily_bundle_${Date.now()}`,
       type: 'earn',
-      title: `Thưởng Trọn Gói Nhiệm Vụ Ngày (${dailyBundle.dateKey} • 100% Hoàn Tất → Ví Tạm Hôm Nay)`,
-      amount: `+${reward.toLocaleString()} Xu (Ví Tạm)`,
+      title: `Thưởng Trọn Gói Ngày (${dailyBundle.dateKey} • ${safeBundle.cashBonusXu.toLocaleString()} Xu Ví Tạm ATM + ${safeBundle.crossBonusXu.toLocaleString()} Xu Mua Gói)`,
+      amount: `+${reward.toLocaleString()} Xu`,
       isPositive: true,
       date: exactTime,
       exactTime,
-      balanceAfter: user.avaliveCoins,
+      balanceAfter: user.avaliveCoins + safeBundle.crossBonusXu,
       missionType: 'daily_bundle',
       missionName: dailyBundle.title,
-      method: 'Ví Tạm Hôm Nay (Chốt 00:00 → Giữ 7 Ngày)',
+      method: 'Quỹ Thưởng 7% Hoàn Thành 100% Ngày',
       status: 'success'
     };
 
     setUser(prev => {
-      const nextTemp = (prev.dailyTempMissionCoins || 0) + reward;
+      const nextTemp = (prev.dailyTempMissionCoins || 0) + safeBundle.cashBonusXu;
+      const nextCross = (prev.crossFollowCoins || 0) + safeBundle.crossBonusXu;
+      const curMission = prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - (prev.crossFollowCoins || 0));
       const updated: UserProfileWallet = {
         ...prev,
         dailyTempMissionCoins: nextTemp,
         dailyTempDateKey: getVietnamDateKey(),
+        crossFollowCoins: nextCross,
+        avaliveCoins: curMission + nextCross,
         totalEarnedCoins: (prev.totalEarnedCoins || 0) + reward,
         transactions: [newTx, ...prev.transactions]
       };
@@ -4196,17 +4211,16 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const spinsBonus = tierCfg.wheelSpinsBonus || 1;
     const bundleBonusXu = category === 'daily' && !missionStreak.dailyBonusClaimed ? (tierCfg.dailyBundleRewardXu || 1200) : 0;
 
-    // Trừ phần chặng nhỏ đã nhận trước đó để bảo đảm không trả trùng
-    const unclaimedReward = categoryMissions
-      .filter(m => m.status !== 'claimed')
-      .reduce((sum, m) => {
-        const subClaimed = (m.subMilestones || []).filter(s => s.isClaimed).reduce((acc, s) => acc + (s.rewardXu || 0), 0);
-        return sum + Math.max(0, m.rewardXu - subClaimed);
-      }, 0);
-    const totalPayout = unclaimedReward + bundleBonusXu;
+    // CHỐNG TRẢ TRÙNG 2 LẦN & CHỐNG LỦNG TÀI CHÍNH 100%:
+    // Thù lao từng hành động (30%) đã được trả trực tiếp ngay lúc làm từng nhiệm vụ!
+    // Ở bước Tất Toán 100% Chuỗi Ngày: chỉ phát đúng phần Thưởng Hoàn Thành Ngày (7% cash cho kèo Tiền Mặt + phần bù Xu Mua Gói cho kèo Chéo).
+    const safeBonus = category === 'daily'
+      ? calculateSafeDailyAllClearBonus(user.dailyTempMissionCoins || 0, bundleBonusXu)
+      : { cashBonusXu: 0, crossBonusXu: categoryMissions.reduce((s, m) => s + (m.rewardXu || 0), 0), totalDisplayedXu: categoryMissions.reduce((s, m) => s + (m.rewardXu || 0), 0) };
+    const totalPayout = safeBonus.totalDisplayedXu;
 
     if (totalPayout <= 0) {
-      showToast('⚠️ Bạn đã nhận toàn bộ thù lao và thưởng tất toán của danh mục này rồi!');
+      showToast('⚠️ Bạn đã nhận toàn bộ thưởng tất toán của danh mục này rồi!');
       return;
     }
 
@@ -4235,23 +4249,27 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const newTx: TransactionRecord = {
       id: `tx_missions_all_${category}_${Date.now()}`,
       type: 'earn',
-      title: `Tất Toán Trọn Gói ${catLabel} (${tierCfg.badge} • 100% Hoàn Thành → Ví Tạm Hôm Nay)`,
-      amount: `+${totalPayout.toLocaleString()} Xu (Ví Tạm) & +${spinsBonus} Vòng Quay May Mắn`,
+      title: `Tất Toán 100% ${catLabel} (${tierCfg.badge} • ${safeBonus.cashBonusXu > 0 ? `+${safeBonus.cashBonusXu.toLocaleString()} Xu Ví Tạm ATM` : ''}${safeBonus.cashBonusXu > 0 && safeBonus.crossBonusXu > 0 ? ' & ' : ''}${safeBonus.crossBonusXu > 0 ? `+${safeBonus.crossBonusXu.toLocaleString()} Xu Mua Gói` : ''})`,
+      amount: `+${totalPayout.toLocaleString()} Xu & +${spinsBonus} Vòng Quay`,
       isPositive: true,
       date: exactTime,
       exactTime,
-      balanceAfter: user.avaliveCoins,
+      balanceAfter: user.avaliveCoins + safeBonus.crossBonusXu,
       missionType: category,
       missionName: catLabel,
-      method: 'Ví Tạm Hôm Nay (Chốt 00:00 → Giữ 7 Ngày)',
+      method: 'Quỹ Thưởng 7% Hoàn Thành 100% (Chuẩn 40%)',
       status: 'success'
     };
 
     setUser(prev => {
+      const nextCross = (prev.crossFollowCoins || 0) + safeBonus.crossBonusXu;
+      const curMission = prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - (prev.crossFollowCoins || 0));
       const updated: UserProfileWallet = {
         ...prev,
-        dailyTempMissionCoins: (prev.dailyTempMissionCoins || 0) + totalPayout,
+        dailyTempMissionCoins: (prev.dailyTempMissionCoins || 0) + safeBonus.cashBonusXu,
         dailyTempDateKey: getVietnamDateKey(),
+        crossFollowCoins: nextCross,
+        avaliveCoins: curMission + nextCross,
         totalEarnedCoins: (prev.totalEarnedCoins || 0) + totalPayout,
         luckyWheelFreeSpins: (prev.luckyWheelFreeSpins || 0) + spinsBonus,
         transactions: [newTx, ...prev.transactions]
@@ -6995,14 +7013,15 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setSelectedPackageForOrder(null);
   };
 
-  // Helper dùng chung: Khởi tạo đồng bộ Campaign + Task/Live + Quà Tặng 1:1 (CHỈ áp dụng cho gói Follow)
+  // Helper dùng chung: Khởi tạo đồng bộ Campaign + Task/Live + Quà Tặng 1:1 (Tách chặt nguồn tiền 'cash' vs 'free_coins')
   const buildPackageDeliveryArtifacts = (
     pkg: GrowthServiceItem,
     targetUrl: string,
     orderId: string,
     campaignId: string,
     ownerUser: { name: string; handle: string; email?: string; id?: string; avatar: string; tiktokConnected?: string; facebookConnected?: string; youtubeConnected?: string; youtubeProfileUrl?: string; facebookProfileUrl?: string },
-    instructions?: string
+    instructions?: string,
+    fundingSource: FundingSourceType = 'cash'
   ): {
     mainCampaign: CampaignItem;
     bonusCampaign?: CampaignItem;
@@ -7051,16 +7070,17 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     const workerReward = liveBreakdown
       ? liveBreakdown.workerTotalRewardPerEye
-      : (pkg.category === 'engagement' || pkg.category === 'like') ? 100
-      : pkg.category === 'comment' ? 200
-      : pkg.category === 'share' ? 240
-      : pkg.category === 'watch' ? 200
-      : pkg.category === 'combo' ? 600
-      : 200;
+      : (pkg.category === 'engagement' || pkg.category === 'like') ? TASK_ACTION_REWARDS.LIKE
+      : pkg.category === 'comment' ? TASK_ACTION_REWARDS.COMMENT
+      : pkg.category === 'share' ? TASK_ACTION_REWARDS.SHARE
+      : pkg.category === 'watch' ? TASK_ACTION_REWARDS.WATCH_40S
+      : pkg.category === 'combo' ? 450
+      : TASK_ACTION_REWARDS.FOLLOW;
 
     const mainCampaign: CampaignItem = {
       id: campaignId,
       orderId,
+      fundingSource,
       title: pkg.title,
       platform: pkgPlatform,
       type: campType,
@@ -7095,6 +7115,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         id: `live_${campaignId}`,
         orderId,
         campaignId,
+        fundingSource,
         platform: pkgPlatform,
         channelName: ownerUser.name || cleanChan,
         channelHandle: liveHandle,
@@ -7154,6 +7175,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       id: `task_${campaignId}`,
       orderId,
       campaignId,
+      fundingSource,
       platform: pkgPlatform,
       title: `${pkg.title} (${cleanChan})`,
       type: taskActionType,
@@ -7187,6 +7209,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         id: bonusCampId,
         orderId,
         isBonusGiftCampaign: true,
+        fundingSource: 'free_coins',
         title: `🎁 [QUÀ TẶNG 1:1] ${pkg.targetQuantity.toLocaleString()} Lượt Xem ${platformLabel} cho ${cleanChan}`,
         platform: pkgPlatform,
         type: 'watch',
@@ -7211,11 +7234,12 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         orderId,
         campaignId: bonusCampId,
         isBonusGiftTask: true,
+        fundingSource: 'free_coins',
         platform: pkgPlatform,
         title: `🎁 [QUÀ TẶNG 1:1] ${pkg.targetQuantity.toLocaleString()} Lượt Xem ${platformLabel} Tự Nhiên cho ${cleanChan}`,
         type: 'watch',
-        rewardCoins: 200,
-        rewardVND: '200đ',
+        rewardCoins: TASK_ACTION_REWARDS.WATCH_40S,
+        rewardVND: `${TASK_ACTION_REWARDS.WATCH_40S}đ`,
         channelName: cleanChan,
         channelHandle: cleanChan,
         channelAvatar,
@@ -7386,11 +7410,13 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     let nextCrossCoins = curCrossCoins;
     let nextMissionCoins = curMissionCoins;
     let nextAffiliateVND = curAffiliateVND;
+    let usedFreeCrossCoins = 0;
 
     if (paymentMethod === 'coins') {
       // Ưu tiên trừ từ Ví Xu Follow Chéo (chỉ dùng mua gói) trước -> thiếu mới trừ sang Ví Xu Nhiệm Vụ
       const fromCross = Math.min(curCrossCoins, pkg.priceNum);
       const fromMission = pkg.priceNum - fromCross;
+      usedFreeCrossCoins = fromCross;
       nextCrossCoins = Math.max(0, curCrossCoins - fromCross);
       nextMissionCoins = Math.max(0, curMissionCoins - fromMission);
     } else if (paymentMethod === 'sepay') {
@@ -7401,6 +7427,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       nextAffiliateVND = Math.max(0, curAffiliateVND - pkg.priceNum);
     }
 
+    const fundingSource = resolveCampaignFundingSource(paymentMethod, usedFreeCrossCoins);
     const newCoins = nextCrossCoins + nextMissionCoins;
     const isLive = pkg.category === 'livestream';
     const orderId = `ord_${Date.now()}`;
@@ -7420,12 +7447,13 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       completedQuantity: 0,
       status: 'running',
       createdAt: 'Vừa xong',
+      fundingSource,
       isLivePackage: isLive,
       targetEyes: isLive ? pkg.targetQuantity : undefined,
       deliveredEyes: isLive ? 0 : undefined
     };
 
-    const artifacts = buildPackageDeliveryArtifacts(pkg, targetUrl, orderId, campaignId, user, instructions);
+    const artifacts = buildPackageDeliveryArtifacts(pkg, targetUrl, orderId, campaignId, user, instructions, fundingSource);
 
     if (artifacts.createdLiveTask) {
       setLivestreamTasks(prev => [artifacts.createdLiveTask!, ...prev]);
@@ -7888,21 +7916,30 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
 
     const newFollowers = (user.tiktokFollowers || 0) + rankUpBonusFollowers;
-    // KHÓA CHẶT: Thưởng gói ngày CHỈ nhận tại nút Tất Toán khi hoàn thành 100% chuỗi nhiệm vụ ngày — KHÔNG cộng nhầm ở đây!
-    const totalEarnedToTemp = totalCoins + rankUpBonusCoins;
+    // KHÓA CHẶT TÁCH DÒNG TIỀN (0% LỦNG SÀN):
+    // - Nhiệm vụ nguồn 'free_coins' hoặc Quà tặng 1:1 -> cộng 100% vào crossFollowCoins (Ví Mua Gói, KHÔNG rút ATM)
+    // - Nhiệm vụ nguồn 'cash' (tiền mặt thật) -> cộng vào dailyTempMissionCoins (Ví Tạm Hôm Nay -> Ví 7 Ngày -> Ví Tổng ATM)
+    // - Thưởng lên cấp (rankUpBonusCoins) -> luôn cộng vào crossFollowCoins (Ví Quà Tặng Mua Gói)!
+    const isFreeFundedTask = task.fundingSource === 'free_coins' || Boolean(task.isBonusGiftTask);
     const now = new Date();
     const exactTime = `${now.toLocaleDateString('vi-VN')} ${now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
-    const methodLabel = taskPlatform === 'facebook' ? 'Nhiệm Vụ Facebook (Ví Tạm Hôm Nay)' : taskPlatform === 'youtube' ? 'Nhiệm Vụ YouTube (Ví Tạm Hôm Nay)' : 'Nhiệm Vụ TikTok (Ví Tạm Hôm Nay)';
+    const methodLabel = isFreeFundedTask
+      ? 'Kho Tương Tác Chéo (Ví Xu Mua Gói)'
+      : taskPlatform === 'facebook'
+        ? 'Nhiệm Vụ Tiền Mặt Facebook (Ví Tạm Hôm Nay)'
+        : taskPlatform === 'youtube'
+          ? 'Nhiệm Vụ Tiền Mặt YouTube (Ví Tạm Hôm Nay)'
+          : 'Nhiệm Vụ Tiền Mặt TikTok (Ví Tạm Hôm Nay)';
 
     const newTx: TransactionRecord = {
       id: `tx_${Date.now()}`,
       type: 'earn',
-      title: `Hoàn thành nhiệm vụ ${task.channelHandle} → Ví Tạm Hôm Nay`,
-      amount: `+${totalEarnedToTemp.toLocaleString()} Xu (Ví Tạm)`,
+      title: `Hoàn thành nhiệm vụ ${task.channelHandle} → ${isFreeFundedTask ? 'Ví Xu Mua Gói' : 'Ví Tạm Hôm Nay'}`,
+      amount: `+${totalCoins.toLocaleString()} Xu (${isFreeFundedTask ? 'Mua Gói' : 'Ví Tạm'})`,
       isPositive: true,
       date: exactTime,
       exactTime,
-      balanceAfter: user.avaliveCoins,
+      balanceAfter: user.avaliveCoins + (isFreeFundedTask ? totalCoins : 0) + rankUpBonusCoins,
       missionType: task.type || 'follow',
       missionName: task.title,
       method: methodLabel,
@@ -7918,7 +7955,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       targetHandleOrUrl: task.channelHandle,
       performerAccount: platCheck.requiredAccountName,
       coinsEarned: totalCoins,
-      amountVND: totalVND,
+      amountVND: isFreeFundedTask ? 0 : totalVND,
       txHash: newTx.id,
       syncMethod: 'api_direct'
     });
@@ -7926,14 +7963,19 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const isFirstTaskComp = (user.completedTasksCount || 0) === 0 && !user.firstTaskCompleted;
 
     setUser(prev => {
-      const nextTemp = (prev.dailyTempMissionCoins || 0) + totalEarnedToTemp;
+      const curCross = prev.crossFollowCoins ?? 0;
+      const curMission = prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - curCross);
+      const nextCross = curCross + (isFreeFundedTask ? totalCoins : 0) + rankUpBonusCoins;
+      const nextTemp = (prev.dailyTempMissionCoins || 0) + (isFreeFundedTask ? 0 : totalCoins);
       const nextCompleted = (prev.completedTasksCount || 0) + 1;
       const nextDaily = (prev.dailyTasksCompleted || 0) + 1;
       const updatedUser: UserProfileWallet = {
         ...prev,
+        crossFollowCoins: nextCross,
+        avaliveCoins: curMission + nextCross,
         dailyTempMissionCoins: nextTemp,
         dailyTempDateKey: getVietnamDateKey(),
-        totalEarnedCoins: (prev.totalEarnedCoins || 0) + totalEarnedToTemp,
+        totalEarnedCoins: (prev.totalEarnedCoins || 0) + totalCoins + rankUpBonusCoins,
         completedTasksCount: nextCompleted,
         dailyTasksCompleted: nextDaily,
         firstTaskCompleted: true,
@@ -8083,10 +8125,17 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       status: 'success'
     };
 
+    const isFreeLive = live.fundingSource === 'free_coins';
     setUser(prev => {
+      const curCross = prev.crossFollowCoins ?? 0;
+      const curMission = prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - curCross);
+      const nextCross = isFreeLive ? curCross + reward : curCross;
+      const nextTemp = isFreeLive ? (prev.dailyTempMissionCoins || 0) : (prev.dailyTempMissionCoins || 0) + reward;
       const updated: UserProfileWallet = {
         ...prev,
-        dailyTempMissionCoins: (prev.dailyTempMissionCoins || 0) + reward,
+        crossFollowCoins: nextCross,
+        avaliveCoins: curMission + nextCross,
+        dailyTempMissionCoins: nextTemp,
         dailyTempDateKey: getVietnamDateKey(),
         totalEarnedCoins: (prev.totalEarnedCoins || 0) + reward,
         transactions: [newTx, ...prev.transactions]
@@ -8107,7 +8156,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     recordMissionProgress('live', 1);
 
-    showToast(`+${reward.toLocaleString()} Xu (Phút ${stepIndex}/${breakdown.totalSteps} xem Live) đã cộng vào Ví Tạm Hôm Nay!`);
+    showToast(`+${reward.toLocaleString()} Xu (Phút ${stepIndex}/${breakdown.totalSteps} xem Live) đã cộng vào ${isFreeLive ? 'Ví Xu Mua Gói (Kho Chéo)' : 'Ví Tạm Hôm Nay'}!`);
     return reward;
   };
 
@@ -8351,7 +8400,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     const quota = getUserLiveQuota();
     const finalReward = Math.round(baseReward * quota.multiplier);
-    const isCrossFollowWallet = taskId.startsWith('cross_') || (isFeedRunnerOpen && feedRunnerFilter === 'cross_follow');
+    const isTaskFreeSource = Boolean(
+      (taskObj && 'fundingSource' in taskObj && taskObj.fundingSource === 'free_coins') ||
+      (taskObj && 'isBonusGiftTask' in taskObj && taskObj.isBonusGiftTask)
+    );
+    const isCrossFollowWallet = taskId.startsWith('cross_') || (isFeedRunnerOpen && feedRunnerFilter === 'cross_follow') || isTaskFreeSource;
     const curCross = user.crossFollowCoins ?? 0;
     const curMission = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - curCross);
     const curTemp = user.dailyTempMissionCoins ?? 0;
@@ -9490,7 +9543,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     showToast(`⏹️ Phiên "${itemToEnd.title.slice(0, 30)}..." đã kết thúc và được đưa vào Lịch Sử Bảng Điện LED!`);
   };
 
-  // Check-in Daily
+  // Check-in Daily (Cộng vào Ví Quà Tặng Mua Gói để 0% lủng dòng tiền mặt sàn)
   const checkInDaily = () => {
     if (analytics.checkedInToday) {
       showToast('Hôm nay bạn đã điểm danh rồi. Hãy quay lại vào ngày mai nhé!');
@@ -9498,24 +9551,35 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
 
     const rewardCoins = 500 * (analytics.dailyStreak + 1);
-    const newCoins = user.avaliveCoins + rewardCoins;
+    const curCross = user.crossFollowCoins ?? 0;
+    const curMission = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - curCross);
+    const nextCross = curCross + rewardCoins;
+    const newCoins = curMission + nextCross;
 
     const newTx: TransactionRecord = {
       id: `tx_streak_${Date.now()}`,
       type: 'earn',
-      title: `Điểm danh chuỗi Ngày ${analytics.dailyStreak + 1}`,
-      amount: `+${rewardCoins.toLocaleString()} Xu`,
+      title: `Điểm danh chuỗi Ngày ${analytics.dailyStreak + 1} (Ví Xu Mua Gói)`,
+      amount: `+${rewardCoins.toLocaleString()} Xu (Mua Gói)`,
       isPositive: true,
       date: 'Vừa xong',
+      method: 'Quà Điểm Danh (Chỉ Mua Gói)',
       status: 'success'
     };
 
-    setUser(prev => ({
-      ...prev,
-      avaliveCoins: newCoins,
-      coinsValueVND: `${newCoins.toLocaleString()}đ`,
-      transactions: [newTx, ...prev.transactions]
-    }));
+    setUser(prev => {
+      const pCross = (prev.crossFollowCoins ?? 0) + rewardCoins;
+      const pMission = prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - (prev.crossFollowCoins ?? 0));
+      const updated = {
+        ...prev,
+        crossFollowCoins: pCross,
+        avaliveCoins: pMission + pCross,
+        transactions: [newTx, ...prev.transactions]
+      };
+      try { localStorage.setItem('ava_user_profile', JSON.stringify(updated)); } catch {}
+      syncUserProfileToSupabase(updated);
+      return updated;
+    });
 
     setAnalytics(prev => ({
       ...prev,
@@ -9524,7 +9588,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       todayEarningsCoins: prev.todayEarningsCoins + rewardCoins
     }));
 
-    showToast(`🔥 Điểm danh thành công! Nhận +${rewardCoins.toLocaleString()} Xu cho chuỗi ngày ${analytics.dailyStreak + 1}!`);
+    showToast(`🔥 Điểm danh thành công! Nhận +${rewardCoins.toLocaleString()} Xu vào Ô Quà Tặng Mua Gói (Chuỗi ngày ${analytics.dailyStreak + 1})!`);
   };
 
   // Trừ 1.000 Xu chi phí tham gia vòng quay (khi người dùng tự nguyện quay bằng Xu)
@@ -9587,19 +9651,18 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const exactTime = `${now.toLocaleDateString('vi-VN')} ${now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
 
     if (prizeIdx === 3) {
-      // Gói Follow: Tổng quà là 5.000 Xu, từ Xu đổi thành 50 Follower thật (100 Xu/follow)
+      // Gói Follow: Cộng 5.000 Xu vào Ô Quà Mua Gói (0% lủng tiền mặt) & tặng +50 Follower thật
       const prizeXu = 5000;
       const followGain = 50;
       const curCross = user.crossFollowCoins ?? 0;
       const curMission = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - curCross);
-      const nextMission = curMission + prizeXu;
-      const newCoins = nextMission + curCross;
-      const newFollowers = user.tiktokFollowers + followGain;
+      const nextCross = curCross + prizeXu;
+      const newCoins = curMission + nextCross;
 
       const prizeTx: TransactionRecord = {
         id: `tx_wheel_${Date.now()}`,
         type: 'wheel',
-        title: 'Jackpot Vòng Quay: +5,000 Xu (Đổi Gói 50 Follow Thật)',
+        title: 'Jackpot Vòng Quay: +5,000 Xu Mua Gói & +50 Follow Thật',
         amount: '+5,000 Xu & +50 Follow',
         isPositive: true,
         date: exactTime,
@@ -9607,41 +9670,44 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         balanceAfter: newCoins,
         missionType: 'wheel',
         missionName: 'Jackpot Vòng Quay May Mắn',
-        method: 'Vòng Quay May Mắn',
+        method: 'Vòng Quay May Mắn (Ví Mua Gói)',
         status: 'success'
       };
 
       setUser(prev => {
-        const pCross = prev.crossFollowCoins ?? 0;
-        const pMission = (prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - pCross)) + prizeXu;
-        return {
+        const pCross = (prev.crossFollowCoins ?? 0) + prizeXu;
+        const pMission = prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - (prev.crossFollowCoins ?? 0));
+        const updated = {
           ...prev,
           avaliveCoins: pMission + pCross,
-          missionCoins: pMission,
-          coinsValueVND: `${pMission.toLocaleString()}đ`,
+          crossFollowCoins: pCross,
           tiktokFollowers: (prev.tiktokFollowers || 0) + followGain,
           transactions: [prizeTx, ...prev.transactions]
         };
+        try { localStorage.setItem('ava_user_profile', JSON.stringify(updated)); } catch {}
+        syncUserProfileToSupabase(updated);
+        return updated;
       });
 
       triggerFireworks({
         type: 'lucky_wheel',
         badge: '💥 JACKPOT ĐỈNH CAO • NỔ QUÀ KHỦNG',
         title: 'TRÚNG GÓI 50 FOLLOW (5.000 XU)!',
-        subtitle: '100% Nổ Quà! Hệ thống đã cộng 5.000 Xu và tự động quy đổi thành 50 Follower thật được nạp thẳng vào kênh TikTok của bạn!',
-        rewardText: '+5.000 XU & +50 FOLLOW',
-        message: 'Chúc mừng bạn đã quay trúng phần quà cao nhất của Vòng Quay May Mắn! Kênh TikTok của bạn đã được tiếp thêm 50 Follower thật cùng 5.000 Xu quà tặng.'
+        subtitle: '100% Nổ Quà! Hệ thống đã cộng 5.000 Xu Mua Gói và tặng 50 Follower thật vào kênh của bạn!',
+        rewardText: '+5.000 XU MUA GÓI & +50 FOLLOW',
+        message: 'Chúc mừng bạn đã quay trúng phần quà cao nhất của Vòng Quay May Mắn!'
       });
 
-      showToast('🎰 JACKPOT: Đã nổ quà +5.000 Xu và tự động quy đổi thành 50 Follower thật vào kênh!');
+      showToast('🎰 JACKPOT: Đã nổ quà +5.000 Xu Mua Gói & +50 Follower thật vào kênh!');
       return { prizeText: 'Gói 50 Follow (5.000 Xu)', coins: 5000, followers: 50, index: 3 };
     } else {
       const prizeCoinsMap = [500, 1000, 5000];
       const coinsWon = prizeCoinsMap[prizeIdx] || 500;
-      const curCross = user.crossFollowCoins ?? 0;
-      const curMission = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - curCross);
-      const nextMission = curMission + coinsWon;
-      const newCoins = nextMission + curCross;
+      // Quỹ 3% Vòng Quay chỉ trả vào Ví Tạm Tiền Mặt nếu hôm nay user đã thực sự cày kèo Tiền Mặt (>= 3.000 Xu);
+      // nếu chủ yếu làm kèo Chéo -> trả vào Ví Xu Mua Gói (crossFollowCoins) để đảm bảo 0% lủng két sàn!
+      const isCashWheelEligible = (user.dailyTempMissionCoins || 0) >= 3000;
+      const cashPortion = isCashWheelEligible ? Math.min(coinsWon, Math.max(500, Math.round((user.dailyTempMissionCoins || 0) * 0.1))) : 0;
+      const crossPortion = Math.max(0, coinsWon - cashPortion);
 
       const isBreakEven = coinsWon === 1000;
       const isProfit = coinsWon === 5000;
@@ -9649,35 +9715,41 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const prizeTx: TransactionRecord = {
         id: `tx_wheel_${Date.now()}`,
         type: 'wheel',
-        title: `Trúng thưởng Vòng Quay May Mắn (+${coinsWon.toLocaleString()} Xu)${isBreakEven ? ' [Hoàn vốn 1.000 Xu]' : isProfit ? ' [Thưởng Lớn 15%]' : ''}`,
+        title: `Trúng Vòng Quay (+${coinsWon.toLocaleString()} Xu${cashPortion > 0 ? ` • ${cashPortion.toLocaleString()} Ví Tạm` : ''}${crossPortion > 0 ? ` • ${crossPortion.toLocaleString()} Mua Gói` : ''})`,
         amount: `+${coinsWon.toLocaleString()} Xu`,
         isPositive: true,
         date: exactTime,
         exactTime,
-        balanceAfter: newCoins,
+        balanceAfter: user.avaliveCoins + crossPortion,
         missionType: 'wheel',
         missionName: `Vòng Quay May Mắn (${coinsWon.toLocaleString()} Xu)`,
-        method: 'Vòng Quay May Mắn',
+        method: 'Quỹ 3% Vòng Quay May Mắn',
         status: 'success'
       };
 
       setUser(prev => {
-        const pCross = prev.crossFollowCoins ?? 0;
-        const pMission = (prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - pCross)) + coinsWon;
-        return {
+        const pCross = (prev.crossFollowCoins ?? 0) + crossPortion;
+        const pMission = prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - (prev.crossFollowCoins ?? 0));
+        const updated = {
           ...prev,
           avaliveCoins: pMission + pCross,
-          missionCoins: pMission,
-          coinsValueVND: `${pMission.toLocaleString()}đ`,
+          crossFollowCoins: pCross,
+          dailyTempMissionCoins: (prev.dailyTempMissionCoins || 0) + cashPortion,
+          dailyTempDateKey: getVietnamDateKey(),
           transactions: [prizeTx, ...prev.transactions]
         };
+        try { localStorage.setItem('ava_user_profile', JSON.stringify(updated)); } catch {}
+        syncUserProfileToSupabase(updated);
+        return updated;
       });
 
       triggerFireworks({
         type: 'lucky_wheel',
         badge: isProfit ? '🔥 THƯỞNG LỚN +5.000 XU (15%) • VÒNG QUAY MAY MẮN' : isBreakEven ? '⚡ HOÀN VỐN 100% • VÒNG QUAY MAY MẮN' : '🎉 NỔ QUÀ MAY MẮN',
         title: `NỔ QUÀ: +${coinsWon.toLocaleString()} XU!`,
-        subtitle: `Số Xu thưởng +${coinsWon.toLocaleString()} Xu đã được hệ thống tự động cộng trực tiếp vào số dư ví của bạn!`,
+        subtitle: cashPortion > 0
+          ? `Đã cộng +${cashPortion.toLocaleString()} Xu vào Ví Tạm Hôm Nay${crossPortion > 0 ? ` và +${crossPortion.toLocaleString()} Xu vào Ô Mua Gói` : ''}!`
+          : `Đã cộng +${coinsWon.toLocaleString()} Xu vào Ô Quà Tặng Mua Gói để tăng trưởng kênh của bạn!`,
         rewardText: `+${coinsWon.toLocaleString()} XU`,
         message: isProfit 
           ? 'Quá may mắn! Bạn đã trúng giải thưởng +5.000 Xu (tỷ lệ 15%) từ Vòng Quay May Mắn!' 
@@ -11289,18 +11361,19 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     // Ưu tiên trừ Ví Xu Follow Chéo (gồm 50.000 Xu quà tặng & Xu follow chéo) trước -> thiếu mới trừ sang Ví Xu Nhiệm Vụ
     const campFromCross = Math.min(curCrossCamp, rawBudget);
     const campFromMission = rawBudget - campFromCross;
+    const campFundingSource = resolveCampaignFundingSource('coins', campFromCross);
     const nextCrossCamp = Math.max(0, curCrossCamp - campFromCross);
     const nextMissionCamp = Math.max(0, curMissionCamp - campFromMission);
     const newCoins = nextCrossCamp + nextMissionCamp;
     let singleNewTask: TikTokTaskItem | null = null;
 
-    // Phân bổ chuẩn xác 40% ngân sách cho thợ làm nhiệm vụ
-    const workerRewardPool = Math.round(rawBudget * 0.4);
-    const workerRewardPerAction = Math.max(100, Math.round((rawBudget / Math.max(1, campaignData.targetQuantity)) * 0.4));
+    // Phân bổ chuẩn 30% trả trực tiếp từng lượt (+7% Thưởng 100% Ngày + 3% Vòng Quay = ĐÚNG 40%!)
+    const workerRewardPerAction = calculateDirectActionReward(rawBudget / Math.max(1, campaignData.targetQuantity));
 
     const newCampaign: CampaignItem = {
       id: `camp_${Date.now()}`,
       ...campaignData,
+      fundingSource: campFundingSource,
       channelName: resolvedDisplayName,
       channelAvatar: resolvedAvatar,
       creatorEmail: user.email,
@@ -11323,6 +11396,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           const liveBreakdown = calculateLivestreamPayoutBreakdown(tier.buyerPricePerEye, mins);
           const newLiveTask: LivestreamTaskItem = {
             id: `live_camp_${Date.now()}_${idx}`,
+            fundingSource: campFundingSource,
             channelName: resolvedDisplayName,
             channelHandle: campaignData.channelHandle,
             channelAvatar: resolvedAvatar,
@@ -11340,11 +11414,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             requiredRank: 'Đồng',
             isLocked: false,
             dailyTierLevel: 1,
-            tags: ['Mắt Xem Thật', `${mins} Phút`, 'Ưu Tiên Sàn']
+            tags: ['Mắt Xem Thật', `${mins} Phút`, campFundingSource === 'free_coins' ? 'Kho Chéo' : 'Kèo Tiền Mặt']
           };
           setLivestreamTasks(prev => [newLiveTask, ...prev]);
         } else {
-          const workerReward = Math.round(tgt.unitPriceXu * 0.4);
+          const workerReward = calculateDirectActionReward(tgt.unitPriceXu);
           const tType: TikTokTaskItem['type'] = 
             tgt.type === 'follow' ? 'follow' :
             tgt.type === 'watch' ? 'watch' :
@@ -11355,6 +11429,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           const parsedMedia = parseMediaUrl(campaignData.targetUrl, campaignData.channelHandle);
           const subTask: TikTokTaskItem = {
             id: `task_dyn_${Date.now()}_${idx}`,
+            fundingSource: campFundingSource,
             title: `${tgt.label} - ${resolvedDisplayName} (${tgt.targetQuantity.toLocaleString()} lượt)`,
             type: tType,
             rewardCoins: workerReward,
@@ -11415,6 +11490,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const parsedSingleMedia = parseMediaUrl(campaignData.targetUrl, campaignData.channelHandle);
       const newTask: TikTokTaskItem = {
         id: `task_dyn_${Date.now()}`,
+        fundingSource: campFundingSource,
         title: campaignData.title,
         type: taskType,
         rewardCoins: workerRewardPerAction,
@@ -11480,6 +11556,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
         const newLiveTask: LivestreamTaskItem = {
           id: `live_camp_${Date.now()}`,
+          fundingSource: campFundingSource,
           channelName: resolvedDisplayName,
           channelHandle: campaignData.channelHandle,
           channelAvatar: resolvedAvatar,
@@ -13437,6 +13514,19 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   };
 
+  const solvencyReport = React.useMemo(
+    () =>
+      computePlatformSolvencyReport({
+        adminUsers,
+        currentUser: user,
+        campaigns,
+        totalRecordedCashRevenueVND: parseInt(String(adminData.totalRevenueVND || '0').replace(/\D/g, ''), 10) || 0
+      }),
+    [adminUsers, user, campaigns, adminData.totalRevenueVND]
+  );
+
+  const paidCashSurgeActive = solvencyReport.surgeOverflowActive;
+
   return (
     <TikTokAppContext.Provider
       value={{
@@ -13710,10 +13800,12 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         // Gói Nhiệm Vụ Ngày (Daily Mission Package Bundle)
         dailyBundle,
         claimDailyBundle,
-        // Ví Tạm Hôm Nay -> Ví Tạm Giữ 7 Ngày Cuốn Chiếu -> Ví Tổng Nhiệm Vụ
+        // Ví Tạm Hôm Nay -> Ví Tạm Giữ 7 Ngày Cuốn Chiếu -> Ví Tổng Nhiệm Vụ & Két Đối Chứng Solvency
         dailyTempMissionCoins: user.dailyTempMissionCoins ?? 0,
         pendingHoldEntries,
         pendingHoldCoins,
+        solvencyReport,
+        paidCashSurgeActive,
         revokeCanceledTaskAction,
         runAutomatedRetentionAudit,
         // Hệ Thống Banner Quảng Cáo Livestream (100.000 Xu • Pop-up 3s)

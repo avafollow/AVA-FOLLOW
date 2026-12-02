@@ -110,7 +110,8 @@ export interface StaffMember {
 
 export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
   const { 
-    adminData, 
+    adminData,
+    solvencyReport, 
     approveCampaign, 
     rejectCampaign,
     adminUsers,
@@ -1047,6 +1048,86 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
       {/* ========================================================================= */}
       {activeTab === 'overview' && (
         <div className="space-y-6 animate-in fade-in duration-200">
+          {/* 🛡️ KÉT ĐỐI CHỨNG AN TOÀN TÀI CHÍNH TOÀN SÀN (SOLVENCY AUDIT 24/7 — 0% LỦNG SÀN) */}
+          <div className={`p-5 sm:p-6 rounded-3xl border-2 shadow-2xl space-y-4 ${
+            solvencyReport.status === 'safe'
+              ? 'bg-gradient-to-br from-emerald-950/45 via-[#0B1120] to-[#0D111E] border-emerald-500/50'
+              : solvencyReport.status === 'warning'
+                ? 'bg-gradient-to-br from-amber-950/45 via-[#0B1120] to-[#0D111E] border-amber-500/50'
+                : 'bg-gradient-to-br from-rose-950/45 via-[#0B1120] to-[#0D111E] border-rose-500/60'
+          }`}>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-white/10">
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <ShieldCheck className="w-5 h-5 text-emerald-400" />
+                  <h3 className="text-sm sm:text-base font-black text-white uppercase font-mono tracking-wider">
+                    Két Đối Chứng An Toàn Tài Chính Toàn Sàn (Solvency Audit 24/7)
+                  </h3>
+                  <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-black border ${
+                    solvencyReport.status === 'safe'
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
+                      : solvencyReport.status === 'warning'
+                        ? 'bg-amber-500/20 text-amber-300 border-amber-400/50'
+                        : 'bg-rose-500/20 text-rose-300 border-rose-400/50 animate-pulse'
+                  }`}>
+                    {solvencyReport.status === 'safe'
+                      ? '🟢 AN TOÀN TUYỆT ĐỐI (0% LỦNG SÀN)'
+                      : solvencyReport.status === 'warning'
+                        ? '🟡 CẢNH BÁO CÂN ĐỐI QUỸ'
+                        : '🔴 NGUY HIỂM THANH KHOẢN'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-300 mt-1">
+                  Tách biệt tuyệt đối <strong className="text-emerald-300">Luồng Tiền Mặt (30% trả lẻ + 7% thưởng ngày + 3% Vòng Quay = trần 40%)</strong> với <strong className="text-purple-300">Luồng Xu Miễn Phí / Kho Chéo (0đ nghĩa vụ rút ATM)</strong>.
+                </p>
+              </div>
+              <div className="px-4 py-2.5 rounded-2xl bg-black/60 border border-white/15 text-center shrink-0">
+                <div className="text-[9px] text-slate-400 font-mono uppercase">Chỉ Số Bảo Chứng (Solvency Ratio)</div>
+                <div className={`text-2xl font-black font-mono ${
+                  solvencyReport.status === 'safe' ? 'text-emerald-400' : solvencyReport.status === 'warning' ? 'text-amber-400' : 'text-rose-400'
+                }`}>
+                  {solvencyReport.solvencyRatio.toFixed(2)}x
+                </div>
+                <div className="text-[9px] text-slate-400 font-mono">Chuẩn an toàn ≥ 1.50x</div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs font-mono">
+              <div className="p-3.5 rounded-2xl bg-black/50 border border-emerald-500/30 space-y-1">
+                <div className="text-[10px] text-emerald-300 font-bold">💵 Tiền Mặt Khách Nạp (Cash In)</div>
+                <div className="text-lg font-black text-white">{solvencyReport.totalCashInflowVND.toLocaleString()}đ</div>
+                <div className="text-[9px] text-slate-400">
+                  {solvencyReport.paidCashCampaignsRunning} kèo tiền mặt đang chạy ({solvencyReport.paidCashRemainingSlots.toLocaleString()} lượt)
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-black/50 border border-amber-500/30 space-y-1">
+                <div className="text-[10px] text-amber-300 font-bold">🏦 Tổng Nghĩa Vụ Rút ATM (Cash Out)</div>
+                <div className="text-lg font-black text-amber-300">{solvencyReport.totalCashObligationsVND.toLocaleString()}đ</div>
+                <div className="text-[9px] text-slate-400">
+                  Tổng: {solvencyReport.missionWalletTotalVND.toLocaleString()} • 7N: {solvencyReport.rolling7DayHoldVND.toLocaleString()} • Tạm: {solvencyReport.dailyTempTodayVND.toLocaleString()} • Aff: {solvencyReport.affiliatePayableVND.toLocaleString()}
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-black/50 border border-purple-500/30 space-y-1">
+                <div className="text-[10px] text-purple-300 font-bold">🔄 Quỹ Xu Miễn Phí / Kho Chéo</div>
+                <div className="text-lg font-black text-purple-300">{solvencyReport.totalFreeCrossPoolXu.toLocaleString()} Xu</div>
+                <div className="text-[9px] text-emerald-400">
+                  ✓ 0đ nghĩa vụ rút ATM ({solvencyReport.freeCrossCampaignsRunning} kèo chéo đang chạy)
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-black/50 border border-cyan-500/30 space-y-1">
+                <div className="text-[10px] text-cyan-300 font-bold">⚡ Surge Overflow &amp; Két Ròng</div>
+                <div className={`text-lg font-black ${solvencyReport.netCashBufferVND >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                  {solvencyReport.netCashBufferVND >= 0 ? '+' : ''}{solvencyReport.netCashBufferVND.toLocaleString()}đ
+                </div>
+                <div className="text-[9px] text-cyan-300">
+                  {solvencyReport.surgeOverflowActive ? '⚡ Surge Kèo Tiền Mặt: ĐANG BẬT' : '⚖️ Cân bằng cung cầu chuẩn'}
+                </div>
+              </div>
+            </div>
+          </div>
           
           {/* Executive Overview Header */}
           <div className="p-6 rounded-3xl bg-[#0D111E] border border-white/10 space-y-4 shadow-xl">

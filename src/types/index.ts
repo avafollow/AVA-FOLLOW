@@ -55,6 +55,7 @@ export interface TikTokTaskItem {
   orderId?: string;          // Liên kết chặt với ServiceOrder khi mua gói
   campaignId?: string;       // Liên kết chặt với CampaignItem để cập nhật tiến độ & tự động dừng
   isBonusGiftTask?: boolean; // Nhiệm vụ tặng kèm 1:1 lượt xem cho gói Follow
+  fundingSource?: 'cash' | 'free_coins'; // 'cash': Tiền mặt thật (trả Ví Tạm -> ATM) | 'free_coins': Xu miễn phí/chéo (CHỈ trả Ví Xu Chéo mua gói)
 }
 
 // Lịch sử hành động nhiệm vụ của người dùng (Chống trùng lặp & bảo vệ quyền lợi chủ shop)
@@ -446,23 +447,26 @@ export const BUYER_ACTION_COSTS = {
   LIVE_SHARE: 600         // 1 Lượt share phòng live: 600 Xu
 };
 
-// Phần thưởng bên Làm Nhiệm Vụ (Worker Pool: đúng 40% ngân sách chiến dịch)
-// 60% còn lại dùng chi trả Tiếp thị liên kết (Affiliate 20%), Hệ thống & Bảo hành chống tụt (20%), Lợi nhuận sàn & Dự phòng rủi ro (20%)
+// Phần thưởng bên Làm Nhiệm Vụ — Khóa trần ĐÚNG 40% ngân sách tiền mặt khách nạp (Chống lủng sàn 100%):
+//   • 30% Trả trực tiếp ngay từng hành động (bên dưới)
+//   •  7% Quỹ Thưởng Hoàn Thành 100% Chuỗi Ngày
+//   •  3% Quỹ Vòng Quay May Mắn (khi xong 100% ngày)
+// 60% còn lại: Affiliate đơn đầu (20% - 30%), Bảo hành chống tụt & Hạ tầng (15%), Lợi nhuận ròng & Dự phòng (15% - 25%)
 export const TASK_ACTION_REWARDS = {
-  FOLLOW: 200,            // 40% của 500 Xu (Bên mua trả 500 Xu)
-  LIKE: 100,              // 40% của 250 Xu (Bên mua trả 250 Xu)
-  COMMENT: 200,           // 40% của 500 Xu (Bên mua trả 500 Xu)
-  SHARE: 240,             // 40% của 600 Xu (Bên mua trả 600 Xu)
+  FOLLOW: 150,            // 30% trả trực tiếp của 500đ (+35 Thưởng 100% Ngày + 15 Vòng Quay = 200 Xu = 40%)
+  LIKE: 75,               // 30% trả trực tiếp của 250đ (+17.5 Thưởng 100% Ngày + 7.5 Vòng Quay = 100 Xu = 40%)
+  COMMENT: 150,           // 30% trả trực tiếp của 500đ (+35 Thưởng 100% Ngày + 15 Vòng Quay = 200 Xu = 40%)
+  SHARE: 180,             // 30% trả trực tiếp của 600đ (+42 Thưởng 100% Ngày + 18 Vòng Quay = 240 Xu = 40%)
   BOOKMARK: 0,            // 0 Xu (Lưu yêu thích không tính xu theo chính sách)
-  WATCH_40S: 200,         // Xem video 40s trung bình (+200 Xu = 40% của ngân sách 500 Xu)
-  WATCH_15S: 200,         // Tương thích ngược
-  TOTAL_COMBO: 940,       // Trọn bộ video đầy đủ các hành động có thưởng Xu
-  // Phần thưởng phòng Live (40%):
+  WATCH_40S: 150,         // 30% trả trực tiếp của 500đ (+35 Thưởng 100% Ngày + 15 Vòng Quay = 200 Xu = 40%)
+  WATCH_15S: 150,         // Tương thích ngược
+  TOTAL_COMBO: 705,       // Trọn bộ 30% trực tiếp (+235 Quỹ Thưởng Ngày & Vòng Quay = 940 Xu = 40%)
+  // Phần thưởng phòng Live (30%–40% chia đều theo phút, không vượt 40%):
   LIVE_EYE_30S: 80,       // Gói xem Live 30s: 80 Xu (40% của 200 Xu)
   LIVE_EYE_SESSION: 400,  // 40% của 1,000 Xu (Mốc 3 phút)
-  LIVE_HEART_TAP: 100,    // 40% của 250 Xu
-  LIVE_COMMENT: 200,      // 40% của 500 Xu
-  LIVE_SHARE: 240         // 40% của 600 Xu
+  LIVE_HEART_TAP: 75,     // 30% của 250 Xu
+  LIVE_COMMENT: 150,      // 30% của 500 Xu
+  LIVE_SHARE: 180         // 30% của 600 Xu
 };
 
 // Bảng đơn giá mắt xem livestream linh hoạt theo thời gian (Bên mua trả trước 100% vs Worker nhận 40% khi xem đủ phút)
@@ -561,6 +565,7 @@ export interface ServiceOrder {
   status: 'processing' | 'running' | 'completed' | 'refunded';
   createdAt: string;
   isAdminGrant?: boolean;
+  fundingSource?: 'cash' | 'free_coins'; // Tiền mặt thật (SePay/Aff/Ví Tổng) vs Xu miễn phí/Follow chéo
   // Live Broadcast Delivery Tracking (Dành cho người mua gói mắt xem live)
   isLivePackage?: boolean;
   liveBroadcastActive?: boolean;
@@ -692,6 +697,7 @@ export interface LivestreamTaskItem {
   remainingSlots?: number;
   orderId?: string;
   campaignId?: string;
+  fundingSource?: 'cash' | 'free_coins'; // 'cash' -> Ví Tạm ATM | 'free_coins' -> Ví Xu Chéo mua gói
   tags: string[];
   category?: string;             // 'TikTok Shop Flash Sale' | 'KOC Review' | 'Thời Trang' | 'Công Nghệ'
   hostFollowers?: string;        // '250K followers'
@@ -835,6 +841,7 @@ export interface CampaignItem {
   creatorHandle?: string; // Handle người tạo
   orderId?: string; // Liên kết trực tiếp với đơn mua gói
   isBonusGiftCampaign?: boolean; // Chiến dịch quà tặng 1:1 lượt xem cho gói Follow
+  fundingSource?: 'cash' | 'free_coins'; // 'cash': Nạp tiền mặt thật | 'free_coins': Tạo từ Xu miễn phí/chéo
 }
 
 // Bảng khung hình phạt & chế tài xử lý vi phạm hợp đồng KOC Escrow

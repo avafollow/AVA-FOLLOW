@@ -1176,10 +1176,12 @@ export interface UserProfileWallet {
   bioVerificationCode: string;
   isNewUserBonusClaimed?: boolean;
   withdrawCount?: number; // Số lần đã rút tiền (Lần 1 miễn phí, lần 2 trở đi phí 5% & bắt buộc KYC)
-  avaliveCoins: number;         // Tổng Xu hiện có (missionCoins + crossFollowCoins)
-  missionCoins?: number;        // Ví 1: Xu Làm Nhiệm Vụ & Thưởng (Được rút tiền mặt từ 500.000đ = 500.000 Xu & mua gói)
-  crossFollowCoins?: number;    // Ví 2: Xu Follow Chéo (CHỈ dùng để mua gói, KHÔNG rút thành tiền mặt)
-  pendingHoldCoins?: number;    // Số Xu đang bị tạm giữ 7 ngày chờ đối soát chống hủy follow/tương tác
+  avaliveCoins: number;         // Tổng Xu khả dụng (missionCoins + crossFollowCoins)
+  missionCoins?: number;        // Ví Tổng Nhiệm Vụ (Đã qua 7 ngày bảo chứng — rút tiền mặt từ 500.000đ & mua gói)
+  dailyTempMissionCoins?: number; // Ví Tạm Làm Nhiệm Vụ Hôm Nay (Tự reset về 0 lúc 00:00 VN & chuyển sang Ví 7 Ngày)
+  dailyTempDateKey?: string;    // Ngày VN (YYYY-MM-DD) của Ví Tạm Hôm Nay
+  crossFollowCoins?: number;    // Ô Thưởng Người Mới (+50K), Giới Thiệu (+20K) & Follow Chéo (CHỈ mua gói, KHÔNG rút tiền)
+  pendingHoldCoins?: number;    // Ví Tạm Giữ 7 Ngày Cuốn Chiếu (Chờ 7 ngày tự động trả về Ví Tổng Nhiệm Vụ & đối ứng chống hủy follow)
   pendingHoldEntries?: PendingHoldEntry[];
   affiliateBalanceVND?: number; // Số dư Hoa hồng Tiếp thị liên kết khả dụng (Mua gói hoặc rút min 100.000đ mỗi 10h Sáng Thứ 2)
   affiliateTotalEarnedVND?: number;

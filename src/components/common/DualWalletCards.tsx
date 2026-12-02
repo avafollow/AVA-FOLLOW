@@ -14,10 +14,12 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
   onNavigateToMarketplace,
   compact = false
 }) => {
-  const { user, openWithdraw } = useTikTokApp();
+  const { user, openWithdraw, dailyTempMissionCoins, pendingHoldCoins } = useTikTokApp();
 
   const crossFollowCoins = user.crossFollowCoins ?? 0;
   const missionCoins = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - crossFollowCoins);
+  const tempTodayCoins = dailyTempMissionCoins ?? user.dailyTempMissionCoins ?? 0;
+  const hold7dCoins = pendingHoldCoins ?? user.pendingHoldCoins ?? 0;
   const MIN_MISSION_WITHDRAW = 500000; // 500.000đ = 500.000 Xu
   const withdrawProgress = Math.min(100, Math.round((missionCoins / MIN_MISSION_WITHDRAW) * 100));
   const canWithdrawNow = missionCoins >= MIN_MISSION_WITHDRAW;
@@ -36,18 +38,18 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">
                 <h4 className="text-xs sm:text-sm font-black text-white font-display uppercase tracking-wide">
-                  Ví Xu Làm Nhiệm Vụ
+                  Ví Tổng Nhiệm Vụ (Rút ATM)
                 </h4>
                 <FeatureGuideTooltip
-                  title="Ví Xu Làm Nhiệm Vụ (Chỉ Từ Làm Nhiệm Vụ Thật — Rút Tiền Mặt)"
-                  description="Ví này CHỈ ghi nhận Xu bạn tự tay đi làm Nhiệm Vụ thật (TikTok, Facebook, YouTube, Livestream). Quy đổi 1 Xu = 1 VNĐ. Tuyệt đối KHÔNG cộng dồn 50.000 Xu quà tặng đăng ký hay Xu Follow chéo vào ví này."
+                  title="Cơ Chế 3 Tầng Ví Nhiệm Vụ (Chống Hủy Follow Cuốn Chiếu 7 Ngày)"
+                  description="Mọi nhiệm vụ làm trong ngày cộng ngay vào Ví Tạm Hôm Nay. Lúc 00:00 đêm giờ VN, Ví Tạm reset về 0 và chuyển trọn lô ngày đó vào Ví Tạm Giữ 7 Ngày Cuốn Chiếu. Đủ đúng 7 ngày (168h) từng ngày sẽ tự động giải ngân về Ví Tổng Nhiệm Vụ!"
                   steps={[
-                    'Đủ tối thiểu 500.000 Xu (= 500.000đ tiền Việt) kiếm từ làm nhiệm vụ là được rút tiền mặt về Ngân hàng / MoMo.',
-                    'Tiền rút được giải ngân định kỳ lúc 10:00 Sáng Thứ Hai hàng tuần.',
-                    'Ngoài rút tiền mặt, bạn cũng có thể dùng Xu này để mua bất kỳ gói dịch vụ nào.'
+                    '1. Ví Tạm Hôm Nay: Ghi nhận Xu từng nhiệm vụ bạn làm hôm nay để tính chỉ tiêu ngày, nâng cấp & mở Vòng Quay.',
+                    '2. Ví Tạm Giữ 7 Ngày Cuốn Chiếu: Ngày 1 trả vào Ngày 8, Ngày 2 trả vào Ngày 9... Các ngày còn lại giữ đối ứng trừ nếu hủy follow/like.',
+                    '3. Ví Tổng Nhiệm Vụ: Đủ 500.000 Xu (= 500.000đ) rút ATM định kỳ 10:00 Sáng Thứ Hai hàng tuần.'
                   ]}
-                  tips="Hãy chăm chỉ làm nhiệm vụ thật hàng ngày để tích lũy Ví Xu Làm Nhiệm Vụ và rút tiền mặt!"
-                  badge="RÚT TIỀN MIN 500K"
+                  tips="Làm đủ 100% nhiệm vụ ngày để mở khóa Thưởng Gói Ngày & Vòng Quay May Mắn!"
+                  badge="CUỐN CHIẾU 7 NGÀY"
                   size="sm"
                 />
               </div>
@@ -83,6 +85,24 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
           }`}>
             {canWithdrawNow ? 'Đủ điều kiện rút ✓' : `${withdrawProgress}% / 500K`}
           </span>
+        </div>
+
+        {/* 2 Ô phụ hiển thị minh bạch: Ví Tạm Hôm Nay & Ví Tạm Giữ 7 Ngày Cuốn Chiếu */}
+        <div className="grid grid-cols-2 gap-2 relative z-10 text-[10px] font-mono">
+          <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30">
+            <div className="text-amber-300 font-bold">⏳ Ví Tạm Hôm Nay</div>
+            <div className="text-sm font-black text-white mt-0.5">
+              +{tempTodayCoins.toLocaleString()} Xu
+            </div>
+            <div className="text-[9px] text-slate-400">00:00 VN chuyển Ví 7 Ngày</div>
+          </div>
+          <div className="p-2.5 rounded-xl bg-blue-500/10 border border-blue-500/30">
+            <div className="text-blue-300 font-bold">🛡️ Ví Giữ 7 Ngày</div>
+            <div className="text-sm font-black text-white mt-0.5">
+              {hold7dCoins.toLocaleString()} Xu
+            </div>
+            <div className="text-[9px] text-slate-400">Trả cuốn chiếu về Ví Tổng</div>
+          </div>
         </div>
 
         {/* Progress Bar */}

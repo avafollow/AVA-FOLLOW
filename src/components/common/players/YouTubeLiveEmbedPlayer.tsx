@@ -8,6 +8,8 @@ export interface YouTubeLiveEmbedPlayerProps {
   channelHandle?: string;
   title?: string;
   isMuted?: boolean;
+  isPlaying?: boolean;
+  onPlaybackStateChange?: (playing: boolean) => void;
   onToggleMute?: () => void;
   className?: string;
 }
@@ -22,12 +24,16 @@ export const YouTubeLiveEmbedPlayer: React.FC<YouTubeLiveEmbedPlayerProps> = ({
   channelHandle,
   title = 'YouTube Live Stream',
   isMuted = true,
+  isPlaying = true,
+  onPlaybackStateChange,
   onToggleMute,
   className = ''
 }) => {
   const [resolvedChannelId, setResolvedChannelId] = useState<string | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const initialMutedRef = useRef<boolean>(isMuted);
+  const onPlaybackChangeRef = useRef(onPlaybackStateChange);
+  onPlaybackChangeRef.current = onPlaybackStateChange;
 
   const resolvedId = youtubeId || (targetUrl ? extractYouTubeVideoId(targetUrl) : null);
   const handle = channelHandle || (targetUrl ? extractTikTokHandle(targetUrl) : '@creator');
@@ -62,12 +68,48 @@ export const YouTubeLiveEmbedPlayer: React.FC<YouTubeLiveEmbedPlayerProps> = ({
     } catch {}
   }, [isMuted]);
 
+  useEffect(() => {
+    if (!iframeRef.current?.contentWindow) return;
+    try {
+      iframeRef.current.contentWindow.postMessage(
+        JSON.stringify({ event: 'command', func: isPlaying ? 'playVideo' : 'pauseVideo', args: [] }),
+        '*'
+      );
+    } catch {}
+  }, [isPlaying]);
+
+  useEffect(() => {
+    const handleMessage = (ev: MessageEvent) => {
+      if (typeof ev.origin === 'string' && !ev.origin.includes('youtube.com') && !ev.origin.includes('youtube-nocookie.com')) {
+        return;
+      }
+      if (!ev.data) return;
+      try {
+        const payload = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
+        const playerState =
+          payload?.event === 'onStateChange'
+            ? payload.info
+            : payload?.event === 'infoDelivery' && typeof payload?.info?.playerState === 'number'
+              ? payload.info.playerState
+              : null;
+        if (playerState === 1) {
+          onPlaybackChangeRef.current?.(true);
+        } else if (playerState === 2 || playerState === 0 || playerState === 3) {
+          onPlaybackChangeRef.current?.(false);
+        }
+      } catch {}
+    };
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, []);
+
+  const originParam = encodeURIComponent(typeof window !== 'undefined' ? window.location.origin : 'https://avafollowpro.vercel.app');
   const directUrl = targetUrl || (resolvedId ? `https://www.youtube.com/watch?v=${resolvedId}` : (cleanHandle ? `https://www.youtube.com/@${cleanHandle}/live` : 'https://www.youtube.com'));
 
   const embedSrc = resolvedId
-    ? `https://www.youtube.com/embed/${resolvedId}?autoplay=1&mute=${initialMutedRef.current ? 1 : 0}&playsinline=1&controls=1&modestbranding=1&rel=0&enablejsapi=1`
+    ? `https://www.youtube.com/embed/${resolvedId}?autoplay=1&mute=${initialMutedRef.current ? 1 : 0}&playsinline=1&controls=1&modestbranding=1&rel=0&enablejsapi=1&origin=${originParam}`
     : (resolvedChannelId
-      ? `https://www.youtube.com/embed/live_stream?channel=${resolvedChannelId}&autoplay=1&mute=${initialMutedRef.current ? 1 : 0}&playsinline=1&controls=1&enablejsapi=1`
+      ? `https://www.youtube.com/embed/live_stream?channel=${resolvedChannelId}&autoplay=1&mute=${initialMutedRef.current ? 1 : 0}&playsinline=1&controls=1&enablejsapi=1&origin=${originParam}`
       : null);
 
   return (
@@ -128,6 +170,11 @@ export const YouTubeLiveEmbedPlayer: React.FC<YouTubeLiveEmbedPlayerProps> = ({
             title={title}
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
             allowFullScreen
+            onLoad={() => {
+              try {
+                iframeRef.current?.contentWindow?.postMessage(JSON.stringify({ event: 'listening' }), '*');
+              } catch {}
+            }}
             className="w-full h-full border-0 bg-black pointer-events-auto object-cover"
             style={{ width: '100%', height: '100%', border: 'none' }}
           />

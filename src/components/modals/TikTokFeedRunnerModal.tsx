@@ -78,6 +78,7 @@ import { verifyPlatformAccountForTask } from '../../services/platformProfileSync
 import { verifyYouTubeSubscription, verifyYouTubeVideoLike, verifyYouTubeComment, getYouTubeOAuthToken } from '../../services/youtubeApiService';
 import { verifyFacebookTaskAction, getFacebookOAuthToken } from '../../services/facebookApiService';
 import { takeTikTokBotSnapshot, verifyTikTokWithBot } from '../../services/tiktokBotVerifier';
+import { PlatformConnectGuardBanner } from '../common/PlatformConnectGuardBanner';
 
 
 interface UnifiedFeedItem {
@@ -720,13 +721,42 @@ export const TikTokFeedRunnerModal: React.FC = () => {
   }, [currentItem?.id, currentItem?.targetUrl]);
 
   const [isTabInactive, setIsTabInactive] = useState<boolean>(false);
+  const nativeWatchStartRef = useRef<number | null>(null);
 
-  // Lắng nghe trạng thái Tab để đóng băng bộ đếm ngay khi user chuyển sang ứng dụng khác
+  const handleOpenNativeWatch = (e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    if (!currentItem) return;
+    if (!isItemAccountConnected) {
+      showToast(`⚠️ Vui lòng đăng nhập & kết nối tài khoản ${itemPlatformDisplayName} trước khi xem!`);
+      openConnect(itemPlatform);
+      return;
+    }
+    const url = currentItem.targetUrl && currentItem.targetUrl.startsWith('http')
+      ? currentItem.targetUrl
+      : (itemPlatform === 'youtube'
+          ? `https://www.youtube.com/${currentItem.channelHandle}`
+          : itemPlatform === 'facebook'
+            ? `https://www.facebook.com/${(currentItem.channelHandle || '').replace(/^@+/, '')}`
+            : `https://www.tiktok.com/${currentItem.channelHandle}`);
+    nativeWatchStartRef.current = Date.now();
+    window.open(url, '_blank', 'noopener,noreferrer');
+    showToast(`↗️ Đang xem trên ${itemPlatformDisplayName} để tính 100% Lượt Xem Thật! Xem xong quay lại tab AVA Follow là tự cộng thời gian & Xu.`);
+  };
+
+  // Lắng nghe trạng thái Tab: đóng băng nếu rời tab bình thường, hoặc tự cộng thời gian xem thật khi quay lại từ tab TikTok/FB/YouTube
   useEffect(() => {
     if (!isFeedRunnerOpen) return;
     const handleVisibilityChange = () => {
       const isHidden = typeof document !== 'undefined' && (document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus()));
       setIsTabInactive(isHidden);
+      if (!isHidden && nativeWatchStartRef.current && isItemAccountConnected) {
+        const elapsed = Math.max(0, Math.floor((Date.now() - nativeWatchStartRef.current) / 1000));
+        nativeWatchStartRef.current = null;
+        if (elapsed >= 3 && isWatchRequired) {
+          setTimeLeft(prev => Math.max(0, prev - elapsed));
+          showToast(`✅ Chào mừng quay lại AVA Follow! Ghi nhận +${elapsed}s xem thật trên ${itemPlatformDisplayName}.`);
+        }
+      }
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -738,13 +768,12 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       window.removeEventListener('blur', handleVisibilityChange);
       window.removeEventListener('focus', handleVisibilityChange);
     };
-  }, [isFeedRunnerOpen]);
+  }, [isFeedRunnerOpen, isItemAccountConnected, isWatchRequired, itemPlatformDisplayName]);
 
-  // Main timer countdown (chỉ đếm ngược khi có gói xem video / livestream - ĐÓNG BĂNG 100% KHI ẨN TAB HOẶC RỜI APP)
+  // Main timer countdown (ĐÓNG BĂNG 100% KHI TẠM DỪNG, CHƯA KẾT NỐI TÀI KHOẢN, HOẶC RỜI TAB)
   useEffect(() => {
-    if (!isFeedRunnerOpen || !isWatchRequired || timeLeft <= 0 || !isPlaying) return;
+    if (!isFeedRunnerOpen || !isWatchRequired || timeLeft <= 0 || !isPlaying || !isItemAccountConnected) return;
     const timer = setInterval(() => {
-      // Đóng băng đếm ngược ngay lập tức nếu tab bị ẩn, chuyển tab, nhận cuộc gọi, đọc tin nhắn hoặc chuyển ứng dụng khác
       const isHidden = typeof document !== 'undefined' && (document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus()));
       if (isHidden) {
         setIsTabInactive(true);
@@ -758,7 +787,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, [isFeedRunnerOpen, isWatchRequired, timeLeft, isPlaying, currentItem?.kind]);
+  }, [isFeedRunnerOpen, isWatchRequired, timeLeft, isPlaying, isItemAccountConnected, currentItem?.kind]);
 
 
   // ────────── ANTI-FRAUD: Countdown cho nút Confirm ──────────
@@ -1722,13 +1751,21 @@ export const TikTokFeedRunnerModal: React.FC = () => {
               {!isItemAccountConnected ? (
                 <button
                   type="button"
-                  onClick={(e) => { e.stopPropagation(); openConnect(); }}
-                  className="px-2 py-0.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-[9px] font-bold shrink-0 cursor-pointer"
+                  onClick={(e) => { e.stopPropagation(); openConnect(itemPlatform); }}
+                  className="px-2 py-0.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-[9px] font-bold shrink-0 cursor-pointer animate-pulse"
                 >
                   Kết nối
                 </button>
               ) : (
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <button
+                  type="button"
+                  onClick={handleOpenNativeWatch}
+                  className="px-2 py-0.5 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[9px] font-black shrink-0 cursor-pointer flex items-center gap-1"
+                  title={`Mở xem trực tiếp trên ${itemPlatformDisplayName} để tính 100% view thật rồi quay lại`}
+                >
+                  <span>Xem {itemPlatformDisplayName}</span>
+                  <ExternalLink className="w-2.5 h-2.5" />
+                </button>
               )}
             </div>
 
@@ -1936,6 +1973,8 @@ export const TikTokFeedRunnerModal: React.FC = () => {
                   youtubeId={itemMedia.youtubeId}
                   title={currentItem.title}
                   isMuted={isMuted}
+                  isPlaying={isPlaying}
+                  onPlaybackStateChange={setIsPlaying}
                 />
               );
             }
@@ -2029,17 +2068,33 @@ export const TikTokFeedRunnerModal: React.FC = () => {
             </div>
           ))}
 
-          {/* Play/Pause Center Interactive Button */}
-          {!isPlaying && (
+          {/* CẢNH BÁO TO & RÕ KHI CHƯA KẾT NỐI TÀI KHOẢN NỀN TẢNG NÀY */}
+          {!isItemAccountConnected && (
+            <PlatformConnectGuardBanner
+              platform={itemPlatform}
+              onConnect={(plat) => openConnect(plat)}
+              otherConnectedLabels={[
+                user.tiktokConnected && user.tiktokConnected !== 'Chưa kết nối' && user.tiktokConnected !== '@chưa_kết_nối' && itemPlatform !== 'tiktok' ? 'TikTok' : '',
+                user.facebookConnected && user.facebookConnected !== 'Chưa kết nối' && itemPlatform !== 'facebook' ? 'Facebook' : '',
+                user.youtubeConnected && user.youtubeConnected !== 'Chưa kết nối' && itemPlatform !== 'youtube' ? 'YouTube' : ''
+              ].filter(Boolean)}
+            />
+          )}
+
+          {/* Play/Pause Center Interactive Button (Dừng phát -> Đóng băng đồng hồ!) */}
+          {!isPlaying && isItemAccountConnected && (
             <div 
               onClick={togglePlay}
-              className="absolute z-30 flex flex-col items-center justify-center p-4 cursor-pointer pointer-events-auto bg-black/40 backdrop-blur-[2px] rounded-3xl"
+              className="absolute z-30 flex flex-col items-center justify-center p-4 cursor-pointer pointer-events-auto bg-black/70 backdrop-blur-sm rounded-3xl border-2 border-amber-400/70 shadow-2xl"
             >
               <div className="p-4 rounded-full bg-rose-600/95 hover:bg-rose-500 text-white backdrop-blur-md animate-in zoom-in-50 duration-150 shadow-2xl border-2 border-white/40 hover:scale-110 active:scale-95 transition-all">
                 <Play className="h-10 w-10 fill-white ml-1" />
               </div>
-              <span className="mt-2.5 px-3 py-1 rounded-full bg-black/80 text-white text-[10px] font-mono font-bold tracking-wide border border-white/20 shadow-lg">
-                ▶️ BẤM ĐỂ PHÁT TIẾP
+              <span className="mt-2.5 px-3 py-1 rounded-full bg-amber-500/25 text-amber-200 text-[10px] font-mono font-black tracking-wide border border-amber-400/50 shadow-lg">
+                ⏸️ ĐANG TẠM DỪNG — ĐỒNG HỒ ĐÃ DỪNG
+              </span>
+              <span className="mt-1 text-[10px] text-slate-300 font-mono">
+                ▶️ Bấm để tiếp tục phát &amp; tính thời gian nhận Xu
               </span>
             </div>
           )}

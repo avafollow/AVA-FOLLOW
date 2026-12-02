@@ -42,6 +42,7 @@ import { useTikTokApp } from "../../context/TikTokAppContext";
 import { FeatureGuideTooltip } from "../common/FeatureGuideTooltip";
 import { WeeklyMissionsPanel } from "./WeeklyMissionsPanel";
 import { DailyTaskReportCard } from "../common/DailyTaskReportCard";
+import { PlatformConnectGuardBanner } from "../common/PlatformConnectGuardBanner";
 import { INITIAL_CROSS_FOLLOW_ITEMS, TIER_CROSS_FOLLOW_QUOTAS, getCrossFollowQuotaForRank } from "../../data/crossFollowData";
 import { getVietnamDateKey } from "../../utils/vnTime";
 import { TokenSinkStrategyModal } from "../modals/TokenSinkStrategyModal";
@@ -1300,24 +1301,16 @@ export const TasksScreen: React.FC<{
                   </button>
                 </div>
               ) : (
-                <div className="p-3.5 rounded-xl bg-amber-500/15 border border-amber-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 text-xs text-amber-200">
-                    <Lock className="w-4 h-4 text-amber-400 shrink-0" />
-                    <span>
-                      Bạn cần kết nối tài khoản <strong className="text-white">{activePlatInfo.label}</strong> mới có thể làm nhiệm vụ &amp; lướt feed bên {activePlatInfo.label}!
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      try { localStorage.setItem('ava_oauth_reopen_tab', activePlat); } catch {}
-                      openConnect();
-                    }}
-                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 text-slate-950 font-black text-xs font-mono cursor-pointer shrink-0 active:scale-95"
-                  >
-                    ⚡ Kết Nối {activePlatInfo.label} 1-Chạm Ngay
-                  </button>
-                </div>
+                <PlatformConnectGuardBanner
+                  variant="inline"
+                  platform={activePlat as 'tiktok' | 'facebook' | 'youtube'}
+                  onConnect={(plat) => openConnect(plat)}
+                  otherConnectedLabels={[
+                    user.tiktokConnected && user.tiktokConnected !== 'Chưa kết nối' && user.tiktokConnected !== '@chưa_kết_nối' && activePlat !== 'tiktok' ? 'TikTok' : '',
+                    user.facebookConnected && user.facebookConnected !== 'Chưa kết nối' && activePlat !== 'facebook' ? 'Facebook' : '',
+                    user.youtubeConnected && user.youtubeConnected !== 'Chưa kết nối' && activePlat !== 'youtube' ? 'YouTube' : ''
+                  ].filter(Boolean)}
+                />
               )
             )}
           </div>

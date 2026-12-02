@@ -48,6 +48,7 @@ export const TikTokConnectModal: React.FC = () => {
   const [inputVal, setInputVal] = useState<string>('');
   const [isEditing, setIsEditing] = useState<boolean>(false);
   const [isBusy, setIsBusy] = useState<boolean>(false);
+  const [showTikTokQr, setShowTikTokQr] = useState<boolean>(false);
   const [successBanner, setSuccessBanner] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<{ message: string; actionUrl?: string; actionLabel?: string } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -551,24 +552,51 @@ export const TikTokConnectModal: React.FC = () => {
               }`}
             >
               <div className="flex items-center gap-3.5">
-                <img
-                  src={
-                    activeTab === 'tiktok'
-                      ? currentTtAvatar
-                      : activeTab === 'facebook'
-                        ? currentFbAvatar
-                        : currentYtAvatar
-                  }
-                  alt="Channel Avatar"
-                  referrerPolicy="no-referrer"
-                  onError={(e) => {
-                    const bg = activeTab === 'facebook' ? '1877F2' : activeTab === 'youtube' ? 'FF0000' : '010101';
-                    (e.currentTarget as HTMLImageElement).src = `https://ui-avatars.com/api/?name=${encodeURIComponent(
-                      activeTab === 'tiktok' ? cleanTikTok || 'TT' : activeTab === 'facebook' ? cleanFb || 'FB' : cleanYt || 'YT'
-                    )}&background=${bg}&color=fff&bold=true`;
-                  }}
-                  className="w-14 h-14 rounded-2xl object-cover border-2 border-white/20 shrink-0 shadow-lg"
-                />
+                <div className="relative shrink-0">
+                  <img
+                    src={
+                      activeTab === 'tiktok'
+                        ? currentTtAvatar
+                        : activeTab === 'facebook'
+                          ? currentFbAvatar
+                          : currentYtAvatar
+                    }
+                    alt="Channel Avatar"
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      const bg = activeTab === 'facebook' ? '1877F2' : activeTab === 'youtube' ? 'FF0000' : '010101';
+                      (e.currentTarget as HTMLImageElement).src = `https://ui-avatars.com/api/?name=${encodeURIComponent(
+                        activeTab === 'tiktok' ? cleanTikTok || 'TT' : activeTab === 'facebook' ? cleanFb || 'FB' : cleanYt || 'YT'
+                      )}&background=${bg}&color=fff&bold=true`;
+                    }}
+                    className={`w-14 h-14 rounded-2xl object-cover border-2 shrink-0 shadow-lg ${
+                      activeTab === 'facebook'
+                        ? 'border-blue-400'
+                        : activeTab === 'youtube'
+                          ? 'border-red-500'
+                          : 'border-rose-400'
+                    }`}
+                  />
+                  <span
+                    className={`absolute -bottom-1.5 -right-1.5 w-6 h-6 rounded-full border-2 border-[#0B0F1D] flex items-center justify-center text-white shadow-md ${
+                      activeTab === 'facebook'
+                        ? 'bg-[#1877F2]'
+                        : activeTab === 'youtube'
+                          ? 'bg-[#FF0000]'
+                          : 'bg-black'
+                    }`}
+                  >
+                    {activeTab === 'facebook' ? (
+                      <Facebook className="w-3.5 h-3.5 fill-white" />
+                    ) : activeTab === 'youtube' ? (
+                      <Youtube className="w-3.5 h-3.5" />
+                    ) : (
+                      <svg className="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
+                        <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64c.298-.002.595.042.88.13V9.4a6.33 6.33 0 0 0-1-.08A6.34 6.34 0 0 0 3 15.66a6.34 6.34 0 0 0 10.82 4.49 6.3 6.3 0 0 0 1.93-4.57V8.69a8.18 8.18 0 0 0 4.78 1.52V6.76c-.31-.02-.62-.05-.94-.07z" />
+                      </svg>
+                    )}
+                  </span>
+                </div>
 
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex items-center gap-1.5 flex-wrap">
@@ -607,22 +635,31 @@ export const TikTokConnectModal: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-white/10">
-                <a
-                  href={
-                    activeTab === 'tiktok'
-                      ? currentTikTokUrl
-                      : activeTab === 'facebook'
-                        ? currentFbUrl
-                        : currentYtUrl
-                  }
-                  target="_blank"
-                  rel="noreferrer"
-                  className="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
-                >
-                  <span>Mở Kênh</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
+              <a
+                href={
+                  activeTab === 'tiktok'
+                    ? currentTikTokUrl
+                    : activeTab === 'facebook'
+                      ? currentFbUrl
+                      : currentYtUrl
+                }
+                target="_blank"
+                rel="noreferrer"
+                className={`w-full py-3 px-4 rounded-2xl text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg transition-all hover:brightness-110 active:scale-[0.98] ${
+                  activeTab === 'facebook'
+                    ? 'bg-gradient-to-r from-[#1877F2] to-blue-500'
+                    : activeTab === 'youtube'
+                      ? 'bg-gradient-to-r from-red-600 to-rose-600'
+                      : 'bg-gradient-to-r from-[#FF0050] to-[#00F2FE]'
+                }`}
+              >
+                <span>
+                  Mở Trực Tiếp Trang {activeTab === 'tiktok' ? 'TikTok' : activeTab === 'facebook' ? 'Facebook' : 'YouTube'} (Không Cần Đăng Nhập Lại)
+                </span>
+                <ExternalLink className="w-4 h-4 shrink-0" />
+              </a>
+
+              <div className="grid grid-cols-3 gap-2 pt-1 border-t border-white/10">
 
                 <button
                   type="button"
@@ -826,6 +863,53 @@ export const TikTokConnectModal: React.FC = () => {
                     </>
                   )}
                 </button>
+
+                {/* Riêng TikTok: hỗ trợ mở trang đăng nhập TikTok hoặc Quét Mã QR nếu thiết bị chưa đăng nhập */}
+                {activeTab === 'tiktok' && (
+                  <div className="pt-2 border-t border-white/10 space-y-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowTikTokQr((v) => !v)}
+                        className="flex-1 py-2 px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        <span>📱 {showTikTokQr ? 'Ẩn Mã QR TikTok' : 'Quét Mã QR Đăng Nhập TikTok'}</span>
+                      </button>
+                      <a
+                        href="https://www.tiktok.com/login/qrcode"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="py-2 px-3 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-200 text-[11px] font-bold flex items-center gap-1 transition-colors"
+                      >
+                        <span>Mở TikTok</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
+
+                    {showTikTokQr && (
+                      <div className="p-3.5 rounded-2xl bg-black/70 border border-rose-500/35 flex flex-col sm:flex-row items-center gap-3.5 animate-in fade-in">
+                        <div className="p-2 rounded-xl bg-white shrink-0 shadow-lg">
+                          <img
+                            src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent('https://www.tiktok.com/login/qrcode')}`}
+                            alt="QR Đăng Nhập TikTok"
+                            className="w-28 h-28 object-contain"
+                          />
+                        </div>
+                        <div className="text-[11px] text-slate-300 space-y-1.5 text-center sm:text-left">
+                          <div className="font-black text-white uppercase font-mono">
+                            Quét QR bằng App TikTok trên điện thoại
+                          </div>
+                          <p className="text-slate-400 leading-relaxed">
+                            1. Mở ứng dụng <strong className="text-white">TikTok</strong> ➔ Hồ sơ ➔ Quét mã QR để đăng nhập nhanh.
+                          </p>
+                          <p className="text-slate-400 leading-relaxed">
+                            2. Hoặc copy link hồ sơ <span className="text-cyan-300 font-mono">tiktok.com/@id</span> rồi bấm <strong className="text-cyan-300">"Dán &amp; Nối Ngay"</strong> bên dưới.
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Option 2: Ultra-Clean 1-Line Link / @username Input */}

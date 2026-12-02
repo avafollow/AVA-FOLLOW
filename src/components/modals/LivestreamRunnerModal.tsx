@@ -55,6 +55,7 @@ import {
 import { verifyPlatformAccountForTask } from '../../services/platformProfileSyncService';
 import { verifyYouTubeSubscription, verifyYouTubeComment } from '../../services/youtubeApiService';
 import { verifyFacebookTaskAction } from '../../services/facebookApiService';
+import { PlatformConnectGuardBanner } from '../common/PlatformConnectGuardBanner';
 
 export const LivestreamRunnerModal: React.FC = () => {
   const { 
@@ -106,6 +107,15 @@ export const LivestreamRunnerModal: React.FC = () => {
       ? (user.facebookConnected || 'Chưa kết nối')
       : (user.tiktokConnected || 'Chưa kết nối');
   const isAccountConnected = Boolean(performerAccount && performerAccount !== 'Chưa kết nối' && !performerAccount.includes('chưa_kết_nối'));
+  const otherConnectedLabels = [
+    user.tiktokConnected && user.tiktokConnected !== 'Chưa kết nối' && user.tiktokConnected !== '@chưa_kết_nối' && taskPlatform !== 'tiktok' ? 'TikTok' : '',
+    user.facebookConnected && user.facebookConnected !== 'Chưa kết nối' && taskPlatform !== 'facebook' ? 'Facebook' : '',
+    user.youtubeConnected && user.youtubeConnected !== 'Chưa kết nối' && taskPlatform !== 'youtube' ? 'YouTube' : ''
+  ].filter(Boolean);
+
+  const [isNativeWatching, setIsNativeWatching] = useState<boolean>(false);
+  const nativeWatchStartedAtRef = useRef<number | null>(null);
+  const nativeCarrySecondsRef = useRef<number>(0);
 
   const togglePlayLive = (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -134,7 +144,7 @@ export const LivestreamRunnerModal: React.FC = () => {
     const platCheck = verifyPlatformAccountForTask(taskPlatform, user);
     if (!platCheck.canExecute) {
       showToast(platCheck.reason || `⚠️ BẮT BUỘC KẾT NỐI ${platformDisplayName.toUpperCase()}: Vui lòng kết nối tài khoản thật trước khi nhận thưởng!`);
-      openConnect();
+      openConnect(taskPlatform);
       return;
     }
 
@@ -157,18 +167,22 @@ export const LivestreamRunnerModal: React.FC = () => {
     }
   };
 
-  // MỞ PHÒNG LIVE TRỰC TIẾP TRÊN ỨNG DỤNG (TUYỆT ĐỐI KHÔNG BÙ TẮT HOẶC CỘNG XU KHI CHƯA XEM ĐỦ THỜI GIAN)
+  // MỞ PHÒNG LIVE TRỰC TIẾP TRÊN ỨNG DỤNG / TAB GỐC (TÍNH 100% MẮT THẬT & TỰ ĐỘNG ĐẾM THỜI GIAN KHI QUAY LẠI AVA)
   const handleCompensateLive = () => {
     if (!activeLiveTask) return;
+    if (!isAccountConnected) {
+      showToast(`⚠️ Vui lòng đăng nhập & kết nối tài khoản ${platformDisplayName} trước khi xem Live!`);
+      openConnect(taskPlatform);
+      return;
+    }
     setIsOpenedOnTikTok(true);
-    const clean = (activeLiveTask.channelHandle || '').replace(/^@+/, '');
-    const liveUrl = activeLiveTask.targetUrl && activeLiveTask.targetUrl.startsWith('http')
-      ? activeLiveTask.targetUrl
-      : `https://www.tiktok.com/@${clean}/live`;
+    setIsNativeWatching(true);
+    nativeWatchStartedAtRef.current = Date.now();
+    const liveUrl = getLiveTargetUrl();
     if (typeof window !== 'undefined') {
       window.open(liveUrl, '_blank', 'noopener,noreferrer');
     }
-    showToast(`🔴 Đã mở phòng Live ${activeLiveTask.channelHandle}! Cần xem đủ ${targetMinutes} phút thực tế để hệ thống xác nhận & cộng Xu.`);
+    showToast(`🔴 Đã mở phòng Live trên ${platformDisplayName}! Xem trực tiếp để tính 100% mắt thật — xong chỉ cần quay lại tab AVA Follow là tự cộng phút & Xu!`);
   };
 
   const [heartsBurst, setHeartsBurst] = useState<{ id: number; x: number; color: string }[]>([]);
@@ -198,6 +212,9 @@ export const LivestreamRunnerModal: React.FC = () => {
   useEffect(() => {
     if (isLiveRunnerOpen && activeLiveTask) {
       watchedStepsRef.current = 0;
+      nativeWatchStartedAtRef.current = null;
+      nativeCarrySecondsRef.current = 0;
+      setIsNativeWatching(false);
       setSecondsInMinute(stepSecondsLength);
       setTotalMinutesWatched(0);
       setTapsCount(0);
@@ -298,12 +315,45 @@ export const LivestreamRunnerModal: React.FC = () => {
   const [pendingActionStartTime, setPendingActionStartTime] = useState<number>(0);
   const [pendingCommentText, setPendingCommentText] = useState<string>('');
 
-  // Lắng nghe trạng thái Tab / Ẩn ứng dụng để tạm dừng bộ đếm ngay lập tức
+  // Lắng nghe trạng thái Tab / Ẩn ứng dụng & TỰ ĐỘNG CỘNG THỜI GIAN XEM LIVE THẬT KHI QUAY LẠI TỪ TAB NỀN TẢNG
   useEffect(() => {
-    if (!isLiveRunnerOpen) return;
+    if (!isLiveRunnerOpen || !activeLiveTask) return;
     const handleVisibilityChange = () => {
       const isHidden = typeof document !== 'undefined' && (document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus()));
       setIsTabInactive(isHidden);
+
+      if (!isHidden && nativeWatchStartedAtRef.current && isAccountConnected && !isCompletedMission) {
+        const elapsedSecs = Math.max(0, Math.floor((Date.now() - nativeWatchStartedAtRef.current) / 1000));
+        nativeWatchStartedAtRef.current = null;
+        setIsNativeWatching(false);
+
+        if (elapsedSecs >= 5) {
+          const totalSecs = nativeCarrySecondsRef.current + elapsedSecs;
+          const earnedSteps = Math.floor(totalSecs / stepSecondsLength);
+          nativeCarrySecondsRef.current = totalSecs % stepSecondsLength;
+
+          if (earnedSteps > 0) {
+            let credited = 0;
+            for (let i = 0; i < earnedSteps; i++) {
+              const nextStep = watchedStepsRef.current + 1;
+              if (nextStep <= totalStepsRequired) {
+                watchedStepsRef.current = nextStep;
+                watchLivestreamMinute(activeLiveTask.id, nextStep);
+                credited++;
+              }
+            }
+            setTotalMinutesWatched(watchedStepsRef.current);
+            if (watchedStepsRef.current >= totalStepsRequired) {
+              setIsCompletedMission(true);
+            }
+            setSecondsInMinute(Math.max(1, stepSecondsLength - nativeCarrySecondsRef.current));
+            showToast(`✅ Đã quay lại AVA Follow! Ghi nhận +${elapsedSecs}s (${credited} mốc) xem Live thật trên ${platformDisplayName}.`);
+          } else {
+            setSecondsInMinute((prev) => Math.max(1, prev - elapsedSecs));
+            showToast(`✅ Đã quay lại AVA Follow! Ghi nhận +${elapsedSecs}s xem Live thật trên ${platformDisplayName}.`);
+          }
+        }
+      }
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -315,7 +365,7 @@ export const LivestreamRunnerModal: React.FC = () => {
       window.removeEventListener('blur', handleVisibilityChange);
       window.removeEventListener('focus', handleVisibilityChange);
     };
-  }, [isLiveRunnerOpen]);
+  }, [isLiveRunnerOpen, activeLiveTask, isAccountConnected, isCompletedMission, stepSecondsLength, totalStepsRequired, platformDisplayName]);
 
   
   useEffect(() => {
@@ -385,12 +435,12 @@ export const LivestreamRunnerModal: React.FC = () => {
   }, [isLiveRunnerOpen, pendingFraudAction, pendingActionStartTime, pendingCommentText, activeLiveTask, claimedCommentReward, claimedShareReward, interactWithLiveBroadcast, triggerImmediateFraudAlert, platformDisplayName, taskPlatform, performerAccount, user.youtubeConnected, user.facebookConnected]);
 
 
-  // Main tick loop (ĐÓNG BĂNG 100% KHI ẨN TAB HOẶC RỜI ỨNG DỤNG)
+  // Main tick loop (ĐÓNG BĂNG 100% KHI BẤM TẠM DỪNG, CHƯA KẾT NỐI TÀI KHOẢN, HOẶC RỜI TAB)
   useEffect(() => {
-    if (!isLiveRunnerOpen || !activeLiveTask || isCompletedMission) return;
+    if (!isLiveRunnerOpen || !activeLiveTask || isCompletedMission || !isPlaying || !isAccountConnected) return;
 
     const timer = setInterval(() => {
-      // Đóng băng toàn bộ đồng hồ live nếu user chuyển ứng dụng / ẩn màn hình / nhận cuộc gọi
+      // Đóng băng toàn bộ đồng hồ live nếu user bấm tạm dừng hoặc chuyển tab (ngoại trừ đang xem trực tiếp trên tab nền tảng gốc)
       const isHidden = typeof document !== 'undefined' && (document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus()));
       if (isHidden) {
         setIsTabInactive(true);
@@ -442,7 +492,7 @@ export const LivestreamRunnerModal: React.FC = () => {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [isLiveRunnerOpen, activeLiveTask, isCompletedMission, showCaptcha, passedCaptcha, targetMinutes, totalStepsRequired, stepSecondsLength]);
+  }, [isLiveRunnerOpen, activeLiveTask, isCompletedMission, isPlaying, isAccountConnected, showCaptcha, passedCaptcha, targetMinutes, totalStepsRequired, stepSecondsLength]);
 
   if (!isLiveRunnerOpen || !activeLiveTask) return null;
 
@@ -589,8 +639,35 @@ export const LivestreamRunnerModal: React.FC = () => {
           </button>
         </div>
 
+        {/* CẢNH BÁO TO & RÕ KHI CHƯA ĐĂNG NHẬP TÀI KHOẢN NỀN TẢNG CỦA PHIÊN LIVE NÀY */}
+        {!isAccountConnected && (
+          <PlatformConnectGuardBanner
+            platform={taskPlatform}
+            onConnect={(plat) => openConnect(plat)}
+            otherConnectedLabels={otherConnectedLabels}
+          />
+        )}
+
+        {/* CẢNH BÁO TẠM DỪNG PHÁT -> ĐỒNG HỒ DỪNG NGAY LẬP TỨC */}
+        {!isPlaying && isAccountConnected && !isCompletedMission && (
+          <div
+            onClick={(e) => { e.stopPropagation(); togglePlayLive(e); }}
+            className="absolute inset-x-4 top-28 z-40 p-4 rounded-3xl bg-black/90 border-2 border-amber-400/80 shadow-2xl text-center space-y-2.5 cursor-pointer backdrop-blur-xl animate-in zoom-in-95"
+          >
+            <div className="w-12 h-12 mx-auto rounded-full bg-amber-500/20 border border-amber-400 flex items-center justify-center text-amber-300">
+              <Play className="w-6 h-6 fill-amber-300 ml-0.5" />
+            </div>
+            <div className="text-xs font-black text-amber-300 font-mono uppercase">
+              ⏸️ ĐANG TẠM DỪNG XEM LIVE — ĐỒNG HỒ ĐÃ DỪNG
+            </div>
+            <p className="text-[11px] text-slate-300">
+              Hệ thống chỉ tính thời gian khi phiên Live đang phát. Bấm để tiếp tục xem &amp; cộng Xu!
+            </p>
+          </div>
+        )}
+
         {/* Floating Inactive Tab Pause Alert Banner */}
-        {isTabInactive && (
+        {isTabInactive && !isNativeWatching && (
           <div className="absolute top-20 inset-x-3 z-40 p-3 rounded-2xl bg-amber-950/95 border-2 border-amber-500 shadow-2xl flex items-center gap-3 animate-pulse pointer-events-auto backdrop-blur-xl">
             <div className="p-2 rounded-xl bg-amber-500/20 text-amber-300 shrink-0">
               <Clock className="w-5 h-5 animate-spin" />
@@ -598,7 +675,7 @@ export const LivestreamRunnerModal: React.FC = () => {
             <div className="min-w-0 flex-1">
               <div className="text-white font-black text-xs">⏸️ BỘ ĐẾM LIVE TẠM DỪNG (RỜI TAB)</div>
               <div className="text-[10px] text-amber-200 mt-0.5 leading-tight">
-                Thời gian xem live chỉ được tính khi bạn mở trực tiếp trên màn hình. Hãy giữ màn hình mở để tiếp tục tích lũy phút nhận Xu!
+                Thời gian xem live chỉ được tính khi bạn mở trực tiếp trên màn hình hoặc bấm nút "Xem Trên {platformDisplayName}".
               </div>
             </div>
           </div>
@@ -618,6 +695,8 @@ export const LivestreamRunnerModal: React.FC = () => {
               channelHandle={activeLiveTask.channelHandle}
               title={activeLiveTask.roomTitle}
               isMuted={isMuted}
+              isPlaying={isPlaying}
+              onPlaybackStateChange={setIsPlaying}
               onToggleMute={() => setIsMuted(!isMuted)}
             />
           ) : isFacebook ? (
@@ -958,8 +1037,24 @@ export const LivestreamRunnerModal: React.FC = () => {
             </button>
           </div>
 
-          {/* Unified Controls: Bật/Tắt Âm Thanh & Nút Đóng */}
+          {/* Unified Controls: Tạm Dừng/Phát Tiếp, Bật/Tắt Âm Thanh & Nút Đóng */}
           <div className="flex items-center gap-1 shrink-0 pointer-events-auto">
+            {/* Nút Tạm Dừng / Tiếp Tục (Dừng phát -> Dừng đồng hồ ngay!) */}
+            <button
+              type="button"
+              onClick={togglePlayLive}
+              className={`py-1 px-2 rounded-full backdrop-blur-md border transition-transform active:scale-95 cursor-pointer shadow-lg flex items-center gap-1 ${
+                isPlaying
+                  ? 'bg-black/75 text-white border-white/20 hover:bg-white/20'
+                  : 'bg-amber-500/35 text-amber-200 border-amber-400 animate-pulse'
+              }`}
+              title={isPlaying ? 'Tạm dừng phát (Đồng hồ sẽ dừng)' : 'Tiếp tục xem Live'}
+            >
+              {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 fill-amber-200" />}
+              <span className="text-[10px] font-mono font-bold whitespace-nowrap">
+                {isPlaying ? 'Dừng' : 'Tiếp'}
+              </span>
+            </button>
             {/* Nút Bật/Tắt Âm Thanh */}
             <button
               type="button"
@@ -1008,15 +1103,21 @@ export const LivestreamRunnerModal: React.FC = () => {
           </div>
           {!isAccountConnected ? (
             <button
-              onClick={(e) => { e.stopPropagation(); openConnect(); }}
+              onClick={(e) => { e.stopPropagation(); openConnect(taskPlatform); }}
               className="px-2 py-0.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-[9px] font-bold shrink-0 animate-pulse cursor-pointer shadow"
             >
               Kết nối ngay
             </button>
           ) : (
-            <span className="flex items-center gap-1 text-[9px] text-emerald-400 shrink-0 font-bold">
-              <CheckCircle2 className="w-3 h-3 text-emerald-400" /> Chính chủ
-            </span>
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); handleCompensateLive(); }}
+              className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 text-[9px] font-black shrink-0 cursor-pointer shadow flex items-center gap-1 hover:brightness-110 active:scale-95"
+              title={`Mở thẳng sang ${platformDisplayName} để tính 100% mắt xem thật — xong quay lại tab AVA Follow là tự cộng phút!`}
+            >
+              <span>Xem Trên {platformDisplayName}</span>
+              <ExternalLink className="w-2.5 h-2.5" />
+            </button>
           )}
         </div>
 

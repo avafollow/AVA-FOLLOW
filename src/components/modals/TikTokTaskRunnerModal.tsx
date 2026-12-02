@@ -50,6 +50,7 @@ import {
 } from '../../services/youtubeApiService';
 import { verifyFacebookTaskAction, getFacebookOAuthToken } from '../../services/facebookApiService';
 import { takeTikTokBotSnapshot, verifyTikTokWithBot } from '../../services/tiktokBotVerifier';
+import { PlatformConnectGuardBanner } from '../common/PlatformConnectGuardBanner';
 
 export const TikTokTaskRunnerModal: React.FC = () => {
   const { 
@@ -317,9 +318,9 @@ export const TikTokTaskRunnerModal: React.FC = () => {
     };
   }, [isRunnerOpen, pendingFraudAction, pendingActionStartTime, pendingCommentText, runnerTask, claimTaskAction, triggerImmediateFraudAlert, actionFollowName, actionLikeName, actionCommentName, platformDisplayName, taskPlatform, performerAccount, user.youtubeConnected, user.facebookConnected]);
 
-  // 15-second countdown timer (ĐÓNG BĂNG 100% KHI ẨN TAB / RỜI APP / NHẬN CUỘC GỌI)
+  // 15-second countdown timer (ĐÓNG BĂNG 100% KHI BẤM TẠM DỪNG, CHƯA KẾT NỐI TÀI KHOẢN, HOẶC RỜI APP)
   useEffect(() => {
-    if (!isRunnerOpen || timeLeft <= 0 || !isPlaying) return;
+    if (!isRunnerOpen || timeLeft <= 0 || !isPlaying || !isAccountConnected) return;
     const timer = setInterval(() => {
       const isHidden = typeof document !== 'undefined' && (document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus()));
       if (isHidden) {
@@ -337,7 +338,7 @@ export const TikTokTaskRunnerModal: React.FC = () => {
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, [isRunnerOpen, timeLeft, isPlaying]);
+  }, [isRunnerOpen, timeLeft, isPlaying, isAccountConnected]);
 
   // Bắt buộc click Xem Trên TikTok/YouTube/Facebook để nhận phần thưởng watch
   useEffect(() => {
@@ -670,7 +671,7 @@ export const TikTokTaskRunnerModal: React.FC = () => {
           </div>
           {!isAccountConnected ? (
             <button
-              onClick={(e) => { e.stopPropagation(); openConnect(); }}
+              onClick={(e) => { e.stopPropagation(); openConnect(taskPlatform); }}
               className="px-2 py-0.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-bold shrink-0 animate-pulse cursor-pointer shadow"
             >
               Kết nối ngay
@@ -681,6 +682,19 @@ export const TikTokTaskRunnerModal: React.FC = () => {
             </span>
           )}
         </div>
+
+        {/* CẢNH BÁO TO & RÕ KHI CHƯA KẾT NỐI TÀI KHOẢN NỀN TẢNG CỦA NHIỆM VỤ NÀY */}
+        {!isAccountConnected && (
+          <PlatformConnectGuardBanner
+            platform={taskPlatform}
+            onConnect={(plat) => openConnect(plat)}
+            otherConnectedLabels={[
+              user.tiktokConnected && user.tiktokConnected !== 'Chưa kết nối' && user.tiktokConnected !== '@chưa_kết_nối' && taskPlatform !== 'tiktok' ? 'TikTok' : '',
+              user.facebookConnected && user.facebookConnected !== 'Chưa kết nối' && taskPlatform !== 'facebook' ? 'Facebook' : '',
+              user.youtubeConnected && user.youtubeConnected !== 'Chưa kết nối' && taskPlatform !== 'youtube' ? 'YouTube' : ''
+            ].filter(Boolean)}
+          />
+        )}
 
         {/* THÔNG BÁO BẢO VỆ QUYỀN LỢI KHÁCH HÀNG (ANTI-DUPLICATION) NẾU ĐÃ TỪNG LÀM */}
         {previousCompletion && (
@@ -709,6 +723,8 @@ export const TikTokTaskRunnerModal: React.FC = () => {
                   youtubeId={mediaInfo.youtubeId}
                   title={runnerTask.title}
                   isMuted={isMuted}
+                  isPlaying={isPlaying}
+                  onPlaybackStateChange={setIsPlaying}
                 />
               );
             }
@@ -778,17 +794,20 @@ export const TikTokTaskRunnerModal: React.FC = () => {
             </div>
           ))}
 
-          {/* Central Play/Pause Bubble Indicator when paused */}
-          {!isPlaying && !isYouTube && (
+          {/* Central Play/Pause Bubble Indicator when paused (Dừng phát -> Dừng đồng hồ!) */}
+          {!isPlaying && isAccountConnected && (
             <div 
               onClick={togglePlay}
-              className="relative z-20 flex flex-col items-center justify-center p-4 bg-black/60 backdrop-blur-sm rounded-3xl animate-in zoom-in-50 duration-150 cursor-pointer shadow-2xl border border-white/20"
+              className="relative z-20 flex flex-col items-center justify-center p-4 bg-black/80 backdrop-blur-md rounded-3xl animate-in zoom-in-50 duration-150 cursor-pointer shadow-2xl border-2 border-amber-400/70"
             >
               <div className="w-16 h-16 rounded-full bg-gradient-to-tr from-[#FE2C55] to-amber-500 flex items-center justify-center text-white shadow-xl hover:scale-110 active:scale-95 transition-transform animate-pulse">
                 <Play className="w-8 h-8 fill-current ml-1 text-white" />
               </div>
-              <span className="mt-2 text-white font-mono font-bold text-[11px] uppercase tracking-wide">
-                ▶ Bấm để phát video
+              <span className="mt-2 px-3 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-200 font-mono font-black text-[10px] uppercase tracking-wide">
+                ⏸️ ĐANG TẠM DỪNG — ĐỒNG HỒ ĐÃ DỪNG
+              </span>
+              <span className="mt-1 text-slate-300 font-mono text-[10px]">
+                ▶ Bấm để tiếp tục phát video
               </span>
             </div>
           )}

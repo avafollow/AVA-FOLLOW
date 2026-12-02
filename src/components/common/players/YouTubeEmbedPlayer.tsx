@@ -5,22 +5,29 @@ export interface YouTubeEmbedPlayerProps {
   youtubeId: string;
   title?: string;
   isMuted?: boolean;
+  isPlaying?: boolean;
+  onPlaybackStateChange?: (playing: boolean) => void;
   className?: string;
 }
 
 /**
  * Component chuyên biệt: Trình phát YouTube Embed Đa Thiết Bị (iOS Safari, iPadOS, Android, PC)
  * Giữ nguyên iframe không reload khi bật/tắt tiếng, hỗ trợ playsinline=1 cho iPhone/iPad.
+ * Lắng nghe trạng thái Play/Pause thật từ YouTube IFrame API để dừng đồng hồ ngay khi người dùng bấm tạm dừng.
  */
 export const YouTubeEmbedPlayer: React.FC<YouTubeEmbedPlayerProps> = ({
   youtubeId,
   title = 'YouTube Video',
   isMuted = true,
+  isPlaying = true,
+  onPlaybackStateChange,
   className = ''
 }) => {
   const [hasError, setHasError] = useState<boolean>(false);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const initialMutedRef = useRef<boolean>(isMuted);
+  const onPlaybackChangeRef = useRef(onPlaybackStateChange);
+  onPlaybackChangeRef.current = onPlaybackStateChange;
 
   useEffect(() => {
     if (!iframeRef.current?.contentWindow) return;
@@ -37,6 +44,41 @@ export const YouTubeEmbedPlayer: React.FC<YouTubeEmbedPlayerProps> = ({
       }
     } catch {}
   }, [isMuted]);
+
+  useEffect(() => {
+    if (!iframeRef.current?.contentWindow) return;
+    try {
+      iframeRef.current.contentWindow.postMessage(
+        JSON.stringify({ event: 'command', func: isPlaying ? 'playVideo' : 'pauseVideo', args: [] }),
+        '*'
+      );
+    } catch {}
+  }, [isPlaying]);
+
+  useEffect(() => {
+    const handleMessage = (ev: MessageEvent) => {
+      if (typeof ev.origin === 'string' && !ev.origin.includes('youtube.com') && !ev.origin.includes('youtube-nocookie.com')) {
+        return;
+      }
+      if (!ev.data) return;
+      try {
+        const payload = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
+        const playerState =
+          payload?.event === 'onStateChange'
+            ? payload.info
+            : payload?.event === 'infoDelivery' && typeof payload?.info?.playerState === 'number'
+              ? payload.info.playerState
+              : null;
+        if (playerState === 1) {
+          onPlaybackChangeRef.current?.(true);
+        } else if (playerState === 2 || playerState === 0 || playerState === 3) {
+          onPlaybackChangeRef.current?.(false);
+        }
+      } catch {}
+    };
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, []);
 
   if (!youtubeId) return null;
 
@@ -102,10 +144,15 @@ export const YouTubeEmbedPlayer: React.FC<YouTubeEmbedPlayerProps> = ({
       <iframe
         ref={iframeRef}
         key={`yt-embed-${youtubeId}`}
-        src={`https://www.youtube.com/embed/${youtubeId}?autoplay=1&mute=${initialMutedRef.current ? 1 : 0}&playsinline=1&controls=1&loop=1&playlist=${youtubeId}&modestbranding=1&rel=0&enablejsapi=1`}
+        src={`https://www.youtube.com/embed/${youtubeId}?autoplay=1&mute=${initialMutedRef.current ? 1 : 0}&playsinline=1&controls=1&loop=1&playlist=${youtubeId}&modestbranding=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(typeof window !== 'undefined' ? window.location.origin : 'https://avafollowpro.vercel.app')}`}
         title={title}
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
         allowFullScreen
+        onLoad={() => {
+          try {
+            iframeRef.current?.contentWindow?.postMessage(JSON.stringify({ event: 'listening' }), '*');
+          } catch {}
+        }}
         onError={() => setHasError(true)}
         className="w-full h-full border-0 bg-black pointer-events-auto rounded-3xl"
         style={{ width: '100%', height: '100%', border: 'none' }}

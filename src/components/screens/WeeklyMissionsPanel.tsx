@@ -365,11 +365,11 @@ export const WeeklyMissionsPanel: React.FC<{ darkMode?: boolean }> = () => {
                   )}
                 </div>
               ) : (
-                <div className="px-4 py-3 rounded-2xl bg-white/5 border border-white/10 text-slate-400 font-mono text-xs flex items-center justify-center gap-2 text-center">
-                  <Lock className="w-4 h-4 text-slate-500" />
+                <div className="px-4 py-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-200 font-mono text-xs flex items-center justify-center gap-2 text-center">
+                  <Lock className="w-4 h-4 text-amber-400 shrink-0" />
                   <span>
                     {activeTab === 'daily'
-                      ? `Chưa xong chuỗi ngày (Còn ${currentCategoryMissions.length - currentDoneCount} NV mới mở Vòng Quay)`
+                      ? `KHÓA THƯỞNG NGÀY & VÒNG QUAY (Còn ${currentCategoryMissions.length - currentDoneCount} NV — Xu từng NV đã làm vẫn vào Ví Tạm Hôm Nay)`
                       : `Chưa hoàn tất (Còn ${currentCategoryMissions.length - currentDoneCount} nhiệm vụ)`}
                   </span>
                 </div>

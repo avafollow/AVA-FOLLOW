@@ -20,7 +20,30 @@ import {
 } from 'lucide-react';
 import { useTikTokApp } from '../../context/TikTokAppContext';
 import { DailyTaskReportCard } from '../common/DailyTaskReportCard';
-import { ScreenId } from '../../types';
+import {
+  FLEXIBLE_LIVESTREAM_TIERS,
+  REFERRAL_BONUS_COINS,
+  ScreenId
+} from '../../types';
+import { TEN_TIERS_LIST, getRankTierConfig } from '../../data/weeklyMissions';
+import { AFFILIATE_TIER_LEVELS } from '../../data/mockData';
+import { calculateLivestreamPayoutBreakdown } from '../../utils/livestreamPricing';
+
+// Số giờ chuẩn mỗi ngày để hoàn thành 100% chỉ tiêu từng cấp bậc (Cấp 1 -> Cấp 10)
+const RECOMMENDED_HOURS_BY_TIER: Record<number, number> = {
+  1: 1,
+  2: 1,
+  3: 2,
+  4: 2,
+  5: 3,
+  6: 3,
+  7: 4,
+  8: 4,
+  9: 5,
+  10: 6
+};
+
+const POPULAR_EASY_TIERS = [6, 7, 8];
 
 export const AnalyticsScreen: React.FC<{
   darkMode: boolean;
@@ -29,11 +52,75 @@ export const AnalyticsScreen: React.FC<{
   const { analytics, checkInDaily, user, openWithdraw, openLuckyWheel, getUserLiveQuota, isDailyChainCompleted } = useTikTokApp();
 
   const quota = getUserLiveQuota();
-  const [workingHours, setWorkingHours] = useState<number>(2);
+  const userRankTier = getRankTierConfig(user?.rankLevel || 'Cấp 1 - Tập Sự');
+  // Mặc định hiển thị Cấp 6 (Dễ đạt nhất) nếu user đang ở Cấp 1 để dễ hình dung lộ trình thu nhập thực tế, hoặc giữ cấp hiện tại nếu >= 2
+  const initialSimTier = userRankTier.tierNumber >= 2 ? userRankTier.tierNumber : 6;
+  const [selectedSimTierNum, setSelectedSimTierNum] = useState<number>(initialSimTier);
+  const [workingHours, setWorkingHours] = useState<number>(RECOMMENDED_HOURS_BY_TIER[initialSimTier] || 3);
+  const [dailyRefInvites, setDailyRefInvites] = useState<number>(1); // Số bạn mới kết nối & làm 1 NV / ngày (20.000 Xu/người)
+  const [monthlyAffOrders, setMonthlyAffOrders] = useState<number>(3); // Số đơn khách mua gói / tháng qua link Affiliate
+  const [affTierIndex, setAffTierIndex] = useState<number>(0); // 20% (Bạc), 25% (Vàng), 30% (Bạch Kim), 35% (Kim Cương)
+  const [selectedLiveCalcId, setSelectedLiveCalcId] = useState<string>('custom_10m');
 
-  // Bảng tính dựa trên đơn giá thực tế: 1 giờ ~ 40 tác vụ (xem 200 Xu, follow 200 Xu, tim 100 Xu, live 300 Xu/phút) ≈ 8.000 Xu/giờ
-  const estimatedDailyEarnings = workingHours * 8000;
-  const estimatedMonthlyEarnings = estimatedDailyEarnings * 30;
+  const activeSimTier = TEN_TIERS_LIST.find(t => t.tierNumber === selectedSimTierNum) || TEN_TIERS_LIST[5];
+  const recommendedHoursForSim = RECOMMENDED_HOURS_BY_TIER[activeSimTier.tierNumber] || 3;
+  const completionRatio = Math.min(1, Math.max(0.15, workingHours / recommendedHoursForSim));
+
+  const handleSelectSimTier = (tierNum: number) => {
+    setSelectedSimTierNum(tierNum);
+    setWorkingHours(RECOMMENDED_HOURS_BY_TIER[tierNum] || 3);
+  };
+
+  // 1. Thu nhập từ Nhiệm vụ & Xem Live hàng ngày (đã tính theo cấp bậc 10.000đ -> 300.000đ/ngày)
+  const taskDailyVND = Math.round(activeSimTier.dailyEstimatedEarningsXu * completionRatio);
+  const taskMonthlyVND = taskDailyVND * 30;
+
+  // 2. Hoa hồng Tiếp thị Liên kết bán gói dịch vụ (20% - 35% VNĐ tiền mặt rút ATM)
+  const activeAffTier = AFFILIATE_TIER_LEVELS[affTierIndex] || AFFILIATE_TIER_LEVELS[0];
+  const AVG_PACKAGE_VALUE_VND = 500000;
+  const affCommissionRate = (activeAffTier?.ratePercent || 20) / 100;
+  const affMonthlyCashVND = Math.round(monthlyAffOrders * AVG_PACKAGE_VALUE_VND * affCommissionRate);
+  const affDailyCashVND = Math.round(affMonthlyCashVND / 30);
+
+  // 3. Thưởng chia sẻ Link Ref mời người mới kết nối MXH & làm 1 NV (+20.000 Xu/người -> Quỹ Xu mua gói)
+  const refDailyBonusXu = dailyRefInvites * REFERRAL_BONUS_COINS;
+  const refMonthlyBonusXu = refDailyBonusXu * 30;
+
+  // Tổng hợp tiền mặt rút ATM & tổng giá trị toàn hệ sinh thái
+  const totalCashDailyVND = taskDailyVND + affDailyCashVND;
+  const totalCashMonthlyVND = taskMonthlyVND + affMonthlyCashVND;
+  const totalEcosystemDaily = totalCashDailyVND + refDailyBonusXu;
+  const totalEcosystemMonthly = totalCashMonthlyVND + refMonthlyBonusXu;
+
+  // Các kịch bản Live chuẩn 40% Người Xem / 60% Sàn
+  const LIVE_CALC_SCENARIOS = [
+    ...FLEXIBLE_LIVESTREAM_TIERS.filter(t => t.minutes >= 1).map(t => ({
+      id: `custom_${t.minutes}m`,
+      title: `Chiến Dịch ${t.label}`,
+      subtitle: `${t.buyerPricePerEye.toLocaleString()}đ/mắt (Chiến dịch lẻ)`,
+      buyerPricePerEye: t.buyerPricePerEye,
+      minutes: t.minutes
+    })),
+    {
+      id: 'pkg_10m_1000',
+      title: 'Gói 1.000 Mắt 10P',
+      subtitle: '1.000.000đ / 1.000 mắt (1.000đ/mắt)',
+      buyerPricePerEye: 1000,
+      minutes: 10
+    },
+    {
+      id: 'pkg_3m_350',
+      title: 'Gói 1.000 Mắt 3P',
+      subtitle: '350.000đ / 1.000 mắt (350đ/mắt)',
+      buyerPricePerEye: 350,
+      minutes: 3
+    }
+  ];
+  const selectedLiveScenario = LIVE_CALC_SCENARIOS.find(s => s.id === selectedLiveCalcId) || LIVE_CALC_SCENARIOS[2];
+  const liveSplitBreakdown = calculateLivestreamPayoutBreakdown(
+    selectedLiveScenario.buyerPricePerEye,
+    selectedLiveScenario.minutes
+  );
 
   const streakRewards = [
     { day: 1, coins: 500, label: 'Ngày 1' },
@@ -244,22 +331,107 @@ export const AnalyticsScreen: React.FC<{
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left: Real Working Earnings Calculator */}
-        <div className="lg:col-span-6 p-6 rounded-3xl bg-[#0D111E] border border-white/10 space-y-4 shadow-xl">
-          <div className="flex items-center gap-2">
-            <Zap className="h-5 w-5 text-neonGold" />
-            <h3 className="text-sm font-bold text-white uppercase font-mono tracking-wider">
-              Bảng Tính Thu Nhập Theo Thời Gian Làm Việc Thực Tế
-            </h3>
+        {/* Left: Real Working Earnings Calculator (Nhiệm vụ + Live + Affiliate + Cấp bậc) */}
+        <div className="lg:col-span-6 p-5 sm:p-6 rounded-3xl bg-[#0D111E] border border-emerald-500/30 space-y-4 shadow-xl">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-2">
+                <Zap className="h-5 w-5 text-neonGold shrink-0" />
+                <h3 className="text-sm font-black text-white uppercase font-mono tracking-wider">
+                  Bảng Tính Thu Nhập Thực Tế (Nhiệm Vụ + Tiếp Thị Liên Kết)
+                </h3>
+              </div>
+              <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
+                Chọn cấp bậc mục tiêu, thời gian làm mỗi ngày và sản lượng chia sẻ link Ref để tính chính xác thu nhập tiền mặt rút ATM + quỹ Xu phát triển kênh.
+              </p>
+            </div>
           </div>
-          <p className="text-xs text-slate-400 leading-relaxed">
-            Kéo thanh trượt thời gian làm nhiệm vụ mỗi ngày để xem thu nhập chính thức rút về tài khoản ngân hàng.
-          </p>
 
-          <div className="p-4 rounded-2xl bg-black/40 border border-white/5 space-y-3">
+          {/* 1. Chọn Cấp Bậc (Nhấn mạnh Cấp 6, 7, 8 dễ đạt nhất) */}
+          <div className="p-3.5 rounded-2xl bg-black/45 border border-white/10 space-y-2.5">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-[11px] font-mono text-slate-300 font-bold">
+                1. Chọn Cấp Bậc Mục Tiêu ({activeSimTier.badge} {activeSimTier.shortTitle.split('(')[0].trim()}):
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-mono font-bold text-emerald-300">
+                Chỉ tiêu: {activeSimTier.dailyActionQuota.toLocaleString()} lượt = {activeSimTier.dailyEstimatedEarningsXu.toLocaleString()}đ/ngày
+              </span>
+            </div>
+
+            <div className="grid grid-cols-5 gap-1.5">
+              {TEN_TIERS_LIST.map((t) => {
+                const isSelected = t.tierNumber === activeSimTier.tierNumber;
+                const isPopular = POPULAR_EASY_TIERS.includes(t.tierNumber);
+                return (
+                  <button
+                    key={t.tierNumber}
+                    type="button"
+                    onClick={() => handleSelectSimTier(t.tierNumber)}
+                    className={`relative px-1.5 py-2 rounded-xl border text-center transition-all cursor-pointer font-mono ${
+                      isSelected
+                        ? 'bg-gradient-to-br from-emerald-500/30 to-cyan-500/20 border-emerald-400 text-white shadow-md shadow-emerald-500/20'
+                        : isPopular
+                          ? 'bg-amber-500/10 border-amber-500/35 text-amber-200 hover:bg-amber-500/20'
+                          : 'bg-white/5 border-white/10 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {isPopular && (
+                      <span className="absolute -top-1.5 right-1 px-1 rounded bg-amber-500 text-black text-[7px] font-black uppercase">
+                        Dễ đạt
+                      </span>
+                    )}
+                    <div className="text-[10px] font-black">Cấp {t.tierNumber}</div>
+                    <div className="text-[9px] text-neonGold font-bold">
+                      {Math.round(t.dailyEstimatedEarningsXu / 1000)}K/ng
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Ví dụ trực quan 3 cấp dễ đạt nhất: Cấp 6, 7, 8 */}
+            <div className="grid grid-cols-3 gap-1.5 pt-1 text-[10px] font-mono">
+              {[6, 7, 8].map((tierNum) => {
+                const tierInfo = TEN_TIERS_LIST.find(x => x.tierNumber === tierNum)!;
+                const sampleDailyWithAff = tierInfo.dailyEstimatedEarningsXu + affDailyCashVND;
+                const isPicked = activeSimTier.tierNumber === tierNum;
+                return (
+                  <button
+                    key={tierNum}
+                    type="button"
+                    onClick={() => handleSelectSimTier(tierNum)}
+                    className={`p-2 rounded-xl border text-left transition-all cursor-pointer ${
+                      isPicked
+                        ? 'bg-emerald-950/50 border-emerald-400/70 ring-1 ring-emerald-400/30'
+                        : 'bg-black/40 border-white/10 hover:border-amber-400/50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-black text-amber-300">Cấp {tierNum} ⭐</span>
+                      <span className="text-[8px] text-emerald-400 font-bold">Dễ đạt</span>
+                    </div>
+                    <div className="text-white font-black mt-0.5">
+                      ~{sampleDailyWithAff.toLocaleString()}đ/ngày
+                    </div>
+                    <div className="text-[8px] text-slate-400 truncate">
+                      NV {Math.round(tierInfo.dailyEstimatedEarningsXu / 1000)}K + Aff {Math.round(affDailyCashVND / 1000)}K
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 2. Thanh trượt Thời gian làm việc mỗi ngày */}
+          <div className="p-3.5 rounded-2xl bg-black/45 border border-white/10 space-y-2.5">
             <div className="flex items-center justify-between text-xs font-mono">
-              <span className="text-slate-400">Thời gian làm mỗi ngày:</span>
-              <span className="text-base font-black text-white">{workingHours} Tiếng / ngày</span>
+              <span className="text-slate-300 font-bold">2. Thời gian làm nhiệm vụ & xem Live:</span>
+              <span className="text-sm font-black text-white">
+                {workingHours} Tiếng / ngày{' '}
+                <span className="text-[10px] font-normal text-emerald-400">
+                  ({Math.round(completionRatio * 100)}% chỉ tiêu Cấp {activeSimTier.tierNumber})
+                </span>
+              </span>
             </div>
 
             <input
@@ -268,7 +440,7 @@ export const AnalyticsScreen: React.FC<{
               max="6"
               step="1"
               value={workingHours}
-              onChange={(e) => setWorkingHours(parseInt(e.target.value))}
+              onChange={(e) => setWorkingHours(parseInt(e.target.value, 10))}
               className="w-full accent-rose-500 cursor-pointer"
             />
             <div className="flex justify-between text-[10px] font-mono text-slate-500">
@@ -281,18 +453,106 @@ export const AnalyticsScreen: React.FC<{
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 pt-1">
-            <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-center">
-              <div className="text-[10px] text-slate-400 font-mono">Thu nhập thực nhận mỗi ngày</div>
-              <div className="text-lg font-black text-emerald-400 font-mono mt-0.5">
-                {estimatedDailyEarnings.toLocaleString()}đ
+          {/* 3. Cộng thêm Tiếp thị liên kết & Chia sẻ Link Ref */}
+          <div className="p-3.5 rounded-2xl bg-gradient-to-br from-purple-950/30 to-black/50 border border-purple-500/30 space-y-3">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <span className="text-[11px] font-mono font-bold text-purple-200">
+                3. Thu nhập Tiếp Thị Liên Kết & Chia Sẻ Link Ref:
+              </span>
+              <div className="flex items-center gap-1">
+                {AFFILIATE_TIER_LEVELS.map((lvl, idx) => (
+                  <button
+                    key={lvl.tierId}
+                    type="button"
+                    onClick={() => setAffTierIndex(idx)}
+                    className={`px-2 py-0.5 rounded-lg text-[9px] font-mono font-bold border transition-all cursor-pointer ${
+                      affTierIndex === idx
+                        ? 'bg-purple-500 text-white border-purple-300'
+                        : 'bg-black/40 text-slate-400 border-white/10 hover:text-white'
+                    }`}
+                  >
+                    {lvl.ratePercent}%
+                  </button>
+                ))}
               </div>
             </div>
-            <div className="p-3.5 rounded-2xl bg-purple-500/10 border border-purple-500/30 text-center">
-              <div className="text-[10px] text-slate-400 font-mono">Thu nhập thực nhận mỗi tháng</div>
-              <div className="text-lg font-black text-purple-300 font-mono mt-0.5">
-                {estimatedMonthlyEarnings.toLocaleString()}đ
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[10px] font-mono">
+                  <span className="text-slate-300">Đơn bán gói / tháng (từ Link Ref):</span>
+                  <span className="text-purple-300 font-black">{monthlyAffOrders} đơn × 500K</span>
+                </div>
+                <input
+                  type="range"
+                  min="0"
+                  max="20"
+                  step="1"
+                  value={monthlyAffOrders}
+                  onChange={(e) => setMonthlyAffOrders(parseInt(e.target.value, 10))}
+                  className="w-full accent-purple-500 cursor-pointer"
+                />
+                <div className="text-[9px] font-mono text-emerald-400">
+                  Hoa hồng {activeAffTier.ratePercent}% rút ATM: +{affMonthlyCashVND.toLocaleString()}đ/tháng
+                </div>
               </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[10px] font-mono">
+                  <span className="text-slate-300">Bạn F1 kích hoạt / ngày (+20K Xu):</span>
+                  <span className="text-amber-300 font-black">{dailyRefInvites} người/ngày</span>
+                </div>
+                <input
+                  type="range"
+                  min="0"
+                  max="5"
+                  step="1"
+                  value={dailyRefInvites}
+                  onChange={(e) => setDailyRefInvites(parseInt(e.target.value, 10))}
+                  className="w-full accent-amber-500 cursor-pointer"
+                />
+                <div className="text-[9px] font-mono text-amber-300">
+                  Quỹ Xu mua gói: +{refDailyBonusXu.toLocaleString()} Xu/ngày
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 4. Kết quả Tổng Hợp Thu Nhập Thực Nhận */}
+          <div className="space-y-2.5 pt-1">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/40 text-center">
+                <div className="text-[10px] text-slate-300 font-mono font-bold">
+                  Tiền Mặt Rút ATM / Ngày
+                </div>
+                <div className="text-xl font-black text-emerald-400 font-mono mt-0.5">
+                  {totalCashDailyVND.toLocaleString()}đ
+                </div>
+                <div className="text-[9px] text-slate-400 font-mono mt-0.5">
+                  NV: {taskDailyVND.toLocaleString()}đ + Aff: {affDailyCashVND.toLocaleString()}đ
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-purple-500/15 border border-purple-500/40 text-center">
+                <div className="text-[10px] text-slate-300 font-mono font-bold">
+                  Tiền Mặt Rút ATM / Tháng
+                </div>
+                <div className="text-xl font-black text-purple-300 font-mono mt-0.5">
+                  {totalCashMonthlyVND.toLocaleString()}đ
+                </div>
+                <div className="text-[9px] text-slate-400 font-mono mt-0.5">
+                  NV: {taskMonthlyVND.toLocaleString()}đ + Aff: {affMonthlyCashVND.toLocaleString()}đ
+                </div>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[10px] font-mono">
+              <span className="text-amber-200">
+                🎁 Cộng thêm Thưởng Mời F1 ({dailyRefInvites} người/ngày × 20K Xu mua gói):
+              </span>
+              <span className="font-black text-neonGold">
+                Tổng giá trị: {totalEcosystemDaily.toLocaleString()}đ/ngày (~{totalEcosystemMonthly.toLocaleString()}đ/tháng)
+              </span>
             </div>
           </div>
         </div>
@@ -381,8 +641,8 @@ export const AnalyticsScreen: React.FC<{
 
           <div className="px-4 py-2 rounded-2xl bg-purple-500/15 border border-purple-500/30 font-mono text-xs flex items-center gap-2 shrink-0">
             <Award className="h-4 w-4 text-neonGold" />
-            <span className="text-white font-bold">Cấp Bậc: Rank {quota.rank}</span>
-            <span className="text-neonGold font-black">(x{quota.multiplier} Xu)</span>
+            <span className="text-white font-bold">{userRankTier.badge} {userRankTier.shortTitle}</span>
+            <span className="text-emerald-400 font-black">• Chuẩn 40% / 60%</span>
           </div>
         </div>
 
@@ -409,7 +669,7 @@ export const AnalyticsScreen: React.FC<{
             <div className="text-xl font-black text-neonGold font-mono">
               +{(analytics.todayLiveCoinsEarned || 0).toLocaleString()} Xu
             </div>
-            <p className="text-[9px] text-slate-500 font-mono">Bao gồm thưởng mốc & anti-bot</p>
+            <p className="text-[9px] text-slate-500 font-mono">Chia đều 40% từ quỹ phiên Live thực tế</p>
           </div>
 
           <div className="p-4 rounded-2xl bg-black/40 border border-white/5 space-y-1">
@@ -489,43 +749,169 @@ export const AnalyticsScreen: React.FC<{
           </div>
         </div>
 
-        {/* Tier Comparison Matrix */}
-        <div className="p-4 rounded-2xl bg-black/40 border border-white/5 space-y-3">
-          <div className="flex items-center gap-2">
-            <Award className="h-4 w-4 text-neonGold" />
-            <h4 className="text-xs font-bold text-white uppercase font-mono">
-              Bảng Hạn Mức Xem Live & Hệ Số Thưởng Theo Cấp Bậc Tài Khoản
-            </h4>
+        {/* BẢNG CÔNG THỨC ĂN CHIA XEM LIVESTREAM CHUẨN 40% NGƯỜI XEM / 60% SÀN */}
+        <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-emerald-950/30 via-black/60 to-purple-950/30 border border-emerald-500/35 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4 text-emerald-400" />
+                <h4 className="text-xs sm:text-sm font-black text-white uppercase font-mono">
+                  Công Thức Ăn Chia Xem Livestream Minh Bạch (40% Người Xem • 60% Sàn)
+                </h4>
+              </div>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                Số Xu nhận mỗi phút xem Live được chia đều từ đúng <strong className="text-emerald-400">40% giá bên mua trả</strong>. Phần <strong className="text-purple-300">60% còn lại</strong> phân bổ cho Affiliate (20%), Bảo hành mắt (20%) & Sàn (20%) — đảm bảo người xem không bị thiệt, sàn không bao giờ mất tiền.
+              </p>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs font-mono">
-            <div className={`p-3 rounded-xl border ${quota.rank === 'Đồng' ? 'bg-amber-500/10 border-amber-500/40 text-amber-300' : 'bg-white/5 border-white/5 text-slate-400'}`}>
-              <div className="font-black text-sm text-white">Rank Đồng</div>
-              <div className="text-[11px] mt-1">• Hạn mức: 5 Live / ngày</div>
-              <div className="text-[11px]">• Hệ số thưởng: x1.0 (300 Xu/p)</div>
-              <div className="text-[10px] text-slate-500 mt-1">Mở mốc 3 - 5 phút</div>
+          {/* Bộ chọn gói / thời lượng xem live */}
+          <div className="flex flex-wrap gap-1.5">
+            {LIVE_CALC_SCENARIOS.map((sc) => {
+              const isSelected = sc.id === selectedLiveScenario.id;
+              return (
+                <button
+                  key={sc.id}
+                  type="button"
+                  onClick={() => setSelectedLiveCalcId(sc.id)}
+                  className={`px-3 py-1.5 rounded-xl text-[10px] font-mono font-bold border transition-all cursor-pointer ${
+                    isSelected
+                      ? 'bg-emerald-500/25 border-emerald-400 text-white shadow-sm'
+                      : 'bg-black/40 border-white/10 text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {sc.title} ({sc.buyerPricePerEye.toLocaleString()}đ)
+                </button>
+              );
+            })}
+          </div>
+
+          {/* 4 Thẻ tóm tắt công thức 100% = 40% + 60% */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs font-mono">
+            <div className="p-3 rounded-xl bg-black/50 border border-white/10">
+              <div className="text-[10px] text-slate-400">Bên Mua Trả / 1 Mắt (100%)</div>
+              <div className="text-base font-black text-white mt-0.5">
+                {liveSplitBreakdown.buyerPricePerEye.toLocaleString()}đ
+              </div>
+              <div className="text-[9px] text-slate-500 mt-0.5">{selectedLiveScenario.subtitle}</div>
             </div>
 
-            <div className={`p-3 rounded-xl border ${quota.rank === 'Bạc' ? 'bg-amber-500/10 border-amber-500/40 text-amber-300' : 'bg-white/5 border-white/5 text-slate-400'}`}>
-              <div className="font-black text-sm text-white">Rank Bạc</div>
-              <div className="text-[11px] mt-1">• Hạn mức: 12 Live / ngày</div>
-              <div className="text-[11px] text-neonGold">• Hệ số thưởng: x1.15 (+15%)</div>
-              <div className="text-[10px] text-slate-500 mt-1">Mở mốc 10 phút</div>
+            <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40">
+              <div className="text-[10px] text-emerald-300 font-bold">Người Xem Hưởng (40%)</div>
+              <div className="text-base font-black text-neonGold mt-0.5">
+                +{liveSplitBreakdown.workerTotalRewardPerEye.toLocaleString()} Xu
+              </div>
+              <div className="text-[9px] text-emerald-400 mt-0.5">
+                Chia đều {liveSplitBreakdown.rewardPerMinute.toLocaleString()} Xu/phút ({liveSplitBreakdown.totalSteps} phút)
+              </div>
             </div>
 
-            <div className={`p-3 rounded-xl border ${quota.rank === 'Vàng' ? 'bg-amber-500/10 border-amber-500/40 text-amber-300' : 'bg-white/5 border-white/5 text-slate-400'}`}>
-              <div className="font-black text-sm text-white">Rank Vàng</div>
-              <div className="text-[11px] mt-1">• Hạn mức: 25 Live / ngày</div>
-              <div className="text-[11px] text-neonGold">• Hệ số thưởng: x1.30 (+30%)</div>
-              <div className="text-[10px] text-slate-500 mt-1">Mở mốc 15 phút Mega Live</div>
+            <div className="p-3 rounded-xl bg-purple-500/15 border border-purple-500/35">
+              <div className="text-[10px] text-purple-300 font-bold">Phần Sàn & Bảo Hành (60%)</div>
+              <div className="text-base font-black text-purple-200 mt-0.5">
+                {liveSplitBreakdown.platformTotalRetained.toLocaleString()}đ
+              </div>
+              <div className="text-[9px] text-slate-400 mt-0.5">
+                20% Aff ({liveSplitBreakdown.affiliateShare.toLocaleString()}) + 20% BH + 20% Sàn
+              </div>
             </div>
 
-            <div className={`p-3 rounded-xl border ${quota.rank === 'Kim Cương' ? 'bg-purple-500/20 border-purple-500 text-purple-300 shadow-md' : 'bg-white/5 border-white/5 text-slate-400'}`}>
-              <div className="font-black text-sm text-white">Rank Kim Cương 💎</div>
-              <div className="text-[11px] mt-1">• Hạn mức: Không giới hạn</div>
-              <div className="text-[11px] text-neonGold">• Hệ số thưởng: x1.50 (+50%)</div>
-              <div className="text-[10px] text-emerald-400 mt-1">Ưu tiên phòng Live VIP 100M</div>
+            <div className="p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/30">
+              <div className="text-[10px] text-cyan-300 font-bold">Kiểm Toán Cân Bằng Quỹ</div>
+              <div className="text-sm font-black text-cyan-200 mt-0.5">
+                {liveSplitBreakdown.workerTotalRewardPerEye.toLocaleString()} + {liveSplitBreakdown.platformTotalRetained.toLocaleString()} = {liveSplitBreakdown.buyerPricePerEye.toLocaleString()}đ
+              </div>
+              <div className="text-[9px] text-emerald-400 mt-0.5">✓ Khớp 100% — Không bù lỗ</div>
             </div>
+          </div>
+
+          {/* Bảng chia từng phút cụ thể: 1 phút, 2 phút, 3 phút ... N phút */}
+          <div className="space-y-1.5">
+            <div className="text-[10px] font-mono text-slate-300 font-bold">
+              Chi tiết Xu tích lũy từng phút khi xem {selectedLiveScenario.title} (chia đều đúng 40%):
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[10px] font-mono">
+              {(() => {
+                const steps = liveSplitBreakdown.stepBreakdown;
+                const picks = steps.length <= 5
+                  ? steps
+                  : [
+                      steps[0],
+                      steps[1],
+                      steps[2],
+                      steps[Math.floor((steps.length - 1) / 2)],
+                      steps[steps.length - 1]
+                    ].filter((v, i, arr) => v && arr.findIndex(x => x.minute === v.minute) === i);
+                return picks.map((s) => (
+                  <div
+                    key={s.minute}
+                    className={`p-2.5 rounded-xl border text-center ${
+                      s.minute === liveSplitBreakdown.totalSteps
+                        ? 'bg-emerald-500/15 border-emerald-400/50 text-white'
+                        : 'bg-black/45 border-white/10 text-slate-300'
+                    }`}
+                  >
+                    <div className="text-slate-400">Xem {s.label}</div>
+                    <div className="text-xs font-black text-neonGold mt-0.5">
+                      +{s.cumulativeCoins.toLocaleString()} Xu
+                    </div>
+                    <div className="text-[9px] text-purple-300 mt-0.5">
+                      Sàn giữ: {s.platformCumulativeCoins.toLocaleString()}đ
+                    </div>
+                  </div>
+                ));
+              })()}
+            </div>
+          </div>
+        </div>
+
+        {/* Tier Comparison Matrix: 10 Cấp Bậc Chuẩn Hệ Thống */}
+        <div className="p-4 rounded-2xl bg-black/40 border border-white/5 space-y-3">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2">
+              <Award className="h-4 w-4 text-neonGold" />
+              <h4 className="text-xs font-bold text-white uppercase font-mono">
+                Lộ Trình Thu Nhập 10 Cấp Bậc (10.000đ ➔ 300.000đ / Ngày)
+              </h4>
+            </div>
+            <span className="text-[10px] font-mono text-amber-300">
+              ⭐ Cấp 6, 7, 8 là mốc dễ đạt nhất với thu nhập 100K – 185K/ngày (+ Affiliate)
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs font-mono">
+            {TEN_TIERS_LIST.map((tier) => {
+              const isCurrent = tier.tierNumber === userRankTier.tierNumber;
+              const isEasyHighlight = POPULAR_EASY_TIERS.includes(tier.tierNumber);
+              return (
+                <div
+                  key={tier.tierNumber}
+                  className={`p-2.5 rounded-xl border transition-all ${
+                    isCurrent
+                      ? 'bg-emerald-500/15 border-emerald-400 text-white shadow-md'
+                      : isEasyHighlight
+                        ? 'bg-amber-500/10 border-amber-500/40 text-amber-200'
+                        : 'bg-white/5 border-white/10 text-slate-300'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="font-black text-[11px] text-white">{tier.badge}</span>
+                    {isCurrent ? (
+                      <span className="text-[8px] px-1 rounded bg-emerald-500 text-black font-black">Hiện tại</span>
+                    ) : isEasyHighlight ? (
+                      <span className="text-[8px] px-1 rounded bg-amber-400 text-black font-black">Dễ đạt</span>
+                    ) : null}
+                  </div>
+                  <div className="text-[10px] text-slate-400 truncate mt-0.5">{tier.shortTitle}</div>
+                  <div className="text-xs font-black text-neonGold mt-1">
+                    {tier.dailyEstimatedEarningsXu.toLocaleString()}đ/ngày
+                  </div>
+                  <div className="text-[9px] text-slate-400 mt-0.5">
+                    {tier.dailyActionQuota.toLocaleString()} lượt/ngày • +{tier.wheelSpinsBonus} quay
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>

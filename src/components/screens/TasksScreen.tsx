@@ -49,6 +49,7 @@ import { parseMediaUrl, getTikTokAvatar, getPlatformAvatar } from "../../data/vi
 import { SmartMediaThumbnail } from "../common/SmartMediaThumbnail";
 import { validateRealAccountName, verifyPlatformAccountForTask } from "../../services/platformProfileSyncService";
 import { allocateTasksFairlyForMember } from "../../data/weeklyMissions";
+import { resolveLivestreamTaskBreakdown } from "../../utils/livestreamPricing";
 
 export const TasksScreen: React.FC<{ 
   darkMode: boolean; 
@@ -2123,9 +2124,8 @@ export const TasksScreen: React.FC<{
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
                 {displayLiveTasks.map((live) => {
-                  const baseEarnings = Math.round((live.rewardPerMinute || 300) * live.targetMinutes * quota.multiplier);
-                  const milestoneBonus = Math.round((live.milestoneBonusCoins || 500) * quota.multiplier);
-                  const totalEstReward = baseEarnings + milestoneBonus;
+                  const livePricing = resolveLivestreamTaskBreakdown(live);
+                  const totalEstReward = Math.round(livePricing.workerTotalRewardPerEye * quota.multiplier);
                   const livePlat = live.platform || 'tiktok';
                   const performerAcc = livePlat === 'youtube'
                     ? (user.youtubeConnected || 'Chưa nối kênh YouTube')

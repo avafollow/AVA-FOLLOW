@@ -32,6 +32,7 @@ import { BrandLogo } from '../common/BrandLogo';
 import { MarqueeNoticeDetailModal } from '../modals/MarqueeNoticeDetailModal';
 import { MarqueeTickerItem } from '../../types';
 import { getTikTokAvatar } from '../../data/videoSources';
+import { calculateLivestreamPayoutBreakdown } from '../../utils/livestreamPricing';
 
 interface HeaderProps {
   darkMode: boolean;
@@ -125,9 +126,10 @@ export const Header: React.FC<HeaderProps> = ({
           roomTitle: item.title,
           currentViewers: 1850,
           targetMinutes: 3,
-          rewardPerMinute: 400,
-          milestoneBonusCoins: 1200,
-          totalRewardCoins: 1200,
+          buyerPricePerEye: 1000,
+          rewardPerMinute: calculateLivestreamPayoutBreakdown(1000, 3).rewardPerMinute,
+          milestoneBonusCoins: 0,
+          totalRewardCoins: calculateLivestreamPayoutBreakdown(1000, 3).workerTotalRewardPerEye,
           targetUrl: item.targetUrl || 'https://www.tiktok.com/@creator/live',
           status: 'live',
           category: 'TikTok Live Stream',

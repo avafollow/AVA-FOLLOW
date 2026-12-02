@@ -65,6 +65,13 @@ import {
   buildMissionSubMilestones
 } from '../data/weeklyMissions';
 import { performAiModerationScan } from '../services/aiCampaignModeration';
+import {
+  calculateLivestreamPayoutBreakdown,
+  getLivestreamStepPayout,
+  getLivestreamCumulativePayout,
+  getPackageLivestreamMinutes,
+  resolveLivestreamTaskBreakdown
+} from '../utils/livestreamPricing';
 import { TaskHistoryItemDetail } from '../components/modals/TaskHistoryDetailModal';
 import { ActiveLivestreamBanner } from '../components/common/LivestreamBannerPopup';
 import { 
@@ -343,7 +350,7 @@ interface TikTokAppContextType {
 
   // Actions
   completeTask: (taskId: string, actions: TaskActionDetails) => { coinsEarned: number; vndEarned: number };
-  watchLivestreamMinute: (taskId: string) => void;
+  watchLivestreamMinute: (taskId: string, watchedMinuteNumber?: number) => number;
   completeLivestreamSession: (
     taskId: string, 
     minutesWatched: number, 
@@ -6836,16 +6843,12 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     else if (pkg.category === 'watch') campType = 'watch';
     else if (pkg.category === 'combo' || pkg.category === 'full_channel') campType = 'multi_target';
 
-    let targetMins = 3;
-    if (isLive) {
-      if (pkg.title.includes('1 Phút') || pkg.unit.includes('1 phút')) targetMins = 1;
-      else if (pkg.title.includes('10 Phút') || pkg.unit.includes('10 phút')) targetMins = 10;
-      else if (pkg.title.includes('30 Phút') || pkg.unit.includes('30 phút')) targetMins = 30;
-      else if (pkg.title.includes('60 Phút') || pkg.unit.includes('60 Phút') || pkg.unit.includes('60 phút')) targetMins = 60;
-    }
+    const targetMins = isLive ? getPackageLivestreamMinutes(pkg.title, pkg.unit) : 3;
+    const liveBuyerPricePerEye = isLive ? Math.round(pkg.priceNum / Math.max(1, pkg.targetQuantity)) : 0;
+    const liveBreakdown = isLive ? calculateLivestreamPayoutBreakdown(liveBuyerPricePerEye, targetMins) : null;
 
-    const workerReward = isLive
-      ? Math.max(400, Math.round((pkg.priceNum * 0.4) / Math.max(1, pkg.targetQuantity)))
+    const workerReward = liveBreakdown
+      ? liveBreakdown.workerTotalRewardPerEye
       : (pkg.category === 'engagement' || pkg.category === 'like') ? 100
       : pkg.category === 'comment' ? 200
       : pkg.category === 'share' ? 240
@@ -6900,8 +6903,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         completedSlots: 0,
         remainingSlots: pkg.targetQuantity,
         targetMinutes: targetMins,
-        rewardPerMinute: Math.max(100, Math.round(workerReward / targetMins)),
-        milestoneBonusCoins: Math.round(workerReward * 0.3),
+        buyerPricePerEye: liveBreakdown?.buyerPricePerEye,
+        rewardPerMinute: liveBreakdown ? liveBreakdown.rewardPerMinute : Math.round(workerReward / Math.max(1, targetMins)),
+        milestoneBonusCoins: 0,
         totalRewardCoins: workerReward,
         targetUrl: liveTargetUrl,
         status: 'live',
@@ -7843,27 +7847,36 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     };
   };
 
-  // Watch livestream per minute (Tính theo hệ số cấp bậc)
-  const watchLivestreamMinute = (taskId: string) => {
+  // Watch livestream per minute (Chia đều từ đúng 40% giá bên mua, không bao giờ vượt quỹ gói)
+  const watchLivestreamMinute = (taskId: string, watchedMinuteNumber?: number): number => {
     const live = livestreamTasks.find(l => l.id === taskId);
-    if (!live) return;
+    if (!live) return 0;
 
     const taskPlatform = live.platform || 'tiktok';
     const platCheck = verifyPlatformAccountForTask(taskPlatform, user);
     if (!platCheck.canExecute) {
       showToast(platCheck.reason || `⚠️ BẮT BUỘC KẾT NỐI ${taskPlatform.toUpperCase()}: Vui lòng liên kết tài khoản trước khi xem livestream nhận Xu!`);
       openConnect();
-      return;
+      return 0;
     }
 
     const userIdentifier = user.id || user.name || 'current_user';
     const lockout = isUserNextTasksLocked(user.tiktokConnected || userIdentifier);
     if (lockout.isLocked) {
-      return;
+      return 0;
     }
 
     const quota = getUserLiveQuota();
-    const baseReward = live.rewardPerMinute || 300;
+    const breakdown = resolveLivestreamTaskBreakdown(live);
+    const stepIndex = Math.max(1, Math.round(watchedMinuteNumber || 1));
+    const baseReward = getLivestreamStepPayout(
+      breakdown.workerTotalRewardPerEye,
+      breakdown.targetMinutes,
+      stepIndex
+    );
+    if (baseReward <= 0) {
+      return 0;
+    }
     const reward = Math.round(baseReward * quota.multiplier);
     const newCoins = user.avaliveCoins + reward;
     const now = new Date();
@@ -7872,7 +7885,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const newTx: TransactionRecord = {
       id: `tx_live_${Date.now()}`,
       type: 'earn',
-      title: `Thưởng xem Livestream ${live.channelHandle} (1 phút • x${quota.multiplier})`,
+      title: `Thưởng xem Livestream ${live.channelHandle} (Phút ${stepIndex}/${breakdown.totalSteps} • 40% quỹ gói)`,
       amount: `+${reward.toLocaleString()} Xu`,
       isPositive: true,
       date: exactTime,
@@ -7913,10 +7926,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     recordMissionProgress('live', 1);
 
-    showToast(`+${reward} Xu (1 phút xem Live) đã cộng vào Ví Xu Nhiệm Vụ!`);
+    showToast(`+${reward.toLocaleString()} Xu (Phút ${stepIndex}/${breakdown.totalSteps} xem Live • 40% quỹ gói) đã cộng vào Ví Xu!`);
+    return reward;
   };
 
-  // Hoàn thành phiên xem Live & Mở khóa nhiệm vụ tiếp theo (Progressive Task Unlock)
+  // Hoàn thành phiên xem Live & Chốt đúng tổng 40% quỹ gói (không cộng đè thêm để bảo vệ sàn & người mua)
   const completeLivestreamSession = (
     taskId: string,
     minutesWatched: number,
@@ -7940,29 +7954,37 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
 
     const quota = getUserLiveQuota();
-    const baseMilestone = live.milestoneBonusCoins || 500;
-    const milestoneBonus = Math.round(baseMilestone * quota.multiplier);
-    const captchaBonus = passedCaptcha ? 200 : 0;
-    const totalBonus = milestoneBonus + captchaBonus;
+    const breakdown = resolveLivestreamTaskBreakdown(live);
+    const completedSteps = Math.min(breakdown.totalSteps, Math.max(0, Math.round(minutesWatched || 0)));
+    const alreadyPaidFromMinutes = Math.round(
+      getLivestreamCumulativePayout(breakdown.workerTotalRewardPerEye, breakdown.targetMinutes, completedSteps) * quota.multiplier
+    );
+    const totalEntitled = completedSteps >= breakdown.totalSteps
+      ? Math.round(breakdown.workerTotalRewardPerEye * quota.multiplier)
+      : alreadyPaidFromMinutes;
+    const totalBonus = Math.max(0, totalEntitled - alreadyPaidFromMinutes);
+    const milestoneBonus = totalBonus;
 
     const newCoins = user.avaliveCoins + totalBonus;
     const now = new Date();
     const exactTime = `${now.toLocaleDateString('vi-VN')} ${now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
 
-    const newTx: TransactionRecord = {
-      id: `tx_live_comp_${Date.now()}`,
-      type: 'earn',
-      title: `Thưởng Mốc xem phòng Live ${live.channelHandle} (${minutesWatched}p • Thưởng Mốc + Anti-bot)`,
-      amount: `+${totalBonus.toLocaleString()} Xu`,
-      isPositive: true,
-      date: exactTime,
-      exactTime,
-      balanceAfter: newCoins,
-      missionType: 'livestream',
-      missionName: live.roomTitle || live.channelName,
-      method: 'Xem Livestream',
-      status: 'success'
-    };
+    const newTx: TransactionRecord | null = totalBonus > 0
+      ? {
+          id: `tx_live_comp_${Date.now()}`,
+          type: 'earn',
+          title: `Hoàn tất phiên Live ${live.channelHandle} (${minutesWatched}p • Phần bù tròn 40% quỹ gói)`,
+          amount: `+${totalBonus.toLocaleString()} Xu`,
+          isPositive: true,
+          date: exactTime,
+          exactTime,
+          balanceAfter: newCoins,
+          missionType: 'livestream',
+          missionName: live.roomTitle || live.channelName,
+          method: 'Xem Livestream',
+          status: 'success'
+        }
+      : null;
 
     const newHistoryItem: LiveWatchHistoryItem = {
       id: `lwh_${Date.now()}`,
@@ -7971,7 +7993,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       channelHandle: live.channelHandle,
       channelAvatar: live.channelAvatar,
       minutesWatched,
-      coinsEarned: totalBonus + Math.round((live.rewardPerMinute || 300) * minutesWatched * quota.multiplier),
+      coinsEarned: totalEntitled,
       timestamp: exactTime,
       verifiedHuman: passedCaptcha && tapsCount >= 20,
       tapsCount
@@ -8005,7 +8027,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         completedTasksCount: prev.completedTasksCount + 1,
         dailyTasksCompleted: prev.dailyTasksCompleted + 1,
         firstTaskCompleted: true,
-        transactions: [newTx, ...prev.transactions]
+        transactions: newTx ? [newTx, ...prev.transactions] : prev.transactions
       };
       try { localStorage.setItem('ava_user_profile', JSON.stringify(updated)); } catch {}
       syncUserProfileToSupabase(updated);
@@ -8038,7 +8060,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       liveWatchHistory: [newHistoryItem, ...(prev.liveWatchHistory || [])]
     }));
 
-    showToast(`🎉 Thưởng Mốc +${totalBonus.toLocaleString()} Xu! Xác thực người thật thành công.`);
+    showToast(`🎉 Hoàn tất phiên Live ${minutesWatched} phút! Tổng nhận: +${totalEntitled.toLocaleString()} Xu (chuẩn 40% quỹ gói).`);
     if (nextUnlockedTitle) {
       setTimeout(() => {
         showToast(`🔓 Đã mở khóa phòng Live mới: ${nextUnlockedTitle}!`);
@@ -8046,7 +8068,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
 
     return { 
-      coinsEarned: totalBonus, 
+      coinsEarned: totalEntitled, 
       milestoneBonus, 
       nextUnlockedTaskTitle: nextUnlockedTitle 
     };
@@ -8794,7 +8816,12 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       ? '@' + liveUrl.split('@')[1].split('/')[0].split('?')[0]
       : (user.tiktokConnected || user.handle);
 
-    // Inject into livestreamTasks list as top priority live mission
+    // Inject into livestreamTasks list as top priority live mission (chuẩn 40% từ giá gói)
+    const orderPriceNum = parseInt(String(order.price || '').replace(/\D/g, ''), 10) || 1000000;
+    const orderMins = getPackageLivestreamMinutes(order.packageTitle);
+    const orderBuyerPricePerEye = Math.round(orderPriceNum / Math.max(1, order.targetQuantity || 1));
+    const bcastBreakdown = calculateLivestreamPayoutBreakdown(orderBuyerPricePerEye, orderMins);
+
     const newLiveTask: LivestreamTaskItem = {
       id: `live_bcast_${orderId}`,
       channelName: user.name + ' (Kênh phát sóng)',
@@ -8802,10 +8829,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       channelAvatar: user.avatar,
       roomTitle: roomTitle || '🔥 PHIÊN LIVE CỘNG ĐỒNG: TIKTOK SHOP SIÊU GIẢM GIÁ',
       currentViewers: order.deliveredEyes || 340,
-      targetMinutes: 3,
-      rewardPerMinute: 400,
-      milestoneBonusCoins: 600,
-      totalRewardCoins: 1800,
+      targetMinutes: orderMins,
+      buyerPricePerEye: bcastBreakdown.buyerPricePerEye,
+      rewardPerMinute: bcastBreakdown.rewardPerMinute,
+      milestoneBonusCoins: 0,
+      totalRewardCoins: bcastBreakdown.workerTotalRewardPerEye,
       targetUrl: liveUrl,
       status: 'live',
       category: 'TikTok Shop Flash Sale',
@@ -8834,8 +8862,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       deliveredHearts: order.deliveredHearts || 0,
       targetComments: order.targetComments || 200,
       deliveredComments: order.deliveredComments || 0,
-      rewardPerWatcherCoins: 1200,
-      requiredMinutes: 3,
+      rewardPerWatcherCoins: bcastBreakdown.workerTotalRewardPerEye,
+      requiredMinutes: orderMins,
       startTime: 'Vừa phát sóng',
       isActive: true
     };
@@ -9093,24 +9121,21 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return 0;
     }
 
-    let reward = 200;
-    let actionLabel = 'Thả tim phòng Live';
-    if (action === 'eye') {
-      reward = TASK_ACTION_REWARDS.LIVE_EYE_SESSION; // 1200
-      actionLabel = 'Mắt xem Live đủ chuẩn';
-    } else if (action === 'heart') {
-      reward = TASK_ACTION_REWARDS.LIVE_HEART_TAP; // 200
+    // Mắt xem ('eye') đã được cộng Xu chuẩn 40% qua watchLivestreamMinute theo từng phút thực tế;
+    // ở đây chỉ cập nhật tiến độ deliveredEyes để tuyệt đối không trả trùng 2 lần!
+    let finalReward = 0;
+    let actionLabel = 'Ghi nhận mắt xem Live';
+    if (action === 'heart') {
+      finalReward = TASK_ACTION_REWARDS.LIVE_HEART_TAP;
       actionLabel = 'Thả tim tương tác';
     } else if (action === 'comment') {
-      reward = TASK_ACTION_REWARDS.LIVE_COMMENT; // 300
+      finalReward = TASK_ACTION_REWARDS.LIVE_COMMENT;
       actionLabel = 'Bình luận giỏ hàng';
     } else if (action === 'share') {
-      reward = TASK_ACTION_REWARDS.LIVE_SHARE; // 250
+      finalReward = TASK_ACTION_REWARDS.LIVE_SHARE;
       actionLabel = 'Chia sẻ phòng Live';
     }
 
-    const quota = getUserLiveQuota();
-    const finalReward = Math.round(reward * quota.multiplier);
     const newCoins = user.avaliveCoins + finalReward;
 
     // Increment Buyer's package delivery progress
@@ -9145,7 +9170,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       })
     }));
 
-    showToast(`✓ +${finalReward.toLocaleString()} Xu! Đã tính 1 lượt ${actionLabel}.`);
+    if (finalReward > 0) {
+      showToast(`✓ +${finalReward.toLocaleString()} Xu! Đã tính 1 lượt ${actionLabel}.`);
+    }
     return finalReward;
   };
 
@@ -11120,9 +11147,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         if (tgt.type === 'livestream') {
           const mins = tgt.livestreamMinutes || 3;
           const tier = FLEXIBLE_LIVESTREAM_TIERS.find(t => t.minutes === mins) || {
-            buyerPricePerEye: 1000,
-            workerRewardPerEye: 400
+            buyerPricePerEye: tgt.unitPriceXu || 1000,
+            workerRewardPerEye: Math.round((tgt.unitPriceXu || 1000) * 0.4)
           };
+          const liveBreakdown = calculateLivestreamPayoutBreakdown(tier.buyerPricePerEye, mins);
           const newLiveTask: LivestreamTaskItem = {
             id: `live_camp_${Date.now()}_${idx}`,
             channelName: resolvedDisplayName,
@@ -11131,9 +11159,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             roomTitle: `🔴 ${tgt.label.toUpperCase()}: ${resolvedDisplayName}`,
             currentViewers: 0,
             targetMinutes: mins,
-            rewardPerMinute: Math.round(tier.workerRewardPerEye / mins),
-            milestoneBonusCoins: tier.workerRewardPerEye,
-            totalRewardCoins: tier.workerRewardPerEye,
+            buyerPricePerEye: liveBreakdown.buyerPricePerEye,
+            rewardPerMinute: liveBreakdown.rewardPerMinute,
+            milestoneBonusCoins: 0,
+            totalRewardCoins: liveBreakdown.workerTotalRewardPerEye,
             targetUrl: campaignData.targetUrl,
             status: 'live',
             category: 'TikTok Shop Flash Sale',
@@ -11274,9 +11303,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (isLiveCampaign) {
         const mins = campaignData.livestreamMinutes || 3;
         const tier = FLEXIBLE_LIVESTREAM_TIERS.find(t => t.minutes === mins) || {
-          buyerPricePerEye: 1000,
+          buyerPricePerEye: Math.round(rawBudget / Math.max(1, campaignData.targetQuantity || 1)) || 1000,
           workerRewardPerEye: 400
         };
+        const liveBreakdown = calculateLivestreamPayoutBreakdown(tier.buyerPricePerEye, mins);
 
         const newLiveTask: LivestreamTaskItem = {
           id: `live_camp_${Date.now()}`,
@@ -11286,9 +11316,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           roomTitle: campaignData.title || `🔴 PHÒNG LIVE: ${resolvedDisplayName}`,
           currentViewers: 0,
           targetMinutes: mins,
-          rewardPerMinute: Math.round(tier.workerRewardPerEye / mins),
-          milestoneBonusCoins: tier.workerRewardPerEye,
-          totalRewardCoins: tier.workerRewardPerEye,
+          buyerPricePerEye: liveBreakdown.buyerPricePerEye,
+          rewardPerMinute: liveBreakdown.rewardPerMinute,
+          milestoneBonusCoins: 0,
+          totalRewardCoins: liveBreakdown.workerTotalRewardPerEye,
           targetUrl: campaignData.targetUrl,
           status: 'live',
           category: 'TikTok Shop Flash Sale',

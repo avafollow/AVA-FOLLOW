@@ -47,6 +47,7 @@ import {
 } from 'lucide-react';
 import { useTikTokApp } from '../../context/TikTokAppContext';
 import { ScreenId } from '../../types';
+import { calculateLivestreamPayoutBreakdown, getDefaultBuyerPriceForLiveMinutes } from '../../utils/livestreamPricing';
 import { KocRegistrationModal } from '../modals/KocRegistrationModal';
 import { BrandLogo } from '../common/BrandLogo';
 import { SmartMediaThumbnail } from '../common/SmartMediaThumbnail';
@@ -982,17 +983,21 @@ export const HomeScreen: React.FC<{
           );
 
           const allActiveLiveRooms = [
-            ...activeLiveCampaigns.map(c => ({
-              id: c.id,
-              channelName: c.channelName || c.channelHandle,
-              channelHandle: c.channelHandle,
-              channelAvatar: c.channelAvatar || getPlatformAvatar(c.platform || detectPlatform(c.targetUrl), c.channelHandle),
-              roomTitle: c.title,
-              targetUrl: c.targetUrl,
-              rewardPerMinute: 400,
-              currentViewers: 850,
-              status: 'live' as const
-            })),
+            ...activeLiveCampaigns.map(c => {
+              const mins = c.livestreamMinutes || 3;
+              const liveB = calculateLivestreamPayoutBreakdown(getDefaultBuyerPriceForLiveMinutes(mins), mins);
+              return {
+                id: c.id,
+                channelName: c.channelName || c.channelHandle,
+                channelHandle: c.channelHandle,
+                channelAvatar: c.channelAvatar || getPlatformAvatar(c.platform || detectPlatform(c.targetUrl), c.channelHandle),
+                roomTitle: c.title,
+                targetUrl: c.targetUrl,
+                rewardPerMinute: liveB.rewardPerMinute,
+                currentViewers: 850,
+                status: 'live' as const
+              };
+            }),
             ...uncompletedLiveTasks
           ];
 

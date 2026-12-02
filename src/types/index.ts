@@ -680,10 +680,11 @@ export interface LivestreamTaskItem {
   roomTitle: string;
   platform?: 'tiktok' | 'youtube' | 'facebook';
   currentViewers: number;
-  targetMinutes: number;         // 3, 5, 10, 15 phút
-  rewardPerMinute: number;       // Xu/phút
-  milestoneBonusCoins: number;   // Thưởng hoàn thành mốc (vd: 300, 500, 1500 Xu)
-  totalRewardCoins: number;      // Tổng Xu nhận được
+  targetMinutes: number;         // Thời lượng cam kết giữ mắt (0.5, 1, 3, 10, 30, 60 phút)
+  buyerPricePerEye?: number;     // Đơn giá 100% bên mua trả cho 1 mắt xem (Xu)
+  rewardPerMinute: number;       // Xu/phút (chia đều từ đúng 40% ngân sách bên mua)
+  milestoneBonusCoins: number;   // 0 Xu (không trả chồng lên quỹ 40% đã chia theo phút)
+  totalRewardCoins: number;      // Tổng Xu nhận được khi xem đủ 100% số phút (= đúng 40% giá mua/mắt)
   targetUrl: string;
   status: 'live' | 'ended';
   totalSlots?: number;

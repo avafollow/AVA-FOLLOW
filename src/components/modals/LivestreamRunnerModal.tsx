@@ -35,6 +35,10 @@ import {
 } from 'lucide-react';
 import { useTikTokApp } from '../../context/TikTokAppContext';
 import { TASK_ACTION_REWARDS, LivestreamTaskItem } from '../../types';
+import {
+  getLivestreamCumulativePayout,
+  resolveLivestreamTaskBreakdown
+} from '../../utils/livestreamPricing';
 import { LIVE_MILESTONE_REWARDS } from '../../data/livePolicyData';
 import { parseMediaUrl, getTikTokAvatar, getPlatformAvatar } from '../../data/videoSources';
 import {
@@ -171,23 +175,30 @@ export const LivestreamRunnerModal: React.FC = () => {
   const [chatMessages, setChatMessages] = useState<string[]>([]);
   const [inputMsg, setInputMsg] = useState<string>('');
 
-  const targetMinutes = activeLiveTask?.targetMinutes || 3;
-  const isTargetReached = totalMinutesWatched >= targetMinutes;
+  const liveBreakdown = activeLiveTask ? resolveLivestreamTaskBreakdown(activeLiveTask) : null;
+  const targetMinutes = liveBreakdown?.targetMinutes || activeLiveTask?.targetMinutes || 3;
+  const totalStepsRequired = liveBreakdown?.totalSteps || (targetMinutes < 1 ? 1 : Math.max(1, Math.round(targetMinutes)));
+  const stepSecondsLength = targetMinutes < 1 ? Math.max(10, Math.round(targetMinutes * 60)) : 60;
+  const isTargetReached = totalMinutesWatched >= totalStepsRequired;
+  const watchedStepsRef = useRef<number>(0);
 
-  // Calculate live earnings so far
-  const baseRewardPerMinute = activeLiveTask?.rewardPerMinute || 300;
+  // Calculate live earnings so far (chính xác 40% chia đều từng phút)
+  const baseRewardPerMinute = liveBreakdown?.rewardPerMinute ?? (activeLiveTask?.rewardPerMinute || 120);
+  const minuteEarnedCoins = liveBreakdown
+    ? getLivestreamCumulativePayout(liveBreakdown.workerTotalRewardPerEye, targetMinutes, totalMinutesWatched)
+    : 0;
   const currentEarnedCoins = Math.round(
-    (totalMinutesWatched * baseRewardPerMinute +
-      (claimedHeartReward ? 200 : 0) +
-      (claimedCommentReward ? 350 : 0) +
-      (claimedShareReward ? 300 : 0) +
-      (passedCaptcha ? 200 : 0)) * quota.multiplier
+    (minuteEarnedCoins +
+      (claimedHeartReward ? TASK_ACTION_REWARDS.LIVE_HEART_TAP : 0) +
+      (claimedCommentReward ? TASK_ACTION_REWARDS.LIVE_COMMENT : 0) +
+      (claimedShareReward ? TASK_ACTION_REWARDS.LIVE_SHARE : 0)) * quota.multiplier
   );
 
   // Reset state on open and auto-play
   useEffect(() => {
     if (isLiveRunnerOpen && activeLiveTask) {
-      setSecondsInMinute(60);
+      watchedStepsRef.current = 0;
+      setSecondsInMinute(stepSecondsLength);
       setTotalMinutesWatched(0);
       setTapsCount(0);
       setIdleSeconds(0);
@@ -356,11 +367,9 @@ export const LivestreamRunnerModal: React.FC = () => {
         if (pendingFraudAction === 'comment' && !claimedCommentReward) {
           setClaimedCommentReward(true);
           interactWithLiveBroadcast(activeLiveTask.id, 'comment');
-          showToast(`💬 Đã gửi bình luận seeding! Nhận ngay +350 Xu thưởng (Tài khoản: ${performerAccount}).`);
         } else if (pendingFraudAction === 'share' && !claimedShareReward) {
           setClaimedShareReward(true);
           interactWithLiveBroadcast(activeLiveTask.id, 'share');
-          showToast(`🚀 Đã chia sẻ phòng Live! Nhận ngay +300 Xu (Tài khoản: ${performerAccount}).`);
         }
         setPendingFraudAction(null);
       }
@@ -417,22 +426,23 @@ export const LivestreamRunnerModal: React.FC = () => {
 
       setSecondsInMinute(prev => {
         if (prev <= 1) {
-          watchLivestreamMinute(activeLiveTask.id);
-          setTotalMinutesWatched(m => {
-            const nextMin = m + 1;
-            if (nextMin >= targetMinutes) {
+          const nextStep = watchedStepsRef.current + 1;
+          if (nextStep <= totalStepsRequired) {
+            watchedStepsRef.current = nextStep;
+            watchLivestreamMinute(activeLiveTask.id, nextStep);
+            setTotalMinutesWatched(nextStep);
+            if (nextStep >= totalStepsRequired) {
               setIsCompletedMission(true);
             }
-            return nextMin;
-          });
-          return 60;
+          }
+          return stepSecondsLength;
         }
         return prev - 1;
       });
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [isLiveRunnerOpen, activeLiveTask, isCompletedMission, showCaptcha, passedCaptcha, targetMinutes]);
+  }, [isLiveRunnerOpen, activeLiveTask, isCompletedMission, showCaptcha, passedCaptcha, targetMinutes, totalStepsRequired, stepSecondsLength]);
 
   if (!isLiveRunnerOpen || !activeLiveTask) return null;
 
@@ -519,7 +529,7 @@ export const LivestreamRunnerModal: React.FC = () => {
       setPassedCaptcha(true);
       setShowCaptcha(false);
       setIdleSeconds(0);
-      showToast('🛡️ Xác minh người thật thành công! +200 Xu thưởng may mắn.');
+      showToast('🛡️ Xác minh người thật thành công! Bảo chứng 100% mắt xem thật.');
     } else {
       setShowCaptcha(false);
     }
@@ -772,7 +782,7 @@ export const LivestreamRunnerModal: React.FC = () => {
                           <div className="text-[9px] text-slate-500 font-mono mt-0.5 flex items-center gap-2">
                             <span className="text-rose-400 font-bold">{t.currentViewers.toLocaleString()} mắt xem</span>
                             <span>•</span>
-                            <span className="text-neonGold font-bold">+{t.rewardPerMinute * quota.multiplier} Xu/p</span>
+                            <span className="text-neonGold font-bold">+{resolveLivestreamTaskBreakdown(t).rewardPerMinute.toLocaleString()} Xu/p</span>
                           </div>
                         </div>
                       </div>
@@ -836,7 +846,7 @@ export const LivestreamRunnerModal: React.FC = () => {
               </div>
 
               <p className="text-[9px] text-slate-400">
-                Bảo vệ người mua gói 0% bot • Tặng thêm +200 Xu khi xác thực thành công!
+                Bảo vệ người mua gói 0% bot • Xác thực tương tác thật để giữ quyền nhận đủ 40% Xu!
               </p>
             </div>
           )}
@@ -1017,10 +1027,10 @@ export const LivestreamRunnerModal: React.FC = () => {
               <div className="text-left">
                 <div className="text-xs font-black text-emerald-400 flex items-center gap-1.5 font-display">
                   <Sparkles className="h-4 w-4 text-neonGold" />
-                  <span>ĐÃ ĐẠT ĐỊNH MỨC {targetMinutes} PHÚT!</span>
+                  <span>ĐÃ ĐẠT ĐỊNH MỨC {targetMinutes < 1 ? `${Math.round(targetMinutes * 60)} GIÂY` : `${targetMinutes} PHÚT`}!</span>
                 </div>
                 <div className="text-[10px] text-slate-300 font-mono">
-                  Thưởng mốc: +{Math.round((activeLiveTask.milestoneBonusCoins || 500) * quota.multiplier)} Xu • Mở khóa Live mới
+                  Tổng nhận: +{minuteEarnedCoins.toLocaleString()} Xu (đúng 40% quỹ gói) • Mở khóa Live mới
                 </div>
               </div>
 
@@ -1028,7 +1038,7 @@ export const LivestreamRunnerModal: React.FC = () => {
                 onClick={handleFinishMission}
                 className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:opacity-95 text-black font-black text-xs font-mono shadow-lg shadow-emerald-500/20 shrink-0 cursor-pointer"
               >
-                Nhận Thưởng Ngay
+                Hoàn Tất Phiên Live
               </button>
             </div>
           ) : (
@@ -1038,16 +1048,23 @@ export const LivestreamRunnerModal: React.FC = () => {
                 <div className="flex items-center justify-between text-[10px] font-mono">
                   <span className="text-slate-300 flex items-center gap-1">
                     <Clock className="h-3 w-3 text-rose-400" />
-                    <span>Tiến độ: <strong className="text-white">{totalMinutesWatched}/{targetMinutes} phút</strong></span>
+                    <span>
+                      Tiến độ:{' '}
+                      <strong className="text-white">
+                        {targetMinutes < 1
+                          ? `${Math.max(0, stepSecondsLength - secondsInMinute)}/${stepSecondsLength}s`
+                          : `${totalMinutesWatched}/${totalStepsRequired} phút`}
+                      </strong>
+                    </span>
                   </span>
                   <span className="text-neonGold font-bold">
-                    +{baseRewardPerMinute * quota.multiplier} Xu/phút • Còn {secondsInMinute}s
+                    +{baseRewardPerMinute.toLocaleString()} Xu/{targetMinutes < 1 ? 'lượt' : 'phút'} • Còn {secondsInMinute}s
                   </span>
                 </div>
                 <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
                   <div 
                     className="h-full bg-gradient-to-r from-rose-500 via-purple-500 to-emerald-400 transition-all duration-300"
-                    style={{ width: `${Math.min(100, ((totalMinutesWatched * 60 + (60 - secondsInMinute)) / (targetMinutes * 60)) * 100)}%` }}
+                    style={{ width: `${Math.min(100, ((totalMinutesWatched * stepSecondsLength + (stepSecondsLength - secondsInMinute)) / (totalStepsRequired * stepSecondsLength)) * 100)}%` }}
                   />
                 </div>
               </div>

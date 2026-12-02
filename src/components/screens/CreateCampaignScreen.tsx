@@ -40,6 +40,10 @@ import {
   X
 } from 'lucide-react';
 import { CampaignItem, FLEXIBLE_LIVESTREAM_TIERS, MultiTargetConfig } from '../../types';
+import {
+  calculateLivestreamPayoutBreakdown,
+  getDefaultBuyerPriceForLiveMinutes
+} from '../../utils/livestreamPricing';
 import { useTikTokApp } from '../../context/TikTokAppContext';
 import { TikTokVideoPreviewPlayer } from '../common/TikTokVideoPreviewPlayer';
 import {
@@ -1059,44 +1063,69 @@ export const CreateCampaignScreen: React.FC<{
           </div>
 
           {/* Flexible Livestream Duration Picker (Appears when livestream is selected) */}
-          {selectedTargets.livestream && (
-            <div className="p-3.5 rounded-xl bg-purple-950/30 border border-purple-500/30 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-purple-400" />
-                  <span className="font-bold text-white uppercase font-mono text-[11px]">
-                    Thời lượng mắt xem Live cam kết (Bắt buộc xem đủ mới tính)
+          {selectedTargets.livestream && (() => {
+            const activeBreakdown = calculateLivestreamPayoutBreakdown(
+              activeLiveTier.buyerPricePerEye,
+              activeLiveTier.minutes
+            );
+            return (
+              <div className="p-3.5 rounded-xl bg-purple-950/30 border border-purple-500/30 space-y-2.5">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div className="flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-purple-400" />
+                    <span className="font-bold text-white uppercase font-mono text-[11px]">
+                      Thời lượng mắt xem Live cam kết (Bắt buộc xem đủ mới tính)
+                    </span>
+                  </div>
+                  <span className="text-[10px] text-purple-300 font-mono">
+                    {activeLiveTier.buyerPricePerEye.toLocaleString()} Xu/mắt
                   </span>
                 </div>
-                <span className="text-[10px] text-purple-300 font-mono">
-                  {activeLiveTier.buyerPricePerEye.toLocaleString()} Xu/mắt
-                </span>
-              </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                {FLEXIBLE_LIVESTREAM_TIERS.map((tier) => {
-                  const isPicked = livestreamMinutes === tier.minutes;
-                  return (
-                    <button
-                      type="button"
-                      key={tier.minutes}
-                      onClick={() => handleSelectLiveDuration(tier.minutes)}
-                      className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
-                        isPicked
-                          ? 'bg-purple-500/30 border-purple-400 text-white shadow-md shadow-purple-500/20'
-                          : 'bg-white/5 border-white/10 text-zinc-400 hover:text-white'
-                      }`}
-                    >
-                      <div className="text-xs font-black font-mono">{tier.label}</div>
-                      <div className="text-[10px] text-neonGold font-mono font-bold mt-0.5">
-                        {tier.buyerPricePerEye.toLocaleString()} Xu
-                      </div>
-                    </button>
-                  );
-                })}
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                  {FLEXIBLE_LIVESTREAM_TIERS.map((tier) => {
+                    const isPicked = livestreamMinutes === tier.minutes;
+                    const tierBreakdown = calculateLivestreamPayoutBreakdown(tier.buyerPricePerEye, tier.minutes);
+                    return (
+                      <button
+                        type="button"
+                        key={tier.minutes}
+                        onClick={() => handleSelectLiveDuration(tier.minutes)}
+                        className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
+                          isPicked
+                            ? 'bg-purple-500/30 border-purple-400 text-white shadow-md shadow-purple-500/20'
+                            : 'bg-white/5 border-white/10 text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        <div className="text-xs font-black font-mono">{tier.label}</div>
+                        <div className="text-[10px] text-neonGold font-mono font-bold mt-0.5">
+                          {tier.buyerPricePerEye.toLocaleString()} Xu
+                        </div>
+                        <div className="text-[9px] text-emerald-400 font-mono mt-0.5">
+                          40% Viewer: {tierBreakdown.workerTotalRewardPerEye.toLocaleString()} Xu
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="p-2.5 rounded-xl bg-black/50 border border-emerald-500/25 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[10px] font-mono">
+                  <div className="text-slate-300">
+                    <span className="text-emerald-400 font-bold">⚖️ Công thức ăn chia chuẩn 40% / 60%:</span>{' '}
+                    Người xem nhận <strong className="text-neonGold">{activeBreakdown.workerTotalRewardPerEye.toLocaleString()} Xu/mắt</strong>{' '}
+                    (chia đều <strong className="text-white">{activeBreakdown.rewardPerMinute.toLocaleString()} Xu/{activeLiveTier.minutes < 1 ? '30s' : 'phút'}</strong>) •{' '}
+                    Sàn giữ <strong className="text-purple-300">{activeBreakdown.platformTotalRetained.toLocaleString()} Xu (60%)</strong>
+                  </div>
+                  {activeBreakdown.stepBreakdown.length > 1 && (
+                    <div className="text-[9px] text-cyan-300 shrink-0">
+                      {activeBreakdown.stepBreakdown.slice(0, 3).map(s => `${s.minute}p: ${s.cumulativeCoins.toLocaleString()}`).join(' • ')}
+                      {activeBreakdown.stepBreakdown.length > 3 ? ` … ${activeBreakdown.totalSteps}p: ${activeBreakdown.workerTotalRewardPerEye.toLocaleString()} Xu` : ' Xu'}
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* Quantity Inputs per Active Target */}
           <div className="space-y-3">
@@ -1410,6 +1439,8 @@ export const CreateCampaignScreen: React.FC<{
                     const finalName = channelDisplayName || channelHandle;
                     const finalAvt = channelAvatar || getPlatformAvatar(campaignPlatform, channelHandle);
                     if (isLiveMode) {
+                      const mins = livestreamMinutes || 3;
+                      const b = calculateLivestreamPayoutBreakdown(getDefaultBuyerPriceForLiveMinutes(mins), mins);
                       openLiveRunner({
                         id: `preview_live_${Date.now()}`,
                         channelName: finalName,
@@ -1417,10 +1448,11 @@ export const CreateCampaignScreen: React.FC<{
                         channelAvatar: finalAvt,
                         roomTitle: title || `Phiên Live ${campaignPlatform === 'youtube' ? 'YouTube' : campaignPlatform === 'facebook' ? 'Facebook' : 'TikTok'}: ${finalName}`,
                         currentViewers: 1420,
-                        targetMinutes: livestreamMinutes || 3,
-                        rewardPerMinute: 400,
-                        milestoneBonusCoins: 1200,
-                        totalRewardCoins: 1200,
+                        targetMinutes: mins,
+                        buyerPricePerEye: b.buyerPricePerEye,
+                        rewardPerMinute: b.rewardPerMinute,
+                        milestoneBonusCoins: 0,
+                        totalRewardCoins: b.workerTotalRewardPerEye,
                         targetUrl: targetUrl,
                         status: 'live',
                         category: 'TikTok Live Stream',
@@ -2589,6 +2621,8 @@ export const CreateCampaignScreen: React.FC<{
                         if (matchedLive) {
                           openLiveRunner(matchedLive);
                         } else {
+                          const mins = camp.livestreamMinutes || 3;
+                          const b = calculateLivestreamPayoutBreakdown(getDefaultBuyerPriceForLiveMinutes(mins), mins);
                           openLiveRunner({
                             id: `live_${camp.id}`,
                             channelName: camp.channelName || camp.channelHandle,
@@ -2596,10 +2630,11 @@ export const CreateCampaignScreen: React.FC<{
                             channelAvatar: camp.channelAvatar || getPlatformAvatar(camp.platform || 'tiktok', camp.channelHandle),
                             roomTitle: camp.title,
                             currentViewers: 120,
-                            targetMinutes: camp.livestreamMinutes || 3,
-                            rewardPerMinute: 400,
-                            milestoneBonusCoins: 1200,
-                            totalRewardCoins: 1200,
+                            targetMinutes: mins,
+                            buyerPricePerEye: b.buyerPricePerEye,
+                            rewardPerMinute: b.rewardPerMinute,
+                            milestoneBonusCoins: 0,
+                            totalRewardCoins: b.workerTotalRewardPerEye,
                             targetUrl: camp.targetUrl,
                             status: 'live',
                             category: 'TikTok Shop Flash Sale',
@@ -2660,6 +2695,8 @@ export const CreateCampaignScreen: React.FC<{
                               if (matchedLive) {
                                 openLiveRunner(matchedLive);
                               } else {
+                                const mins = camp.livestreamMinutes || 3;
+                                const b = calculateLivestreamPayoutBreakdown(getDefaultBuyerPriceForLiveMinutes(mins), mins);
                                 openLiveRunner({
                                   id: `live_${camp.id}`,
                                   channelName: camp.channelName || camp.channelHandle,
@@ -2667,10 +2704,11 @@ export const CreateCampaignScreen: React.FC<{
                                   channelAvatar: camp.channelAvatar || getPlatformAvatar(camp.platform || 'tiktok', camp.channelHandle),
                                   roomTitle: camp.title,
                                   currentViewers: 120,
-                                  targetMinutes: camp.livestreamMinutes || 3,
-                                  rewardPerMinute: 400,
-                                  milestoneBonusCoins: 1200,
-                                  totalRewardCoins: 1200,
+                                  targetMinutes: mins,
+                                  buyerPricePerEye: b.buyerPricePerEye,
+                                  rewardPerMinute: b.rewardPerMinute,
+                                  milestoneBonusCoins: 0,
+                                  totalRewardCoins: b.workerTotalRewardPerEye,
                                   targetUrl: camp.targetUrl,
                                   status: 'live',
                                   category: 'TikTok Shop Flash Sale',

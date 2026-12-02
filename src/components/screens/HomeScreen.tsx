@@ -52,6 +52,7 @@ import { BrandLogo } from '../common/BrandLogo';
 import { SmartMediaThumbnail } from '../common/SmartMediaThumbnail';
 import { DualWalletCards } from '../common/DualWalletCards';
 import { getTikTokAvatar, getPlatformAvatar, detectPlatform } from '../../data/videoSources';
+import { Copy, Check } from 'lucide-react';
 
 export const HomeScreen: React.FC<{
   darkMode: boolean;
@@ -76,10 +77,35 @@ export const HomeScreen: React.FC<{
     openConnect,
     refreshAllData,
     userCompletedActions,
-    isChannelFollowed
+    isChannelFollowed,
+    affiliateData,
+    showToast
   } = useTikTokApp();
 
   const [isKocModalOpen, setIsKocModalOpen] = useState(false);
+  const [copiedHomeRef, setCopiedHomeRef] = useState(false);
+
+  const userGmailRef = user.email ? user.email.split('@')[0].toUpperCase().replace(/[^A-Z0-9_-]/g, '') : '';
+  const effectiveRefCode = user.customRefCode
+    ? user.customRefCode
+    : (affiliateData?.refCode && affiliateData.refCode !== 'THIENVUAAPP88' && affiliateData.refCode !== 'AVA_VIP')
+      ? affiliateData.refCode
+      : (userGmailRef || 'AVA2026');
+  const originUrl = typeof window !== 'undefined' && window.location?.origin
+    ? window.location.origin
+    : 'https://avafollowpro.vercel.app';
+  const homeInviteLink = `${originUrl}/?ref=${effectiveRefCode}`;
+
+  const handleCopyHomeRef = () => {
+    try {
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(homeInviteLink);
+      }
+      setCopiedHomeRef(true);
+      showToast(`✓ Đã sao chép Link Giới Thiệu (${homeInviteLink})! Hãy chia sẻ ngay để nhận +20.000 Xu/người & hoa hồng 20%–35%!`);
+      setTimeout(() => setCopiedHomeRef(false), 2500);
+    } catch {}
+  };
 
   // Dynamic real metrics (Không dùng số ảo)
   const completedTasksCount = user.dailyTasksCompleted || 0;
@@ -290,6 +316,74 @@ export const HomeScreen: React.FC<{
           onNavigateToMarketplace={() => onNavigate('marketplace')}
           compact
         />
+
+        {/* ========================================================================= */}
+        {/* KHỐI LINK GIỚI THIỆU (REF LINK) & KÊU GỌI CHIA SẺ CỘNG ĐỒNG NỔI BẬT NGAY TRANG CHỦ */}
+        {/* ========================================================================= */}
+        <div className="p-4 sm:p-6 rounded-3xl bg-gradient-to-br from-amber-950/50 via-[#151024] to-rose-950/40 border-2 border-amber-400/50 shadow-2xl shadow-amber-950/30 space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-1.5 flex-1">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[11px] font-mono font-black uppercase">
+                <Share2 className="w-3.5 h-3.5 text-amber-300" />
+                <span>CHIA SẺ LINK GIỚI THIỆU • PHÁT TRIỂN CỘNG ĐỒNG &amp; TĂNG XU NHANH NHẤT</span>
+              </div>
+              <h2 className="text-base sm:text-xl font-black text-white font-display leading-snug">
+                🚀 Hãy Chia Sẻ Link Của Bạn Ngay — Mời Nhiều Người Tham Gia Để Cùng Bùng Nổ Thu Nhập!
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+                Càng nhiều người tham gia qua link của bạn → cộng đồng càng lớn mạnh, càng nhiều người <strong>Mua Gói Tăng Trưởng</strong>, <strong>Làm Nhiệm Vụ mỗi ngày</strong> và <strong>Tương Tác Chéo</strong> (<em>Follow chéo, Thả tim chéo, Chia sẻ chéo, Bình luận chéo, Xem video chéo</em>)!
+                Bạn nhận ngay <strong className="text-amber-300">+20.000 Xu/người mới</strong> + <strong className="text-emerald-300">Hoa hồng 20%–35% VNĐ</strong> (Người mới nhận <strong className="text-cyan-300">+50.000 Xu</strong>).
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() =>
+                  openShareModal({
+                    targetUrl: homeInviteLink,
+                    title: 'Chia sẻ AVA FOLLOW — Nhận +50.000 Xu & Hoa hồng 20%–35% VNĐ!'
+                  })
+                }
+                className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-pink-600 to-rose-600 hover:opacity-95 text-white font-black text-xs font-mono shadow-lg flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
+              >
+                <Share2 className="w-4 h-4" />
+                <span>Chia Sẻ Lên MXH</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('affiliate')}
+                className="px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-amber-200 border border-amber-400/40 font-bold text-xs font-mono flex items-center gap-1.5 cursor-pointer transition-all"
+              >
+                <Users className="w-4 h-4 text-amber-300" />
+                <span>Đổi Đuôi Link &amp; Quản Lý Aff</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 p-2.5 rounded-2xl bg-black/60 border border-amber-500/40">
+            <input
+              type="text"
+              readOnly
+              value={homeInviteLink}
+              onClick={(e) => (e.currentTarget as HTMLInputElement).select()}
+              aria-label="Link giới thiệu của bạn"
+              className="flex-1 bg-transparent px-3 py-2 text-xs sm:text-sm font-mono font-bold text-amber-300 outline-none truncate"
+            />
+            <button
+              type="button"
+              onClick={handleCopyHomeRef}
+              className={`px-5 py-2.5 rounded-xl font-black text-xs sm:text-sm font-mono flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer shrink-0 active:scale-95 ${
+                copiedHomeRef
+                  ? 'bg-emerald-500 text-black'
+                  : 'bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-500 hover:opacity-95 text-black'
+              }`}
+            >
+              {copiedHomeRef ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+              <span>{copiedHomeRef ? 'ĐÃ SAO CHÉP LINK ✓' : 'SAO CHÉP LINK & CHIA SẺ NGAY'}</span>
+            </button>
+          </div>
+        </div>
 
         {/* ========================================================================= */}
         {/* HERO BANNER ULTRA-PREMIUM: CỖ MÁY KIẾM TIỀN TẠI NHÀ & BỨT PHÁ TÀI CHÍNH */}

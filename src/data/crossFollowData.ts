@@ -1,33 +1,32 @@
 import { CrossFollowItem, DailyTierCrossFollowQuota, TokenSinkStrategyDef } from '../types';
 
-// ===== HẠN MỨC FOLLOW CHÉO MỖI NGÀY THEO CẤP BẬC (TIER LIMITS) =====
-// Ngăn cản cày xu vô hạn - bảo vệ nền kinh tế sàn không bị lạm phát
+// ===== HẠN MỨC TƯƠNG TÁC CHÉO MỖI NGÀY THEO 10 CẤP BẬC (FOLLOW • TIM • SHARE • VIEW • COMMENT CHÉO) =====
+// Phân bổ đồng đều từ thấp lên cao, tùy thuộc vào nguồn chiến dịch tương tác chéo còn dư mỗi ngày
 export const TIER_CROSS_FOLLOW_QUOTAS: Record<string, DailyTierCrossFollowQuota> = {
-  'Đồng': {
-    rank: 'Đồng',
-    dailyLimit: 20, // 20 lượt / ngày
-    rewardMultiplier: 1.0,
-    extraExpansionCostXu: 5000 // Chi 5.000 Xu để mở thêm 20 lượt (Triệt tiêu 100% Xu)
-  },
-  'Bạc': {
-    rank: 'Bạc',
-    dailyLimit: 50, // 50 lượt / ngày
-    rewardMultiplier: 1.5,
-    extraExpansionCostXu: 10000
-  },
-  'Vàng': {
-    rank: 'Vàng',
-    dailyLimit: 100, // 100 lượt / ngày
-    rewardMultiplier: 2.0,
-    extraExpansionCostXu: 20000
-  },
-  'Kim Cương': {
-    rank: 'Kim Cương',
-    dailyLimit: 200, // 200 lượt / ngày
-    rewardMultiplier: 3.0,
-    extraExpansionCostXu: 35000
-  }
+  'Cấp 1 - Tập Sự':       { rank: 'Cấp 1 - Tập Sự',       dailyLimit: 15,  rewardMultiplier: 1.0, extraExpansionCostXu: 5000 },
+  'Cấp 2 - Khởi Nghiệp':  { rank: 'Cấp 2 - Khởi Nghiệp',  dailyLimit: 25,  rewardMultiplier: 1.0, extraExpansionCostXu: 5000 },
+  'Cấp 3 - Năng Động':    { rank: 'Cấp 3 - Năng Động',    dailyLimit: 35,  rewardMultiplier: 1.0, extraExpansionCostXu: 8000 },
+  'Cấp 4 - Tương Tác':    { rank: 'Cấp 4 - Tương Tác',    dailyLimit: 50,  rewardMultiplier: 1.0, extraExpansionCostXu: 10000 },
+  'Cấp 5 - Tiên Phong':   { rank: 'Cấp 5 - Tiên Phong',   dailyLimit: 70,  rewardMultiplier: 1.0, extraExpansionCostXu: 15000 },
+  'Cấp 6 - Chuyên Nghiệp':{ rank: 'Cấp 6 - Chuyên Nghiệp',dailyLimit: 90,  rewardMultiplier: 1.0, extraExpansionCostXu: 18000 },
+  'Cấp 7 - Tinh Anh':     { rank: 'Cấp 7 - Tinh Anh',     dailyLimit: 115, rewardMultiplier: 1.0, extraExpansionCostXu: 20000 },
+  'Cấp 8 - Thủ Lĩnh':     { rank: 'Cấp 8 - Thủ Lĩnh',     dailyLimit: 140, rewardMultiplier: 1.0, extraExpansionCostXu: 25000 },
+  'Cấp 9 - Cao Thủ':      { rank: 'Cấp 9 - Cao Thủ',      dailyLimit: 170, rewardMultiplier: 1.0, extraExpansionCostXu: 30000 },
+  'Cấp 10 - Huyền Thoại': { rank: 'Cấp 10 - Huyền Thoại', dailyLimit: 200, rewardMultiplier: 1.0, extraExpansionCostXu: 35000 },
+  // Tương thích ngược tên hạng cũ:
+  'Đồng':      { rank: 'Đồng',      dailyLimit: 15,  rewardMultiplier: 1.0, extraExpansionCostXu: 5000 },
+  'Bạc':       { rank: 'Bạc',       dailyLimit: 35,  rewardMultiplier: 1.0, extraExpansionCostXu: 8000 },
+  'Vàng':      { rank: 'Vàng',      dailyLimit: 90,  rewardMultiplier: 1.0, extraExpansionCostXu: 18000 },
+  'Kim Cương': { rank: 'Kim Cương', dailyLimit: 200, rewardMultiplier: 1.0, extraExpansionCostXu: 35000 }
 };
+
+export function getCrossFollowQuotaForRank(rank: string = 'Đồng'): DailyTierCrossFollowQuota {
+  if (!rank) return TIER_CROSS_FOLLOW_QUOTAS['Cấp 1 - Tập Sự'];
+  if (TIER_CROSS_FOLLOW_QUOTAS[rank]) return TIER_CROSS_FOLLOW_QUOTAS[rank];
+  const keys = Object.keys(TIER_CROSS_FOLLOW_QUOTAS);
+  const found = keys.find((k) => rank.includes(k) || k.includes(rank));
+  return (found && TIER_CROSS_FOLLOW_QUOTAS[found]) || TIER_CROSS_FOLLOW_QUOTAS['Cấp 1 - Tập Sự'];
+}
 
 // ===== KHO NGUYÊN LIỆU FOLLOW CHÉO CỘNG ĐỒNG (100% Chiến dịch do người dùng tạo) =====
 export const INITIAL_CROSS_FOLLOW_ITEMS: CrossFollowItem[] = [];

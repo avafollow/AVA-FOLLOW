@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { UserWeeklyMission, MissionType, MissionDifficulty } from '../../types';
 import { RANK_MISSION_CONFIG, STREAK_REWARDS, TEN_TIERS_LIST, MISSION_UNIT_RATES_XU, getRankTierConfig, getNextRankTier } from '../../data/weeklyMissions';
+import { getCrossFollowQuotaForRank } from '../../data/crossFollowData';
 import { useTikTokApp } from '../../context/TikTokAppContext';
 import { getTimeUntilVietnamMidnight, getVietnamTimeParts } from '../../utils/vnTime';
 
@@ -60,7 +61,7 @@ export const WeeklyMissionsPanel: React.FC<{ darkMode?: boolean }> = () => {
     claimStreakReward
   } = useTikTokApp();
 
-  const [activeTab, setActiveTab] = useState<'daily' | 'weekly' | 'special'>('daily');
+  const [activeTab, setActiveTab] = useState<'daily' | 'weekly'>('daily');
   const [filterDifficulty, setFilterDifficulty] = useState<'all' | 'easy' | 'medium' | 'hard' | 'expert'>('all');
 
   const weekNum = Math.floor(Date.now() / (7 * 24 * 60 * 60 * 1000));
@@ -76,9 +77,8 @@ export const WeeklyMissionsPanel: React.FC<{ darkMode?: boolean }> = () => {
   // Tính giờ còn lại tới 00:00 đêm theo đúng Giờ Việt Nam (UTC+7)
   const { hours: hoursLeftToday, minutes: minutesLeftToday } = getTimeUntilVietnamMidnight();
 
-  const dailyMissions   = useMemo(() => userMissions.filter(m => m.category === 'daily'),   [userMissions]);
-  const weeklyMissions  = useMemo(() => userMissions.filter(m => m.category === 'weekly'),  [userMissions]);
-  const specialMissions = useMemo(() => userMissions.filter(m => m.category === 'special'), [userMissions]);
+  const dailyMissions  = useMemo(() => userMissions.filter(m => m.category === 'daily'),  [userMissions]);
+  const weeklyMissions = useMemo(() => userMissions.filter(m => m.category === 'weekly'), [userMissions]);
 
   // Daily Pool Stats
   const totalDailyPoolXu = useMemo(() => dailyMissions.reduce((s, m) => s + m.rewardXu, 0), [dailyMissions]);
@@ -92,36 +92,11 @@ export const WeeklyMissionsPanel: React.FC<{ darkMode?: boolean }> = () => {
   const isWeeklyAllFinished = weeklyMissions.length > 0 && weeklyDoneCount === weeklyMissions.length;
   const isWeeklyAllClaimed = weeklyMissions.length > 0 && weeklyMissions.every(m => m.status === 'claimed');
 
-  // Special Pool Stats
-  const totalSpecialPoolXu = useMemo(() => specialMissions.reduce((s, m) => s + m.rewardXu, 0), [specialMissions]);
-  const specialDoneCount = useMemo(() => specialMissions.filter(m => m.completedCount >= m.targetCount).length, [specialMissions]);
-  const isSpecialAllFinished = specialMissions.length > 0 && specialDoneCount === specialMissions.length;
-  const isSpecialAllClaimed = specialMissions.length > 0 && specialMissions.every(m => m.status === 'claimed');
-
-  const currentCategoryMissions =
-    activeTab === 'daily'  ? dailyMissions  :
-    activeTab === 'weekly' ? weeklyMissions :
-                             specialMissions;
-
-  const currentPoolXu =
-    activeTab === 'daily'  ? totalDailyPoolXu :
-    activeTab === 'weekly' ? totalWeeklyPoolXu :
-                             totalSpecialPoolXu;
-
-  const currentDoneCount =
-    activeTab === 'daily'  ? dailyDoneCount :
-    activeTab === 'weekly' ? weeklyDoneCount :
-                             specialDoneCount;
-
-  const isCurrentAllFinished =
-    activeTab === 'daily'  ? isDailyAllFinished :
-    activeTab === 'weekly' ? isWeeklyAllFinished :
-                             isSpecialAllFinished;
-
-  const isCurrentAllClaimed =
-    activeTab === 'daily'  ? isDailyAllClaimed :
-    activeTab === 'weekly' ? isWeeklyAllClaimed :
-                             isSpecialAllClaimed;
+  const currentCategoryMissions = activeTab === 'daily' ? dailyMissions : weeklyMissions;
+  const currentPoolXu = activeTab === 'daily' ? totalDailyPoolXu : totalWeeklyPoolXu;
+  const currentDoneCount = activeTab === 'daily' ? dailyDoneCount : weeklyDoneCount;
+  const isCurrentAllFinished = activeTab === 'daily' ? isDailyAllFinished : isWeeklyAllFinished;
+  const isCurrentAllClaimed = activeTab === 'daily' ? isDailyAllClaimed : isWeeklyAllClaimed;
 
   const displayMissions = useMemo(() => {
     if (filterDifficulty === 'all') return currentCategoryMissions;
@@ -236,145 +211,7 @@ export const WeeklyMissionsPanel: React.FC<{ darkMode?: boolean }> = () => {
         )}
       </div>
 
-      {/* 2. KHỐI RƯƠNG THƯỞNG CHUỖI LIÊN TIẾP: NGÀY • TUẦN (7 NGÀY) • THÁNG (30 NGÀY) */}
-      <div className="px-4">
-        <div className="p-4 rounded-2xl bg-gradient-to-r from-purple-950/30 via-[#0E1324] to-indigo-950/30 border border-purple-500/30 space-y-3 shadow-lg">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/5 pb-2.5">
-            <div className="flex items-center gap-2">
-              <Flame className="w-5 h-5 text-orange-400 animate-bounce" />
-              <div>
-                <h4 className="text-xs sm:text-sm font-black text-white uppercase font-display flex items-center gap-2">
-                  RƯƠNG THƯỞNG CHUỖI LIÊN TIẾP (STREAK REWARDS)
-                </h4>
-                <p className="text-[10px] text-slate-400">
-                  Hoàn thành chuỗi nhiệm vụ mỗi ngày để mở rương Xu siêu khủng!
-                </p>
-              </div>
-            </div>
-            <span className="text-[10px] font-mono text-neonGold bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
-              Tổng thưởng chuỗi: +{(missionStreak.dailyBonusXu + missionStreak.weeklyBonusXu + missionStreak.monthlyBonusXu).toLocaleString()} Xu
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            {/* Rương 1: Ngày */}
-            <div className={`p-3 rounded-xl border transition-all space-y-2 ${
-              missionStreak.isDailyAllClear ? 'bg-emerald-950/30 border-emerald-500/50' : 'bg-black/40 border-white/10'
-            }`}>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
-                  <Calendar className="w-4 h-4 text-emerald-400" />
-                  <span className="text-xs font-bold text-white">HOÀN TẤT TRONG NGÀY</span>
-                </div>
-                <span className="text-[10px] font-mono font-black text-emerald-400">+{missionStreak.dailyBonusXu.toLocaleString()} Xu</span>
-              </div>
-              <div className="space-y-1">
-                <div className="flex justify-between text-[10px] font-mono text-slate-400">
-                  <span>Tiến độ ngày:</span>
-                  <span>{missionStreak.dailyCompletedCount}/{missionStreak.dailyTotalCount} nhiệm vụ</span>
-                </div>
-                <div className="w-full bg-white/10 rounded-full h-1.5 overflow-hidden">
-                  <div 
-                    className="h-full bg-emerald-500 transition-all duration-500"
-                    style={{ width: `${Math.min(100, (missionStreak.dailyCompletedCount / Math.max(1, missionStreak.dailyTotalCount)) * 100)}%` }}
-                  />
-                </div>
-              </div>
-              <button
-                onClick={() => claimStreakReward('daily')}
-                disabled={!missionStreak.isDailyAllClear || missionStreak.dailyBonusClaimed}
-                className={`w-full py-1.5 rounded-lg text-[10px] font-mono font-bold transition-all ${
-                  missionStreak.dailyBonusClaimed
-                    ? 'bg-white/5 text-slate-500 cursor-not-allowed'
-                    : missionStreak.isDailyAllClear
-                      ? 'bg-gradient-to-r from-emerald-500 to-green-600 text-white shadow-md hover:scale-[1.02] cursor-pointer animate-pulse'
-                      : 'bg-white/5 text-slate-400 cursor-not-allowed'
-                }`}
-              >
-                {missionStreak.dailyBonusClaimed ? '✓ Đã Mở Rương Ngày' : missionStreak.isDailyAllClear ? `🎁 MỞ RƯƠNG NGÀY (+${(missionStreak.dailyBonusXu / 1000).toFixed(0)}K XU)` : 'Chưa Hoàn Tất Ngày'}
-              </button>
-            </div>
-
-            {/* Rương 2: 7 Ngày liên tiếp */}
-            <div className={`p-3 rounded-xl border transition-all space-y-2 ${
-              missionStreak.weeklyStreakDays >= 7 ? 'bg-amber-950/30 border-amber-500/50' : 'bg-black/40 border-white/10'
-            }`}>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
-                  <Flame className="w-4 h-4 text-amber-400" />
-                  <span className="text-xs font-bold text-white">CHUỖI 7 NGÀY TUẦN</span>
-                </div>
-                <span className="text-[10px] font-mono font-black text-amber-400">+{missionStreak.weeklyBonusXu.toLocaleString()} Xu</span>
-              </div>
-              <div className="space-y-1">
-                <div className="flex justify-between text-[10px] font-mono text-slate-400">
-                  <span>Chuỗi ngày liên tiếp:</span>
-                  <span>{missionStreak.weeklyStreakDays}/7 ngày</span>
-                </div>
-                <div className="w-full bg-white/10 rounded-full h-1.5 overflow-hidden">
-                  <div 
-                    className="h-full bg-gradient-to-r from-amber-500 to-orange-500 transition-all duration-500"
-                    style={{ width: `${Math.min(100, (missionStreak.weeklyStreakDays / 7) * 100)}%` }}
-                  />
-                </div>
-              </div>
-              <button
-                onClick={() => claimStreakReward('weekly')}
-                disabled={missionStreak.weeklyStreakDays < 7 || missionStreak.weeklyBonusClaimed}
-                className={`w-full py-1.5 rounded-lg text-[10px] font-mono font-bold transition-all ${
-                  missionStreak.weeklyBonusClaimed
-                    ? 'bg-white/5 text-slate-500 cursor-not-allowed'
-                    : missionStreak.weeklyStreakDays >= 7
-                      ? 'bg-gradient-to-r from-amber-500 to-yellow-600 text-black shadow-md hover:scale-[1.02] cursor-pointer animate-pulse font-black'
-                      : 'bg-white/5 text-slate-400 cursor-not-allowed'
-                }`}
-              >
-                {missionStreak.weeklyBonusClaimed ? '✓ Đã Mở Rương Tuần' : missionStreak.weeklyStreakDays >= 7 ? `🏆 MỞ RƯƠNG TUẦN (+${(missionStreak.weeklyBonusXu / 1000).toFixed(0)}K XU)` : `Cần thêm ${Math.max(0, 7 - missionStreak.weeklyStreakDays)} ngày`}
-              </button>
-            </div>
-
-            {/* Rương 3: 30 Ngày liên tiếp (Huyền thoại) */}
-            <div className={`p-3 rounded-xl border transition-all space-y-2 ${
-              missionStreak.monthlyStreakDays >= 30 ? 'bg-cyan-950/30 border-cyan-500/50' : 'bg-black/40 border-white/10'
-            }`}>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
-                  <Crown className="w-4 h-4 text-cyan-400" />
-                  <span className="text-xs font-bold text-white">HUYỀN THOẠI 30 NGÀY</span>
-                </div>
-                <span className="text-[10px] font-mono font-black text-cyan-400">+{missionStreak.monthlyBonusXu.toLocaleString()} Xu</span>
-              </div>
-              <div className="space-y-1">
-                <div className="flex justify-between text-[10px] font-mono text-slate-400">
-                  <span>Chuỗi cả tháng:</span>
-                  <span>{missionStreak.monthlyStreakDays}/30 ngày</span>
-                </div>
-                <div className="w-full bg-white/10 rounded-full h-1.5 overflow-hidden">
-                  <div 
-                    className="h-full bg-gradient-to-r from-cyan-500 via-blue-500 to-purple-500 transition-all duration-500"
-                    style={{ width: `${Math.min(100, (missionStreak.monthlyStreakDays / 30) * 100)}%` }}
-                  />
-                </div>
-              </div>
-              <button
-                onClick={() => claimStreakReward('monthly')}
-                disabled={missionStreak.monthlyStreakDays < 30 || missionStreak.monthlyBonusClaimed}
-                className={`w-full py-1.5 rounded-lg text-[10px] font-mono font-bold transition-all ${
-                  missionStreak.monthlyBonusClaimed
-                    ? 'bg-white/5 text-slate-500 cursor-not-allowed'
-                    : missionStreak.monthlyStreakDays >= 30
-                      ? 'bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow-md hover:scale-[1.02] cursor-pointer animate-pulse font-black'
-                      : 'bg-white/5 text-slate-400 cursor-not-allowed'
-                }`}
-              >
-                {missionStreak.monthlyBonusClaimed ? '✓ Đã Mở Rương Tháng' : missionStreak.monthlyStreakDays >= 30 ? `💎 MỞ RƯƠNG THÁNG (+${(missionStreak.monthlyBonusXu >= 1000000 ? (missionStreak.monthlyBonusXu / 1000000).toFixed(1) + ' TRIỆU' : (missionStreak.monthlyBonusXu / 1000).toFixed(0) + 'K')} XU)` : `Cần thêm ${Math.max(0, 30 - missionStreak.monthlyStreakDays)} ngày`}
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* 3. MẸO ĐA TÁC VỤ ĐỒNG THỜI TRÊN 1 VIDEO */}
+      {/* 2. MẸO ĐA TÁC VỤ ĐỒNG THỜI TRÊN 1 VIDEO */}
       <div className="px-4">
         <div className="p-3 rounded-2xl bg-cyan-950/20 border border-cyan-500/30 flex items-start gap-3 text-xs">
           <Sparkles className="w-5 h-5 text-cyan-400 shrink-0 mt-0.5 animate-pulse" />
@@ -424,23 +261,6 @@ export const WeeklyMissionsPanel: React.FC<{ darkMode?: boolean }> = () => {
                 {weeklyDoneCount}/{weeklyMissions.length}
               </span>
             </button>
-
-            {specialMissions.length > 0 && (
-              <button
-                onClick={() => setActiveTab('special')}
-                className={`px-4 py-2 rounded-xl text-xs font-mono font-black transition-all flex items-center gap-2 cursor-pointer ${
-                  activeTab === 'special'
-                    ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-lg ring-1 ring-purple-400'
-                    : 'text-slate-400 hover:text-white hover:bg-white/5'
-                }`}
-              >
-                <Crown className="w-4 h-4" />
-                <span>💎 ĐẶC BIỆT VIP</span>
-                <span className="px-1.5 py-0.5 rounded-full bg-black/40 text-[10px] font-mono">
-                  {specialDoneCount}/{specialMissions.length}
-                </span>
-              </button>
-            )}
           </div>
 
           {/* Difficulty Filter */}
@@ -472,29 +292,25 @@ export const WeeklyMissionsPanel: React.FC<{ darkMode?: boolean }> = () => {
         <div className={`p-4 sm:p-5 rounded-3xl border transition-all space-y-4 shadow-xl ${
           activeTab === 'daily'
             ? 'bg-gradient-to-b from-[#1b0a16] via-[#100713] to-[#0D111E] border-rose-500/40'
-            : activeTab === 'weekly'
-              ? 'bg-gradient-to-b from-[#1f1305] via-[#120b04] to-[#0D111E] border-amber-500/40'
-              : 'bg-gradient-to-b from-[#170a24] via-[#0e0717] to-[#0D111E] border-purple-500/40'
+            : 'bg-gradient-to-b from-[#1f1305] via-[#120b04] to-[#0D111E] border-amber-500/40'
         }`}>
           {/* Header Thông Tin Khung */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/10 pb-4">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-white shadow-md ${
-                  activeTab === 'daily' ? 'bg-rose-500' : activeTab === 'weekly' ? 'bg-amber-500' : 'bg-purple-500'
+                  activeTab === 'daily' ? 'bg-rose-500' : 'bg-amber-500'
                 }`}>
                   {activeTab === 'daily' ? <Calendar className="w-4 h-4" /> : <Trophy className="w-4 h-4" />}
                 </div>
                 <div>
                   <h3 className="text-sm sm:text-base font-black text-white uppercase font-display tracking-wider flex items-center gap-2">
-                    {activeTab === 'daily' && 'KHUNG NHIỆM VỤ HÀNG NGÀY (DAILY POOL)'}
-                    {activeTab === 'weekly' && 'KHUNG NHIỆM VỤ TRONG TUẦN (WEEKLY POOL)'}
-                    {activeTab === 'special' && 'KHUNG NHIỆM VỤ ĐẶC BIỆT DÀNH CHO VIP'}
+                    {activeTab === 'daily' ? 'NHIỆM VỤ HÀNG NGÀY (TÙY BIẾN THEO CHIẾN DỊCH WEB)' : 'NHIỆM VỤ TUẦN'}
                   </h3>
                   <p className="text-[11px] text-slate-300">
-                    {activeTab === 'daily' && `Tự động reset về 0 lúc 00:00 đêm (Giờ Việt Nam) — Còn: ${hoursLeftToday} giờ ${minutesLeftToday} phút`}
-                    {activeTab === 'weekly' && `Chu kỳ tính theo tuần. Tự động reset và làm mới sau: ${daysLeft} ngày (Thứ Hai tuần tới)`}
-                    {activeTab === 'special' && 'Dành riêng cho cấp bậc cao với số lượng chỉ tiêu lớn và thù lao tương xứng.'}
+                    {activeTab === 'daily'
+                      ? `Tự động reset về 0 lúc 00:00 đêm (Giờ Việt Nam) — Còn: ${hoursLeftToday} giờ ${minutesLeftToday} phút`
+                      : `Chu kỳ tính theo tuần. Tự động reset sau: ${daysLeft} ngày (Thứ Hai tuần tới)`}
                   </p>
                 </div>
               </div>
@@ -591,9 +407,7 @@ export const WeeklyMissionsPanel: React.FC<{ darkMode?: boolean }> = () => {
               <div className="col-span-full py-10 text-center space-y-2">
                 <Lock className="w-8 h-8 mx-auto text-slate-600" />
                 <p className="text-xs text-slate-400 font-mono">
-                  {activeTab === 'special' 
-                    ? 'Nâng cấp lên hạng cao để mở kho nhiệm vụ đặc biệt!' 
-                    : 'Không có nhiệm vụ nào trong bộ lọc này.'}
+                  Không có nhiệm vụ nào trong bộ lọc này.
                 </p>
               </div>
             )}
@@ -774,7 +588,7 @@ export const WeeklyMissionsPanel: React.FC<{ darkMode?: boolean }> = () => {
                 Đơn giá thật 100%: <strong>Xem video +{MISSION_UNIT_RATES_XU.watch} Xu</strong> • <strong>Follow +{MISSION_UNIT_RATES_XU.follow} Xu</strong> • <strong>Thả tim +{MISSION_UNIT_RATES_XU.like} Xu</strong> • <strong>Bình luận +{MISSION_UNIT_RATES_XU.comment} Xu</strong> • <strong>Chia sẻ +{MISSION_UNIT_RATES_XU.share} Xu</strong> • <strong>Xem live +{MISSION_UNIT_RATES_XU.liveMinute} Xu/phút</strong>.
               </p>
               <p className="text-[10px] text-emerald-300 mt-0.5 font-mono">
-                Cấp 1 khởi đầu <strong>2.000 Xu/ngày</strong> → tăng dần tới <strong>100.000 Xu/ngày</strong> ở Cấp 10 (Tổng Ngày = Thù Lao Từng NV + Thưởng Gói 100%).
+                Cấp 1 (Tập Sự) khởi đầu <strong>10.000 Xu/ngày</strong> → tăng dần tối đa <strong>300.000 Xu/ngày</strong> (Cấp 10). Mọi cấp làm chung mọi loại chiến dịch trên web — chỉ khác số lượng lượt/ngày!
               </p>
             </div>
             {nextTierCfg && (
@@ -827,23 +641,23 @@ export const WeeklyMissionsPanel: React.FC<{ darkMode?: boolean }> = () => {
                       </div>
                     </div>
 
-                    {/* Chi tiết thù lao + thưởng gói */}
+                    {/* Chi tiết chỉ tiêu số lượng + thưởng + tương tác chéo */}
                     <div className="space-y-1 text-[10px] font-mono bg-black/40 p-2 rounded-xl border border-white/5">
                       <div className="flex items-center justify-between text-slate-300">
-                        <span>• Thù lao NV:</span>
+                        <span>• Chỉ tiêu ngày:</span>
+                        <strong className="text-cyan-300">{tier.dailyActionQuota.toLocaleString()} lượt/ngày</strong>
+                      </div>
+                      <div className="flex items-center justify-between text-slate-300">
+                        <span>• Thù lao lượt:</span>
                         <strong className="text-amber-300">+{tier.dailyTaskRewardTotal.toLocaleString()} Xu</strong>
                       </div>
                       <div className="flex items-center justify-between text-slate-300">
-                        <span>• Thưởng gói ngày:</span>
+                        <span>• Thưởng đủ ngày:</span>
                         <strong className="text-pink-300">+{tier.dailyBundleRewardXu.toLocaleString()} Xu</strong>
                       </div>
                       <div className="flex items-center justify-between text-slate-300">
-                        <span>• Số NV ngày:</span>
-                        <strong className="text-cyan-300">{tier.dailyMissionsCount} nhiệm vụ</strong>
-                      </div>
-                      <div className="flex items-center justify-between text-slate-300">
-                        <span>• Vòng quay:</span>
-                        <strong className="text-yellow-300">+{tier.wheelSpinsBonus} lượt</strong>
+                        <span>• Hạn mức chéo/ngày:</span>
+                        <strong className="text-emerald-300">{getCrossFollowQuotaForRank(tier.name).dailyLimit} lượt</strong>
                       </div>
                     </div>
 

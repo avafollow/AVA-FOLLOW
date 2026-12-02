@@ -106,13 +106,12 @@ export const DailyTaskReportCard: React.FC<DailyTaskReportCardProps> = ({
           </div>
 
           <h3 className="text-base sm:text-lg font-black text-white font-display">
-            Hôm nay có <span className="text-cyan-400">{totalDaily} nhiệm vụ ngày</span> — Hoàn thành hết nhận{' '}
+            Chỉ tiêu hôm nay: <span className="text-cyan-400">{tierCfg.dailyActionQuota.toLocaleString()} lượt</span> ({totalDaily} nhóm NV từ chiến dịch web) — Nhận{' '}
             <span className="text-neonGold">+{tierCfg.dailyEstimatedEarningsXu.toLocaleString()} Xu</span> +{' '}
             <span className="text-pink-300">{tierCfg.wheelSpinsBonus} Vòng Quay</span>
           </h3>
           <p className="text-xs text-slate-300 leading-relaxed">
-            Hoàn thành từng nhiệm vụ để nhận ngay <strong>+{totalTaskRewardXu.toLocaleString()} Xu</strong>, làm đủ{' '}
-            <strong>100% ({totalDaily}/{totalDaily})</strong> nhận thêm <strong>+{tierCfg.dailyBundleRewardXu.toLocaleString()} Xu gói ngày</strong> và mở khóa Lướt Video, Xem Live, Rút tiền.
+            Hệ thống tự lấy mọi chiến dịch thật đang chạy trên web (thiếu sẽ tự bù Tương Tác Chéo). Xong từng mục nhận <strong>+{totalTaskRewardXu.toLocaleString()} Xu</strong>, đủ 100% nhận thêm <strong>+{tierCfg.dailyBundleRewardXu.toLocaleString()} Xu</strong> (lưu Ví Tạm Giữ 7 Ngày, hết 7 ngày tự động trả về ví).
           </p>
         </div>
 

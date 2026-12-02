@@ -42,7 +42,7 @@ import { useTikTokApp } from "../../context/TikTokAppContext";
 import { FeatureGuideTooltip } from "../common/FeatureGuideTooltip";
 import { WeeklyMissionsPanel } from "./WeeklyMissionsPanel";
 import { DailyTaskReportCard } from "../common/DailyTaskReportCard";
-import { INITIAL_CROSS_FOLLOW_ITEMS, TIER_CROSS_FOLLOW_QUOTAS } from "../../data/crossFollowData";
+import { INITIAL_CROSS_FOLLOW_ITEMS, TIER_CROSS_FOLLOW_QUOTAS, getCrossFollowQuotaForRank } from "../../data/crossFollowData";
 import { TokenSinkStrategyModal } from "../modals/TokenSinkStrategyModal";
 import { parseMediaUrl, getTikTokAvatar, getPlatformAvatar } from "../../data/videoSources";
 import { SmartMediaThumbnail } from "../common/SmartMediaThumbnail";
@@ -214,7 +214,7 @@ export const TasksScreen: React.FC<{
     openLiveRunner(live);
   };
 
-  const currentTierQuota = TIER_CROSS_FOLLOW_QUOTAS[user.rankLevel] || TIER_CROSS_FOLLOW_QUOTAS["Đồng"];
+  const currentTierQuota = getCrossFollowQuotaForRank(user.rankLevel);
   const quota = getUserLiveQuota();
 
   // Execute Cross Follow Action
@@ -1518,11 +1518,11 @@ export const TasksScreen: React.FC<{
             </div>
             <div>
               <div className="text-xs font-black text-white uppercase font-display flex items-center gap-1">
-                <span>Follow Chéo</span>
+                <span>Tương Tác Chéo</span>
                 {!isDailyMissionsCompleted && <Lock className="w-3 h-3 text-amber-400 shrink-0" />}
               </div>
               <p className="text-[10px] text-slate-400 truncate">
-                {!isDailyMissionsCompleted ? "Cần xong nhiệm vụ ngày" : "Trao đổi kênh tự do"}
+                {!isDailyMissionsCompleted ? "Cần xong nhiệm vụ ngày" : `Tối đa ${currentTierQuota.dailyLimit} lượt/ngày`}
               </p>
             </div>
             <div className="text-[10px] font-mono font-bold flex items-center gap-1 text-emerald-300">
@@ -2425,24 +2425,24 @@ export const TasksScreen: React.FC<{
               <div className="flex items-center gap-2">
                 <RefreshCw className="w-4 h-4 text-emerald-400" />
                 <h4 className="text-sm font-black text-white font-mono uppercase">
-                  FOLLOW CHÉO CỘNG ĐỒNG CREATOR
+                  TƯƠNG TÁC CHÉO CỘNG ĐỒNG (FOLLOW • TIM • SHARE • VIEW • COMMENT CHÉO)
                 </h4>
                 <FeatureGuideTooltip
-                  title="Hướng Dẫn Follow Chéo Kênh"
-                  description="Cộng đồng tương tác kênh TikTok tự nguyện. Bạn theo dõi kênh của thành viên khác và kênh của bạn sẽ được hiển thị cho các thành viên khác theo dõi lại."
+                  title="Hướng Dẫn Tương Tác Chéo Cộng Đồng"
+                  description="Sau khi hoàn thành chỉ tiêu ngày, bạn có thể làm bất kỳ tương tác chéo nào (Follow chéo, Thả tim chéo, Chia sẻ chéo, Xem video chéo, Bình luận chéo). Người nhận tương tác bị trừ điểm/lượt chiến dịch tương ứng; bạn nhận Xu vào Ví Tương Tác Chéo!"
                   steps={[
-                    "Chọn kênh muốn follow: Bấm nút 'Follow Chéo' để mở kênh TikTok",
-                    "Thực hiện bấm Theo dõi: Bấm Follow trên TikTok và quay lại xác nhận",
-                    "Cộng lượt trao đổi: Mỗi lượt follow thành công sẽ tăng cơ hội cho kênh bạn được người khác follow lại",
-                    "Mở rộng hạn mức: Mua thêm hạn mức lượt follow chéo mỗi ngày bằng Xu kiếm được"
+                    "Chọn bất kỳ tương tác chéo nào còn lượt trong kho cộng đồng",
+                    "Thực hiện thao tác thật và bấm xác nhận",
+                    "Hệ thống cộng Xu vào Ví Tương Tác Chéo của bạn & trừ lượt của kênh nhận tương tác",
+                    "Hạn mức chéo mỗi ngày tự động tăng theo 10 Cấp Bậc (15 → 200 lượt/ngày)"
                   ]}
                   tips="Tài khoản hoạt động uy tín và tương tác thật sẽ nhận được điểm chất lượng kênh cao hơn!"
-                  badge="Follow Chéo"
+                  badge="Tương Tác Chéo"
                   placement="bottom"
                 />
               </div>
               <p className="text-xs text-slate-300">
-                Trao đổi tương tác kênh tự do. Hạn mức Hạng ${user.rankLevel}: <strong>${crossFollowUsedCount}/${currentTierQuota.dailyLimit} lượt</strong>.
+                Trao đổi mọi loại tương tác chéo (Follow, Share, Tim, View, Comment). Hạn mức {user.rankLevel}: <strong>{crossFollowUsedCount}/{currentTierQuota.dailyLimit} lượt hôm nay</strong>.
               </p>
             </div>
 
@@ -2450,7 +2450,7 @@ export const TasksScreen: React.FC<{
               onClick={handleBuyMoreQuota}
               className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-mono text-xs font-bold shadow-md cursor-pointer hover:opacity-95 shrink-0"
             >
-              +20 Lượt (${currentTierQuota.extraExpansionCostXu.toLocaleString()} Xu)
+              +20 Lượt ({currentTierQuota.extraExpansionCostXu.toLocaleString()} Xu)
             </button>
           </div>
 

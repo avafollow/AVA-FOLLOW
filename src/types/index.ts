@@ -1429,7 +1429,7 @@ export interface CrossFollowItem {
 }
 
 export interface DailyTierCrossFollowQuota {
-  rank: 'Đồng' | 'Bạc' | 'Vàng' | 'Kim Cương';
+  rank: MissionRank | string;
   dailyLimit: number;
   rewardMultiplier: number;
   extraExpansionCostXu: number; // Phí mua thêm 20 lượt để triệt tiêu xu

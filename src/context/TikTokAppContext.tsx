@@ -54,7 +54,16 @@ import {
 } from '../types';
 import { CongratulationData } from '../components/modals/FireworksCongratulationModal';
 import { SepayCheckoutItem } from '../components/modals/SepayUniversalCheckoutModal';
-import { generateWeeklyMissions, STREAK_REWARDS, getRankTierConfig, getRankByTaskCount, getNextRankTier, buildMissionSubMilestones } from '../data/weeklyMissions';
+import {
+  generateWeeklyMissions,
+  buildDynamicDailyMissionsForRank,
+  LiveCampaignSupplyInput,
+  STREAK_REWARDS,
+  getRankTierConfig,
+  getRankByTaskCount,
+  getNextRankTier,
+  buildMissionSubMilestones
+} from '../data/weeklyMissions';
 import { performAiModerationScan } from '../services/aiCampaignModeration';
 import { TaskHistoryItemDetail } from '../components/modals/TaskHistoryDetailModal';
 import { ActiveLivestreamBanner } from '../components/common/LivestreamBannerPopup';
@@ -3385,30 +3394,77 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const runAutomatedRetentionAudit = (): { releasedCount: number; clawedBackCount: number } => {
     const nowMs = Date.now();
-    let releasedCount = 0;
-    let clawedBackCount = 0;
+    const expiredEntries = pendingHoldEntries.filter(
+      (entry) => entry.status === 'holding' && nowMs >= new Date(entry.unlockAt).getTime()
+    );
+    const releasedCount = expiredEntries.length;
+    const clawedBackCount = 0;
 
-    setPendingHoldEntries((prev) => {
-      let changed = false;
-      const next = prev.map((entry) => {
-        if (entry.status !== 'holding') return entry;
-        if (nowMs >= new Date(entry.unlockAt).getTime()) {
-          changed = true;
-          releasedCount++;
-          return { ...entry, status: 'released' as const };
-        }
-        return entry;
-      });
-      return changed ? next : prev;
-    });
+    if (releasedCount > 0) {
+      const expiredIds = new Set(expiredEntries.map((e) => e.id));
+      const releasedCoinsTotal = expiredEntries.reduce(
+        (sum, e) => sum + (e.coinsHeld || 0) + (e.giftCoinsHeld || 0),
+        0
+      );
 
-    // Tự động kiểm tra tín hiệu hủy follow từ lịch sử (nếu đã đánh dấu thu hồi trước đó)
-    Object.values(userCompletedActions || {}).forEach((act) => {
-      if (act.revoked) return;
-      if (act.followed && (user.tiktokFollowingCount || 0) > 0) {
-        // Khi có đồng bộ số Đang theo dõi sụt giảm bất thường ở kênh TikTok đã kết nối, hệ thống sẽ đối soát delta
+      setPendingHoldEntries((prev) =>
+        prev.map((entry) =>
+          expiredIds.has(entry.id) ? { ...entry, status: 'released' as const } : entry
+        )
+      );
+
+      if (releasedCoinsTotal > 0) {
+        const now = new Date();
+        const exactTime = `${now.toLocaleDateString('vi-VN')} ${now.toLocaleTimeString('vi-VN', {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit'
+        })}`;
+
+        setUser((prev) => {
+          const curPending = prev.pendingHoldCoins || 0;
+          const nextPending = Math.max(0, curPending - releasedCoinsTotal);
+          const releaseTx: TransactionRecord = {
+            id: `tx_release_7d_${Date.now()}`,
+            type: 'earn',
+            title: `🔓 Tự động trả +${releasedCoinsTotal.toLocaleString()} Xu sau 7 ngày bảo chứng`,
+            amount: `+${releasedCoinsTotal.toLocaleString()} Xu (Đã mở khóa)`,
+            isPositive: true,
+            date: exactTime,
+            exactTime,
+            balanceAfter: prev.avaliveCoins,
+            missionType: 'release_7d',
+            missionName: 'Giải ngân Ví Tạm Giữ 7 Ngày',
+            method: 'Tự Động Sau 7 Ngày',
+            status: 'success'
+          };
+          const updated: UserProfileWallet = {
+            ...prev,
+            pendingHoldCoins: nextPending,
+            transactions: [releaseTx, ...(prev.transactions || [])]
+          };
+          try {
+            localStorage.setItem('ava_user_profile', JSON.stringify(updated));
+          } catch {}
+          syncUserProfileToSupabase(updated);
+          return updated;
+        });
+
+        setUserNotifications((prev) => [
+          {
+            id: `notif_release_7d_${Date.now()}`,
+            title: `🔓 ĐÃ TỰ ĐỘNG TRẢ +${releasedCoinsTotal.toLocaleString()} XU SAU 7 NGÀY`,
+            message: `${releasedCount} khoản thu nhập nhiệm vụ đã hoàn tất chu kỳ đối soát 7 ngày an toàn và tự động mở khóa về tài khoản của bạn.`,
+            timestamp: exactTime,
+            type: 'reward_claimed',
+            isRead: false
+          },
+          ...(prev || [])
+        ]);
+
+        showToast(`🔓 Đã tự động trả +${releasedCoinsTotal.toLocaleString()} Xu sau 7 ngày bảo chứng!`);
       }
-    });
+    }
 
     return { releasedCount, clawedBackCount };
   };
@@ -3477,6 +3533,61 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const midnightTimer = setInterval(checkAndRunVietnamMidnightReset, 30000);
     return () => clearInterval(midnightTimer);
   }, [user?.rankLevel]);
+
+  // ĐỒNG BỘ NHIỆM VỤ NGÀY 100% ĐỘNG THEO CHIẾN DỊCH TRÊN WEB (+ TỰ BÙ TƯƠNG TÁC CHÉO KHI THIẾU)
+  useEffect(() => {
+    const liveSupply: LiveCampaignSupplyInput[] = [];
+    (campaigns || []).forEach((c) => {
+      if (c.status === 'completed') return;
+      const rem = Math.max(0, (c.targetQuantity || 0) - (c.completedQuantity || 0));
+      if (rem <= 0) return;
+      const tLower = (c.title || '').toLowerCase();
+      let mType: MissionType = 'follow';
+      if (c.type === 'livestream' || c.type === 'livestream_viewers' || c.type === 'mega_live') mType = 'live';
+      else if (c.type === 'watch' || tLower.includes('xem video')) mType = 'watch';
+      else if (c.type === 'like' || tLower.includes('tim')) mType = 'like';
+      else if (c.type === 'comment' || tLower.includes('bình luận')) mType = 'comment';
+      else if (c.type === 'share' || tLower.includes('chia sẻ')) mType = 'share';
+      liveSupply.push({ type: mType, remainingSlots: rem });
+    });
+    (tasks || []).forEach((t) => {
+      if (t.status === 'completed' || (typeof t.remainingSlots === 'number' && t.remainingSlots <= 0)) return;
+      const mType: MissionType =
+        t.type === 'watch' || t.type === 'like' || t.type === 'comment' || t.type === 'share'
+          ? t.type
+          : 'follow';
+      liveSupply.push({ type: mType, remainingSlots: t.remainingSlots || 20 });
+    });
+    (livestreamTasks || []).forEach((l) => {
+      if (l.status !== 'live' || (typeof l.remainingSlots === 'number' && l.remainingSlots <= 0)) return;
+      liveSupply.push({ type: 'live', remainingSlots: l.remainingSlots || 10 });
+    });
+
+    const freshDaily = buildDynamicDailyMissionsForRank(user?.rankLevel || 'Đồng', liveSupply, 0);
+
+    setUserMissions((prev) => {
+      const prevDaily = prev.filter((m) => m.category === 'daily');
+      const prevWeekly = prev.filter((m) => m.category === 'weekly');
+
+      const mergedDaily = freshDaily.map((fm) => {
+        const existingSameType = prevDaily.find((pm) => pm.type === fm.type);
+        const completedCount = existingSameType ? Math.min(existingSameType.completedCount, fm.targetCount) : 0;
+        const isDone = completedCount >= fm.targetCount;
+        return {
+          ...fm,
+          completedCount,
+          status: existingSameType?.status === 'claimed'
+            ? ('claimed' as const)
+            : isDone
+              ? ('completed' as const)
+              : ('active' as const),
+          subMilestones: buildMissionSubMilestones(fm.type, fm.targetCount, completedCount, fm.rewardXu)
+        };
+      });
+
+      return [...mergedDaily, ...prevWeekly];
+    });
+  }, [user?.rankLevel, campaigns.length, tasks.length, livestreamTasks.length]);
 
   // State Quản Lý Banner Quảng Cáo Livestream (100.000 Xu • 3s Pop-up • 50% Khung Hình • AI Duyệt Tối Đa 5 Phút)
   const [bannerCampaigns, setBannerCampaigns] = useState<LivestreamBannerCampaign[]>(() => {

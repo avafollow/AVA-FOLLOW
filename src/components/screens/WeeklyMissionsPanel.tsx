@@ -56,7 +56,8 @@ export const WeeklyMissionsPanel: React.FC<{ darkMode?: boolean }> = () => {
     userMissions,
     claimAllCategoryMissions,
     claimMissionReward,
-    claimSubMissionReward
+    claimSubMissionReward,
+    isGrowthPackagesHidden
   } = useTikTokApp();
 
   const [activeTab, setActiveTab] = useState<'daily' | 'weekly'>('daily');
@@ -626,15 +627,19 @@ export const WeeklyMissionsPanel: React.FC<{ darkMode?: boolean }> = () => {
                       <div className="text-xs font-bold text-white font-mono leading-tight">
                         {tier.shortTitle}
                       </div>
-                      {/* Thu nhập ngày nổi bật */}
+                      {/* Xu thưởng ngày nổi bật (Ẩn hoàn toàn dòng VNĐ khi Admin đang ẩn Gói Tăng Trưởng) */}
                       <div className="mt-1 p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-center">
-                        <div className="text-[9px] font-mono text-emerald-400 font-bold uppercase">Thu nhập trung bình/ngày:</div>
+                        <div className="text-[9px] font-mono text-emerald-400 font-bold uppercase">
+                          {isGrowthPackagesHidden ? 'Xu thưởng trung bình/ngày:' : 'Thu nhập trung bình/ngày:'}
+                        </div>
                         <div className="text-sm font-black font-mono text-emerald-300">
                           {tier.dailyEstimatedEarningsXu.toLocaleString()} Xu
                         </div>
-                        <div className="text-[9px] font-mono text-slate-400">
-                          ≈ {tier.dailyEstimatedEarningsXu.toLocaleString()} VNĐ/ngày
-                        </div>
+                        {!isGrowthPackagesHidden && (
+                          <div className="text-[9px] font-mono text-slate-400">
+                            ≈ {tier.dailyEstimatedEarningsXu.toLocaleString()} VNĐ/ngày
+                          </div>
+                        )}
                       </div>
                     </div>
 

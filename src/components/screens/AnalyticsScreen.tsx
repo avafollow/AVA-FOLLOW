@@ -21,13 +21,11 @@ import {
 import { useTikTokApp } from '../../context/TikTokAppContext';
 import { DailyTaskReportCard } from '../common/DailyTaskReportCard';
 import {
-  FLEXIBLE_LIVESTREAM_TIERS,
   REFERRAL_BONUS_COINS,
   ScreenId
 } from '../../types';
 import { TEN_TIERS_LIST, getRankTierConfig } from '../../data/weeklyMissions';
 import { AFFILIATE_TIER_LEVELS } from '../../data/mockData';
-import { calculateLivestreamPayoutBreakdown } from '../../utils/livestreamPricing';
 
 // Số giờ chuẩn mỗi ngày để hoàn thành 100% chỉ tiêu từng cấp bậc (Cấp 1 -> Cấp 10)
 const RECOMMENDED_HOURS_BY_TIER: Record<number, number> = {
@@ -59,8 +57,7 @@ export const AnalyticsScreen: React.FC<{
   const [workingHours, setWorkingHours] = useState<number>(RECOMMENDED_HOURS_BY_TIER[initialSimTier] || 3);
   const [dailyRefInvites, setDailyRefInvites] = useState<number>(1); // Số bạn mới kết nối & làm 1 NV / ngày (20.000 Xu/người)
   const [monthlyAffOrders, setMonthlyAffOrders] = useState<number>(3); // Số đơn khách mua gói / tháng qua link Affiliate
-  const [affTierIndex, setAffTierIndex] = useState<number>(0); // 20% (Bạc), 25% (Vàng), 30% (Bạch Kim), 35% (Kim Cương)
-  const [selectedLiveCalcId, setSelectedLiveCalcId] = useState<string>('custom_10m');
+  const [affTierIndex, setAffTierIndex] = useState<number>(0); // 20% (Bạc), 23% (Vàng), 27% (Bạch Kim), 30% (Kim Cương)
 
   const activeSimTier = TEN_TIERS_LIST.find(t => t.tierNumber === selectedSimTierNum) || TEN_TIERS_LIST[5];
   const recommendedHoursForSim = RECOMMENDED_HOURS_BY_TIER[activeSimTier.tierNumber] || 3;
@@ -91,36 +88,6 @@ export const AnalyticsScreen: React.FC<{
   const totalCashMonthlyVND = taskMonthlyVND + affMonthlyCashVND;
   const totalEcosystemDaily = totalCashDailyVND + refDailyBonusXu;
   const totalEcosystemMonthly = totalCashMonthlyVND + refMonthlyBonusXu;
-
-  // Các kịch bản Live chuẩn 40% Người Xem / 60% Sàn
-  const LIVE_CALC_SCENARIOS = [
-    ...FLEXIBLE_LIVESTREAM_TIERS.filter(t => t.minutes >= 1).map(t => ({
-      id: `custom_${t.minutes}m`,
-      title: `Chiến Dịch ${t.label}`,
-      subtitle: `${t.buyerPricePerEye.toLocaleString()}đ/mắt (Chiến dịch lẻ)`,
-      buyerPricePerEye: t.buyerPricePerEye,
-      minutes: t.minutes
-    })),
-    {
-      id: 'pkg_10m_1000',
-      title: 'Gói 1.000 Mắt 10P',
-      subtitle: '1.000.000đ / 1.000 mắt (1.000đ/mắt)',
-      buyerPricePerEye: 1000,
-      minutes: 10
-    },
-    {
-      id: 'pkg_3m_350',
-      title: 'Gói 1.000 Mắt 3P',
-      subtitle: '350.000đ / 1.000 mắt (350đ/mắt)',
-      buyerPricePerEye: 350,
-      minutes: 3
-    }
-  ];
-  const selectedLiveScenario = LIVE_CALC_SCENARIOS.find(s => s.id === selectedLiveCalcId) || LIVE_CALC_SCENARIOS[2];
-  const liveSplitBreakdown = calculateLivestreamPayoutBreakdown(
-    selectedLiveScenario.buyerPricePerEye,
-    selectedLiveScenario.minutes
-  );
 
   const streakRewards = [
     { day: 1, coins: 500, label: 'Ngày 1' },
@@ -344,6 +311,8 @@ export const AnalyticsScreen: React.FC<{
         </div>
       </div>
 
+      {/* Ảnh 1 & Ảnh 5: Bảng Tính Thu Nhập Thực Tế & Cơ Cấu Nguồn Thu Nhập (Ẩn hoàn toàn khi Admin ẩn Gói Tăng Trưởng; khôi phục nguyên bản khi mở) */}
+      {!isGrowthPackagesHidden && (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left: Real Working Earnings Calculator (Nhiệm vụ + Live + Affiliate + Cấp bậc) */}
         <div className="lg:col-span-6 p-5 sm:p-6 rounded-3xl bg-[#0D111E] border border-emerald-500/30 space-y-4 shadow-xl">
@@ -648,6 +617,7 @@ export const AnalyticsScreen: React.FC<{
           </div>
         </div>
       </div>
+      )}
 
       {/* DEDICATED SECTION: BÁO CÁO PHÂN TÍCH NHIỆM VỤ XEM LIVESTREAM & ANTI-BOT SHIELD */}
       <div className="p-6 sm:p-8 rounded-3xl bg-[#0D111E] border border-purple-500/30 space-y-6 shadow-2xl">
@@ -775,139 +745,8 @@ export const AnalyticsScreen: React.FC<{
           </div>
         </div>
 
-        {/* BẢNG CÔNG THỨC ĂN CHIA XEM LIVESTREAM CHUẨN 40% NGƯỜI XEM / 60% SÀN */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-emerald-950/30 via-black/60 to-purple-950/30 border border-emerald-500/35 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div>
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="h-4 w-4 text-emerald-400" />
-                <h4 className="text-xs sm:text-sm font-black text-white uppercase font-mono">
-                  Công Thức Ăn Chia Xem Livestream Minh Bạch (40% Người Xem • 60% Sàn)
-                </h4>
-              </div>
-              <p className="text-[11px] text-slate-400 mt-0.5">
-                {isGrowthPackagesHidden ? (
-                  <>
-                    Số Xu nhận mỗi phút xem Live chéo được chia đều từ đúng <strong className="text-emerald-400">40% ngân sách Xu chiến dịch</strong>. Phần <strong className="text-purple-300">60% còn lại</strong> khấu hao đốt thu hồi về sàn để cân bằng quỹ Xu cộng đồng.
-                  </>
-                ) : (
-                  <>
-                    Số Xu nhận mỗi phút xem Live được chia đều từ đúng <strong className="text-emerald-400">40% giá bên mua trả</strong>. Phần <strong className="text-purple-300">60% còn lại</strong> phân bổ cho Affiliate (20%), Bảo hành mắt (20%) & Sàn (20%) — đảm bảo người xem không bị thiệt, sàn không bao giờ mất tiền.
-                  </>
-                )}
-              </p>
-            </div>
-          </div>
-
-          {/* Bộ chọn gói / thời lượng xem live */}
-          <div className="flex flex-wrap gap-1.5">
-            {LIVE_CALC_SCENARIOS.map((sc) => {
-              const isSelected = sc.id === selectedLiveScenario.id;
-              return (
-                <button
-                  key={sc.id}
-                  type="button"
-                  onClick={() => setSelectedLiveCalcId(sc.id)}
-                  className={`px-3 py-1.5 rounded-xl text-[10px] font-mono font-bold border transition-all cursor-pointer ${
-                    isSelected
-                      ? 'bg-emerald-500/25 border-emerald-400 text-white shadow-sm'
-                      : 'bg-black/40 border-white/10 text-slate-400 hover:text-white'
-                  }`}
-                >
-                  {sc.title} ({sc.buyerPricePerEye.toLocaleString()}{isGrowthPackagesHidden ? ' Xu' : 'đ'})
-                </button>
-              );
-            })}
-          </div>
-
-          {/* 4 Thẻ tóm tắt công thức 100% = 40% + 60% */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs font-mono">
-            <div className="p-3 rounded-xl bg-black/50 border border-white/10">
-              <div className="text-[10px] text-slate-400">
-                {isGrowthPackagesHidden ? 'Ngân Sách Chiến Dịch / 1 Mắt (100%)' : 'Bên Mua Trả / 1 Mắt (100%)'}
-              </div>
-              <div className="text-base font-black text-white mt-0.5">
-                {liveSplitBreakdown.buyerPricePerEye.toLocaleString()}{isGrowthPackagesHidden ? ' Xu' : 'đ'}
-              </div>
-              <div className="text-[9px] text-slate-500 mt-0.5">
-                {isGrowthPackagesHidden ? `${liveSplitBreakdown.buyerPricePerEye.toLocaleString()} Xu/mắt (Live chéo)` : selectedLiveScenario.subtitle}
-              </div>
-            </div>
-
-            <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40">
-              <div className="text-[10px] text-emerald-300 font-bold">Người Xem Hưởng (40%)</div>
-              <div className="text-base font-black text-neonGold mt-0.5">
-                +{liveSplitBreakdown.workerTotalRewardPerEye.toLocaleString()} Xu
-              </div>
-              <div className="text-[9px] text-emerald-400 mt-0.5">
-                Chia đều {liveSplitBreakdown.rewardPerMinute.toLocaleString()} Xu/phút ({liveSplitBreakdown.totalSteps} phút)
-              </div>
-            </div>
-
-            <div className="p-3 rounded-xl bg-purple-500/15 border border-purple-500/35">
-              <div className="text-[10px] text-purple-300 font-bold">
-                {isGrowthPackagesHidden ? 'Khấu Hao Đốt Về Sàn (60%)' : 'Phần Sàn & Bảo Hành (60%)'}
-              </div>
-              <div className="text-base font-black text-purple-200 mt-0.5">
-                {liveSplitBreakdown.platformTotalRetained.toLocaleString()}{isGrowthPackagesHidden ? ' Xu' : 'đ'}
-              </div>
-              <div className="text-[9px] text-slate-400 mt-0.5">
-                {isGrowthPackagesHidden
-                  ? 'Thu hồi 60% chống lạm phát Xu cộng đồng'
-                  : `20% Aff (${liveSplitBreakdown.affiliateShare.toLocaleString()}) + 20% BH + 20% Sàn`}
-              </div>
-            </div>
-
-            <div className="p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/30">
-              <div className="text-[10px] text-cyan-300 font-bold">Kiểm Toán Cân Bằng Quỹ</div>
-              <div className="text-sm font-black text-cyan-200 mt-0.5">
-                {liveSplitBreakdown.workerTotalRewardPerEye.toLocaleString()} + {liveSplitBreakdown.platformTotalRetained.toLocaleString()} = {liveSplitBreakdown.buyerPricePerEye.toLocaleString()}{isGrowthPackagesHidden ? ' Xu' : 'đ'}
-              </div>
-              <div className="text-[9px] text-emerald-400 mt-0.5">✓ Khớp 100% — Không bù lỗ</div>
-            </div>
-          </div>
-
-          {/* Bảng chia từng phút cụ thể: 1 phút, 2 phút, 3 phút ... N phút */}
-          <div className="space-y-1.5">
-            <div className="text-[10px] font-mono text-slate-300 font-bold">
-              Chi tiết Xu tích lũy từng phút khi xem {selectedLiveScenario.title} (chia đều đúng 40%):
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[10px] font-mono">
-              {(() => {
-                const steps = liveSplitBreakdown.stepBreakdown;
-                const picks = steps.length <= 5
-                  ? steps
-                  : [
-                      steps[0],
-                      steps[1],
-                      steps[2],
-                      steps[Math.floor((steps.length - 1) / 2)],
-                      steps[steps.length - 1]
-                    ].filter((v, i, arr) => v && arr.findIndex(x => x.minute === v.minute) === i);
-                return picks.map((s) => (
-                  <div
-                    key={s.minute}
-                    className={`p-2.5 rounded-xl border text-center ${
-                      s.minute === liveSplitBreakdown.totalSteps
-                        ? 'bg-emerald-500/15 border-emerald-400/50 text-white'
-                        : 'bg-black/45 border-white/10 text-slate-300'
-                    }`}
-                  >
-                    <div className="text-slate-400">Xem {s.label}</div>
-                    <div className="text-xs font-black text-neonGold mt-0.5">
-                      +{s.cumulativeCoins.toLocaleString()} Xu
-                    </div>
-                    <div className="text-[9px] text-purple-300 mt-0.5">
-                      Sàn giữ: {s.platformCumulativeCoins.toLocaleString()}đ
-                    </div>
-                  </div>
-                ));
-              })()}
-            </div>
-          </div>
-        </div>
-
-        {/* Tier Comparison Matrix: 10 Cấp Bậc Chuẩn Hệ Thống */}
+        {/* Ảnh 3: Lộ Trình Thu Nhập 10 Cấp Bậc (Ẩn hoàn toàn khi Admin ẩn Gói Tăng Trưởng; khôi phục nguyên bản khi mở) */}
+        {!isGrowthPackagesHidden && (
         <div className="p-4 rounded-2xl bg-black/40 border border-white/5 space-y-3">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center gap-2">
@@ -956,6 +795,7 @@ export const AnalyticsScreen: React.FC<{
             })}
           </div>
         </div>
+        )}
       </div>
     </div>
   );

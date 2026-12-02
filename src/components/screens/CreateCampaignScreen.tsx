@@ -879,8 +879,12 @@ export const CreateCampaignScreen: React.FC<{
             <div className="text-zinc-400 text-[11px] font-medium">Số dư Xu khả dụng để chạy chiến dịch:</div>
             <div className="text-base font-black text-white font-mono flex items-center gap-2">
               <span className="text-neonGold">{(user.avaliveCoins || 0).toLocaleString()} Xu</span>
-              <span className="text-zinc-400 font-normal text-xs">≈</span>
-              <span className="text-emerald-400 font-bold">{(user.avaliveCoins || 0).toLocaleString('vi-VN')}đ</span>
+              {!isGrowthPackagesHidden && (
+                <>
+                  <span className="text-zinc-400 font-normal text-xs">≈</span>
+                  <span className="text-emerald-400 font-bold">{(user.avaliveCoins || 0).toLocaleString('vi-VN')}đ</span>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -1191,9 +1195,11 @@ export const CreateCampaignScreen: React.FC<{
                       <div className="text-xs font-black text-neonGold font-mono">
                         {subtotal.toLocaleString()} Xu
                       </div>
-                      <div className="text-[10px] text-emerald-400 font-mono">
-                        ≈ {subtotal.toLocaleString()}đ
-                      </div>
+                      {!isGrowthPackagesHidden && (
+                        <div className="text-[10px] text-emerald-400 font-mono">
+                          ≈ {subtotal.toLocaleString()}đ
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1865,7 +1871,10 @@ export const CreateCampaignScreen: React.FC<{
                     <span>{t.label}: {qty.toLocaleString()} {t.unitLabel} × {price.toLocaleString()} Xu</span>
                   </span>
                   <span className="font-bold text-white">
-                    {subtotal.toLocaleString()} Xu <span className="text-slate-400 font-normal">({subtotal.toLocaleString()}đ)</span>
+                    {subtotal.toLocaleString()} Xu{' '}
+                    {!isGrowthPackagesHidden && (
+                      <span className="text-slate-400 font-normal">({subtotal.toLocaleString()}đ)</span>
+                    )}
                   </span>
                 </div>
               );
@@ -1897,7 +1906,9 @@ export const CreateCampaignScreen: React.FC<{
               </div>
               <div className="text-right shrink-0">
                 <span className="text-xs font-mono font-bold text-amber-400">+100.000 Xu</span>
-                <span className="block text-[10px] text-slate-400 font-mono">(100.000đ)</span>
+                {!isGrowthPackagesHidden && (
+                  <span className="block text-[10px] text-slate-400 font-mono">(100.000đ)</span>
+                )}
               </div>
             </label>
           </div>
@@ -1905,10 +1916,12 @@ export const CreateCampaignScreen: React.FC<{
           {/* Total Row */}
           <div className="pt-3 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <div className="text-zinc-400 text-xs">Tổng số Xu cộng dồn cần thanh toán:</div>
+              <div className="text-zinc-400 text-xs">Tổng số Xu cộng dồn cần sử dụng:</div>
               <div className="text-2xl font-black text-neonGold font-mono mt-0.5 flex items-baseline gap-2">
                 <span>{totalCostXu.toLocaleString()} Xu</span>
-                <span className="text-xs text-emerald-400 font-bold">≈ {totalCostVND}</span>
+                {!isGrowthPackagesHidden && (
+                  <span className="text-xs text-emerald-400 font-bold">≈ {totalCostVND}</span>
+                )}
               </div>
               <div className="text-[11px] font-mono mt-0.5 flex items-center gap-1.5">
                 {isAboveMinBudget ? (
@@ -2325,7 +2338,9 @@ export const CreateCampaignScreen: React.FC<{
                   <div className="text-slate-400 text-xs font-mono">Tổng ngân sách chiến dịch VIP:</div>
                   <div className="text-2xl font-black text-amber-400 font-mono mt-0.5 flex items-baseline gap-2">
                     <span>{megaTotalXu.toLocaleString()} Xu</span>
-                    <span className="text-xs text-emerald-400 font-bold">≈ {megaTotalXu.toLocaleString('vi-VN')}đ</span>
+                    {!isGrowthPackagesHidden && (
+                      <span className="text-xs text-emerald-400 font-bold">≈ {megaTotalXu.toLocaleString('vi-VN')}đ</span>
+                    )}
                   </div>
                   <div className="text-[10px] text-slate-400 mt-0.5">
                     ● Đã bao gồm phí phân phối 100% người thật KYC và hệ thống chống tụt.

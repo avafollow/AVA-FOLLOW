@@ -46,9 +46,11 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
       : []),
     { id: 'business_portal', label: 'QUẢN LÝ CHIẾN DỊCH', icon: Building2 },
     ...(!isGrowthPackagesHidden
-      ? [{ id: 'marketplace' as const, label: 'GÓI TĂNG TRƯỞNG', icon: ShoppingBag, badge: `${growthServices.length} GÓI` }]
+      ? [
+          { id: 'marketplace' as const, label: 'GÓI TĂNG TRƯỞNG', icon: ShoppingBag, badge: `${growthServices.length} GÓI` },
+          { id: 'analytics' as const, label: 'BÁO CÁO & THỐNG KÊ', icon: BarChart3 }
+        ]
       : []),
-    { id: 'analytics', label: 'BÁO CÁO & THỐNG KÊ', icon: BarChart3 },
     { id: 'community', label: 'CỘNG ĐỒNG CREATOR', icon: Users },
     ...(user.email === 'quocthiencr90@gmail.com'
       ? [{ id: 'admin' as const, label: 'QUẢN TRỊ HỆ THỐNG', icon: ShieldCheck, badge: 'ADMIN' }]

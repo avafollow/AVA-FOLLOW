@@ -44,8 +44,13 @@ const LandingPageCore: React.FC = () => {
     loginWithGoogleOAuth,
     loginWithFacebookOAuth,
     loginWithTikTokOAuth,
+    isGrowthPackagesHidden,
     isKocEscrowKycHidden
   } = useTikTokApp();
+
+  const visibleNavTabs = NAV_TABS.map((t) =>
+    t.id === 'escrow' && isKocEscrowKycHidden ? { ...t, label: 'Quy Trình 3 Bước' } : t
+  );
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [isLegalModalOpen, setIsLegalModalOpen] = useState<boolean>(false);
   const [selectedLegalPolicyId, setSelectedLegalPolicyId] = useState<string>('intellectual-property');
@@ -210,10 +215,19 @@ const LandingPageCore: React.FC = () => {
       q: 'App có tự động nhận diện đúng kênh khi dán link video không?',
       a: 'Có. Khi bạn dán bất kỳ đường link Video, Shorts, Reels hay Livestream từ YouTube, Facebook hoặc TikTok, hệ thống sẽ tự động phân giải và hiển thị chính xác tên kênh, handle và logo đại diện chính chủ của kênh đó.'
     },
-    {
-      q: 'Cơ chế Két Ký Quỹ Smart Escrow 3 bên bảo vệ người dùng ra sao?',
-      a: 'Toàn bộ giao dịch hợp tác booking KOC và chiến dịch đều được bảo vệ qua Két Ký Quỹ Escrow độc lập. Ngân sách chỉ được giải ngân sau khi hệ thống đối soát và hai bên xác nhận nghiệm thu đúng cam kết.'
-    },
+    ...(!isKocEscrowKycHidden
+      ? [
+          {
+            q: 'Cơ chế Két Ký Quỹ Smart Escrow 3 bên bảo vệ người dùng ra sao?',
+            a: 'Toàn bộ giao dịch hợp tác booking KOC và chiến dịch đều được bảo vệ qua Két Ký Quỹ Escrow độc lập. Ngân sách chỉ được giải ngân sau khi hệ thống đối soát và hai bên xác nhận nghiệm thu đúng cam kết.'
+          }
+        ]
+      : [
+          {
+            q: 'Cơ chế Tương Tác Chéo bằng Xu Thưởng hoạt động như thế nào?',
+            a: 'Thành viên mới nhận ngay +50.000 Xu vào Ví Tương Tác Chéo để khởi tạo chiến dịch Follow chéo, Thả tim chéo, Xem video & Xem Livestream chéo. Mọi tương tác đều 100% người thật hoạt động trên nền tảng, tự động đối soát minh bạch 24/7.'
+          }
+        ]),
     {
       q: 'Nền tảng tuân thủ quy định pháp luật và bảo mật dữ liệu như thế nào?',
       a: 'AVA FOLLOW áp dụng chuẩn mã hóa SSL/TLS 256-bit, tuân thủ nghiêm ngặt Luật Sở hữu trí tuệ 2022, Nghị định 13/2023/NĐ-CP về Bảo vệ dữ liệu cá nhân và Luật An ninh mạng Việt Nam. Bạn có thể tra cứu đầy đủ 9 văn bản chính sách ngay tại chân trang.'
@@ -221,11 +235,10 @@ const LandingPageCore: React.FC = () => {
   ];
 
   return (
-    <div className="min-h-[100dvh] max-w-full bg-[#06080F] text-slate-100 font-sans selection:bg-rose-500 selection:text-white overflow-x-hidden fast-scroll">
-      {/* 1. LUXURY STICKY NAVBAR (TINH GỌN 5 CHỨC NĂNG CỐT LÕI + KHÔNG BAO GIỜ CHE NÚT ĐĂNG NHẬP TRÊN MOBILE) */}
-      <header className="sticky top-0 z-40 w-full pt-[env(safe-area-inset-top,0px)] bg-[#06080F]/98 border-b border-white/10 shadow-xl">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 sm:h-[72px] flex items-center justify-between gap-2 sm:gap-4">
-          {/* Brand Logo (Compact on Mobile so Login & CTA never overflow or get covered) */}
+    <div className="min-h-[100dvh] max-w-full bg-[#05070D] text-slate-100 font-sans selection:bg-rose-500 selection:text-white overflow-x-hidden fast-scroll">
+      {/* 1. ULTRA-LUXURY FROSTED GLASS NAVBAR */}
+      <header className="sticky top-0 z-40 w-full pt-[env(safe-area-inset-top,0px)] bg-[#05070D]/85 backdrop-blur-2xl border-b border-white/[0.08] shadow-[0_8px_32px_rgba(0,0,0,0.5)]">
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 h-14 sm:h-[74px] flex items-center justify-between gap-2 sm:gap-4">
           <a
             href="#hero"
             onClick={(e) => scrollToSection(e, 'hero')}
@@ -239,9 +252,9 @@ const LandingPageCore: React.FC = () => {
             </span>
           </a>
 
-          {/* 5 Core Animated Navigation Pills (Desktop) */}
-          <nav className="hidden lg:flex items-center gap-1.5 p-1.5 rounded-2xl bg-white/[0.04] border border-white/10 shadow-inner shrink-0">
-            {NAV_TABS.map((tab) => {
+          {/* Sleek Floating Pill Nav (Desktop) */}
+          <nav className="hidden lg:flex items-center gap-1 p-1 rounded-full bg-white/[0.04] border border-white/[0.09] backdrop-blur-md shrink-0">
+            {visibleNavTabs.map((tab) => {
               const Icon = tab.icon;
               const isActive = activeNavSection === tab.id;
               return (
@@ -249,43 +262,43 @@ const LandingPageCore: React.FC = () => {
                   key={tab.id}
                   href={`#${tab.id}`}
                   onClick={(e) => scrollToSection(e, tab.id)}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-bold font-display flex items-center gap-1.5 transition-all duration-300 cursor-pointer hover:scale-105 active:scale-95 ${
+                  className={`px-4 py-2 rounded-full text-xs font-bold font-display flex items-center gap-1.5 transition-all duration-300 cursor-pointer ${
                     isActive
-                      ? 'bg-gradient-to-r from-[#FF0050] via-purple-600 to-cyan-500 text-white shadow-lg shadow-rose-500/30'
-                      : 'text-slate-300 hover:text-white hover:bg-white/10'
+                      ? 'bg-white text-slate-950 shadow-lg shadow-white/15'
+                      : 'text-slate-300 hover:text-white hover:bg-white/[0.07]'
                   }`}
                 >
-                  <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                  <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-rose-600' : 'text-slate-400'}`} />
                   <span>{tab.label}</span>
                 </a>
               );
             })}
           </nav>
 
-          {/* Auth CTA Buttons — Always 100% Visible & Unobstructed on 320px–4K */}
+          {/* Auth CTAs */}
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => openAuthModal()}
-              className="px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-bold text-slate-100 hover:text-white bg-white/10 hover:bg-white/15 border border-white/15 hover:border-white/30 transition-all duration-300 active:scale-95 cursor-pointer whitespace-nowrap"
+              className="px-3 sm:px-4 py-2 rounded-full text-[11px] sm:text-xs font-bold text-slate-200 hover:text-white bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 transition-all duration-300 active:scale-95 cursor-pointer whitespace-nowrap"
             >
               Đăng Nhập
             </button>
             <button
               type="button"
               onClick={() => openAuthModal()}
-              className="px-3 sm:px-5 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-black text-white bg-gradient-to-r from-[#FF0050] via-rose-600 to-purple-600 hover:brightness-110 shadow-lg shadow-rose-600/30 transition-all duration-300 active:scale-95 flex items-center gap-1 sm:gap-1.5 cursor-pointer border border-white/20 whitespace-nowrap"
+              className="px-3.5 sm:px-5 py-2 rounded-full text-[11px] sm:text-xs font-black text-white bg-gradient-to-r from-[#FF0050] via-rose-600 to-purple-600 hover:brightness-110 shadow-[0_0_25px_rgba(255,0,80,0.35)] transition-all duration-300 active:scale-95 flex items-center gap-1.5 cursor-pointer border border-white/20 whitespace-nowrap"
             >
               <span className="sm:hidden">Vào App</span>
-              <span className="hidden sm:inline">Vào Ứng Dụng</span>
-              <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+              <span className="hidden sm:inline">Bắt Đầu Miễn Phí</span>
+              <ArrowRight className="w-3.5 h-3.5 shrink-0" />
             </button>
           </div>
         </div>
 
-        {/* Mobile Compact 5-Tab Bar */}
-        <div className="lg:hidden border-t border-white/5 px-3 py-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          {NAV_TABS.map((tab) => {
+        {/* Mobile Compact Pill Strip */}
+        <div className="lg:hidden border-t border-white/[0.06] px-3 py-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          {visibleNavTabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeNavSection === tab.id;
             return (
@@ -293,10 +306,10 @@ const LandingPageCore: React.FC = () => {
                 key={tab.id}
                 href={`#${tab.id}`}
                 onClick={(e) => scrollToSection(e, tab.id)}
-                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold whitespace-nowrap flex items-center gap-1.5 transition-all duration-200 shrink-0 ${
+                className={`px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap flex items-center gap-1.5 transition-all shrink-0 ${
                   isActive
-                    ? 'bg-gradient-to-r from-[#FF0050] to-purple-600 text-white shadow-md'
-                    : 'bg-white/5 text-slate-300 hover:text-white'
+                    ? 'bg-white text-slate-950 shadow'
+                    : 'bg-white/[0.05] text-slate-300 hover:text-white'
                 }`}
               >
                 <Icon className="w-3 h-3" />
@@ -307,130 +320,223 @@ const LandingPageCore: React.FC = () => {
         </div>
       </header>
 
-      {/* 2. HERO SECTION — GIỚI THIỆU APP AVA FOLLOW */}
-      <section id="hero" className="relative pt-8 sm:pt-20 pb-14 sm:pb-24 px-3.5 sm:px-6 overflow-hidden">
-        {/* Ambient Luxury Glows */}
-        <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-[780px] h-[420px] bg-gradient-to-r from-[#FF0050]/20 via-purple-600/20 to-cyan-500/20 rounded-full blur-[120px] pointer-events-none" />
-        <div className="absolute top-1/2 -left-24 w-72 h-72 bg-rose-600/15 rounded-full blur-[100px] pointer-events-none" />
-        <div className="absolute bottom-0 -right-24 w-72 h-72 bg-cyan-500/15 rounded-full blur-[100px] pointer-events-none" />
+      {/* 2. CINEMATIC 2-COLUMN LUXURY HERO SECTION */}
+      <section id="hero" className="relative pt-10 sm:pt-20 pb-16 sm:pb-24 px-4 sm:px-6 overflow-hidden">
+        {/* Architectural Hairline Grid + Refined Aurora Spotlight */}
+        <div
+          className="absolute inset-0 opacity-[0.14] pointer-events-none"
+          style={{
+            backgroundImage: 'radial-gradient(rgba(255,255,255,0.28) 1px, transparent 1px)',
+            backgroundSize: '28px 28px'
+          }}
+        />
+        <div className="absolute -top-32 left-1/2 -translate-x-1/2 w-[900px] h-[460px] bg-gradient-to-r from-[#FF0050]/18 via-purple-600/20 to-[#00F2FE]/18 rounded-full blur-[130px] pointer-events-none" />
 
-        <div className="max-w-6xl mx-auto relative z-10 text-center space-y-6 sm:space-y-8">
-          {/* Status Pill */}
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/[0.06] border border-white/15 backdrop-blur-xl shadow-xl">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0" />
-            <span className="text-[10px] sm:text-xs font-mono font-bold tracking-wide text-slate-200">
-              KẾT NỐI TƯƠNG TÁC NGƯỜI THẬT ĐA NỀN TẢNG 2026
-            </span>
-            <Sparkle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-          </div>
+        <div className="max-w-7xl mx-auto relative z-10 space-y-12">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+            {/* LEFT HERO COPY + 1-TAP CONNECT */}
+            <div className="lg:col-span-7 text-center lg:text-left space-y-6">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/[0.05] border border-white/15 backdrop-blur-xl shadow-lg">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                <span className="text-[10px] sm:text-xs font-mono font-bold tracking-wider text-slate-200 uppercase">
+                  Nền Tảng Tăng Trưởng Đa Kênh 100% Người Thật
+                </span>
+                <Sparkle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              </div>
 
-          {/* Main Headline */}
-          <div className="space-y-4 max-w-4xl mx-auto">
-            <h1 className="text-2xl sm:text-5xl lg:text-6xl font-black font-display tracking-tight leading-[1.14] text-white">
-              Hệ Sinh Thái{' '}
-              <span className="bg-gradient-to-r from-[#FF0050] via-purple-400 to-[#00F2FE] bg-clip-text text-transparent">
-                AVA FOLLOW
-              </span>
-              <br />
-              Tăng Trưởng Kênh Thật &amp; Minh Bạch
-            </h1>
-            <p className="text-xs sm:text-base lg:text-lg text-slate-300/90 max-w-2xl mx-auto leading-relaxed">
-              Kết nối cộng đồng người dùng thật trên{' '}
-              <strong className="text-white">TikTok, YouTube &amp; Facebook</strong> — đăng nhập 1 chạm siêu mượt trên mọi điện thoại &amp; máy tính.
-            </p>
-          </div>
+              <div className="space-y-4">
+                <h1 className="text-3xl sm:text-5xl xl:text-[58px] font-black font-display tracking-tight leading-[1.09] text-white">
+                  Xây Kênh Bứt Phá Cùng{' '}
+                  <span className="bg-gradient-to-r from-[#FF0050] via-fuchsia-400 to-[#00F2FE] bg-clip-text text-transparent">
+                    AVA FOLLOW
+                  </span>
+                </h1>
+                <p className="text-sm sm:text-base lg:text-lg text-slate-300/90 max-w-2xl mx-auto lg:mx-0 leading-relaxed font-normal">
+                  Kết nối hệ sinh thái cộng đồng người dùng thật trên{' '}
+                  <strong className="text-white">TikTok, YouTube &amp; Facebook</strong> — xác thực OAuth chính chủ, chống bot 7 lớp bằng AI và tăng trưởng tự nhiên bền vững.
+                </p>
+              </div>
 
-          {/* LUXURY 1-TAP QUICK CONNECT PANEL (LUÔN RÕ RÀNG, KHÔNG BỊ CHE TRÊN MỌI ĐIỆN THOẠI & MÁY TÍNH) */}
-          <div className="max-w-2xl mx-auto p-4 sm:p-5 rounded-3xl bg-[#0D1220]/95 border border-white/15 shadow-[0_20px_50px_rgba(0,0,0,0.45)] space-y-3.5">
-            <div className="flex items-center justify-between gap-2 flex-wrap px-1">
-              <span className="text-[11px] sm:text-xs font-black text-white font-display uppercase tracking-wide flex items-center gap-1.5">
-                <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                <span>Đăng Nhập &amp; Kết Nối 1-Chạm Ngay</span>
-              </span>
-              <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-mono font-bold">
-                +50.000 XU (= 50.000đ) FOLLOW CHÉO (1 LẦN)
-              </span>
+              {/* Primary Magnetic CTAs */}
+              <div className="flex flex-col sm:flex-row items-center lg:items-start justify-center lg:justify-start gap-3">
+                <button
+                  type="button"
+                  onClick={() => openAuthModal()}
+                  className="w-full sm:w-auto px-7 py-3.5 rounded-full bg-gradient-to-r from-[#FF0050] via-rose-600 to-purple-600 hover:brightness-110 text-white font-black text-sm font-display tracking-wide shadow-[0_14px_40px_rgba(255,0,80,0.35)] flex items-center justify-center gap-2.5 transition-all duration-300 hover:scale-[1.03] active:scale-95 cursor-pointer border border-white/25"
+                >
+                  <Play className="w-4 h-4 fill-white" />
+                  <span>Khởi Động Ứng Dụng Ngay</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+                <a
+                  href="#services"
+                  onClick={(e) => scrollToSection(e, 'services')}
+                  className="w-full sm:w-auto px-7 py-3.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-white font-bold text-sm border border-white/15 backdrop-blur-xl flex items-center justify-center gap-2 transition-all duration-300 hover:scale-[1.03] active:scale-95 cursor-pointer"
+                >
+                  <Layers className="w-4 h-4 text-cyan-400" />
+                  <span>Khám Phá Tính Năng</span>
+                </a>
+              </div>
+
+              {/* Refined 1-Tap Quick Connect Glass Dock */}
+              <div className="p-4 sm:p-5 rounded-3xl bg-[#0C111E]/90 backdrop-blur-xl border border-white/[0.12] shadow-[0_24px_60px_rgba(0,0,0,0.55)] space-y-3.5 text-left">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-[11px] sm:text-xs font-black text-white font-display uppercase tracking-wide flex items-center gap-1.5">
+                    <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    <span>Kết Nối 1-Chạm Đa Nền Tảng</span>
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[10px] font-mono font-bold">
+                    {isGrowthPackagesHidden
+                      ? '🎁 TẶNG +50.000 XU TƯƠNG TÁC CHÉO'
+                      : '🎁 TẶNG +50.000 XU (= 50.000đ) (1 LẦN)'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <button
+                    type="button"
+                    disabled={!!heroConnecting}
+                    onClick={() => handleHeroQuickConnect('google')}
+                    className="w-full py-3 px-4 rounded-2xl bg-white hover:bg-slate-100 text-slate-950 font-black text-xs flex items-center justify-center gap-2 shadow-lg transition-all active:scale-[0.98] cursor-pointer disabled:opacity-60"
+                  >
+                    <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+                      <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                      <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                      <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
+                      <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
+                    </svg>
+                    <span>{heroConnecting === 'google' ? 'Đang nối...' : 'Google / YouTube'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!!heroConnecting}
+                    onClick={() => handleHeroQuickConnect('facebook')}
+                    className="w-full py-3 px-4 rounded-2xl bg-[#1877F2] hover:bg-[#166fe5] text-white font-black text-xs flex items-center justify-center gap-2 shadow-lg shadow-blue-900/35 border border-blue-400/30 transition-all active:scale-[0.98] cursor-pointer disabled:opacity-60"
+                  >
+                    <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24">
+                      <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
+                    </svg>
+                    <span>{heroConnecting === 'facebook' ? 'Đang nối...' : 'Facebook 1-Chạm'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!!heroConnecting}
+                    onClick={() => handleHeroQuickConnect('tiktok')}
+                    className="w-full py-3 px-4 rounded-2xl bg-black hover:bg-slate-900 text-white font-black text-xs flex items-center justify-center gap-2 shadow-lg border border-[#25F4EE]/55 hover:border-[#FE2C55] transition-all active:scale-[0.98] cursor-pointer disabled:opacity-60"
+                  >
+                    <svg className="w-4 h-4 fill-current text-[#25F4EE] shrink-0" viewBox="0 0 24 24">
+                      <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1v-3.5a6.37 6.37 0 0 0-.79-.05A6.34 6.34 0 0 0 3 15.25a6.34 6.34 0 0 0 6.34 6.34 6.34 6.34 0 0 0 6.34-6.34V8.71a8.21 8.21 0 0 0 4.91 1.63V6.89a4.85 4.85 0 0 1-1-.2z" />
+                    </svg>
+                    <span>{heroConnecting === 'tiktok' ? 'Đang nối...' : 'TikTok 1-Chạm'}</span>
+                  </button>
+                </div>
+              </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              {/* 1-Tap Google / YouTube */}
-              <button
-                type="button"
-                disabled={!!heroConnecting}
-                onClick={() => handleHeroQuickConnect('google')}
-                className="w-full py-3 px-4 rounded-2xl bg-white hover:bg-slate-100 text-slate-950 font-black text-xs flex items-center justify-center gap-2 shadow-lg transition-all active:scale-[0.98] cursor-pointer disabled:opacity-60"
-              >
-                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
-                  <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                  <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                  <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-                  <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
-                </svg>
-                <span>{heroConnecting === 'google' ? 'Đang kết nối...' : 'Google / YouTube'}</span>
-              </button>
+            {/* RIGHT HERO VISUAL: LUXURY FLOATING ECOSYSTEM PREVIEW CARD */}
+            <div className="lg:col-span-5">
+              <div className="relative p-5 sm:p-6 rounded-[28px] bg-gradient-to-b from-[#12182A]/95 via-[#0C111E]/95 to-[#080B14]/95 border border-white/15 shadow-[0_30px_90px_rgba(0,0,0,0.75)] space-y-5 overflow-hidden">
+                <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/40 to-transparent" />
+                <div className="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-purple-600/20 blur-3xl pointer-events-none" />
 
-              {/* 1-Tap Facebook */}
-              <button
-                type="button"
-                disabled={!!heroConnecting}
-                onClick={() => handleHeroQuickConnect('facebook')}
-                className="w-full py-3 px-4 rounded-2xl bg-[#1877F2] hover:bg-[#166fe5] text-white font-black text-xs flex items-center justify-center gap-2 shadow-lg shadow-blue-900/35 border border-blue-400/30 transition-all active:scale-[0.98] cursor-pointer disabled:opacity-60"
-              >
-                <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24">
-                  <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
-                </svg>
-                <span>{heroConnecting === 'facebook' ? 'Đang kết nối...' : 'Facebook 1-Chạm'}</span>
-              </button>
+                {/* Card Header */}
+                <div className="flex items-center justify-between gap-2 pb-3.5 border-b border-white/10">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
+                    <span className="ml-2 text-[11px] font-mono font-bold text-slate-300">
+                      AVA GROWTH ENGINE • LIVE
+                    </span>
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[10px] font-mono font-bold flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
+                    99.99% Uptime
+                  </span>
+                </div>
 
-              {/* 1-Tap TikTok */}
-              <button
-                type="button"
-                disabled={!!heroConnecting}
-                onClick={() => handleHeroQuickConnect('tiktok')}
-                className="w-full py-3 px-4 rounded-2xl bg-black hover:bg-slate-900 text-white font-black text-xs flex items-center justify-center gap-2 shadow-lg border border-[#25F4EE]/55 hover:border-[#FE2C55] transition-all active:scale-[0.98] cursor-pointer disabled:opacity-60"
-              >
-                <svg className="w-4 h-4 fill-current text-[#25F4EE] shrink-0" viewBox="0 0 24 24">
-                  <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1v-3.5a6.37 6.37 0 0 0-.79-.05A6.34 6.34 0 0 0 3 15.25a6.34 6.34 0 0 0 6.34 6.34 6.34 6.34 0 0 0 6.34-6.34V8.71a8.21 8.21 0 0 0 4.91 1.63V6.89a4.85 4.85 0 0 1-1-.2z" />
-                </svg>
-                <span>{heroConnecting === 'tiktok' ? 'Đang kết nối...' : 'TikTok 1-Chạm'}</span>
-              </button>
+                {/* 3 Live Platform Verification Rows */}
+                <div className="space-y-2.5">
+                  {[
+                    {
+                      name: 'TikTok Creator Sync',
+                      detail: 'Follow thật • Tim FYP • Xem Live giữ mắt',
+                      badge: 'OAuth v2',
+                      color: 'from-[#FF0050] to-[#00F2FE]',
+                      symbol: '♪'
+                    },
+                    {
+                      name: 'YouTube Data API v3',
+                      detail: 'Subscribe chính chủ • Shorts • Livestream',
+                      badge: 'Verified',
+                      color: 'from-red-600 to-amber-500',
+                      symbol: '▶'
+                    },
+                    {
+                      name: 'Meta Facebook Graph',
+                      detail: 'Follow Fanpage • Reels • Tương tác chéo',
+                      badge: 'Realtime',
+                      color: 'from-[#1877F2] to-cyan-400',
+                      symbol: 'f'
+                    }
+                  ].map((row) => (
+                    <div
+                      key={row.name}
+                      className="p-3.5 rounded-2xl bg-white/[0.04] hover:bg-white/[0.07] border border-white/[0.08] flex items-center justify-between gap-3 transition-colors"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className={`w-10 h-10 rounded-xl bg-gradient-to-tr ${row.color} flex items-center justify-center text-white font-black text-base shadow-lg shrink-0`}>
+                          {row.symbol}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-black text-white truncate">{row.name}</div>
+                          <div className="text-[11px] text-slate-400 truncate">{row.detail}</div>
+                        </div>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/10 text-[10px] font-mono font-bold text-cyan-300 shrink-0">
+                        {row.badge}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                {/* AI Sentinel Bottom Trust Bar */}
+                <div className="p-3.5 rounded-2xl bg-gradient-to-r from-emerald-950/50 via-cyan-950/35 to-purple-950/40 border border-emerald-500/30 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-300 shrink-0">
+                      <ShieldCheck className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-black text-white">AI Anti-Bot Sentinel 7 Lớp</div>
+                      <div className="text-[10px] text-emerald-300 font-mono">
+                        Khóa gian lận tức thì • 100% tương tác tự nhiên
+                      </div>
+                    </div>
+                  </div>
+                  <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+                </div>
+              </div>
             </div>
           </div>
 
-          {/* Primary Action Buttons */}
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
-            <button
-              type="button"
-              onClick={() => openAuthModal()}
-              className="w-full sm:w-auto px-7 py-3.5 rounded-2xl bg-gradient-to-r from-[#FF0050] via-rose-600 to-purple-600 hover:brightness-110 text-white font-black text-sm font-display tracking-wide shadow-2xl shadow-rose-600/35 flex items-center justify-center gap-2.5 transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer border border-white/25"
-            >
-              <Play className="w-4 h-4 fill-white" />
-              <span>Khởi Động Ứng Dụng Ngay</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-            <a
-              href="#services"
-              onClick={(e) => scrollToSection(e, 'services')}
-              className="w-full sm:w-auto px-7 py-3.5 rounded-2xl bg-white/[0.06] hover:bg-white/[0.12] text-white font-bold text-sm border border-white/15 hover:border-cyan-400/40 backdrop-blur-xl flex items-center justify-center gap-2 transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer"
-            >
-              <Layers className="w-4 h-4 text-cyan-400" />
-              <span>Khám Phá Dịch Vụ Cốt Lõi</span>
-            </a>
-          </div>
-
-          {/* 4 Live Animated Platform Metric Cards */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5 pt-8">
+          {/* 4 Refined Metric Strip Cards */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5 pt-2">
             {[
-              { value: '100%', label: 'Người Dùng Thật', sub: '0% Bot / Tool ảo', color: 'text-rose-400', glow: 'hover:border-rose-500/40 hover:shadow-rose-500/15' },
-              { value: '3 Nền Tảng', label: 'TikTok • YouTube • FB', sub: 'Đồng bộ đa kênh 24/7', color: 'text-cyan-400', glow: 'hover:border-cyan-500/40 hover:shadow-cyan-500/15' },
-              { value: 'OAuth API', label: 'Xác Thực Chính Chủ', sub: 'Chống gian lận thời gian thực', color: 'text-purple-400', glow: 'hover:border-purple-500/40 hover:shadow-purple-500/15' },
-              { value: 'Escrow 3 Bên', label: 'Két Ký Quỹ An Toàn', sub: 'Nghiệm thu minh bạch', color: 'text-emerald-400', glow: 'hover:border-emerald-500/40 hover:shadow-emerald-500/15' }
+              { value: '100%', label: 'Người Dùng Thật', sub: '0% Bot / Tool ảo', color: 'text-rose-400', glow: 'hover:border-rose-500/40' },
+              { value: '3 Nền Tảng', label: 'TikTok • YouTube • FB', sub: 'Đồng bộ đa kênh 24/7', color: 'text-cyan-400', glow: 'hover:border-cyan-500/40' },
+              { value: 'OAuth API', label: 'Xác Thực Chính Chủ', sub: 'Đổi tài khoản 2 chế độ', color: 'text-purple-400', glow: 'hover:border-purple-500/40' },
+              isKocEscrowKycHidden
+                ? { value: 'Tương Tác Chéo', label: 'Hệ Sinh Thái Xu Thưởng', sub: 'Cộng đồng hỗ trợ nhau 24/7', color: 'text-emerald-400', glow: 'hover:border-emerald-500/40' }
+                : { value: 'Escrow 3 Bên', label: 'Két Ký Quỹ An Toàn', sub: 'Nghiệm thu minh bạch', color: 'text-emerald-400', glow: 'hover:border-emerald-500/40' }
             ].map((stat, idx) => (
               <div
                 key={idx}
-                className={`p-5 rounded-3xl bg-white/[0.03] border border-white/10 backdrop-blur-xl text-left transition-all duration-300 hover:scale-[1.04] hover:-translate-y-1.5 hover:bg-white/[0.06] hover:shadow-2xl ${stat.glow} group`}
+                className={`p-5 rounded-3xl bg-white/[0.025] border border-white/[0.08] backdrop-blur-xl text-left transition-all duration-300 hover:-translate-y-1 hover:bg-white/[0.05] hover:shadow-2xl ${stat.glow} group relative overflow-hidden`}
               >
-                <div className={`text-xl sm:text-2xl font-black font-display ${stat.color} group-hover:scale-105 origin-left transition-transform duration-300`}>
+                <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent" />
+                <div className={`text-xl sm:text-2xl font-black font-display ${stat.color}`}>
                   {stat.value}
                 </div>
                 <div className="text-xs sm:text-sm font-bold text-white mt-1">{stat.label}</div>
@@ -441,19 +547,19 @@ const LandingPageCore: React.FC = () => {
         </div>
       </section>
 
-      {/* 3. DỊCH VỤ CỐT LÕI CỦA ỨNG DỤNG */}
-      <section id="services" className="py-16 sm:py-24 px-4 sm:px-6 relative border-t border-white/5">
+      {/* 3. BENTO FEATURE SHOWCASE */}
+      <section id="services" className="py-16 sm:py-24 px-4 sm:px-6 relative border-t border-white/[0.06]">
         <div className="max-w-7xl mx-auto space-y-12">
           <div className="text-center space-y-3 max-w-3xl mx-auto">
             <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-rose-500/10 border border-rose-500/25 text-rose-300 text-[11px] font-mono font-bold uppercase tracking-wider">
               <Zap className="w-3.5 h-3.5" />
               Công Nghệ &amp; Dịch Vụ Cốt Lõi
             </span>
-            <h2 className="text-2xl sm:text-4xl font-black font-display text-white">
+            <h2 className="text-2xl sm:text-4xl lg:text-[42px] font-black font-display text-white tracking-tight leading-tight">
               Tối Ưu Mọi Chỉ Số Tăng Trưởng Trên Một Ứng Dụng Duy Nhất
             </h2>
-            <p className="text-sm sm:text-base text-slate-400">
-              Tập trung vào hiệu năng siêu mượt, độ chính xác tuyệt đối và khả năng vận hành tự động cho Creator &amp; Doanh nghiệp.
+            <p className="text-sm sm:text-base text-slate-400 leading-relaxed">
+              Thiết kế chuẩn trải nghiệm cao cấp — tốc độ phản hồi tức thì, độ chính xác tuyệt đối và vận hành tự động 24/7 cho mọi nhà sáng tạo.
             </p>
           </div>
 
@@ -463,16 +569,17 @@ const LandingPageCore: React.FC = () => {
               return (
                 <div
                   key={idx}
-                  className={`relative p-6 sm:p-8 rounded-3xl bg-[#0B101B]/90 border border-white/10 overflow-hidden transition-all duration-300 hover:scale-[1.025] hover:-translate-y-1.5 hover:shadow-2xl ${srv.borderHover} group`}
+                  className={`relative p-6 sm:p-8 rounded-[28px] bg-[#0B101C]/90 border border-white/[0.09] overflow-hidden transition-all duration-300 hover:-translate-y-1.5 hover:shadow-2xl ${srv.borderHover} group`}
                 >
-                  <div className={`absolute inset-0 bg-gradient-to-br ${srv.gradient} opacity-40 group-hover:opacity-80 transition-opacity duration-300 pointer-events-none`} />
+                  <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent" />
+                  <div className={`absolute inset-0 bg-gradient-to-br ${srv.gradient} opacity-35 group-hover:opacity-75 transition-opacity duration-300 pointer-events-none`} />
 
                   <div className="relative z-10 space-y-5">
                     <div className="flex items-center justify-between gap-3">
-                      <div className="w-12 h-12 rounded-2xl bg-black/50 border border-white/10 flex items-center justify-center shadow-lg group-hover:scale-110 group-hover:rotate-3 transition-transform duration-300">
+                      <div className="w-12 h-12 rounded-2xl bg-black/55 border border-white/10 flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform duration-300">
                         <Icon className={`w-6 h-6 ${srv.iconColor}`} />
                       </div>
-                      <span className="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[10px] font-mono font-bold text-slate-300 tracking-wider">
+                      <span className="px-3 py-1 rounded-full bg-white/[0.06] border border-white/10 text-[10px] font-mono font-bold text-slate-300 tracking-wider">
                         {srv.badge}
                       </span>
                     </div>
@@ -486,9 +593,9 @@ const LandingPageCore: React.FC = () => {
                       </p>
                     </div>
 
-                    <ul className="space-y-2 pt-2 border-t border-white/10">
+                    <ul className="space-y-2.5 pt-3 border-t border-white/[0.08]">
                       {srv.highlights.map((h, i) => (
-                        <li key={i} className="flex items-center gap-2 text-xs text-slate-200 font-medium">
+                        <li key={i} className="flex items-center gap-2.5 text-xs text-slate-200 font-medium">
                           <Check className={`w-4 h-4 shrink-0 ${srv.iconColor}`} />
                           <span>{h}</span>
                         </li>
@@ -503,18 +610,18 @@ const LandingPageCore: React.FC = () => {
       </section>
 
       {/* 4. HỆ SINH THÁI ĐA NỀN TẢNG (TIKTOK • YOUTUBE • FACEBOOK) */}
-      <section id="platforms" className="py-16 sm:py-24 px-4 sm:px-6 relative border-t border-white/5 bg-gradient-to-b from-[#080C15] to-[#06080F]">
+      <section id="platforms" className="py-16 sm:py-24 px-4 sm:px-6 relative border-t border-white/[0.06] bg-gradient-to-b from-[#080C17] to-[#05070D]">
         <div className="max-w-7xl mx-auto space-y-12">
           <div className="text-center space-y-3 max-w-3xl mx-auto">
             <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/25 text-cyan-300 text-[11px] font-mono font-bold uppercase tracking-wider">
               <Globe className="w-3.5 h-3.5" />
               Kết Nối 3 Nền Tảng Lớn Nhất
             </span>
-            <h2 className="text-2xl sm:text-4xl font-black font-display text-white">
-              Nhận Diện Kênh Chính Chủ &amp; Phát Trực Tiếp Siêu Mượt
+            <h2 className="text-2xl sm:text-4xl lg:text-[42px] font-black font-display text-white tracking-tight leading-tight">
+              Nhận Diện Kênh Chính Chủ &amp; Đồng Bộ Siêu Mượt
             </h2>
-            <p className="text-sm sm:text-base text-slate-400">
-              Dán link bất kỳ từ TikTok, YouTube hoặc Facebook — hệ thống tự động đồng bộ đúng tên kênh, logo đại diện thật và mở trình phát chuyên biệt.
+            <p className="text-sm sm:text-base text-slate-400 leading-relaxed">
+              Dán link bất kỳ từ TikTok, YouTube hoặc Facebook — hệ thống tự động đồng bộ đúng tên kênh, ảnh đại diện thật và mở trình phát chuyên biệt.
             </p>
           </div>
 
@@ -522,8 +629,9 @@ const LandingPageCore: React.FC = () => {
             {platforms.map((plat, idx) => (
               <div
                 key={idx}
-                className={`p-6 sm:p-7 rounded-3xl bg-[#0B101B]/95 border border-white/10 flex flex-col justify-between gap-6 transition-all duration-300 hover:scale-[1.03] hover:-translate-y-2 hover:shadow-2xl ${plat.border} group`}
+                className={`relative p-6 sm:p-7 rounded-[28px] bg-[#0B101C]/95 border border-white/[0.09] flex flex-col justify-between gap-6 transition-all duration-300 hover:-translate-y-2 hover:shadow-2xl ${plat.border} group overflow-hidden`}
               >
+                <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent" />
                 <div className="space-y-5">
                   <div className="flex items-center justify-between">
                     <div className={`w-12 h-12 rounded-2xl bg-gradient-to-tr ${plat.accent} flex items-center justify-center text-white text-xl font-black shadow-xl group-hover:scale-110 transition-transform duration-300`}>
@@ -551,7 +659,7 @@ const LandingPageCore: React.FC = () => {
 
                 <button
                   onClick={() => openAuthModal()}
-                  className="w-full py-3 rounded-2xl bg-white/5 hover:bg-white/15 border border-white/10 hover:border-white/25 text-white text-xs font-bold font-display flex items-center justify-center gap-2 transition-all duration-300 group-hover:scale-[1.02] active:scale-95 cursor-pointer"
+                  className="w-full py-3 rounded-full bg-white/[0.06] hover:bg-white text-white hover:text-slate-950 border border-white/15 text-xs font-black font-display flex items-center justify-center gap-2 transition-all duration-300 active:scale-95 cursor-pointer"
                 >
                   <span>Kết Nối {plat.name} Ngay</span>
                   <ArrowRight className="w-3.5 h-3.5" />

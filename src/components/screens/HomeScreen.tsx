@@ -1410,24 +1410,24 @@ export const HomeScreen: React.FC<{
           </div>
         </div>
 
-        {/* Quick Shortcut: Báo Cáo & Thống Kê */}
-        <div 
-          onClick={() => onNavigate('analytics')}
-          className="cursor-pointer p-4 rounded-2xl bg-[#0D111E] border border-white/10 hover:border-white/20 transition-all space-y-1.5 shadow-lg"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-white uppercase font-mono flex items-center gap-1.5">
-              <BarChart3 className="w-4 h-4 text-purple-400" />
-              <span>{isGrowthPackagesHidden ? 'Báo Cáo & Thống Kê Xu' : 'Báo Cáo Thu Nhập'}</span>
-            </span>
-            <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
+        {/* Quick Shortcut: Báo Cáo Thu Nhập (Ẩn toàn bộ khi Admin ẩn Gói Tăng Trưởng; khôi phục khi mở) */}
+        {!isGrowthPackagesHidden && (
+          <div 
+            onClick={() => onNavigate('analytics')}
+            className="cursor-pointer p-4 rounded-2xl bg-[#0D111E] border border-white/10 hover:border-white/20 transition-all space-y-1.5 shadow-lg"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-white uppercase font-mono flex items-center gap-1.5">
+                <BarChart3 className="w-4 h-4 text-purple-400" />
+                <span>Báo Cáo Thu Nhập</span>
+              </span>
+              <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
+            </div>
+            <p className="text-[11px] text-slate-400">
+              Biểu đồ doanh thu theo ngày, số phút xem video và hiệu suất làm nhiệm vụ.
+            </p>
           </div>
-          <p className="text-[11px] text-slate-400">
-            {isGrowthPackagesHidden
-              ? 'Biểu đồ Xu thưởng theo ngày, số phút xem video và hiệu suất làm nhiệm vụ.'
-              : 'Biểu đồ doanh thu theo ngày, số phút xem video và hiệu suất làm nhiệm vụ.'}
-          </p>
-        </div>
+        )}
       </div>
 
       {/* Modal: Đăng Ký Làm KOC Nhận Booking */}

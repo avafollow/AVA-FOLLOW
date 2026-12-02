@@ -103,7 +103,8 @@ export const TasksScreen: React.FC<{
     triggerImmediateFraudAlert,
     isUserTaskLocked,
     taskLockoutDetails,
-    autoActivatePlatformAccountForTask
+    autoActivatePlatformAccountForTask,
+    isGrowthPackagesHidden
   } = useTikTokApp();
 
   // 5 TAB CHỨC NĂNG DẠNG LƯỚI HÀNG TRÊN CÙNG
@@ -705,12 +706,14 @@ export const TasksScreen: React.FC<{
               title="Quy Định Tương Tác & Cộng Xu Tự Động"
               description="Mỗi hành động trên kênh TikTok/Facebook được đối soát tự động và cộng Xu trực tiếp vào ví:"
               steps={[
-                "Follow Kênh TikTok: +200 Xu / lượt",
-                "Xem Video Đủ 15s FYP: +200 Xu / lượt (Tự động lướt)",
-                "Thả Tim Video: +100 Xu / lượt",
-                "Bình Luận Seeding: +200 Xu / lượt",
+                "Follow Kênh TikTok: +150 Xu / lượt",
+                "Xem Video Đủ 15s FYP: +150 Xu / lượt (Tự động lướt)",
+                "Thả Tim Video: +75 Xu / lượt",
+                "Bình Luận Seeding: +150 Xu / lượt",
                 "Xem Live Giữ Mắt Thật: +300 đến +1,500 Xu / phiên",
-                "1 Xu = 1 VNĐ (Rút về ngân hàng chỉ 5% phí sàn)"
+                ...(isGrowthPackagesHidden
+                  ? ["Tích lũy Xu thưởng dùng tạo chiến dịch Tương Tác Chéo kéo kênh thật"]
+                  : ["1 Xu = 1 VNĐ (Rút về ngân hàng chỉ 5% phí sàn)"])
               ]}
               tips="Không được hủy follow sau khi nhận Xu. Bot kiểm duyệt 48h tự động khóa tài khoản vi phạm."
               badge="Cộng Xu Tức Thì"
@@ -718,7 +721,9 @@ export const TasksScreen: React.FC<{
             />
           </div>
           <p className="text-xs text-slate-300 mt-0.5">
-            Chọn chức năng bên dưới để bắt đầu. Hệ thống đối soát 100% tự động, rút tiền về tài khoản ngân hàng nhanh chóng.
+            {isGrowthPackagesHidden
+              ? 'Chọn chức năng bên dưới để bắt đầu làm nhiệm vụ & tương tác chéo cộng đồng — đối soát 100% tự động, cộng Xu thưởng tức thì.'
+              : 'Chọn chức năng bên dưới để bắt đầu. Hệ thống đối soát 100% tự động, rút tiền về tài khoản ngân hàng nhanh chóng.'}
           </p>
         </div>
 
@@ -1322,7 +1327,7 @@ export const TasksScreen: React.FC<{
       {/* ========================================================================= */}
       {/* CHẾ ĐỘ TĂNG TỐC KÈO TIỀN MẶT (SURGE OVERFLOW) + PHÂN BIỆT 2 KHO RÕ RÀNG */}
       {/* ========================================================================= */}
-      {paidCashSurgeActive && (
+      {paidCashSurgeActive && !isGrowthPackagesHidden && (
         <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-950/60 via-teal-950/40 to-[#0D111E] border-2 border-emerald-500/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xl animate-in fade-in">
           <div className="flex items-start sm:items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-2xl bg-emerald-500/20 border border-emerald-400/50 flex items-center justify-center text-emerald-300 shrink-0 shadow-lg">

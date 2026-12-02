@@ -243,7 +243,7 @@ function AppContent() {
 
   // Tự động điều hướng về Trang Chủ nếu tab hiện tại đang bị Admin ẩn
   useEffect(() => {
-    if (isGrowthPackagesHidden && (currentScreen === 'marketplace' || currentScreen === 'app_marketplace')) {
+    if (isGrowthPackagesHidden && (currentScreen === 'marketplace' || currentScreen === 'app_marketplace' || currentScreen === 'analytics')) {
       navigateToScreen('home');
     } else if (isKocEscrowKycHidden && currentScreen === 'booking_escrow') {
       navigateToScreen('home');
@@ -420,7 +420,7 @@ function AppContent() {
                       onNavigate={navigateToScreen}
                     />
                   )}
-                  {scr === 'analytics' && <AnalyticsScreen darkMode={darkMode} onNavigate={navigateToScreen} />}
+                  {scr === 'analytics' && !isGrowthPackagesHidden && <AnalyticsScreen darkMode={darkMode} onNavigate={navigateToScreen} />}
                   {scr === 'tokenomics' && <TokenomicsScreen darkMode={darkMode} onNavigate={navigateToScreen} />}
                   {scr === 'affiliate' && (
                     <AffiliateScreen

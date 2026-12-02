@@ -47,6 +47,7 @@ export const DailyTaskReportCard: React.FC<DailyTaskReportCardProps> = ({
     claimAllCategoryMissions,
     openLuckyWheel,
     isDailyChainCompleted,
+    isGrowthPackagesHidden,
   } = useTikTokApp();
 
   const tierCfg = getRankTierConfig(user.rankLevel);
@@ -311,7 +312,9 @@ export const DailyTaskReportCard: React.FC<DailyTaskReportCardProps> = ({
             <span>Hướng Dẫn Từng Bước (Dễ Hiểu • Làm Là Có Xu)</span>
           </div>
           <span className="text-[10px] text-slate-400 font-mono hidden sm:inline">
-            Làm đúng 3 bước để nhận đủ thưởng &amp; mở khóa rút tiền
+            {isGrowthPackagesHidden
+              ? 'Làm đúng 3 bước để nhận đủ Xu thưởng & mở Vòng Quay May Mắn'
+              : 'Làm đúng 3 bước để nhận đủ thưởng & mở khóa rút tiền'}
           </span>
         </div>
 
@@ -360,7 +363,9 @@ export const DailyTaskReportCard: React.FC<DailyTaskReportCardProps> = ({
             </div>
             <div className="font-bold text-white">Nhận Xu &amp; Vòng Quay</div>
             <p className="text-[11px] text-slate-300 leading-relaxed">
-              Bấm nhận Xu từng nhiệm vụ, xong 100% nhận thêm +{tierCfg.dailyBundleRewardXu.toLocaleString()} Xu, +{tierCfg.wheelSpinsBonus} Vòng Quay và mở khóa Xem Live / Rút ATM.
+              {isGrowthPackagesHidden
+                ? `Bấm nhận Xu từng nhiệm vụ, xong 100% nhận thêm +${tierCfg.dailyBundleRewardXu.toLocaleString()} Xu, +${tierCfg.wheelSpinsBonus} Vòng Quay và thăng cấp bậc mới.`
+                : `Bấm nhận Xu từng nhiệm vụ, xong 100% nhận thêm +${tierCfg.dailyBundleRewardXu.toLocaleString()} Xu, +${tierCfg.wheelSpinsBonus} Vòng Quay và mở khóa Xem Live / Rút ATM.`}
             </p>
           </div>
         </div>

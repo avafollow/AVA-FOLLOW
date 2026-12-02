@@ -34,24 +34,26 @@ export const MobileNav: React.FC<MobileNavProps> = ({
   currentScreen,
   onSelectScreen
 }) => {
-  const { tasks, growthServices, openFeedRunner, openPwaModal, logout, user, isGrowthPackagesHidden } = useTikTokApp();
+  const { tasks, growthServices, openFeedRunner, openPwaModal, logout, user, isGrowthPackagesHidden, isKocEscrowKycHidden } = useTikTokApp();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const openTasksCount = tasks.filter(t => t.status === 'open').length;
 
   const allScreens: { id: ScreenId; label: string; icon: React.ElementType; badge?: string; desc: string; color: string }[] = [
     { id: 'home', label: 'Trang Chủ', icon: Home, desc: 'Tổng quan bảng điều khiển', color: 'from-blue-500/20 to-indigo-500/20 text-blue-400 border-blue-500/30' },
     { id: 'create_campaign', label: 'Tạo Chiến Dịch', icon: PlusCircle, badge: 'HOT', desc: 'Tăng tương tác thật cho TikTok, Facebook & YouTube', color: 'from-rose-500/20 to-pink-500/20 text-rose-400 border-rose-500/30' },
-    { id: 'tasks', label: 'Kiếm Tiền Ngay', icon: UserCheck, badge: `${openTasksCount} Mới`, desc: 'Làm nhiệm vụ kiếm Xu rút tiền mặt', color: 'from-emerald-500/20 to-teal-500/20 text-emerald-400 border-emerald-500/30' },
-    { id: 'booking_escrow', label: 'Kết Nối KOC', icon: Video, badge: 'ESCROW', desc: 'Booking KOC/KOL ký quỹ an toàn 3 bên', color: 'from-purple-500/20 to-pink-500/20 text-purple-300 border-purple-500/30' },
+    { id: 'tasks', label: isGrowthPackagesHidden ? 'Nhiệm Vụ Tương Tác' : 'Kiếm Tiền Ngay', icon: UserCheck, badge: `${openTasksCount} Mới`, desc: isGrowthPackagesHidden ? 'Follow, thả tim, xem live chéo nhận Xu thưởng' : 'Làm nhiệm vụ kiếm Xu rút tiền mặt', color: 'from-emerald-500/20 to-teal-500/20 text-emerald-400 border-emerald-500/30' },
+    ...(!isKocEscrowKycHidden ? [
+      { id: 'booking_escrow' as ScreenId, label: 'Kết Nối KOC', icon: Video, badge: 'ESCROW', desc: 'Booking KOC/KOL ký quỹ an toàn 3 bên', color: 'from-purple-500/20 to-pink-500/20 text-purple-300 border-purple-500/30' }
+    ] : []),
     { id: 'business_portal', label: 'Quản Lý Chiến Dịch', icon: Building2, badge: 'VIP', desc: isGrowthPackagesHidden ? 'Quản lý chiến dịch & tiến độ phân phối' : 'Quản lý gói dịch vụ & tiến độ phân phối', color: 'from-cyan-500/20 to-blue-500/20 text-cyan-300 border-cyan-500/30' },
     ...(!isGrowthPackagesHidden ? [
       { id: 'marketplace' as ScreenId, label: 'Gói Tăng Trưởng', icon: ShoppingBag, badge: `${growthServices.length} GÓI`, desc: 'Follow, View, Like, Cmt, Share, Live (TT/FB/YT)', color: 'from-amber-500/20 to-rose-500/20 text-amber-300 border-amber-500/40' },
       { id: 'app_marketplace' as ScreenId, label: 'App Kiếm Tiền', icon: Cpu, badge: 'AUTO', desc: 'Phần mềm tự động & công cụ tăng trưởng', color: 'from-violet-500/20 to-purple-500/20 text-violet-300 border-violet-500/30' }
     ] : []),
-    { id: 'analytics', label: 'Báo Cáo Thu Nhập', icon: BarChart3, desc: 'Thống kê Xu, số dư và biểu đồ tăng trưởng', color: 'from-indigo-500/20 to-cyan-500/20 text-indigo-300 border-indigo-500/30' },
+    { id: 'analytics', label: isGrowthPackagesHidden ? 'Báo Cáo & Thống Kê' : 'Báo Cáo Thu Nhập', icon: BarChart3, desc: isGrowthPackagesHidden ? 'Thống kê Xu thưởng, cấp bậc và hiệu suất nhiệm vụ' : 'Thống kê Xu, số dư và biểu đồ tăng trưởng', color: 'from-indigo-500/20 to-cyan-500/20 text-indigo-300 border-indigo-500/30' },
     { id: 'affiliate', label: isGrowthPackagesHidden ? 'Giới Thiệu Bạn Bè' : 'Tiếp Thị Liên Kết', icon: Share2, badge: isGrowthPackagesHidden ? '+20K XU' : '30%', desc: isGrowthPackagesHidden ? 'Mời bạn mới nhận +20.000 Xu • Bạn mới +50.000 Xu' : 'Chia sẻ link nhận 20% - 30% hoa hồng', color: 'from-amber-500/20 to-yellow-500/20 text-amber-300 border-amber-500/30' },
     { id: 'community', label: 'Cộng Đồng Creator', icon: Users, desc: 'Giao lưu học hỏi cùng 154K+ nhà sáng tạo', color: 'from-teal-500/20 to-emerald-500/20 text-teal-300 border-teal-500/30' },
-    { id: 'profile_wallet', label: 'Hồ Sơ & Ví Xu', icon: Wallet, desc: 'Rút tiền ngân hàng & cài đặt tài khoản', color: 'from-rose-500/20 to-orange-500/20 text-rose-300 border-rose-500/30' },
+    { id: 'profile_wallet', label: 'Hồ Sơ & Ví Xu', icon: Wallet, desc: isGrowthPackagesHidden ? 'Quản lý hồ sơ, kết nối MXH & lịch sử Xu thưởng' : 'Rút tiền ngân hàng & cài đặt tài khoản', color: 'from-rose-500/20 to-orange-500/20 text-rose-300 border-rose-500/30' },
     { id: 'policy_guide', label: 'Chính Sách Cấp Bậc', icon: BookOpen, desc: 'Bảng quyền lợi Đồng, Bạc, Vàng, Kim Cương', color: 'from-slate-500/20 to-slate-400/20 text-slate-300 border-slate-500/30' },
     ...(user.email === 'quocthiencr90@gmail.com' ? [
       { id: 'admin' as const, label: 'Quản Trị Hệ Thống', icon: ShieldCheck, badge: 'ADMIN', desc: 'Toàn quyền điều hành & xét duyệt sàn', color: 'from-rose-600/20 to-red-600/20 text-rose-300 border-rose-600/40' }

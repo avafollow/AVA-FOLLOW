@@ -108,7 +108,8 @@ export const ProfileWalletScreen: React.FC<{
     claimDailyBundle,
     isInstantRewardEnabled,
     updateCustomRefCode,
-    isGrowthPackagesHidden
+    isGrowthPackagesHidden,
+    isKocEscrowKycHidden
   } = useTikTokApp();
 
   const [bankName, setBankName] = useState(user.bankInfo?.bankName || 'MB Bank (Ngân Hàng Quân Đội)');
@@ -118,10 +119,12 @@ export const ProfileWalletScreen: React.FC<{
   const [activeProfileTab, setActiveProfileTab] = useState<'kyc_profile' | 'packages' | 'software' | 'escrow' | 'affiliate' | 'transactions' | 'bank' | 'activity' | 'fraud_appeals' | 'legal_compliance'>('kyc_profile');
 
   React.useEffect(() => {
-    if (isGrowthPackagesHidden && (activeProfileTab === 'packages' || activeProfileTab === 'software')) {
+    if (isGrowthPackagesHidden && (activeProfileTab === 'packages' || activeProfileTab === 'software' || activeProfileTab === 'bank')) {
+      setActiveProfileTab('kyc_profile');
+    } else if (isKocEscrowKycHidden && activeProfileTab === 'escrow') {
       setActiveProfileTab('kyc_profile');
     }
-  }, [isGrowthPackagesHidden, activeProfileTab]);
+  }, [isGrowthPackagesHidden, isKocEscrowKycHidden, activeProfileTab]);
   const [txFilterTab, setTxFilterTab] = useState<'balance' | 'tiktok_sync'>('balance');
   const [txCategoryFilter, setTxCategoryFilter] = useState<'all' | 'tasks' | 'live' | 'wheel' | 'referral' | 'other'>('all');
   const [activityPeriod, setActivityPeriod] = useState<'day' | 'week' | 'month'>('day');
@@ -460,9 +463,9 @@ export const ProfileWalletScreen: React.FC<{
             </div>
           </div>
 
-          {/* Quick Action Buttons */}
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            {!isGrowthPackagesHidden && (
+          {/* Quick Action Buttons (Ẩn toàn bộ Nạp/Rút khi Admin bật chế độ Cộng Đồng) */}
+          {!isGrowthPackagesHidden && (
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
               <button
                 type="button"
                 onClick={openDeposit}
@@ -471,16 +474,16 @@ export const ProfileWalletScreen: React.FC<{
                 <QrCode className="h-4 w-4 shrink-0" />
                 <span>Nạp Tiền VietQR</span>
               </button>
-            )}
-            <button
-              type="button"
-              onClick={openWithdraw}
-              className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:brightness-110 text-white font-extrabold text-xs border border-emerald-400/40 shadow-md shadow-emerald-950/40 transition-all font-mono flex items-center gap-1.5 whitespace-nowrap cursor-pointer active:scale-95"
-            >
-              <CreditCard className="h-4 w-4 shrink-0" />
-              <span>Rút Về ATM</span>
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={openWithdraw}
+                className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:brightness-110 text-white font-extrabold text-xs border border-emerald-400/40 shadow-md shadow-emerald-950/40 transition-all font-mono flex items-center gap-1.5 whitespace-nowrap cursor-pointer active:scale-95"
+              >
+                <CreditCard className="h-4 w-4 shrink-0" />
+                <span>Rút Về ATM</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* 2 Ô VÍ XU TÁCH BIỆT (VÍ XU LÀM NHIỆM VỤ RÚT MIN 500K & VÍ XU FOLLOW CHÉO CHỈ MUA GÓI — CÓ DẤU ? HƯỚNG DẪN) */}
@@ -495,7 +498,9 @@ export const ProfileWalletScreen: React.FC<{
             <div className="text-2xl font-black text-amber-400 font-mono">
               {user.avaliveCoins.toLocaleString()} Xu
             </div>
-            <p className="text-[10px] text-slate-400 font-mono">≈ {user.coinsValueVND}</p>
+            <p className="text-[10px] text-slate-400 font-mono">
+              {isGrowthPackagesHidden ? 'Điểm thưởng tương tác thật 100%' : `≈ ${user.coinsValueVND}`}
+            </p>
           </div>
 
           <div className="p-4 rounded-2xl bg-black/40 border border-white/5 space-y-1">
@@ -624,22 +629,24 @@ export const ProfileWalletScreen: React.FC<{
         </button>
       </div>
 
-      {/* Navigation Sub-Tabs — lưới ô vuông 2-5 cột */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
-        {/* 0 — KYC & Hồ Sơ */}
+      {/* Navigation Sub-Tabs — tự động sắp xếp cân đối theo số tab đang hiển thị */}
+      <div className={`grid grid-cols-2 ${isGrowthPackagesHidden && isKocEscrowKycHidden ? 'sm:grid-cols-3 lg:grid-cols-6' : 'sm:grid-cols-5'} gap-2 text-xs`}>
+        {/* 0 — Hồ Sơ Cá Nhân (& KYC khi được mở) */}
         <button
           onClick={() => setActiveProfileTab('kyc_profile')}
-          className={`flex flex-col items-center justify-center gap-1.5 p-3 rounded-2xl font-bold transition-all aspect-square sm:aspect-auto sm:py-3 ${
+          className={`flex flex-col items-center justify-center gap-1.5 p-3 rounded-2xl font-bold transition-all aspect-square sm:aspect-auto sm:py-3 cursor-pointer ${
             activeProfileTab === 'kyc_profile'
               ? 'bg-gradient-to-br from-rose-600 to-pink-600 text-white shadow-md'
               : 'text-slate-400 hover:text-white bg-slate-900/60 border border-white/5'
           }`}
         >
           <User className="w-5 h-5 shrink-0 text-rose-400" />
-          <span className="text-center leading-tight text-[10px]">Hồ Sơ & KYC</span>
-          {kycStatus === 'verified' && <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-mono">✓ XÁC MINH</span>}
-          {kycStatus === 'pending' && <span className="px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[9px] font-mono">Đang xét</span>}
-          {kycStatus === 'unsubmitted' && <span className="px-1.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[9px] font-mono">Cần cập nhật</span>}
+          <span className="text-center leading-tight text-[10px]">
+            {isKocEscrowKycHidden ? 'Hồ Sơ Cá Nhân' : 'Hồ Sơ & KYC'}
+          </span>
+          {!isKocEscrowKycHidden && kycStatus === 'verified' && <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-mono">✓ XÁC MINH</span>}
+          {!isKocEscrowKycHidden && kycStatus === 'pending' && <span className="px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[9px] font-mono">Đang xét</span>}
+          {!isKocEscrowKycHidden && kycStatus === 'unsubmitted' && <span className="px-1.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[9px] font-mono">Cần cập nhật</span>}
         </button>
 
         {/* 1 & 2: Ẩn tab Gói Đang Chạy & Phần Mềm AI khi Admin đang bật chế độ Ẩn Gói Tăng Trưởng */}
@@ -673,38 +680,42 @@ export const ProfileWalletScreen: React.FC<{
           </>
         )}
 
-        {/* 3 */}
-        <button
-          onClick={() => setActiveProfileTab('escrow')}
-          className={`flex flex-col items-center justify-center gap-1.5 p-3 rounded-2xl font-bold transition-all aspect-square sm:aspect-auto sm:py-3 ${
-            activeProfileTab === 'escrow'
-              ? 'bg-purple-600 text-white shadow-md'
-              : 'text-slate-400 hover:text-white bg-slate-900/60 border border-white/5'
-          }`}
-        >
-          <Video className="w-5 h-5 shrink-0 text-pink-400" />
-          <span className="text-center leading-tight text-[10px]">Hợp Đồng KOC</span>
-          <span className="px-1.5 py-0.5 rounded-full bg-white/10 text-[9px] font-mono">{escrowBookings.length}</span>
-        </button>
+        {/* 3 — Hợp Đồng KOC (Ẩn khi Admin tắt Ký Quỹ KOC & KYC) */}
+        {!isKocEscrowKycHidden && (
+          <button
+            onClick={() => setActiveProfileTab('escrow')}
+            className={`flex flex-col items-center justify-center gap-1.5 p-3 rounded-2xl font-bold transition-all aspect-square sm:aspect-auto sm:py-3 cursor-pointer ${
+              activeProfileTab === 'escrow'
+                ? 'bg-purple-600 text-white shadow-md'
+                : 'text-slate-400 hover:text-white bg-slate-900/60 border border-white/5'
+            }`}
+          >
+            <Video className="w-5 h-5 shrink-0 text-pink-400" />
+            <span className="text-center leading-tight text-[10px]">Hợp Đồng KOC</span>
+            <span className="px-1.5 py-0.5 rounded-full bg-white/10 text-[9px] font-mono">{escrowBookings.length}</span>
+          </button>
+        )}
 
         {/* 4 */}
         <button
           onClick={() => setActiveProfileTab('affiliate')}
-          className={`flex flex-col items-center justify-center gap-1.5 p-3 rounded-2xl font-bold transition-all aspect-square sm:aspect-auto sm:py-3 ${
+          className={`flex flex-col items-center justify-center gap-1.5 p-3 rounded-2xl font-bold transition-all aspect-square sm:aspect-auto sm:py-3 cursor-pointer ${
             activeProfileTab === 'affiliate'
               ? 'bg-gradient-to-br from-amber-600 to-orange-600 text-white shadow-md'
               : 'text-slate-400 hover:text-white bg-slate-900/60 border border-white/5'
           }`}
         >
           <Gift className="w-5 h-5 shrink-0 text-amber-300" />
-          <span className="text-center leading-tight text-[10px]">Giới Thiệu & Hoa Hồng</span>
+          <span className="text-center leading-tight text-[10px]">
+            {isGrowthPackagesHidden ? 'Giới Thiệu Bạn Bè' : 'Giới Thiệu & Hoa Hồng'}
+          </span>
           <span className="px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[9px] font-mono">+50.000 Xu</span>
         </button>
 
         {/* 5 */}
         <button
           onClick={() => setActiveProfileTab('transactions')}
-          className={`flex flex-col items-center justify-center gap-1.5 p-3 rounded-2xl font-bold transition-all aspect-square sm:aspect-auto sm:py-3 ${
+          className={`flex flex-col items-center justify-center gap-1.5 p-3 rounded-2xl font-bold transition-all aspect-square sm:aspect-auto sm:py-3 cursor-pointer ${
             activeProfileTab === 'transactions'
               ? 'bg-purple-600 text-white shadow-md'
               : 'text-slate-400 hover:text-white bg-slate-900/60 border border-white/5'
@@ -714,18 +725,20 @@ export const ProfileWalletScreen: React.FC<{
           <span className="text-center leading-tight text-[10px]">Lịch Sử Giao Dịch</span>
         </button>
 
-        {/* 6 */}
-        <button
-          onClick={() => setActiveProfileTab('bank')}
-          className={`flex flex-col items-center justify-center gap-1.5 p-3 rounded-2xl font-bold transition-all aspect-square sm:aspect-auto sm:py-3 ${
-            activeProfileTab === 'bank'
-              ? 'bg-purple-600 text-white shadow-md'
-              : 'text-slate-400 hover:text-white bg-slate-900/60 border border-white/5'
-          }`}
-        >
-          <Building2 className="w-5 h-5 shrink-0" />
-          <span className="text-center leading-tight text-[10px]">Tài Khoản Rút Tiền</span>
-        </button>
+        {/* 6 — Tài Khoản Rút Tiền (Ẩn khi Admin ẩn Gói & Tài Chính) */}
+        {!isGrowthPackagesHidden && (
+          <button
+            onClick={() => setActiveProfileTab('bank')}
+            className={`flex flex-col items-center justify-center gap-1.5 p-3 rounded-2xl font-bold transition-all aspect-square sm:aspect-auto sm:py-3 cursor-pointer ${
+              activeProfileTab === 'bank'
+                ? 'bg-purple-600 text-white shadow-md'
+                : 'text-slate-400 hover:text-white bg-slate-900/60 border border-white/5'
+            }`}
+          >
+            <Building2 className="w-5 h-5 shrink-0" />
+            <span className="text-center leading-tight text-[10px]">Tài Khoản Rút Tiền</span>
+          </button>
+        )}
 
         {/* 7 */}
         <button
@@ -779,32 +792,34 @@ export const ProfileWalletScreen: React.FC<{
       {activeProfileTab === 'kyc_profile' && (
         <div className="space-y-5 animate-in fade-in duration-200">
 
-          {/* KYC status banner */}
-          <div className={`p-4 rounded-2xl border flex items-center gap-3 ${
-            kycStatus === 'verified'    ? 'bg-emerald-950/30 border-emerald-500/40' :
-            kycStatus === 'pending'     ? 'bg-amber-950/30  border-amber-500/40' :
-                                          'bg-rose-950/30   border-rose-500/40'
-          }`}>
-            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-lg ${
-              kycStatus === 'verified' ? 'bg-emerald-500/20' : kycStatus === 'pending' ? 'bg-amber-500/20' : 'bg-rose-500/20'
+          {/* KYC status banner (Ẩn khi Admin tắt Ký Quỹ KOC & KYC) */}
+          {!isKocEscrowKycHidden && (
+            <div className={`p-4 rounded-2xl border flex items-center gap-3 ${
+              kycStatus === 'verified'    ? 'bg-emerald-950/30 border-emerald-500/40' :
+              kycStatus === 'pending'     ? 'bg-amber-950/30  border-amber-500/40' :
+                                            'bg-rose-950/30   border-rose-500/40'
             }`}>
-              {kycStatus === 'verified' ? '✅' : kycStatus === 'pending' ? '⏳' : '⚠️'}
-            </div>
-            <div>
-              <div className={`text-xs font-black font-mono ${
-                kycStatus === 'verified' ? 'text-emerald-400' : kycStatus === 'pending' ? 'text-amber-400' : 'text-rose-400'
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-lg ${
+                kycStatus === 'verified' ? 'bg-emerald-500/20' : kycStatus === 'pending' ? 'bg-amber-500/20' : 'bg-rose-500/20'
               }`}>
-                {kycStatus === 'verified' ? '✓ TÀI KHOẢN ĐÃ XÁC MINH KYC' :
-                 kycStatus === 'pending'  ? '⏳ ĐANG CHỜ XÁC MINH (24H)' :
-                                            '⚠️ CẦN CẬP NHẬT THÔNG TIN KYC ĐỂ THAM GIA'}
+                {kycStatus === 'verified' ? '✅' : kycStatus === 'pending' ? '⏳' : '⚠️'}
               </div>
-              <p className="text-[10px] text-slate-400 font-mono mt-0.5">
-                {kycStatus === 'verified' ? 'Bạn đã xác minh đầy đủ, có thể đăng ký KOL/KOC và rút tiền không giới hạn.' :
-                 kycStatus === 'pending'  ? 'Thông tin đang được đội ngũ xét duyệt. Kết quả trong 24h.' :
-                                            'Điền đầy đủ thông tin bên dưới và gửi KYC để mở khóa toàn bộ tính năng.'}
-              </p>
+              <div>
+                <div className={`text-xs font-black font-mono ${
+                  kycStatus === 'verified' ? 'text-emerald-400' : kycStatus === 'pending' ? 'text-amber-400' : 'text-rose-400'
+                }`}>
+                  {kycStatus === 'verified' ? '✓ TÀI KHOẢN ĐÃ XÁC MINH KYC' :
+                   kycStatus === 'pending'  ? '⏳ ĐANG CHỜ XÁC MINH (24H)' :
+                                              '⚠️ CẦN CẬP NHẬT THÔNG TIN KYC ĐỂ THAM GIA'}
+                </div>
+                <p className="text-[10px] text-slate-400 font-mono mt-0.5">
+                  {kycStatus === 'verified' ? 'Bạn đã xác minh đầy đủ, có thể đăng ký KOL/KOC và rút tiền không giới hạn.' :
+                   kycStatus === 'pending'  ? 'Thông tin đang được đội ngũ xét duyệt. Kết quả trong 24h.' :
+                                              'Điền đầy đủ thông tin bên dưới và gửi KYC để mở khóa toàn bộ tính năng.'}
+                </p>
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Avatar + Cover upload */}
           <div className="p-5 rounded-3xl bg-[#0D111E] border border-white/10 space-y-4 shadow-xl">
@@ -848,7 +863,8 @@ export const ProfileWalletScreen: React.FC<{
             </div>
           </div>
 
-          {/* KYC Form */}
+          {/* KYC Form (Ẩn toàn bộ phần CCCD/KYC & Đăng ký KOC khi Admin tắt Ký Quỹ KOC & KYC) */}
+          {!isKocEscrowKycHidden && (
           <form onSubmit={handleKycSave} className="p-5 rounded-3xl bg-[#0D111E] border border-white/10 space-y-4 shadow-xl">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-black text-white font-mono uppercase flex items-center gap-2">
@@ -1327,6 +1343,7 @@ export const ProfileWalletScreen: React.FC<{
               </button>
             </div>
           </form>
+          )}
 
           {/* Album Công Việc */}
           <div className="p-5 rounded-3xl bg-[#0D111E] border border-white/10 space-y-4 shadow-xl">
@@ -1848,25 +1865,41 @@ export const ProfileWalletScreen: React.FC<{
               <div className="space-y-1">
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-mono font-bold">
                   <Gift className="w-3.5 h-3.5 text-amber-400" />
-                  <span>NGƯỜI MỚI +50.000 XU • GIỚI THIỆU +20.000 XU • HOA HỒNG BÁN GÓI 25%</span>
+                  <span>
+                    {isGrowthPackagesHidden
+                      ? 'NGƯỜI MỚI +50.000 XU • GIỚI THIỆU +20.000 XU TƯƠNG TÁC CHÉO'
+                      : 'NGƯỜI MỚI +50.000 XU • GIỚI THIỆU +20.000 XU • HOA HỒNG BÁN GÓI 20%–30%'}
+                  </span>
                 </div>
                 <h3 className="text-lg sm:text-xl font-black text-white font-display">
-                  Chương Trình Giới Thiệu (Người Mới +50K • Người Mời +20K) &amp; Tiếp Thị Liên Kết
+                  {isGrowthPackagesHidden
+                    ? 'Chương Trình Giới Thiệu Cộng Đồng (Người Mới +50K • Người Mời +20K Xu)'
+                    : 'Chương Trình Giới Thiệu (Người Mới +50K • Người Mời +20K) & Tiếp Thị Liên Kết'}
                 </h3>
                 <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
-                  <strong>1. Giới thiệu người mới (Ô Thưởng Mua Gói — không rút tiền)</strong>: Người mới nhận <strong>+50.000 Xu</strong> (1 lần/thiết bị); người giới thiệu nhận <strong>+20.000 Xu SAU KHI người mới kết nối MXH &amp; làm 1 nhiệm vụ</strong> (chặn tự ref &amp; giới hạn 2 TK/nền tảng/IP). <br />
-                  <strong>2. Tiếp thị liên kết bán gói (Tách riêng)</strong>: Hưởng <strong>20% – 35% hoa hồng VNĐ</strong> khi thành viên mua gói dịch vụ (rút tiền mặt min 100.000đ Thứ Hai hàng tuần).
+                  {isGrowthPackagesHidden ? (
+                    <>
+                      <strong>Giới thiệu người mới (Ví Tương Tác Chéo)</strong>: Người mới nhận <strong>+50.000 Xu</strong> (1 lần/thiết bị); người giới thiệu nhận <strong>+20.000 Xu SAU KHI người mới kết nối MXH &amp; làm 1 nhiệm vụ</strong> (chặn tự ref &amp; giới hạn 2 TK/nền tảng/IP) để tạo chiến dịch Follow, Tim, Like, Live chéo.
+                    </>
+                  ) : (
+                    <>
+                      <strong>1. Giới thiệu người mới (Ô Thưởng Mua Gói — không rút tiền)</strong>: Người mới nhận <strong>+50.000 Xu</strong> (1 lần/thiết bị); người giới thiệu nhận <strong>+20.000 Xu SAU KHI người mới kết nối MXH &amp; làm 1 nhiệm vụ</strong> (chặn tự ref &amp; giới hạn 2 TK/nền tảng/IP). <br />
+                      <strong>2. Tiếp thị liên kết bán gói (Tách riêng)</strong>: Hưởng <strong>20% – 30% hoa hồng VNĐ</strong> khi thành viên mua gói dịch vụ (rút tiền mặt min 100.000đ Thứ Hai hàng tuần).
+                    </>
+                  )}
                 </p>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  onClick={openWithdraw}
-                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 text-white font-bold text-xs shadow-md hover:opacity-90 font-mono transition-all"
-                >
-                  Rút Hoa Hồng Về ATM
-                </button>
-              </div>
+              {!isGrowthPackagesHidden && (
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    onClick={openWithdraw}
+                    className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 text-white font-bold text-xs shadow-md hover:opacity-90 font-mono transition-all cursor-pointer"
+                  >
+                    Rút Hoa Hồng Về ATM
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Referral Link Box + Custom Suffix Editor */}
@@ -2840,41 +2873,57 @@ export const ProfileWalletScreen: React.FC<{
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-500/30 text-amber-300 text-xs font-mono font-bold">
               <Coins className="h-3.5 w-3.5 text-yellow-400" />
-              <span>HỆ THỐNG KINH TẾ XU • 1 XU = 1 VNĐ TIỀN MẶT CỐ ĐỊNH</span>
+              <span>
+                {isGrowthPackagesHidden
+                  ? 'HỆ THỐNG XU THƯỞNG CỘNG ĐỒNG • 100% TƯƠNG TÁC THẬT'
+                  : 'HỆ THỐNG KINH TẾ XU • 1 XU = 1 VNĐ TIỀN MẶT CỐ ĐỊNH'}
+              </span>
             </div>
             <h3 className="text-base font-black text-white font-display">Trung Tâm Ví Xu &amp; Quản Lý Số Dư Minh Bạch</h3>
             <p className="text-xs text-slate-300 leading-relaxed max-w-2xl">
-              Toàn bộ hệ thống hoạt động thống nhất bằng <strong>Xu (1 Xu = 1 VNĐ)</strong>. Bạn tích lũy Xu từ việc làm nhiệm vụ và toàn quyền rút tiền mặt về ngân hàng theo kỳ hạch toán định kỳ hoặc tạo chiến dịch kéo tương tác cho kênh của mình.
+              {isGrowthPackagesHidden ? (
+                <>
+                  Toàn bộ hệ thống hoạt động thống nhất bằng <strong>Xu Thưởng Cộng Đồng</strong>. Bạn tích lũy Xu từ việc làm nhiệm vụ tương tác chéo, chia sẻ bạn bè và dùng Xu tạo chiến dịch kéo Follow, Tim, Comment, View &amp; mắt Livestream thật cho kênh của mình.
+                </>
+              ) : (
+                <>
+                  Toàn bộ hệ thống hoạt động thống nhất bằng <strong>Xu (1 Xu = 1 VNĐ)</strong>. Bạn tích lũy Xu từ việc làm nhiệm vụ và toàn quyền rút tiền mặt về ngân hàng theo kỳ hạch toán định kỳ hoặc tạo chiến dịch kéo tương tác cho kênh của mình.
+                </>
+              )}
             </p>
           </div>
-          <div className="p-4 rounded-2xl bg-black/70 border border-amber-500/40 text-center shrink-0 min-w-[180px]">
-            <div className="text-[10px] text-slate-400 font-mono uppercase font-bold tracking-wider">Tỷ Giá Quy Đổi Chuẩn</div>
-            <div className="text-xl font-black text-yellow-400 font-mono mt-1">1 XU = 1 VNĐ</div>
-            <div className="text-[11px] text-emerald-400 font-mono mt-0.5">Rút tiền thật 100%</div>
-          </div>
+          {!isGrowthPackagesHidden && (
+            <div className="p-4 rounded-2xl bg-black/70 border border-amber-500/40 text-center shrink-0 min-w-[180px]">
+              <div className="text-[10px] text-slate-400 font-mono uppercase font-bold tracking-wider">Tỷ Giá Quy Đổi Chuẩn</div>
+              <div className="text-xl font-black text-yellow-400 font-mono mt-1">1 XU = 1 VNĐ</div>
+              <div className="text-[11px] text-emerald-400 font-mono mt-0.5">Rút tiền thật 100%</div>
+            </div>
+          )}
         </div>
 
-        {/* 4 Cách Dùng Xu */}
+        {/* Các Cách Dùng Xu */}
         <div className="pt-3 border-t border-white/10">
           <h4 className="text-xs font-black text-white mb-3">Toàn Quyền Sử Dụng Xu Của Bạn</h4>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className={`grid grid-cols-1 ${isGrowthPackagesHidden ? 'sm:grid-cols-3' : 'grid-cols-2 sm:grid-cols-4'} gap-3`}>
+            {!isGrowthPackagesHidden && (
+              <div className="p-3 rounded-2xl bg-black/40 border border-white/5 space-y-1.5 aspect-square sm:aspect-auto flex flex-col justify-center">
+                <div className="w-7 h-7 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-sm">1</div>
+                <div className="font-bold text-white text-[11px]">Rút Tiền Ngân Hàng</div>
+                <p className="text-[10px] text-slate-400 leading-relaxed">Quy đổi 1 Xu = 1 VNĐ rút về tài khoản ngân hàng theo kỳ hạch toán.</p>
+              </div>
+            )}
             <div className="p-3 rounded-2xl bg-black/40 border border-white/5 space-y-1.5 aspect-square sm:aspect-auto flex flex-col justify-center">
-              <div className="w-7 h-7 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-sm">1</div>
-              <div className="font-bold text-white text-[11px]">Rút Tiền Ngân Hàng</div>
-              <p className="text-[10px] text-slate-400 leading-relaxed">Quy đổi 1 Xu = 1 VNĐ rút về tài khoản ngân hàng theo kỳ hạch toán.</p>
-            </div>
-            <div className="p-3 rounded-2xl bg-black/40 border border-white/5 space-y-1.5 aspect-square sm:aspect-auto flex flex-col justify-center">
-              <div className="w-7 h-7 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center font-bold text-sm">2</div>
+              <div className="w-7 h-7 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center font-bold text-sm">{isGrowthPackagesHidden ? 1 : 2}</div>
               <div className="font-bold text-white text-[11px]">Tăng Follow Thật</div>
               <p className="text-[10px] text-slate-400 leading-relaxed">Khởi chiến dịch kéo follower thật 100% người dùng hoạt động.</p>
             </div>
             <div className="p-3 rounded-2xl bg-black/40 border border-white/5 space-y-1.5 aspect-square sm:aspect-auto flex flex-col justify-center">
-              <div className="w-7 h-7 rounded-xl bg-pink-500/20 text-pink-400 flex items-center justify-center font-bold text-sm">3</div>
+              <div className="w-7 h-7 rounded-xl bg-pink-500/20 text-pink-400 flex items-center justify-center font-bold text-sm">{isGrowthPackagesHidden ? 2 : 3}</div>
               <div className="font-bold text-white text-[11px]">Tim &amp; Seeding Video</div>
               <p className="text-[10px] text-slate-400 leading-relaxed">Xem 15s, thả tim, comment kích nổ đề xuất For You Page.</p>
             </div>
             <div className="p-3 rounded-2xl bg-black/40 border border-white/5 space-y-1.5 aspect-square sm:aspect-auto flex flex-col justify-center">
-              <div className="w-7 h-7 rounded-xl bg-purple-500/20 text-purple-400 flex items-center justify-center font-bold text-sm">4</div>
+              <div className="w-7 h-7 rounded-xl bg-purple-500/20 text-purple-400 flex items-center justify-center font-bold text-sm">{isGrowthPackagesHidden ? 3 : 4}</div>
               <div className="font-bold text-white text-[11px]">Mắt Xem Livestream</div>
               <p className="text-[10px] text-slate-400 leading-relaxed">Kéo hàng trăm mắt xem giữ live 3-5 phút, chốt đơn TikTok Shop.</p>
             </div>

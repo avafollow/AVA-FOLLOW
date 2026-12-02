@@ -18,10 +18,12 @@ export const AuthModal: React.FC = () => {
     loginWithGoogleOAuth,
     loginWithTikTokOAuth,
     loginWithFacebookOAuth,
-    loginWithYoutubeOAuth
+    loginWithYoutubeOAuth,
+    isGrowthPackagesHidden
   } = useTikTokApp();
 
   const [loadingPlatform, setLoadingPlatform] = useState<string | null>(null);
+  const [connectMode, setConnectMode] = useState<'direct' | 'switch'>('direct');
   const [quickInputPlatform, setQuickInputPlatform] = useState<'tiktok' | 'facebook' | 'youtube' | null>(null);
   const [quickInputValue, setQuickInputValue] = useState<string>('');
   const [inputError, setInputError] = useState<string>('');
@@ -48,7 +50,7 @@ export const AuthModal: React.FC = () => {
   const handleConnectGoogle = async () => {
     setLoadingPlatform('google');
     try {
-      await loginWithGoogleOAuth();
+      await loginWithGoogleOAuth(connectMode === 'switch');
       setTimeout(() => setLoadingPlatform(null), 1500);
     } catch (err) {
       console.warn('Google login exception:', err);
@@ -59,7 +61,10 @@ export const AuthModal: React.FC = () => {
   const handleConnectFacebook = async () => {
     setLoadingPlatform('facebook');
     try {
-      await loginWithFacebookOAuth(undefined, true, false);
+      if (connectMode === 'switch') {
+        try { localStorage.removeItem('ava_fb_saved_session'); } catch {}
+      }
+      await loginWithFacebookOAuth(undefined, true, false, connectMode === 'switch');
       setTimeout(() => setLoadingPlatform(null), 1500);
     } catch (err) {
       console.warn('Facebook login exception:', err);
@@ -71,7 +76,7 @@ export const AuthModal: React.FC = () => {
     if (hasTikTokClientKey) {
       setLoadingPlatform('tiktok');
       try {
-        await loginWithTikTokOAuth(undefined, true);
+        await loginWithTikTokOAuth(undefined, true, connectMode === 'switch');
         setTimeout(() => setLoadingPlatform(null), 1500);
       } catch (err) {
         console.warn('TikTok login exception:', err);
@@ -80,11 +85,12 @@ export const AuthModal: React.FC = () => {
       return;
     }
 
-    // Nếu thiết bị đã từng kết nối 1 kênh TikTok -> xác minh trực tiếp kênh thật rồi vào ngay 1 chạm!
-    if (rememberedTikTok && quickInputPlatform !== 'tiktok') {
+    // Chế độ 1 (Vào thẳng TK cũ): Nếu thiết bị đã từng kết nối 1 kênh TikTok -> vào ngay 1 chạm!
+    // Chế độ 2 (Đổi TK khác): Mở ô nhập @ID / link TikTok mới để chọn tài khoản khác
+    if (connectMode === 'direct' && rememberedTikTok && quickInputPlatform !== 'tiktok') {
       setLoadingPlatform('tiktok');
       try {
-        await loginWithTikTokOAuth(rememberedTikTok, false);
+        await loginWithTikTokOAuth(rememberedTikTok, false, false);
         setLoadingPlatform(null);
       } catch {
         setLoadingPlatform(null);
@@ -165,8 +171,38 @@ export const AuthModal: React.FC = () => {
 
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-rose-500/20 via-purple-600/20 to-amber-500/20 border border-amber-500/40 text-amber-300 text-[10px] sm:text-[11px] font-bold font-mono">
               <Flame className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-              <span>TẶNG +50.000 XU (= 50.000đ) VÍ FOLLOW CHÉO (1 LẦN DUY NHẤT)</span>
+              <span>
+                {isGrowthPackagesHidden
+                  ? 'TẶNG +50.000 XU VÍ TƯƠNG TÁC CHÉO (1 LẦN DUY NHẤT)'
+                  : 'TẶNG +50.000 XU (= 50.000đ) VÍ FOLLOW CHÉO (1 LẦN DUY NHẤT)'}
+              </span>
             </div>
+          </div>
+
+          {/* 2-Mode Switcher: Vào Thẳng TK Cũ vs Chọn / Đổi Tài Khoản Khác */}
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-black/60 border border-white/10 text-[11px] font-bold">
+            <button
+              type="button"
+              onClick={() => setConnectMode('direct')}
+              className={`py-2 px-2.5 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                connectMode === 'direct'
+                  ? 'bg-emerald-500/25 border border-emerald-400/50 text-emerald-200 shadow'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <span>⚡ Vào Thẳng TK Cũ</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setConnectMode('switch')}
+              className={`py-2 px-2.5 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                connectMode === 'switch'
+                  ? 'bg-amber-500/25 border border-amber-400/50 text-amber-200 shadow'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <span>🔄 Đổi Tài Khoản Khác</span>
+            </button>
           </div>
 
           {/* 2. Three Frictionless 1-Tap Buttons */}

@@ -68,7 +68,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       ? [{ label: 'Xem bảng giá Gói Xây Kênh & Booking KOC', screen: 'marketplace' as ScreenId, icon: ShoppingBag, badge: 'Ưu đãi' }]
       : []),
     { label: isGrowthPackagesHidden ? 'Lấy link Giới Thiệu Cộng Đồng (+20.000 Xu / bạn mới)' : 'Lấy link Tiếp thị liên kết (Hoa hồng 20%-30%)', screen: 'affiliate' as ScreenId, icon: Share2, badge: isGrowthPackagesHidden ? '+20K Xu' : 'Passive' },
-    { label: 'Ví Xu & Rút tiền tự động về Ngân hàng / MoMo', screen: 'profile_wallet' as ScreenId, icon: Wallet, badge: 'Rút Thật 100%' },
+    { label: isGrowthPackagesHidden ? 'Ví Xu & Quản Lý Tài Khoản Kết Nối MXH' : 'Ví Xu & Rút tiền tự động về Ngân hàng / MoMo', screen: 'profile_wallet' as ScreenId, icon: Wallet, badge: isGrowthPackagesHidden ? 'Ví Xu' : 'Rút Thật 100%' },
     ...(user.email === 'quocthiencr90@gmail.com' ? [
       { label: 'Quản trị hệ thống & Giám sát phân phối Follow', screen: 'admin' as ScreenId, icon: ShieldCheck, badge: 'Admin' }
     ] : [])

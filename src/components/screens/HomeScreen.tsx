@@ -81,7 +81,8 @@ export const HomeScreen: React.FC<{
     isChannelFollowed,
     affiliateData,
     showToast,
-    isGrowthPackagesHidden
+    isGrowthPackagesHidden,
+    isKocEscrowKycHidden
   } = useTikTokApp();
 
   const [isKocModalOpen, setIsKocModalOpen] = useState(false);
@@ -504,26 +505,28 @@ export const HomeScreen: React.FC<{
                   </div>
                 </button>
 
-                {/* Tab 5: Kết Nối KOC & Escrow */}
-                <button
-                  type="button"
-                  onClick={() => onNavigate('booking_escrow')}
-                  className="p-3.5 rounded-2xl bg-gradient-to-br from-pink-950/40 via-black to-[#0D111E] border border-pink-500/40 hover:border-pink-400 hover:scale-[1.03] active:scale-[0.98] transition-all text-left flex flex-col justify-between space-y-2 shadow-lg group cursor-pointer"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="p-2 rounded-xl bg-pink-500/20 text-pink-400 group-hover:bg-pink-500 group-hover:text-white transition-all">
-                      <Award className="w-4 h-4" />
+                {/* Tab 5: Kết Nối KOC & Escrow (Ẩn khi Admin tắt Ký quỹ KOC/KYC) */}
+                {!isKocEscrowKycHidden && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('booking_escrow')}
+                    className="p-3.5 rounded-2xl bg-gradient-to-br from-pink-950/40 via-black to-[#0D111E] border border-pink-500/40 hover:border-pink-400 hover:scale-[1.03] active:scale-[0.98] transition-all text-left flex flex-col justify-between space-y-2 shadow-lg group cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="p-2 rounded-xl bg-pink-500/20 text-pink-400 group-hover:bg-pink-500 group-hover:text-white transition-all">
+                        <Award className="w-4 h-4" />
+                      </div>
+                      <span className="px-1.5 py-0.5 rounded bg-pink-500/20 text-pink-300 text-[9px] font-mono font-bold">Escrow</span>
                     </div>
-                    <span className="px-1.5 py-0.5 rounded bg-pink-500/20 text-pink-300 text-[9px] font-mono font-bold">Escrow</span>
-                  </div>
-                  <div>
-                    <div className="text-xs font-black text-white font-display group-hover:text-pink-300 transition-colors">
-                      Kết Nối KOC
+                    <div>
+                      <div className="text-xs font-black text-white font-display group-hover:text-pink-300 transition-colors">
+                        Kết Nối KOC
+                      </div>
+                      <div className="text-[10px] text-pink-300 font-mono font-bold mt-0.5">Booking &amp; Review</div>
+                      <div className="text-[9px] text-slate-400 line-clamp-1 mt-0.5">Ký quỹ Escrow &amp; AI Studio</div>
                     </div>
-                    <div className="text-[10px] text-pink-300 font-mono font-bold mt-0.5">Booking &amp; Review</div>
-                    <div className="text-[9px] text-slate-400 line-clamp-1 mt-0.5">Ký quỹ Escrow &amp; AI Studio</div>
-                  </div>
-                </button>
+                  </button>
+                )}
 
                 {/* Tab 6: Mắt Xem Livestream */}
                 <button
@@ -821,18 +824,24 @@ export const HomeScreen: React.FC<{
 
                     {/* Inner Center Stats */}
                     <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
-                      <span className="text-[10px] font-mono text-slate-400 uppercase">Tổng Thu Nhập Thật</span>
+                      <span className="text-[10px] font-mono text-slate-400 uppercase">
+                        {isGrowthPackagesHidden ? 'Tổng Xu Thưởng Thật' : 'Tổng Thu Nhập Thật'}
+                      </span>
                       <span className="text-lg sm:text-xl font-black text-neonGold font-mono">
                         {totalEarnedFromTasks.toLocaleString()} Xu
                       </span>
-                      <span className="text-[9px] font-mono text-emerald-400 font-bold">
-                        ≈ {totalEarnedFromTasks.toLocaleString('vi-VN')}đ
-                      </span>
+                      {!isGrowthPackagesHidden && (
+                        <span className="text-[9px] font-mono text-emerald-400 font-bold">
+                          ≈ {totalEarnedFromTasks.toLocaleString('vi-VN')}đ
+                        </span>
+                      )}
                     </div>
                   </div>
 
                   <div className="text-[10px] text-slate-500 font-mono mt-2">
-                    * Tỷ giá trực tiếp 1 Xu = 1 VNĐ rút tiền về ATM
+                    {isGrowthPackagesHidden
+                      ? '* Tích lũy 100% từ tương tác thật của cộng đồng'
+                      : '* Tỷ giá trực tiếp 1 Xu = 1 VNĐ rút tiền về ATM'}
                   </div>
                 </div>
 
@@ -1197,26 +1206,43 @@ export const HomeScreen: React.FC<{
             <div className="text-2xl font-black text-amber-400 font-mono">
               {(user.avaliveCoins || 0).toLocaleString()} <span className="text-xs text-white font-normal">Xu</span>
             </div>
-            <div className="text-[11px] text-emerald-400 font-mono font-semibold">
-              ≈ {user.coinsValueVND} (Tỷ giá 1 Xu = 1 VNĐ)
-            </div>
+            {!isGrowthPackagesHidden ? (
+              <>
+                <div className="text-[11px] text-emerald-400 font-mono font-semibold">
+                  ≈ {user.coinsValueVND} (Tỷ giá 1 Xu = 1 VNĐ)
+                </div>
 
-            <div className={`grid ${isGrowthPackagesHidden ? 'grid-cols-1' : 'grid-cols-2'} gap-2 pt-2 border-t border-white/5`}>
-              {!isGrowthPackagesHidden && (
-                <button
-                  onClick={onOpenDeposit}
-                  className="py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-[11px] transition-colors cursor-pointer"
-                >
-                  + Nạp Xu
-                </button>
-              )}
-              <button
-                onClick={onOpenWithdraw}
-                className="py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-[11px] transition-colors cursor-pointer"
-              >
-                Rút Tiền
-              </button>
-            </div>
+                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/5">
+                  <button
+                    onClick={onOpenDeposit}
+                    className="py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-[11px] transition-colors cursor-pointer"
+                  >
+                    + Nạp Xu
+                  </button>
+                  <button
+                    onClick={onOpenWithdraw}
+                    className="py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-[11px] transition-colors cursor-pointer"
+                  >
+                    Rút Tiền
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="text-[11px] text-purple-300 font-mono font-semibold">
+                  ✓ Dùng tạo chiến dịch Tương Tác Chéo cộng đồng
+                </div>
+                <div className="pt-2 border-t border-white/5">
+                  <button
+                    type="button"
+                    onClick={onOpenCreateCampaign || (() => onNavigate('create_campaign'))}
+                    className="w-full py-2 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 hover:brightness-110 text-white font-extrabold text-[11px] transition-all cursor-pointer"
+                  >
+                    ⚡ Tạo Chiến Dịch Tương Tác Chéo
+                  </button>
+                </div>
+              </>
+            )}
           </div>
 
           {/* Connected Accounts & Multi-Channel Sync */}
@@ -1320,33 +1346,35 @@ export const HomeScreen: React.FC<{
           </div>
         </div>
 
-        {/* Quick KOC Recruitment Banner (Ảnh 1) */}
-        <div 
-          onClick={() => setIsKocModalOpen(true)}
-          className="cursor-pointer p-4 rounded-3xl bg-gradient-to-r from-[#8B15FF]/30 via-[#E11D74]/20 to-[#7928CA]/30 border border-pink-500/40 hover:border-pink-400 transition-all space-y-2.5 shadow-xl group"
-        >
-          <div className="flex items-center justify-between">
-            <span className="px-2 py-0.5 rounded-full bg-pink-500/20 text-pink-300 text-[10px] font-black font-mono uppercase tracking-wider">
-              DÀNH CHO CREATOR
-            </span>
-            <span className="text-[10px] text-amber-300 font-mono font-bold">Cơ Hội Hợp Tác</span>
-          </div>
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-purple-600 to-pink-600 flex items-center justify-center text-white shrink-0 shadow-md">
-              <Award className="w-5 h-5" />
+        {/* Quick KOC Recruitment Banner (Ẩn khi Admin tắt Ký quỹ KOC & KYC) */}
+        {!isKocEscrowKycHidden && (
+          <div 
+            onClick={() => setIsKocModalOpen(true)}
+            className="cursor-pointer p-4 rounded-3xl bg-gradient-to-r from-[#8B15FF]/30 via-[#E11D74]/20 to-[#7928CA]/30 border border-pink-500/40 hover:border-pink-400 transition-all space-y-2.5 shadow-xl group"
+          >
+            <div className="flex items-center justify-between">
+              <span className="px-2 py-0.5 rounded-full bg-pink-500/20 text-pink-300 text-[10px] font-black font-mono uppercase tracking-wider">
+                DÀNH CHO CREATOR
+              </span>
+              <span className="text-[10px] text-amber-300 font-mono font-bold">Cơ Hội Hợp Tác</span>
             </div>
-            <div>
-              <h4 className="text-xs font-black text-white font-display group-hover:text-pink-300 transition-colors">
-                Đăng Ký Làm KOC Nhận Booking
-              </h4>
-              <p className="text-[10px] text-slate-300">Nhận mẫu miễn phí • Ký quỹ sàn an toàn 100%</p>
+            <div className="flex items-center gap-2.5">
+              <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-purple-600 to-pink-600 flex items-center justify-center text-white shrink-0 shadow-md">
+                <Award className="w-5 h-5" />
+              </div>
+              <div>
+                <h4 className="text-xs font-black text-white font-display group-hover:text-pink-300 transition-colors">
+                  Đăng Ký Làm KOC Nhận Booking
+                </h4>
+                <p className="text-[10px] text-slate-300">Nhận mẫu miễn phí • Ký quỹ sàn an toàn 100%</p>
+              </div>
             </div>
+            <button className="w-full py-2 rounded-xl bg-gradient-to-r from-[#8B15FF] via-[#E11D74] to-[#7928CA] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md group-hover:brightness-110 cursor-pointer font-display">
+              <span>Đăng Ký Ngay</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
           </div>
-          <button className="w-full py-2 rounded-xl bg-gradient-to-r from-[#8B15FF] via-[#E11D74] to-[#7928CA] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md group-hover:brightness-110 cursor-pointer font-display">
-            <span>Đăng Ký Ngay</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
+        )}
 
         {/* Quick Shortcut: Cộng Đồng Creator & Nhận 50.000 Xu Song Phương (Vào Ô Thưởng Mua Gói) */}
         <div 
@@ -1382,7 +1410,7 @@ export const HomeScreen: React.FC<{
           </div>
         </div>
 
-        {/* Quick Shortcut: Báo Cáo Thu Nhập */}
+        {/* Quick Shortcut: Báo Cáo & Thống Kê */}
         <div 
           onClick={() => onNavigate('analytics')}
           className="cursor-pointer p-4 rounded-2xl bg-[#0D111E] border border-white/10 hover:border-white/20 transition-all space-y-1.5 shadow-lg"
@@ -1390,21 +1418,25 @@ export const HomeScreen: React.FC<{
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-white uppercase font-mono flex items-center gap-1.5">
               <BarChart3 className="w-4 h-4 text-purple-400" />
-              <span>Báo Cáo Thu Nhập</span>
+              <span>{isGrowthPackagesHidden ? 'Báo Cáo & Thống Kê Xu' : 'Báo Cáo Thu Nhập'}</span>
             </span>
             <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
           </div>
           <p className="text-[11px] text-slate-400">
-            Biểu đồ doanh thu theo ngày, số phút xem video và hiệu suất làm nhiệm vụ.
+            {isGrowthPackagesHidden
+              ? 'Biểu đồ Xu thưởng theo ngày, số phút xem video và hiệu suất làm nhiệm vụ.'
+              : 'Biểu đồ doanh thu theo ngày, số phút xem video và hiệu suất làm nhiệm vụ.'}
           </p>
         </div>
       </div>
 
       {/* Modal: Đăng Ký Làm KOC Nhận Booking */}
-      <KocRegistrationModal 
-        isOpen={isKocModalOpen} 
-        onClose={() => setIsKocModalOpen(false)} 
-      />
+      {!isKocEscrowKycHidden && (
+        <KocRegistrationModal 
+          isOpen={isKocModalOpen} 
+          onClose={() => setIsKocModalOpen(false)} 
+        />
+      )}
     </div>
   );
 };

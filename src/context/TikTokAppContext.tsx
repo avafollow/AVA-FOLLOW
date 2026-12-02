@@ -234,10 +234,15 @@ interface TikTokAppContextType {
   isInstantRewardEnabled: boolean;
   toggleInstantReward: () => void;
 
-  // Admin Master Switch: Ẩn / Mở bán toàn bộ Gói Tăng Trưởng & Thanh Toán
+  // Admin Master Switch: Ẩn / Mở bán toàn bộ Gói Tăng Trưởng, Nạp/Rút Tiền & Hoa Hồng %
   isGrowthPackagesHidden: boolean;
   toggleGrowthPackagesHidden: () => void;
   setGrowthPackagesHidden: (hidden: boolean) => void;
+
+  // Admin Master Switch: Ẩn / Mở toàn bộ Ký Quỹ KOC Escrow & Xác Minh KYC
+  isKocEscrowKycHidden: boolean;
+  toggleKocEscrowKycHidden: () => void;
+  setKocEscrowKycHidden: (hidden: boolean) => void;
   
   // Auth state
   isAuthenticated: boolean;
@@ -245,8 +250,8 @@ interface TikTokAppContextType {
   openAuthModal: () => void;
   closeAuthModal: () => void;
   loginWithGoogle: (customEmail?: string) => void;
-  loginWithGoogleOAuth: () => Promise<void>;
-  loginWithTikTokOAuth: (customHandle?: string, forceOAuth?: boolean) => Promise<void>;
+  loginWithGoogleOAuth: (selectAccount?: boolean) => Promise<void>;
+  loginWithTikTokOAuth: (customHandle?: string, forceOAuth?: boolean, forceAccountSwitch?: boolean) => Promise<void>;
   loginWithFacebookOAuth: (customFb?: string, forceOAuth?: boolean, includeEngagementScopes?: boolean, selectNewAccount?: boolean) => Promise<void>;
   loginWithYoutubeOAuth: (customYt?: string, forceOAuth?: boolean, selectAccount?: boolean) => Promise<void>;
   loginWithEmail: (email: string, name: string, handle?: string) => void;
@@ -2730,13 +2735,26 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [isInstantRewardEnabled, setIsInstantRewardEnabled] = useState<boolean>(false);
   const toggleInstantReward = () => setIsInstantRewardEnabled(prev => !prev);
 
-  // Admin Master Switch: Ẩn toàn bộ Gói Tăng Trưởng & Thanh Toán ở giai đoạn tích lũy cộng đồng (mặc định: ẨN)
+  // Admin Master Switch 1: Ẩn toàn bộ Gói Tăng Trưởng, Nạp/Rút Tiền & Hoa Hồng % (mặc định: ẨN)
   const GROWTH_PACKAGES_HIDDEN_KEY = 'ava_hide_growth_packages_v1';
   const [isGrowthPackagesHidden, setIsGrowthPackagesHiddenState] = useState<boolean>(() => {
     try {
       if (typeof window === 'undefined') return true;
       const saved = localStorage.getItem(GROWTH_PACKAGES_HIDDEN_KEY);
-      if (saved === null) return true; // Mặc định ban đầu: Ẩn gói tăng trưởng & thanh toán
+      if (saved === null) return true; // Mặc định ban đầu: Ẩn gói tăng trưởng, nạp/rút tiền & hoa hồng %
+      return saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+
+  // Admin Master Switch 2: Ẩn toàn bộ Ký Quỹ KOC Escrow & Xác Minh KYC (mặc định: ẨN)
+  const KOC_ESCROW_KYC_HIDDEN_KEY = 'ava_hide_koc_escrow_kyc_v1';
+  const [isKocEscrowKycHidden, setIsKocEscrowKycHiddenState] = useState<boolean>(() => {
+    try {
+      if (typeof window === 'undefined') return true;
+      const saved = localStorage.getItem(KOC_ESCROW_KYC_HIDDEN_KEY);
+      if (saved === null) return true; // Mặc định ban đầu: Ẩn Ký quỹ KOC Escrow & KYC
       return saved === 'true';
     } catch {
       return true;
@@ -2754,6 +2772,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setIsDepositOpen(false);
       setIsSepayModalOpen(false);
       setIsOrderModalOpen(false);
+      setIsWithdrawOpen(false);
     }
   };
 
@@ -2761,12 +2780,34 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setGrowthPackagesHidden(!isGrowthPackagesHidden);
   };
 
-  // Đồng bộ trạng thái Ẩn / Mở Gói Tăng Trưởng giữa các tab trình duyệt theo thời gian thực
+  const setKocEscrowKycHidden = (hidden: boolean) => {
+    setIsKocEscrowKycHiddenState(hidden);
+    try {
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(KOC_ESCROW_KYC_HIDDEN_KEY, hidden ? 'true' : 'false');
+      }
+    } catch {}
+    if (hidden) {
+      setIsBookingModalOpen(false);
+      setIsKocModalOpen(false);
+      setIsKycModalOpen(false);
+      setIsSubmitDemoModalOpen(false);
+    }
+  };
+
+  const toggleKocEscrowKycHidden = () => {
+    setKocEscrowKycHidden(!isKocEscrowKycHidden);
+  };
+
+  // Đồng bộ trạng thái Ẩn / Mở Gói Tăng Trưởng & Ký Quỹ KOC/KYC giữa các tab trình duyệt theo thời gian thực
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onStorageSync = (e: StorageEvent) => {
       if (e.key === GROWTH_PACKAGES_HIDDEN_KEY && e.newValue !== null) {
         setIsGrowthPackagesHiddenState(e.newValue === 'true');
+      }
+      if (e.key === KOC_ESCROW_KYC_HIDDEN_KEY && e.newValue !== null) {
+        setIsKocEscrowKycHiddenState(e.newValue === 'true');
       }
     };
     window.addEventListener('storage', onStorageSync);
@@ -4993,7 +5034,13 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     } catch {}
   }, [tokenSupplyConfig]);
 
-  const openKycModal = () => setIsKycModalOpen(true);
+  const openKycModal = () => {
+    if (isKocEscrowKycHidden) {
+      showToast('🌱 Mục xác minh KYC đang tạm ẩn trong giai đoạn phát triển cộng đồng Tương Tác Chéo.');
+      return;
+    }
+    setIsKycModalOpen(true);
+  };
   const closeKycModal = () => setIsKycModalOpen(false);
 
   // Live Broadcast Notification state (100% Real)
@@ -5823,14 +5870,18 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     };
   }, []);
 
-  const loginWithGoogleOAuth = async () => {
+  const loginWithGoogleOAuth = async (selectAccount = false) => {
     try {
       try {
         localStorage.removeItem('ava_logged_out');
         localStorage.setItem('ava_oauth_linking_platform', 'google');
       } catch {}
-      showToast('⚡ Đang kết nối 1-chạm Google / YouTube...');
-      const { data, error } = await signInWithGoogleOAuth(true);
+      showToast(
+        selectAccount
+          ? '🔄 Đang mở bảng chọn tài khoản Google / Gmail khác...'
+          : '⚡ Đang kết nối trực tiếp tài khoản Google / Gmail hiện tại...'
+      );
+      const { data, error } = await signInWithGoogleOAuth(true, selectAccount);
       if (error) {
         console.warn('Google OAuth error:', error);
         showToast(`⚠️ Không thể mở Google 1-chạm: ${error.message}`);
@@ -5845,7 +5896,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   };
 
-  const loginWithTikTokOAuth = async (customHandle?: string, forceOAuth = false) => {
+  const loginWithTikTokOAuth = async (customHandle?: string, forceOAuth = false, forceAccountSwitch = false) => {
     try {
       try { localStorage.removeItem('ava_logged_out'); } catch {}
       // 1. Ưu tiên đăng nhập thật qua TikTok Login Kit OAuth v2 nếu đã cấu hình Client Key
@@ -5855,9 +5906,13 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           localStorage.setItem('ava_oauth_linking_platform', 'tiktok');
           if (isConnectOpen) localStorage.setItem('ava_oauth_from_connect_modal', 'true');
         } catch {}
-        const { data, error } = await signInWithTikTokOAuth();
+        const { data, error } = await signInWithTikTokOAuth(forceAccountSwitch);
         if (!error && data?.url) {
-          showToast('⚡ Đang chuyển sang xác thực TikTok chính chủ...');
+          showToast(
+            forceAccountSwitch
+              ? '🔄 Đang mở màn hình chọn / đổi tài khoản TikTok khác...'
+              : '⚡ Đang chuyển sang xác thực TikTok chính chủ...'
+          );
           window.location.href = data.url;
           return;
         }
@@ -7038,7 +7093,13 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     showToast('Đã cập nhật cấu hình hoa hồng & tỷ lệ ăn chia toàn sàn!');
   };
 
-  const openKocModal = () => setIsKocModalOpen(true);
+  const openKocModal = () => {
+    if (isKocEscrowKycHidden) {
+      showToast('🌱 Mục Ký Quỹ KOC & KYC đang tạm ẩn trong giai đoạn phát triển cộng đồng Tương Tác Chéo.');
+      return;
+    }
+    setIsKocModalOpen(true);
+  };
   const closeKocModal = () => setIsKocModalOpen(false);
 
   const registerKocProfile = (data: Omit<KocProfileApplication, 'id' | 'status' | 'createdAt'>) => {
@@ -7831,7 +7892,13 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
   const closeConnect = () => setIsConnectOpen(false);
 
-  const openWithdraw = () => setIsWithdrawOpen(true);
+  const openWithdraw = () => {
+    if (isGrowthPackagesHidden) {
+      showToast('🌱 Giai đoạn hiện tại tập trung tích lũy Xu thưởng & Tương Tác Chéo cộng đồng.');
+      return;
+    }
+    setIsWithdrawOpen(true);
+  };
   const closeWithdraw = () => setIsWithdrawOpen(false);
 
   const openDeposit = () => {
@@ -7859,7 +7926,13 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const openPolicy = () => setIsPolicyOpen(true);
   const closePolicy = () => setIsPolicyOpen(false);
 
-  const openBookingModal = () => setIsBookingModalOpen(true);
+  const openBookingModal = () => {
+    if (isKocEscrowKycHidden) {
+      showToast('🌱 Mục Ký Quỹ KOC Escrow đang tạm ẩn trong giai đoạn tích lũy cộng đồng.');
+      return;
+    }
+    setIsBookingModalOpen(true);
+  };
   const closeBookingModal = () => setIsBookingModalOpen(false);
 
   const openSubmitDemoModal = (contract: EscrowBookingContract) => {
@@ -13627,6 +13700,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         isGrowthPackagesHidden,
         toggleGrowthPackagesHidden,
         setGrowthPackagesHidden,
+        isKocEscrowKycHidden,
+        toggleKocEscrowKycHidden,
+        setKocEscrowKycHidden,
         isKocModalOpen,
         openKocModal,
         closeKocModal,

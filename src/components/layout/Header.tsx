@@ -332,21 +332,39 @@ export const Header: React.FC<HeaderProps> = ({
                 <div className="text-[11px] sm:text-xs font-black text-amber-400 leading-none font-mono-numbers whitespace-nowrap">
                   {user.avaliveCoins.toLocaleString()} <span className="hidden xs:inline">Xu</span>
                 </div>
-                <div className="hidden sm:block text-[9px] text-slate-400 -mt-0.5 font-mono-numbers">
-                  ≈ {user.coinsValueVND}
-                </div>
+                {!isGrowthPackagesHidden && (
+                  <div className="hidden sm:block text-[9px] text-slate-400 -mt-0.5 font-mono-numbers">
+                    ≈ {user.coinsValueVND}
+                  </div>
+                )}
               </div>
             </div>
             <div className="hidden xl:block">
               <FeatureGuideTooltip 
-                title="Ví Xu & Quy Đổi VNĐ Rút Tiền Ngân Hàng"
-                description="Số dư Xu trong ví của bạn quy đổi trực tiếp 1 Xu = 1 VNĐ. Bạn có thể rút tiền mặt về thẻ ngân hàng MB, Vietcombank, Techcombank theo kỳ giải ngân định kỳ."
-                steps={[
-                  'Kiếm Xu bằng cách Follow, thả tim, comment hoặc xem livestream.',
-                  'Bấm vào số dư để vào mục Rút Tiền Ngân Hàng.',
-                  'Nhập số Xu cần rút (tối thiểu 200,000 Xu = 200,000đ) và hoàn tất lệnh rút.'
-                ]}
-                tips="Lệnh rút tiền được tổng hợp và giải ngân vào 10:00 Sáng Thứ Hai hàng tuần (xử lý trong 24h)."
+                title={isGrowthPackagesHidden ? 'Ví Xu Thưởng Tương Tác Cộng Đồng' : 'Ví Xu & Quy Đổi VNĐ Rút Tiền Ngân Hàng'}
+                description={
+                  isGrowthPackagesHidden
+                    ? 'Số dư Xu thưởng tích lũy từ các hoạt động Follow chéo, thả tim chéo, bình luận, chia sẻ, xem video & xem Livestream cộng đồng.'
+                    : 'Số dư Xu trong ví của bạn quy đổi trực tiếp 1 Xu = 1 VNĐ. Bạn có thể rút tiền mặt về thẻ ngân hàng MB, Vietcombank, Techcombank theo kỳ giải ngân định kỳ.'
+                }
+                steps={
+                  isGrowthPackagesHidden
+                    ? [
+                        'Nhận Xu thưởng khi hoàn thành nhiệm vụ Follow, thả tim, comment hoặc xem livestream.',
+                        'Mời bạn bè tham gia để nhận thêm +20.000 Xu vào Ví Tương Tác Chéo.',
+                        'Dùng Xu để tạo chiến dịch kéo Follow, Tim, View & mắt Live thật cho kênh của bạn.'
+                      ]
+                    : [
+                        'Kiếm Xu bằng cách Follow, thả tim, comment hoặc xem livestream.',
+                        'Bấm vào số dư để vào mục Rút Tiền Ngân Hàng.',
+                        'Nhập số Xu cần rút (tối thiểu 500,000 Xu = 500,000đ) và hoàn tất lệnh rút.'
+                      ]
+                }
+                tips={
+                  isGrowthPackagesHidden
+                    ? 'Hoàn thành 100% chuỗi nhiệm vụ mỗi ngày để thăng cấp bậc (Cấp 1–10) và mở Vòng Quay May Mắn!'
+                    : 'Lệnh rút tiền được tổng hợp và giải ngân vào 10:00 Sáng Thứ Hai hàng tuần (xử lý trong 24h).'
+                }
                 size="xs"
               />
             </div>

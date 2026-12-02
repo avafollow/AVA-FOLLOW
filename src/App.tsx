@@ -185,7 +185,8 @@ function AppContent() {
     isShareModalOpen,
     isMarqueeBoostModalOpen,
     isMarqueeHistoryModalOpen,
-    isGrowthPackagesHidden
+    isGrowthPackagesHidden,
+    isKocEscrowKycHidden
   } = useTikTokApp();
 
   // Ref tới phần tử nội dung cuộn chính
@@ -240,12 +241,14 @@ function AppContent() {
     }
   }, [isAuthenticated, user?.email, navigateToScreen]);
 
-  // Khi Admin đang bật chế độ Ẩn Gói Tăng Trưởng & Thanh Toán, tự động chuyển hướng nếu user đang ở tab marketplace / app_marketplace
+  // Tự động điều hướng về Trang Chủ nếu tab hiện tại đang bị Admin ẩn
   useEffect(() => {
     if (isGrowthPackagesHidden && (currentScreen === 'marketplace' || currentScreen === 'app_marketplace')) {
       navigateToScreen('home');
+    } else if (isKocEscrowKycHidden && currentScreen === 'booking_escrow') {
+      navigateToScreen('home');
     }
-  }, [isGrowthPackagesHidden, currentScreen, navigateToScreen]);
+  }, [isGrowthPackagesHidden, isKocEscrowKycHidden, currentScreen, navigateToScreen]);
 
   // Check SePay Payment return query params (?payment=success / ?payment=cancel)
   useEffect(() => {
@@ -401,7 +404,7 @@ function AppContent() {
                     <BusinessPortalScreen darkMode={darkMode} onNavigate={navigateToScreen} />
                   )}
                   {scr === 'app_marketplace' && !isGrowthPackagesHidden && <AppMarketplaceScreen darkMode={darkMode} />}
-                  {scr === 'booking_escrow' && <BookingEscrowScreen />}
+                  {scr === 'booking_escrow' && !isKocEscrowKycHidden && <BookingEscrowScreen />}
                   {scr === 'tasks' && (
                     <TasksScreen
                       darkMode={darkMode}
@@ -467,11 +470,11 @@ function AppContent() {
         {isBuyerPortalOpen && <BuyerLiveManagerModal />}
         {isLuckyWheelOpen && <LuckyWheelModal />}
         {isConnectOpen && <TikTokConnectModal />}
-        {isWithdrawOpen && <BankWithdrawModal />}
-        {isKycModalOpen && <KycVerificationModal isOpen={isKycModalOpen} onClose={closeKycModal} />}
+        {isWithdrawOpen && !isGrowthPackagesHidden && <BankWithdrawModal />}
+        {isKycModalOpen && !isKocEscrowKycHidden && <KycVerificationModal isOpen={isKycModalOpen} onClose={closeKycModal} />}
         {isPolicyOpen && <PolicyGuideModal />}
-        {isBookingModalOpen && <CreateBookingModal />}
-        {isSubmitDemoModalOpen && <SubmitDemoModal />}
+        {isBookingModalOpen && !isKocEscrowKycHidden && <CreateBookingModal />}
+        {isSubmitDemoModalOpen && !isKocEscrowKycHidden && <SubmitDemoModal />}
         {isShareModalOpen && <ShareVideoModal />}
         {isMarqueeBoostModalOpen && <MarqueeBoostModal />}
         {isMarqueeHistoryModalOpen && <MarqueeHistoryModal />}

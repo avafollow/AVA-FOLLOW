@@ -43,7 +43,8 @@ const LandingPageCore: React.FC = () => {
     openAuthModal,
     loginWithGoogleOAuth,
     loginWithFacebookOAuth,
-    loginWithTikTokOAuth
+    loginWithTikTokOAuth,
+    isKocEscrowKycHidden
   } = useTikTokApp();
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [isLegalModalOpen, setIsLegalModalOpen] = useState<boolean>(false);
@@ -567,7 +568,7 @@ const LandingPageCore: React.FC = () => {
           <div className="text-center space-y-3 max-w-3xl mx-auto">
             <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/25 text-amber-300 text-[11px] font-mono font-bold uppercase tracking-wider">
               <Lock className="w-3.5 h-3.5" />
-              An Toàn Tuyệt Đối Với Smart Escrow
+              {isKocEscrowKycHidden ? 'Kết Nối Cộng Đồng Minh Bạch' : 'An Toàn Tuyệt Đối Với Smart Escrow'}
             </span>
             <h2 className="text-2xl sm:text-4xl font-black font-display text-white">
               Quy Trình Vận Hành Minh Bạch Chỉ Với 3 Bước
@@ -586,8 +587,10 @@ const LandingPageCore: React.FC = () => {
               {
                 step: '02',
                 icon: Video,
-                title: 'Khởi Tạo Chiến Dịch & Ký Quỹ',
-                desc: 'Dán đường link Video hoặc Livestream cần tăng trưởng, hệ thống tự động nhận diện kênh thật và bảo vệ ngân sách trong két Escrow.',
+                title: isKocEscrowKycHidden ? 'Khởi Tạo Chiến Dịch Tương Tác Chéo' : 'Khởi Tạo Chiến Dịch & Ký Quỹ',
+                desc: isKocEscrowKycHidden
+                  ? 'Dán đường link kênh, Video hoặc Livestream cần tăng trưởng — hệ thống tự động nhận diện kênh thật và phân phối đến cộng đồng.'
+                  : 'Dán đường link Video hoặc Livestream cần tăng trưởng, hệ thống tự động nhận diện kênh thật và bảo vệ ngân sách trong két Escrow.',
                 color: 'from-rose-500 to-purple-600'
               },
               {

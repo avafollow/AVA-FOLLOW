@@ -300,13 +300,14 @@ export async function signInWithGoogleOAuth(_includeYouTubeScopes = true, select
   const redirectOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://avafollowpro.vercel.app';
   try {
     // 1-Tap Google/YouTube OAuth kèm quyền CHỈ ĐỌC youtube.readonly
-    // Khi thêm tài khoản mới (selectAccount = true) dùng prompt='select_account' để chọn bất kỳ Gmail/YouTube nào trên máy
+    // Mode 1 (selectAccount = false): Vào thẳng Gmail/YouTube đang đăng nhập trên máy
+    // Mode 2 (selectAccount = true): Mở bảng chọn tài khoản Google để đổi sang Gmail / kênh YouTube khác!
     const res = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
         redirectTo: redirectOrigin,
         scopes: 'https://www.googleapis.com/auth/youtube.readonly',
-        ...(selectAccount ? { queryParams: { prompt: 'select_account' } } : {})
+        ...(selectAccount ? { queryParams: { prompt: 'select_account consent' } } : {})
       }
     });
     return res;
@@ -316,7 +317,7 @@ export async function signInWithGoogleOAuth(_includeYouTubeScopes = true, select
   }
 }
 
-export async function signInWithTikTokOAuth() {
+export async function signInWithTikTokOAuth(forceAccountSwitch = false) {
   const redirectOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://avafollowpro.vercel.app';
   const clientKey = ((import.meta as any).env?.VITE_TIKTOK_CLIENT_KEY || '').trim();
   if (!clientKey) {
@@ -326,7 +327,9 @@ export async function signInWithTikTokOAuth() {
     };
   }
   const redirectUri = `${redirectOrigin}/?tiktok_oauth=1`;
-  const authUrl = `https://www.tiktok.com/v2/auth/authorize/?client_key=${encodeURIComponent(clientKey)}&scope=user.info.basic,user.info.profile,user.info.stats,video.list&response_type=code&redirect_uri=${encodeURIComponent(redirectUri)}&state=ava_tiktok_oauth`;
+  // Mode 2 (forceAccountSwitch = true): Thêm disable_auto_auth=1 để TikTok bắt buộc mở màn hình đăng nhập/đổi tài khoản khác
+  const switchParam = forceAccountSwitch ? '&disable_auto_auth=1' : '';
+  const authUrl = `https://www.tiktok.com/v2/auth/authorize/?client_key=${encodeURIComponent(clientKey)}&scope=user.info.basic,user.info.profile,user.info.stats,video.list&response_type=code&redirect_uri=${encodeURIComponent(redirectUri)}&state=ava_tiktok_oauth${switchParam}`;
   return { data: { url: authUrl, isDirectProvider: true }, error: null };
 }
 
@@ -334,13 +337,14 @@ export async function signInWithFacebookOAuth(_includeEngagementScopes = false, 
   const redirectOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://avafollowpro.vercel.app';
   try {
     // Xác thực trực tiếp tài khoản Facebook THẬT qua Meta OAuth (public_profile, email)
-    // để lấy đúng Tên thật, Ảnh đại diện thật và ID tài khoản Facebook thật đang dùng!
+    // Mode 1 (forceReauth = false): Vào thẳng tài khoản Facebook đang đăng nhập
+    // Mode 2 (forceReauth = true): Dùng auth_type='reauthenticate' để người dùng đổi sang tài khoản Facebook khác
     const res = await supabase.auth.signInWithOAuth({
       provider: 'facebook',
       options: {
         redirectTo: redirectOrigin,
         scopes: 'public_profile,email',
-        ...(forceReauth ? { queryParams: { auth_type: 'rerequest' } } : {})
+        ...(forceReauth ? { queryParams: { auth_type: 'reauthenticate' } } : {})
       }
     });
     return res;

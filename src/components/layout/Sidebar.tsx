@@ -34,14 +34,16 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
   onSelectScreen,
   darkMode
 }) => {
-  const { user, tasks, growthServices, openFeedRunner, isGrowthPackagesHidden } = useTikTokApp();
+  const { user, tasks, growthServices, openFeedRunner, isGrowthPackagesHidden, isKocEscrowKycHidden } = useTikTokApp();
   const openTasksCount = tasks.filter(t => t.status === 'open').length;
 
   const navItems: NavItem[] = [
     { id: 'home', label: 'TRANG CHỦ', icon: Home },
     { id: 'create_campaign', label: 'TẠO CHIẾN DỊCH', icon: PlusCircle, badge: 'HOT' },
     { id: 'tasks', label: 'NHIỆM VỤ TƯƠNG TÁC', icon: UserCheck, badge: openTasksCount > 0 ? `${openTasksCount}` : undefined },
-    { id: 'booking_escrow', label: 'KÝ QUỸ KOC ESCROW', icon: Video, badge: 'ESCROW' },
+    ...(!isKocEscrowKycHidden
+      ? [{ id: 'booking_escrow' as const, label: 'KÝ QUỸ KOC ESCROW', icon: Video, badge: 'ESCROW' }]
+      : []),
     { id: 'business_portal', label: 'QUẢN LÝ CHIẾN DỊCH', icon: Building2 },
     ...(!isGrowthPackagesHidden
       ? [{ id: 'marketplace' as const, label: 'GÓI TĂNG TRƯỞNG', icon: ShoppingBag, badge: `${growthServices.length} GÓI` }]

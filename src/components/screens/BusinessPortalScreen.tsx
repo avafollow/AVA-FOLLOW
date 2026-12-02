@@ -60,7 +60,8 @@ export const BusinessPortalScreen: React.FC<{
     refundLivestreamOrder,
     updateOrderTargetUrl,
     showToast,
-    isGrowthPackagesHidden
+    isGrowthPackagesHidden,
+    isKocEscrowKycHidden
   } = useTikTokApp();
 
   // 100% Genuine User Orders from State + Campaigns
@@ -227,21 +228,23 @@ export const BusinessPortalScreen: React.FC<{
             </div>
 
             <div className="flex gap-2">
-              <button
-                onClick={() => openBookingModal()}
-                className="flex-1 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-purple-600 via-pink-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-xs shadow-lg shadow-purple-900/40 flex items-center justify-center gap-1.5 transition-all font-display cursor-pointer hover:scale-105 active:scale-95 whitespace-nowrap"
-              >
-                <Video className="w-4 h-4 text-amber-300" />
-                <span>Thuê KOC Ký Quỹ</span>
-              </button>
+              {!isKocEscrowKycHidden && (
+                <button
+                  onClick={() => openBookingModal()}
+                  className="flex-1 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-purple-600 via-pink-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-xs shadow-lg shadow-purple-900/40 flex items-center justify-center gap-1.5 transition-all font-display cursor-pointer hover:scale-105 active:scale-95 whitespace-nowrap"
+                >
+                  <Video className="w-4 h-4 text-amber-300" />
+                  <span>Thuê KOC Ký Quỹ</span>
+                </button>
+              )}
 
               {isGrowthPackagesHidden ? (
                 <button
                   type="button"
                   onClick={() => onNavigate && onNavigate('create_campaign')}
-                  className="flex-1 px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs border border-white/10 flex items-center justify-center gap-1.5 transition-all font-display whitespace-nowrap cursor-pointer hover:scale-105 active:scale-95"
+                  className="flex-1 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:brightness-110 text-white font-bold text-xs border border-white/10 flex items-center justify-center gap-1.5 transition-all font-display whitespace-nowrap cursor-pointer hover:scale-105 active:scale-95 shadow-lg"
                 >
-                  <PlusCircle className="w-4 h-4 text-cyan-400" />
+                  <PlusCircle className="w-4 h-4 text-cyan-300" />
                   <span>Tạo Chiến Dịch Chéo</span>
                 </button>
               ) : (
@@ -258,8 +261,8 @@ export const BusinessPortalScreen: React.FC<{
           </div>
         </div>
 
-        {/* 3 Value Highlights in 1 Compact Row */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-white/10 text-xs">
+        {/* Value Highlights Row (Tự co giãn 2 hoặc 3 cột cân đối khi ẩn Ký Quỹ Escrow) */}
+        <div className={`grid grid-cols-1 ${isKocEscrowKycHidden ? 'sm:grid-cols-2' : 'sm:grid-cols-3'} gap-3 pt-3 border-t border-white/10 text-xs`}>
           <div className="p-3 rounded-2xl bg-black/30 border border-white/5 space-y-1">
             <div className="font-bold text-emerald-400 flex items-center gap-1.5 font-display text-xs">
               <Target className="w-3.5 h-3.5 shrink-0" />
@@ -273,22 +276,26 @@ export const BusinessPortalScreen: React.FC<{
           <div className="p-3 rounded-2xl bg-black/30 border border-white/5 space-y-1">
             <div className="font-bold text-cyan-400 flex items-center gap-1.5 font-display text-xs">
               <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-              <span>Đối Soát Hoàn Tiền Phần Thiếu</span>
+              <span>{isGrowthPackagesHidden ? 'Đối Soát Hoàn Xu Phần Thiếu' : 'Đối Soát Hoàn Tiền Phần Thiếu'}</span>
             </div>
             <p className="text-[11px] text-slate-400 leading-normal">
-              Chỉ tính phí số lượng mắt xem đã vào thực tế, hoàn trả 100% số tiền của phần chưa đạt.
+              {isGrowthPackagesHidden
+                ? 'Chỉ tính Xu cho số lượt tương tác / mắt xem thực tế đã vào, hoàn lại 100% Xu phần chưa đạt.'
+                : 'Chỉ tính phí số lượng mắt xem đã vào thực tế, hoàn trả 100% số tiền của phần chưa đạt.'}
             </p>
           </div>
 
-          <div className="p-3 rounded-2xl bg-black/30 border border-white/5 space-y-1">
-            <div className="font-bold text-purple-400 flex items-center gap-1.5 font-display text-xs">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span>Ký Quỹ Escrow An Toàn</span>
+          {!isKocEscrowKycHidden && (
+            <div className="p-3 rounded-2xl bg-black/30 border border-white/5 space-y-1">
+              <div className="font-bold text-purple-400 flex items-center gap-1.5 font-display text-xs">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span>Ký Quỹ Escrow An Toàn</span>
+              </div>
+              <p className="text-[11px] text-slate-400 leading-normal">
+                Sàn giữ cọc, nghiệm thu video đạt chuẩn sau 3 ngày mới thanh toán cho KOC.
+              </p>
             </div>
-            <p className="text-[11px] text-slate-400 leading-normal">
-              Sàn giữ cọc, nghiệm thu video đạt chuẩn sau 3 ngày mới thanh toán cho KOC.
-            </p>
-          </div>
+          )}
         </div>
       </div>
 
@@ -361,13 +368,15 @@ export const BusinessPortalScreen: React.FC<{
                   <span>Chọn Mua Gói Tăng Trưởng</span>
                 </button>
               )}
-              <button
-                onClick={() => openBookingModal()}
-                className="px-5 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white font-bold text-xs border border-white/10 flex items-center gap-2 transition-all cursor-pointer"
-              >
-                <Video className="w-4 h-4 text-pink-400" />
-                <span>Thuê KOC Review</span>
-              </button>
+              {!isKocEscrowKycHidden && (
+                <button
+                  onClick={() => openBookingModal()}
+                  className="px-5 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white font-bold text-xs border border-white/10 flex items-center gap-2 transition-all cursor-pointer"
+                >
+                  <Video className="w-4 h-4 text-pink-400" />
+                  <span>Thuê KOC Review</span>
+                </button>
+              )}
             </div>
           </div>
         ) : (

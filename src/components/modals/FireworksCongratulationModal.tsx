@@ -43,7 +43,7 @@ export const FireworksCongratulationModal: React.FC<FireworksCongratulationModal
   isOpen,
   onClose,
 }) => {
-  const { user, showToast, affiliateData } = useTikTokApp();
+  const { user, showToast, affiliateData, isGrowthPackagesHidden } = useTikTokApp();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [copied, setCopied] = useState<boolean>(false);
@@ -451,7 +451,9 @@ export const FireworksCongratulationModal: React.FC<FireworksCongratulationModal
             </div>
 
             <p className="text-[10px] text-emerald-400 font-mono mt-1">
-              ✓ Đã cộng trực tiếp vào ví tài khoản • Tỷ lệ quy đổi 1 Xu = 1 VNĐ
+              {isGrowthPackagesHidden
+                ? '✓ Đã cộng trực tiếp vào Ví Xu Thưởng cộng đồng của bạn'
+                : '✓ Đã cộng trực tiếp vào ví tài khoản • Tỷ lệ quy đổi 1 Xu = 1 VNĐ'}
             </p>
           </div>
         )}
@@ -472,7 +474,11 @@ export const FireworksCongratulationModal: React.FC<FireworksCongratulationModal
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5 text-xs font-bold text-cyan-300 font-display">
               <Share2 className="w-4 h-4 text-cyan-400" />
-              <span>Khoe Chiến Tích &amp; Bật Hoa Hồng Lên Đến 35%</span>
+              <span>
+                {isGrowthPackagesHidden
+                  ? 'Khoe Chiến Tích & Nhận +20.000 Xu / Bạn Mới'
+                  : 'Khoe Chiến Tích & Bật Hoa Hồng Lên Đến 30%'}
+              </span>
             </div>
             <span className="text-[10px] font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
               MÃ: {refCode}
@@ -480,7 +486,15 @@ export const FireworksCongratulationModal: React.FC<FireworksCongratulationModal
           </div>
 
           <p className="text-[11px] text-slate-300 leading-snug">
-            Chia sẻ chiến tích này để rủ bạn bè cùng tham gia: cả 2 nhận <strong>+50.000 Xu</strong> vào Ô Thưởng Mua Gói (khi bạn mới hoàn thành 1 nhiệm vụ) và hưởng riêng hoa hồng bán gói 20%–35%!
+            {isGrowthPackagesHidden ? (
+              <>
+                Chia sẻ chiến tích này để rủ bạn bè cùng tham gia: Bạn mới nhận <strong>+50.000 Xu</strong>, bạn nhận <strong>+20.000 Xu</strong> vào Ví Tương Tác Chéo ngay khi bạn mới hoàn thành 1 nhiệm vụ!
+              </>
+            ) : (
+              <>
+                Chia sẻ chiến tích này để rủ bạn bè cùng tham gia: cả 2 nhận <strong>+50.000 Xu</strong> vào Ô Thưởng Mua Gói (khi bạn mới hoàn thành 1 nhiệm vụ) và hưởng riêng hoa hồng bán gói 20%–30%!
+              </>
+            )}
           </p>
 
           <div className="flex gap-2">

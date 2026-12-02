@@ -111,7 +111,7 @@ interface OnboardingTourGuideProps {
 export const OnboardingTourGuide: React.FC<OnboardingTourGuideProps> = ({ onNavigate }) => {
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const [currentStepIndex, setCurrentStepIndex] = useState<number>(0);
-  const { openConnect, openFeedRunner } = useTikTokApp();
+  const { openConnect, openFeedRunner, isGrowthPackagesHidden } = useTikTokApp();
 
   useEffect(() => {
     // Chỉ hiển thị DUY NHẤT 1 LẦN. Đánh dấu ĐÃ XEM ngay lập tức để tránh việc tải lại trang nó hiện lại.
@@ -162,7 +162,23 @@ export const OnboardingTourGuide: React.FC<OnboardingTourGuideProps> = ({ onNavi
 
   if (!isOpen) return null;
 
-  const currentStep = TOUR_STEPS[currentStepIndex];
+  const rawStep = TOUR_STEPS[currentStepIndex];
+  const currentStep =
+    isGrowthPackagesHidden && rawStep.stepNumber === 4
+      ? {
+          ...rawStep,
+          title: 'Bước 4: Tích Lũy Xu Thưởng & Mời Bạn Bè Cộng Đồng',
+          subtitle: 'Nhận thưởng Xu mỗi ngày & tăng trưởng kênh bền vững',
+          description:
+            'Theo dõi số dư Ví Xu Nhiệm Vụ và Ví Tương Tác Chéo minh bạch, chia sẻ link mời bạn nhận thêm +20.000 Xu/người và dùng Xu tạo chiến dịch kéo Follow, Tim, View, Live thật.',
+          badge: 'CỘNG ĐỒNG XU THƯỞNG',
+          keyPoints: [
+            'Nhận thưởng Xu minh bạch từ mọi hoạt động tương tác thật',
+            'Mời bạn bè tham gia: Bạn mới +50.000 Xu • Bạn +20.000 Xu',
+            'Tự động đối soát lịch sử giao dịch Xu an toàn 24/7'
+          ]
+        }
+      : rawStep;
   const Icon = currentStep.icon;
   const progressPercent = ((currentStepIndex + 1) / TOUR_STEPS.length) * 100;
 

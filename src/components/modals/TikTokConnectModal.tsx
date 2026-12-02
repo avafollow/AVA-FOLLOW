@@ -17,7 +17,8 @@ import {
   Plus,
   Trash2,
   ClipboardPaste,
-  Check
+  Check,
+  Mail
 } from 'lucide-react';
 import { useTikTokApp } from '../../context/TikTokAppContext';
 import { LinkedSocialAccount } from '../../types';
@@ -34,6 +35,7 @@ export const TikTokConnectModal: React.FC = () => {
     connectTikTok,
     connectFacebook,
     connectYoutube,
+    loginWithGoogleOAuth,
     loginWithTikTokOAuth,
     loginWithFacebookOAuth,
     loginWithYoutubeOAuth,
@@ -41,7 +43,8 @@ export const TikTokConnectModal: React.FC = () => {
     switchActiveFacebookAccount,
     switchActiveYouTubeAccount,
     removeLinkedSocialAccount,
-    showToast
+    showToast,
+    isGrowthPackagesHidden
   } = useTikTokApp();
 
   const [activeTab, setActiveTab] = useState<PlatformTab>('tiktok');
@@ -305,26 +308,43 @@ export const TikTokConnectModal: React.FC = () => {
     }
   };
 
-  // 1-Tap Direct OAuth Handler (supports linking multiple accounts directly on user's device)
-  const handleOneTapOAuth = async (platform: PlatformTab) => {
+  // 2-Mode OAuth Handler:
+  // - mode = 'direct': Vào thẳng tài khoản đã đăng nhập sẵn trên thiết bị (1-chạm siêu tốc)
+  // - mode = 'switch': Chủ động mở bảng chọn / đăng nhập tài khoản khác (Đổi Gmail/YouTube, đổi Facebook, đổi TikTok)
+  const handleOAuthConnect = async (platform: PlatformTab, mode: 'direct' | 'switch' = 'direct') => {
+    const isSwitchMode = mode === 'switch';
     setIsBusy(true);
     setErrorBanner(null);
     try {
       if (platform === 'youtube') {
-        // Khi bấm "+ Thêm TK", bật chọn tài khoản Google để gắn thêm kênh YouTube khác cùng lúc
-        await loginWithYoutubeOAuth(undefined, true, isEditing);
-      } else if (platform === 'facebook') {
-        if (isEditing) {
-          try { localStorage.removeItem('ava_fb_saved_session'); } catch {}
+        if (isSwitchMode) {
+          try {
+            localStorage.removeItem('ava_youtube_oauth_token');
+          } catch {}
         }
-        await loginWithFacebookOAuth(undefined, true, false, isEditing);
+        await loginWithYoutubeOAuth(undefined, true, isSwitchMode);
+      } else if (platform === 'facebook') {
+        if (isSwitchMode) {
+          try {
+            localStorage.removeItem('ava_fb_saved_session');
+          } catch {}
+        }
+        await loginWithFacebookOAuth(undefined, true, false, isSwitchMode);
       } else if (platform === 'tiktok') {
         if (hasTikTokClientKey) {
-          await loginWithTikTokOAuth(undefined, true);
-        } else if (cleanTikTok && !isEditing) {
-          await loginWithTikTokOAuth(`@${cleanTikTok}`, false);
-          setSuccessBanner(`⚡ Đã đồng bộ lại kênh TikTok @${cleanTikTok}!`);
+          await loginWithTikTokOAuth(undefined, true, isSwitchMode);
+        } else if (cleanTikTok && !isSwitchMode) {
+          await loginWithTikTokOAuth(`@${cleanTikTok}`, false, false);
+          setSuccessBanner(`⚡ Đã kết nối trực tiếp kênh TikTok @${cleanTikTok}!`);
         } else {
+          setIsEditing(true);
+          if (isSwitchMode) {
+            setInputVal('');
+            setShowTikTokQr(true);
+            setTimeout(() => inputRef.current?.focus(), 80);
+            showToast('🔄 Nhập @ID / link kênh TikTok khác hoặc quét mã QR TikTok bên dưới để đổi tài khoản!');
+            return;
+          }
           // Tự động đọc link TikTok trong bộ nhớ tạm (Clipboard) trên điện thoại / máy tính nếu có
           try {
             if (navigator.clipboard?.readText) {
@@ -337,11 +357,27 @@ export const TikTokConnectModal: React.FC = () => {
             }
           } catch {}
           inputRef.current?.focus();
-          showToast('⚡ Dán link TikTok hoặc bấm "Dán Từ Máy" ngay bên dưới để liên kết tức thì!');
+          showToast('⚡ Dán link TikTok hoặc bấm "Dán & Nối Ngay" bên dưới để liên kết tức thì!');
         }
       }
     } catch (err) {
-      console.warn('One-tap connect error:', err);
+      console.warn('OAuth connect error:', err);
+    } finally {
+      setTimeout(() => setIsBusy(false), 600);
+    }
+  };
+
+  // Đổi tài khoản Gmail chính (để đổi sang Gmail khác / kênh YouTube khác)
+  const handleSwitchGmail = async () => {
+    setIsBusy(true);
+    setErrorBanner(null);
+    try {
+      try {
+        localStorage.removeItem('ava_youtube_oauth_token');
+      } catch {}
+      await loginWithGoogleOAuth(true);
+    } catch (err) {
+      console.warn('Switch Gmail error:', err);
     } finally {
       setTimeout(() => setIsBusy(false), 600);
     }
@@ -468,12 +504,47 @@ export const TikTokConnectModal: React.FC = () => {
             <div className="px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500/15 via-purple-500/15 to-cyan-500/15 border border-amber-400/30 text-[11px] text-amber-100 flex items-center gap-2">
               <span className="text-base leading-none">🎁</span>
               <span className="leading-snug">
-                Liên kết thành công lần đầu (TikTok / Facebook / YouTube) nhận ngay{' '}
-                <strong className="text-amber-300 font-black">+50.000 Xu (= 50.000đ)</strong> vào{' '}
-                <strong className="text-purple-200">Ví Follow Chéo</strong> (1 lần duy nhất, dùng mua gói).
+                {isGrowthPackagesHidden ? (
+                  <>
+                    Liên kết thành công lần đầu (TikTok / Facebook / YouTube) nhận ngay{' '}
+                    <strong className="text-amber-300 font-black">+50.000 Xu</strong> vào{' '}
+                    <strong className="text-purple-200">Ví Tương Tác Chéo</strong> (1 lần duy nhất, dùng tạo chiến dịch chéo).
+                  </>
+                ) : (
+                  <>
+                    Liên kết thành công lần đầu (TikTok / Facebook / YouTube) nhận ngay{' '}
+                    <strong className="text-amber-300 font-black">+50.000 Xu (= 50.000đ)</strong> vào{' '}
+                    <strong className="text-purple-200">Ví Follow Chéo</strong> (1 lần duy nhất, dùng mua gói).
+                  </>
+                )}
               </span>
             </div>
           )}
+
+          {/* Thanh Quản Lý & Đổi Gmail Chính (Chìa Khóa Đổi Kênh YouTube / Google) */}
+          <div className="px-3.5 py-2.5 rounded-2xl bg-white/[0.04] border border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <div className="w-7 h-7 rounded-xl bg-rose-500/20 border border-rose-500/35 flex items-center justify-center text-rose-300 shrink-0">
+                <Mail className="w-3.5 h-3.5" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[10px] text-slate-400 font-mono">Tài khoản Gmail đang đồng bộ:</div>
+                <div className="text-xs font-bold text-white truncate font-mono">
+                  {user.email || 'Chưa liên kết Gmail'}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={handleSwitchGmail}
+              className="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+              title="Mở bảng chọn tài khoản Google để chuyển sang Gmail khác / Kênh YouTube khác"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isBusy ? 'animate-spin' : ''}`} />
+              <span>Đổi Gmail Khác</span>
+            </button>
+          </div>
 
           {/* 3-Platform Switcher */}
           <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-black/60 border border-white/10">
@@ -659,18 +730,36 @@ export const TikTokConnectModal: React.FC = () => {
                 <ExternalLink className="w-4 h-4 shrink-0" />
               </a>
 
-              <div className="grid grid-cols-3 gap-2 pt-1 border-t border-white/10">
-
+              {/* 2 Chế Độ Nổi Bật: Vào Thẳng TK Hiện Tại vs Chọn / Đổi Tài Khoản Khác */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 border-t border-white/10">
                 <button
                   type="button"
-                  onClick={() => handleOneTapOAuth(activeTab)}
+                  onClick={() => handleOAuthConnect(activeTab, 'direct')}
                   disabled={isBusy}
                   className="py-2.5 px-3 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 text-cyan-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isBusy ? 'animate-spin' : ''}`} />
-                  <span>Đồng Bộ</span>
+                  <Zap className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                  <span>Vào Thẳng TK Cũ (Đồng Bộ)</span>
                 </button>
 
+                <button
+                  type="button"
+                  onClick={() => handleOAuthConnect(activeTab, 'switch')}
+                  disabled={isBusy}
+                  className="py-2.5 px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/45 text-amber-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isBusy ? 'animate-spin' : ''}`} />
+                  <span>
+                    {activeTab === 'youtube'
+                      ? 'Đổi Gmail / Kênh YT Khác'
+                      : activeTab === 'facebook'
+                        ? 'Đổi TK Facebook Khác'
+                        : 'Đổi TK TikTok Khác'}
+                  </span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -678,10 +767,10 @@ export const TikTokConnectModal: React.FC = () => {
                     setInputVal('');
                     setErrorBanner(null);
                   }}
-                  className="py-2.5 px-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  className="py-2 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-200 text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Thêm TK</span>
+                  <span>Thêm Tài Khoản Thứ 2</span>
                 </button>
 
                 <button
@@ -696,10 +785,10 @@ export const TikTokConnectModal: React.FC = () => {
                           : user.youtubeConnected || ''
                     );
                   }}
-                  className="py-2.5 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  className="py-2 px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-slate-200 text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Edit3 className="w-3.5 h-3.5" />
-                  <span>Đổi Kênh</span>
+                  <span>Nhập Link / Đổi Kênh Thủ Công</span>
                 </button>
               </div>
 
@@ -827,42 +916,62 @@ export const TikTokConnectModal: React.FC = () => {
 
                 <p className="text-xs text-slate-300 leading-relaxed">
                   {activeTab === 'tiktok'
-                    ? 'Tự động kết nối tài khoản TikTok đã đăng nhập sẵn trên thiết bị — không yêu cầu bước xác minh phức tạp.'
+                    ? 'Chọn 1 trong 2 chế độ: Vào thẳng tài khoản TikTok đã đăng nhập sẵn trên máy, hoặc bấm Đổi Tài Khoản để chọn đăng nhập nick TikTok khác.'
                     : activeTab === 'facebook'
-                      ? 'Tự động dùng tài khoản Facebook đã đăng nhập trên điện thoại hoặc máy tính của bạn chỉ với 1 chạm.'
-                      : 'Tự động dùng tài khoản Google / YouTube sẵn có trên thiết bị chỉ với 1 chạm — không bị chặn bảo mật.'}
+                      ? 'Chọn 1 trong 2 chế độ: Vào thẳng tài khoản Facebook đang đăng nhập sẵn, hoặc bấm Đổi Tài Khoản để đăng nhập nick Facebook khác.'
+                      : 'Chọn 1 trong 2 chế độ: Vào thẳng kênh YouTube / Gmail đang đăng nhập trên máy, hoặc bấm Đổi Gmail / Kênh Khác để chọn tài khoản Google khác.'}
                 </p>
 
-                <button
-                  type="button"
-                  onClick={() => handleOneTapOAuth(activeTab)}
-                  disabled={isBusy}
-                  className={`w-full py-3.5 px-4 rounded-xl text-white font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-xl transition-all cursor-pointer active:scale-[0.98] disabled:opacity-50 ${
-                    activeTab === 'tiktok'
-                      ? 'bg-gradient-to-r from-[#FF0050] via-pink-600 to-[#00F2FE] shadow-rose-600/30'
-                      : activeTab === 'facebook'
-                        ? 'bg-gradient-to-r from-[#1877F2] to-indigo-600 shadow-blue-600/30'
-                        : 'bg-gradient-to-r from-red-600 to-rose-600 shadow-red-600/30'
-                  }`}
-                >
-                  {isBusy ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Đang kết nối 1 chạm...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Zap className="w-4 h-4 text-amber-200" />
-                      <span>
-                        {activeTab === 'tiktok'
-                          ? '⚡ Kết Nối 1-Chạm TikTok Ngay'
-                          : activeTab === 'facebook'
-                            ? '⚡ Kết Nối 1-Chạm Facebook Ngay'
-                            : '⚡ Kết Nối 1-Chạm Google / YouTube Ngay'}
-                      </span>
-                    </>
-                  )}
-                </button>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {/* Chế độ 1: Vào thẳng tài khoản đã đăng nhập */}
+                  <button
+                    type="button"
+                    onClick={() => handleOAuthConnect(activeTab, 'direct')}
+                    disabled={isBusy}
+                    className={`py-3 px-3.5 rounded-xl text-white font-black text-xs tracking-wide flex items-center justify-center gap-1.5 shadow-xl transition-all cursor-pointer active:scale-[0.98] disabled:opacity-50 ${
+                      activeTab === 'tiktok'
+                        ? 'bg-gradient-to-r from-[#FF0050] via-pink-600 to-[#00F2FE] shadow-rose-600/30'
+                        : activeTab === 'facebook'
+                          ? 'bg-gradient-to-r from-[#1877F2] to-indigo-600 shadow-blue-600/30'
+                          : 'bg-gradient-to-r from-red-600 to-rose-600 shadow-red-600/30'
+                    }`}
+                  >
+                    {isBusy ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                        <span>Đang kết nối...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Zap className="w-4 h-4 text-amber-200 shrink-0" />
+                        <span>
+                          {activeTab === 'tiktok'
+                            ? 'Vào Thẳng TikTok Cũ'
+                            : activeTab === 'facebook'
+                              ? 'Vào Thẳng Facebook Cũ'
+                              : 'Vào Thẳng YouTube Cũ'}
+                        </span>
+                      </>
+                    )}
+                  </button>
+
+                  {/* Chế độ 2: Chọn / Đổi tài khoản khác (Đổi Gmail / Facebook / TikTok khác) */}
+                  <button
+                    type="button"
+                    onClick={() => handleOAuthConnect(activeTab, 'switch')}
+                    disabled={isBusy}
+                    className="py-3 px-3.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 font-black text-xs tracking-wide flex items-center justify-center gap-1.5 shadow-lg transition-all cursor-pointer active:scale-[0.98] disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-4 h-4 shrink-0 ${isBusy ? 'animate-spin' : ''}`} />
+                    <span>
+                      {activeTab === 'tiktok'
+                        ? 'Đổi TK TikTok Khác'
+                        : activeTab === 'facebook'
+                          ? 'Đổi TK Facebook Khác'
+                          : 'Đổi Gmail / Kênh YT Khác'}
+                    </span>
+                  </button>
+                </div>
 
                 {/* Riêng TikTok: hỗ trợ mở trang đăng nhập TikTok hoặc Quét Mã QR nếu thiết bị chưa đăng nhập */}
                 {activeTab === 'tiktok' && (

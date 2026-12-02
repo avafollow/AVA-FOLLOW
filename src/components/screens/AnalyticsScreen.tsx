@@ -192,9 +192,15 @@ export const AnalyticsScreen: React.FC<{
               <BarChart3 className="h-3.5 w-3.5" />
               <span>BÁO CÁO PHÂN TÍCH HIỆU SUẤT THỜI GIAN THỰC</span>
             </div>
-            <h2 className="text-xl sm:text-2xl font-black text-white">Bảng Thống Kê Thu Nhập & Thời Gian Xem Video</h2>
+            <h2 className="text-xl sm:text-2xl font-black text-white">
+              {isGrowthPackagesHidden
+                ? 'Bảng Thống Kê Xu Thưởng & Thời Gian Tương Tác'
+                : 'Bảng Thống Kê Thu Nhập & Thời Gian Xem Video'}
+            </h2>
             <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
-              Đo lường chi tiết từng giây xem video chuẩn thuật toán TikTok, tỷ lệ giữ chân (Retention Rate) và bảng tính thu nhập minh bạch.
+              {isGrowthPackagesHidden
+                ? 'Đo lường chi tiết từng giây xem video, tỷ lệ giữ chân (Retention Rate) và bảng ước tính Xu thưởng minh bạch theo cấp bậc.'
+                : 'Đo lường chi tiết từng giây xem video chuẩn thuật toán TikTok, tỷ lệ giữ chân (Retention Rate) và bảng tính thu nhập minh bạch.'}
             </p>
           </div>
 
@@ -202,18 +208,20 @@ export const AnalyticsScreen: React.FC<{
             {isDailyChainCompleted && (
               <button
                 onClick={openLuckyWheel}
-                className="px-4 py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-bold font-mono flex items-center gap-1.5 transition-all"
+                className="px-4 py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-bold font-mono flex items-center gap-1.5 transition-all cursor-pointer"
               >
                 <Gift className="h-4 w-4 text-neonGold" />
                 <span>Vòng Quay May Mắn</span>
               </button>
             )}
-            <button
-              onClick={openWithdraw}
-              className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold font-mono transition-all shadow-md"
-            >
-              Rút Tiền Về Ngân Hàng
-            </button>
+            {!isGrowthPackagesHidden && (
+              <button
+                onClick={openWithdraw}
+                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold font-mono transition-all shadow-md cursor-pointer"
+              >
+                Rút Tiền Về Ngân Hàng
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -252,13 +260,19 @@ export const AnalyticsScreen: React.FC<{
 
         <div className="p-5 rounded-3xl bg-[#0D111E] border border-white/10 space-y-1 shadow-lg">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] text-slate-400 font-mono">Thu Nhập Hôm Nay</span>
+            <span className="text-[10px] text-slate-400 font-mono">
+              {isGrowthPackagesHidden ? 'Xu Thưởng Hôm Nay' : 'Thu Nhập Hôm Nay'}
+            </span>
             <Coins className="h-4 w-4 text-neonGold" />
           </div>
           <div className="text-2xl font-black text-neonGold font-mono">
             +{analytics.todayEarningsCoins.toLocaleString()} Xu
           </div>
-          <p className="text-[10px] text-emerald-400 font-mono">≈ {analytics.todayEarningsCoins.toLocaleString()}đ tiền mặt</p>
+          <p className="text-[10px] text-emerald-400 font-mono">
+            {isGrowthPackagesHidden
+              ? '✓ Cộng từ nhiệm vụ & tương tác chéo thật'
+              : `≈ ${analytics.todayEarningsCoins.toLocaleString()}đ tiền mặt`}
+          </p>
         </div>
 
         <div className="p-5 rounded-3xl bg-[#0D111E] border border-white/10 space-y-1 shadow-lg">
@@ -411,7 +425,7 @@ export const AnalyticsScreen: React.FC<{
                       <span className="text-[8px] text-emerald-400 font-bold">Dễ đạt</span>
                     </div>
                     <div className="text-white font-black mt-0.5">
-                      ~{sampleDailyWithAff.toLocaleString()}đ/ngày
+                      ~{sampleDailyWithAff.toLocaleString()}{isGrowthPackagesHidden ? ' Xu/ngày' : 'đ/ngày'}
                     </div>
                     <div className="text-[8px] text-slate-400 truncate">
                       {isGrowthPackagesHidden
@@ -531,10 +545,10 @@ export const AnalyticsScreen: React.FC<{
             <div className="grid grid-cols-2 gap-3">
               <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/40 text-center">
                 <div className="text-[10px] text-slate-300 font-mono font-bold">
-                  Tiền Mặt Rút ATM / Ngày
+                  {isGrowthPackagesHidden ? 'Xu Thưởng Ước Tính / Ngày' : 'Tiền Mặt Rút ATM / Ngày'}
                 </div>
                 <div className="text-xl font-black text-emerald-400 font-mono mt-0.5">
-                  {totalCashDailyVND.toLocaleString()}đ
+                  {totalCashDailyVND.toLocaleString()}{isGrowthPackagesHidden ? ' Xu' : 'đ'}
                 </div>
                 <div className="text-[9px] text-slate-400 font-mono mt-0.5">
                   {isGrowthPackagesHidden
@@ -545,10 +559,10 @@ export const AnalyticsScreen: React.FC<{
 
               <div className="p-3.5 rounded-2xl bg-purple-500/15 border border-purple-500/40 text-center">
                 <div className="text-[10px] text-slate-300 font-mono font-bold">
-                  Tiền Mặt Rút ATM / Tháng
+                  {isGrowthPackagesHidden ? 'Xu Thưởng Ước Tính / Tháng' : 'Tiền Mặt Rút ATM / Tháng'}
                 </div>
                 <div className="text-xl font-black text-purple-300 font-mono mt-0.5">
-                  {totalCashMonthlyVND.toLocaleString()}đ
+                  {totalCashMonthlyVND.toLocaleString()}{isGrowthPackagesHidden ? ' Xu' : 'đ'}
                 </div>
                 <div className="text-[9px] text-slate-400 font-mono mt-0.5">
                   {isGrowthPackagesHidden
@@ -563,7 +577,7 @@ export const AnalyticsScreen: React.FC<{
                 🎁 Cộng thêm Thưởng Mời F1 ({dailyRefInvites} người/ngày × 20K Xu {isGrowthPackagesHidden ? 'tương tác chéo' : 'mua gói'}):
               </span>
               <span className="font-black text-neonGold">
-                Tổng giá trị: {totalEcosystemDaily.toLocaleString()}đ/ngày (~{totalEcosystemMonthly.toLocaleString()}đ/tháng)
+                Tổng giá trị: {totalEcosystemDaily.toLocaleString()}{isGrowthPackagesHidden ? ' Xu' : 'đ'}/ngày (~{totalEcosystemMonthly.toLocaleString()}{isGrowthPackagesHidden ? ' Xu' : 'đ'}/tháng)
               </span>
             </div>
           </div>
@@ -772,7 +786,15 @@ export const AnalyticsScreen: React.FC<{
                 </h4>
               </div>
               <p className="text-[11px] text-slate-400 mt-0.5">
-                Số Xu nhận mỗi phút xem Live được chia đều từ đúng <strong className="text-emerald-400">40% giá bên mua trả</strong>. Phần <strong className="text-purple-300">60% còn lại</strong> phân bổ cho Affiliate (20%), Bảo hành mắt (20%) & Sàn (20%) — đảm bảo người xem không bị thiệt, sàn không bao giờ mất tiền.
+                {isGrowthPackagesHidden ? (
+                  <>
+                    Số Xu nhận mỗi phút xem Live chéo được chia đều từ đúng <strong className="text-emerald-400">40% ngân sách Xu chiến dịch</strong>. Phần <strong className="text-purple-300">60% còn lại</strong> khấu hao đốt thu hồi về sàn để cân bằng quỹ Xu cộng đồng.
+                  </>
+                ) : (
+                  <>
+                    Số Xu nhận mỗi phút xem Live được chia đều từ đúng <strong className="text-emerald-400">40% giá bên mua trả</strong>. Phần <strong className="text-purple-300">60% còn lại</strong> phân bổ cho Affiliate (20%), Bảo hành mắt (20%) & Sàn (20%) — đảm bảo người xem không bị thiệt, sàn không bao giờ mất tiền.
+                  </>
+                )}
               </p>
             </div>
           </div>
@@ -792,7 +814,7 @@ export const AnalyticsScreen: React.FC<{
                       : 'bg-black/40 border-white/10 text-slate-400 hover:text-white'
                   }`}
                 >
-                  {sc.title} ({sc.buyerPricePerEye.toLocaleString()}đ)
+                  {sc.title} ({sc.buyerPricePerEye.toLocaleString()}{isGrowthPackagesHidden ? ' Xu' : 'đ'})
                 </button>
               );
             })}
@@ -801,11 +823,15 @@ export const AnalyticsScreen: React.FC<{
           {/* 4 Thẻ tóm tắt công thức 100% = 40% + 60% */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs font-mono">
             <div className="p-3 rounded-xl bg-black/50 border border-white/10">
-              <div className="text-[10px] text-slate-400">Bên Mua Trả / 1 Mắt (100%)</div>
-              <div className="text-base font-black text-white mt-0.5">
-                {liveSplitBreakdown.buyerPricePerEye.toLocaleString()}đ
+              <div className="text-[10px] text-slate-400">
+                {isGrowthPackagesHidden ? 'Ngân Sách Chiến Dịch / 1 Mắt (100%)' : 'Bên Mua Trả / 1 Mắt (100%)'}
               </div>
-              <div className="text-[9px] text-slate-500 mt-0.5">{selectedLiveScenario.subtitle}</div>
+              <div className="text-base font-black text-white mt-0.5">
+                {liveSplitBreakdown.buyerPricePerEye.toLocaleString()}{isGrowthPackagesHidden ? ' Xu' : 'đ'}
+              </div>
+              <div className="text-[9px] text-slate-500 mt-0.5">
+                {isGrowthPackagesHidden ? `${liveSplitBreakdown.buyerPricePerEye.toLocaleString()} Xu/mắt (Live chéo)` : selectedLiveScenario.subtitle}
+              </div>
             </div>
 
             <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40">
@@ -819,19 +845,23 @@ export const AnalyticsScreen: React.FC<{
             </div>
 
             <div className="p-3 rounded-xl bg-purple-500/15 border border-purple-500/35">
-              <div className="text-[10px] text-purple-300 font-bold">Phần Sàn & Bảo Hành (60%)</div>
+              <div className="text-[10px] text-purple-300 font-bold">
+                {isGrowthPackagesHidden ? 'Khấu Hao Đốt Về Sàn (60%)' : 'Phần Sàn & Bảo Hành (60%)'}
+              </div>
               <div className="text-base font-black text-purple-200 mt-0.5">
-                {liveSplitBreakdown.platformTotalRetained.toLocaleString()}đ
+                {liveSplitBreakdown.platformTotalRetained.toLocaleString()}{isGrowthPackagesHidden ? ' Xu' : 'đ'}
               </div>
               <div className="text-[9px] text-slate-400 mt-0.5">
-                20% Aff ({liveSplitBreakdown.affiliateShare.toLocaleString()}) + 20% BH + 20% Sàn
+                {isGrowthPackagesHidden
+                  ? 'Thu hồi 60% chống lạm phát Xu cộng đồng'
+                  : `20% Aff (${liveSplitBreakdown.affiliateShare.toLocaleString()}) + 20% BH + 20% Sàn`}
               </div>
             </div>
 
             <div className="p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/30">
               <div className="text-[10px] text-cyan-300 font-bold">Kiểm Toán Cân Bằng Quỹ</div>
               <div className="text-sm font-black text-cyan-200 mt-0.5">
-                {liveSplitBreakdown.workerTotalRewardPerEye.toLocaleString()} + {liveSplitBreakdown.platformTotalRetained.toLocaleString()} = {liveSplitBreakdown.buyerPricePerEye.toLocaleString()}đ
+                {liveSplitBreakdown.workerTotalRewardPerEye.toLocaleString()} + {liveSplitBreakdown.platformTotalRetained.toLocaleString()} = {liveSplitBreakdown.buyerPricePerEye.toLocaleString()}{isGrowthPackagesHidden ? ' Xu' : 'đ'}
               </div>
               <div className="text-[9px] text-emerald-400 mt-0.5">✓ Khớp 100% — Không bù lỗ</div>
             </div>

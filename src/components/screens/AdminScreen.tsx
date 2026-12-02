@@ -176,7 +176,9 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
     isInstantRewardEnabled,
     toggleInstantReward,
     isGrowthPackagesHidden,
-    toggleGrowthPackagesHidden
+    toggleGrowthPackagesHidden,
+    isKocEscrowKycHidden,
+    toggleKocEscrowKycHidden
   } = useTikTokApp();
 
   const [activeTab, setActiveTab] = useState<'overview' | 'grant_permissions' | 'software_apps' | 'users' | 'locked_users' | 'referrals' | 'kyc' | 'token_ledger' | 'settings' | 'escrow' | 'campaigns' | 'missions' | 'staff_roles' | 'security_7layers' | 'appeals_audit'>('overview');
@@ -1053,75 +1055,138 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
       {/* ========================================================================= */}
       {activeTab === 'overview' && (
         <div className="space-y-6 animate-in fade-in duration-200">
-          {/* 🎛️ CÔNG TẮC CHIẾN LƯỢC ADMIN: ẨN / MỞ BÁN TOÀN BỘ GÓI TĂNG TRƯỞNG & THANH TOÁN */}
-          <div className={`p-5 sm:p-6 rounded-3xl border-2 shadow-2xl transition-all duration-300 ${
-            isGrowthPackagesHidden
-              ? 'bg-gradient-to-r from-amber-950/50 via-[#121024] to-[#0D111E] border-amber-500/50'
-              : 'bg-gradient-to-r from-emerald-950/50 via-[#0C1726] to-[#0D111E] border-emerald-500/50'
-          }`}>
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          {/* 🎛️ 2 CÔNG TẮC CHIẾN LƯỢC ADMIN: (1) GÓI TĂNG TRƯỞNG & TÀI CHÍNH + (2) KÝ QUỸ KOC ESCROW & KYC */}
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            {/* Switch 1: Gói Tăng Trưởng, Nạp/Rút Tiền ATM & Hoa Hồng % */}
+            <div className={`p-5 rounded-3xl border-2 shadow-2xl transition-all duration-300 flex flex-col justify-between gap-4 ${
+              isGrowthPackagesHidden
+                ? 'bg-gradient-to-br from-amber-950/50 via-[#121024] to-[#0D111E] border-amber-500/50'
+                : 'bg-gradient-to-br from-emerald-950/50 via-[#0C1726] to-[#0D111E] border-emerald-500/50'
+            }`}>
               <div className="flex items-start gap-3.5 min-w-0">
-                <div className={`w-12 h-12 rounded-2xl border flex items-center justify-center shrink-0 shadow-lg ${
+                <div className={`w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 shadow-lg ${
                   isGrowthPackagesHidden
                     ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
                     : 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300'
                 }`}>
-                  {isGrowthPackagesHidden ? <EyeOff className="w-6 h-6" /> : <ShoppingBag className="w-6 h-6" />}
+                  {isGrowthPackagesHidden ? <EyeOff className="w-5 h-5" /> : <ShoppingBag className="w-5 h-5" />}
                 </div>
                 <div className="space-y-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-sm sm:text-base font-black text-white uppercase font-display tracking-wide">
-                      Điều Khiển Hiển Thị Gói Tăng Trưởng &amp; Cổng Thanh Toán Toàn Sàn
+                    <h3 className="text-sm font-black text-white uppercase font-display tracking-wide">
+                      1. Gói Tăng Trưởng, Nạp/Rút Tiền &amp; Hoa Hồng %
                     </h3>
-                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-black border ${
+                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-black border ${
                       isGrowthPackagesHidden
                         ? 'bg-amber-500/20 text-amber-300 border-amber-400/50'
                         : 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
                     }`}>
-                      {isGrowthPackagesHidden
-                        ? '🔒 ĐANG ẨN TOÀN BỘ GÓI & THANH TOÁN (GIAI ĐOẠN 1: TÍCH LŨY CỘNG ĐỒNG)'
-                        : '🟢 ĐANG MỞ BÁN ĐẦY ĐỦ 100% GÓI & THANH TOÁN (GIAI ĐOẠN 2: THƯƠNG MẠI)'}
+                      {isGrowthPackagesHidden ? '🔒 ĐANG ẨN TOÀN BỘ TÀI CHÍNH' : '🟢 ĐANG MỞ ĐẦY ĐỦ 100%'}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-300 leading-relaxed">
+                  <p className="text-[11px] text-slate-300 leading-relaxed">
                     {isGrowthPackagesHidden
-                      ? 'Toàn bộ tab Gói Tăng Trưởng, nút Mua Gói 1+1, nút Nạp Xu VietQR / SePay, hoa hồng bán gói và nội dung liên quan đến mua gói đang được ẩn sạch trên mọi trang. Người dùng tập trung 100% vào Tương Tác Chéo (Follow / Tim / Comment / Share / Xem Live chéo bằng Xu thưởng — khấu hao 60% về sàn).'
-                      : 'Toàn bộ 65+ Gói Tăng Trưởng, nút Mua Gói 1+1, cổng thanh toán SePay VietQR 24/7, App Kiếm Tiền và Hệ thống Hoa hồng Tiếp Thị Liên Kết 20%–30% đang hiển thị đầy đủ, gọn gàng như nguyên bản trên toàn hệ thống.'}
+                      ? 'Đang ẩn sạch Gói Tăng Trưởng, Nạp Xu SePay/VietQR, Rút Tiền ATM, Tài Khoản Ngân Hàng, quy đổi VNĐ & Hoa hồng 20%–30%. Người dùng chỉ thấy 100% Tương Tác Chéo & Nhận Xu Thưởng.'
+                      : 'Đang hiển thị đầy đủ 65+ Gói Tăng Trưởng, Nạp Xu SePay, Rút Tiền ATM, quy đổi 1 Xu = 1 VNĐ và Hoa hồng Tiếp Thị Liên Kết 20%–30% nguyên bản.'}
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-3 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const nextHidden = !isGrowthPackagesHidden;
-                    toggleGrowthPackagesHidden();
-                    showToast(
-                      nextHidden
-                        ? '🔒 Đã ẨN toàn bộ Gói Tăng Trưởng & Thanh Toán trên toàn sàn! Giao diện đã tự động sắp xếp gọn gàng cho chế độ Tương Tác Chéo.'
-                        : '🔓 Đã MỞ BÁN & KHÔI PHỤC nguyên bản 100% Gói Tăng Trưởng, nút Mua Gói và Cổng Thanh Toán trên toàn hệ thống!'
-                    );
-                  }}
-                  className={`px-5 py-3 rounded-2xl font-black text-xs font-mono uppercase tracking-wide flex items-center gap-2 shadow-xl transition-all cursor-pointer active:scale-95 whitespace-nowrap ${
-                    isGrowthPackagesHidden
-                      ? 'bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 hover:brightness-110 text-slate-950 shadow-emerald-500/30'
-                      : 'bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 hover:brightness-110 text-slate-950 shadow-amber-500/30'
-                  }`}
-                >
-                  {isGrowthPackagesHidden ? (
-                    <>
-                      <Unlock className="w-4 h-4" />
-                      <span>Mở Bán Gói Tăng Trưởng (Khôi Phục 100%)</span>
-                    </>
-                  ) : (
-                    <>
-                      <EyeOff className="w-4 h-4" />
-                      <span>Ẩn Gói Tăng Trưởng &amp; Thanh Toán</span>
-                    </>
-                  )}
-                </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const nextHidden = !isGrowthPackagesHidden;
+                  toggleGrowthPackagesHidden();
+                  showToast(
+                    nextHidden
+                      ? '🔒 Đã ẨN toàn bộ Gói Tăng Trưởng, Nạp/Rút Tiền & Hoa Hồng % trên toàn sàn!'
+                      : '🔓 Đã MỞ LẠI & KHÔI PHỤC nguyên bản 100% Gói Tăng Trưởng, Nạp/Rút Tiền & Hoa Hồng %!'
+                  );
+                }}
+                className={`w-full px-4 py-3 rounded-2xl font-black text-xs font-mono uppercase tracking-wide flex items-center justify-center gap-2 shadow-xl transition-all cursor-pointer active:scale-95 ${
+                  isGrowthPackagesHidden
+                    ? 'bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 hover:brightness-110 text-slate-950 shadow-emerald-500/30'
+                    : 'bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 hover:brightness-110 text-slate-950 shadow-amber-500/30'
+                }`}
+              >
+                {isGrowthPackagesHidden ? (
+                  <>
+                    <Unlock className="w-4 h-4" />
+                    <span>Mở Bán Gói &amp; Tài Chính (Khôi Phục 100%)</span>
+                  </>
+                ) : (
+                  <>
+                    <EyeOff className="w-4 h-4" />
+                    <span>Ẩn Gói Tăng Trưởng, Nạp/Rút &amp; Hoa Hồng %</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {/* Switch 2: Ký Quỹ KOC Escrow & Xác Minh KYC */}
+            <div className={`p-5 rounded-3xl border-2 shadow-2xl transition-all duration-300 flex flex-col justify-between gap-4 ${
+              isKocEscrowKycHidden
+                ? 'bg-gradient-to-br from-purple-950/50 via-[#121024] to-[#0D111E] border-purple-500/50'
+                : 'bg-gradient-to-br from-cyan-950/50 via-[#0C1726] to-[#0D111E] border-cyan-500/50'
+            }`}>
+              <div className="flex items-start gap-3.5 min-w-0">
+                <div className={`w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 shadow-lg ${
+                  isKocEscrowKycHidden
+                    ? 'bg-purple-500/20 border-purple-400/50 text-purple-300'
+                    : 'bg-cyan-500/20 border-cyan-400/50 text-cyan-300'
+                }`}>
+                  {isKocEscrowKycHidden ? <EyeOff className="w-5 h-5" /> : <ShieldCheck className="w-5 h-5" />}
+                </div>
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-sm font-black text-white uppercase font-display tracking-wide">
+                      2. Ký Quỹ KOC Escrow &amp; Kết Nối KYC
+                    </h3>
+                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-black border ${
+                      isKocEscrowKycHidden
+                        ? 'bg-purple-500/20 text-purple-200 border-purple-400/50'
+                        : 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50'
+                    }`}>
+                      {isKocEscrowKycHidden ? '🔒 ĐANG ẨN KÝ QUỸ KOC & KYC' : '🟢 ĐANG MỞ ĐẦY ĐỦ 100%'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-300 leading-relaxed">
+                    {isKocEscrowKycHidden
+                      ? 'Đang ẩn toàn bộ tab Ký Quỹ KOC Escrow, nút Thuê/Đăng Ký KOC, Hợp Đồng Escrow và toàn bộ mục Xác Minh KYC / CCCD trên Trang Chủ, Hồ Sơ, Cộng Đồng & Quản Lý Chiến Dịch.'
+                      : 'Đang hiển thị đầy đủ trang Ký Quỹ KOC Escrow, Booking KOC/KOL ký quỹ 3 bên, Đăng Ký KOC và hệ thống Xác Minh KYC chính chủ như nguyên bản.'}
+                  </p>
+                </div>
               </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const nextHidden = !isKocEscrowKycHidden;
+                  toggleKocEscrowKycHidden();
+                  showToast(
+                    nextHidden
+                      ? '🔒 Đã ẨN toàn bộ Ký Quỹ KOC Escrow & Kết Nối KYC trên toàn hệ thống!'
+                      : '🔓 Đã MỞ LẠI & KHÔI PHỤC nguyên bản 100% Ký Quỹ KOC Escrow & Xác Minh KYC!'
+                  );
+                }}
+                className={`w-full px-4 py-3 rounded-2xl font-black text-xs font-mono uppercase tracking-wide flex items-center justify-center gap-2 shadow-xl transition-all cursor-pointer active:scale-95 ${
+                  isKocEscrowKycHidden
+                    ? 'bg-gradient-to-r from-cyan-500 via-blue-500 to-indigo-500 hover:brightness-110 text-white shadow-cyan-500/30'
+                    : 'bg-gradient-to-r from-purple-500 via-pink-500 to-rose-500 hover:brightness-110 text-white shadow-purple-500/30'
+                }`}
+              >
+                {isKocEscrowKycHidden ? (
+                  <>
+                    <Unlock className="w-4 h-4" />
+                    <span>Mở Lại Ký Quỹ KOC &amp; KYC (Khôi Phục 100%)</span>
+                  </>
+                ) : (
+                  <>
+                    <EyeOff className="w-4 h-4" />
+                    <span>Ẩn Ký Quỹ KOC Escrow &amp; Kết Nối KYC</span>
+                  </>
+                )}
+              </button>
             </div>
           </div>
 
@@ -4445,12 +4510,12 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
               </p>
             </div>
 
-            {/* 4. ẨN / MỞ BÁN GÓI TĂNG TRƯỞNG & THANH TOÁN TOÀN SÀN */}
+            {/* 4. ẨN / MỞ BÁN GÓI TĂNG TRƯỞNG, TÀI CHÍNH & HOA HỒNG % */}
             <div className="p-4 rounded-2xl bg-slate-900 border border-amber-500/30 space-y-4">
               <div className="flex justify-between items-center gap-3">
                 <label className="text-sm font-bold text-white flex items-center gap-2">
                   {isGrowthPackagesHidden ? <EyeOff className="w-4 h-4 text-amber-400" /> : <ShoppingBag className="w-4 h-4 text-emerald-400" />}
-                  Ẩn Toàn Bộ Gói Tăng Trưởng &amp; Cổng Thanh Toán
+                  Ẩn Gói Tăng Trưởng, Nạp/Rút Tiền ATM &amp; Hoa Hồng %
                 </label>
                 <button
                   type="button"
@@ -4460,8 +4525,8 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                     toggleGrowthPackagesHidden();
                     showToast(
                       nextHidden
-                        ? '🔒 Đã BẬT chế độ ẨN toàn bộ Gói Tăng Trưởng & Thanh Toán!'
-                        : '🔓 Đã MỞ LẠI toàn bộ Gói Tăng Trưởng & Thanh Toán y như cũ!'
+                        ? '🔒 Đã BẬT chế độ ẨN toàn bộ Gói Tăng Trưởng, Nạp/Rút Tiền & Hoa Hồng %!'
+                        : '🔓 Đã MỞ LẠI toàn bộ Gói Tăng Trưởng, Nạp/Rút Tiền & Hoa Hồng % y như cũ!'
                     );
                   }}
                   className={`relative w-14 h-7 rounded-full transition-colors cursor-pointer shrink-0 ${
@@ -4477,8 +4542,45 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
               </div>
               <p className="text-xs text-slate-400">
                 {isGrowthPackagesHidden
-                  ? '🔒 ĐANG ẨN: Toàn bộ tab Gói Tăng Trưởng, nút Mua Gói, nút Nạp Xu VietQR/SePay và nội dung bán gói đều đang ẩn hoàn toàn khỏi giao diện người dùng.'
-                  : '✅ ĐANG MỞ BÁN: Toàn bộ Gói Tăng Trưởng, nút Mua Gói 1+1 và Cổng Thanh Toán SePay đang hoạt động đầy đủ như cấu hình nguyên bản.'}
+                  ? '🔒 ĐANG ẨN: Toàn bộ Gói Tăng Trưởng, Nạp Xu SePay, Rút Tiền ATM, quy đổi tiền mặt VNĐ và Hoa hồng Affiliate % đều đang ẩn sạch.'
+                  : '✅ ĐANG MỞ ĐẦY ĐỦ: Toàn bộ Gói Tăng Trưởng, Nạp/Rút Tiền ATM và Hoa hồng Affiliate 20%–30% đang hiển thị nguyên bản.'}
+              </p>
+            </div>
+
+            {/* 5. ẨN / MỞ KÝ QUỸ KOC ESCROW & KẾT NỐI KYC */}
+            <div className="p-4 rounded-2xl bg-slate-900 border border-purple-500/30 space-y-4">
+              <div className="flex justify-between items-center gap-3">
+                <label className="text-sm font-bold text-white flex items-center gap-2">
+                  {isKocEscrowKycHidden ? <EyeOff className="w-4 h-4 text-purple-400" /> : <ShieldCheck className="w-4 h-4 text-cyan-400" />}
+                  Ẩn Toàn Bộ Trang Ký Quỹ KOC Escrow &amp; Kết Nối KYC
+                </label>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    const nextHidden = !isKocEscrowKycHidden;
+                    toggleKocEscrowKycHidden();
+                    showToast(
+                      nextHidden
+                        ? '🔒 Đã BẬT chế độ ẨN toàn bộ Ký Quỹ KOC Escrow & KYC!'
+                        : '🔓 Đã MỞ LẠI toàn bộ Ký Quỹ KOC Escrow & KYC y như cũ!'
+                    );
+                  }}
+                  className={`relative w-14 h-7 rounded-full transition-colors cursor-pointer shrink-0 ${
+                    isKocEscrowKycHidden ? 'bg-purple-500' : 'bg-cyan-500'
+                  }`}
+                >
+                  <div
+                    className={`absolute top-1 w-5 h-5 bg-white rounded-full transition-transform shadow-md ${
+                      isKocEscrowKycHidden ? 'left-8' : 'left-1'
+                    }`}
+                  />
+                </button>
+              </div>
+              <p className="text-xs text-slate-400">
+                {isKocEscrowKycHidden
+                  ? '🔒 ĐANG ẨN: Toàn bộ tab Ký Quỹ KOC Escrow, Đăng Ký/Thuê KOC, Hợp Đồng KOC và các mục Xác Minh KYC đang ẩn hoàn toàn.'
+                  : '✅ ĐANG MỞ ĐẦY ĐỦ: Toàn bộ Ký Quỹ KOC Escrow, Booking KOC và Xác Minh KYC đang hoạt động bình thường như cấu hình gốc.'}
               </p>
             </div>
 

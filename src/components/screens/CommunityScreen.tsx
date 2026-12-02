@@ -67,7 +67,9 @@ export const CommunityScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) =
     openChatWithUser,
     closeChat,
     toggleFriendship,
-    sendChatMessage
+    sendChatMessage,
+    isGrowthPackagesHidden,
+    isKocEscrowKycHidden
   } = useTikTokApp();
 
   const [activeTag, setActiveTag] = useState<string>('Tất cả');
@@ -248,32 +250,34 @@ export const CommunityScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) =
             </p>
           </div>
 
-          {/* KYC Status Badge in Header */}
-          <div className="p-3.5 rounded-2xl bg-black/60 border border-white/10 flex items-center gap-3 shrink-0">
-            {isUserKycVerified ? (
-              <div className="flex items-center gap-2 text-emerald-400 text-xs font-bold font-mono">
-                <ShieldCheck className="w-5 h-5 text-emerald-400" />
-                <div>
-                  <div className="text-white text-xs font-black">TÀI KHOẢN ĐÃ KYC</div>
-                  <div className="text-[10px] text-emerald-400">Đăng ảnh &amp; bài viết tức thì</div>
+          {/* KYC Status Badge in Header (Ẩn khi Admin tắt Ký quỹ KOC & KYC) */}
+          {!isKocEscrowKycHidden && (
+            <div className="p-3.5 rounded-2xl bg-black/60 border border-white/10 flex items-center gap-3 shrink-0">
+              {isUserKycVerified ? (
+                <div className="flex items-center gap-2 text-emerald-400 text-xs font-bold font-mono">
+                  <ShieldCheck className="w-5 h-5 text-emerald-400" />
+                  <div>
+                    <div className="text-white text-xs font-black">TÀI KHOẢN ĐÃ KYC</div>
+                    <div className="text-[10px] text-emerald-400">Đăng ảnh &amp; bài viết tức thì</div>
+                  </div>
                 </div>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2 text-amber-300 text-xs">
-                <ShieldAlert className="w-5 h-5 text-amber-400" />
-                <div>
-                  <div className="text-white text-xs font-black">CHƯA KYC CCCD</div>
-                  <div className="text-[10px] text-amber-300">Bài viết qua kiểm duyệt chống spam</div>
+              ) : (
+                <div className="flex items-center gap-2 text-amber-300 text-xs">
+                  <ShieldAlert className="w-5 h-5 text-amber-400" />
+                  <div>
+                    <div className="text-white text-xs font-black">CHƯA KYC CCCD</div>
+                    <div className="text-[10px] text-amber-300">Bài viết qua kiểm duyệt chống spam</div>
+                  </div>
+                  <button
+                    onClick={openKycModal}
+                    className="ml-1 px-2.5 py-1 rounded-lg bg-amber-500 text-black text-[10px] font-black hover:bg-amber-400 transition-colors"
+                  >
+                    KYC Ngay
+                  </button>
                 </div>
-                <button
-                  onClick={openKycModal}
-                  className="ml-1 px-2.5 py-1 rounded-lg bg-amber-500 text-black text-[10px] font-black hover:bg-amber-400 transition-colors"
-                >
-                  KYC Ngay
-                </button>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -366,13 +370,15 @@ export const CommunityScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) =
                 >
                   📸 Kênh TikTok
                 </button>
-                <button
-                  type="button"
-                  onClick={() => handleSelectPresetImage('https://images.unsplash.com/photo-1559526324-4b87b5e36e44?w=800&auto=format&fit=crop&q=80', 'Ảnh Bill Rút Tiền')}
-                  className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 text-[11px] font-mono border border-white/5"
-                >
-                  💰 Bill Rút Tiền
-                </button>
+                {!isGrowthPackagesHidden && (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectPresetImage('https://images.unsplash.com/photo-1559526324-4b87b5e36e44?w=800&auto=format&fit=crop&q=80', 'Ảnh Bill Rút Tiền')}
+                    className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 text-[11px] font-mono border border-white/5"
+                  >
+                    💰 Bill Rút Tiền
+                  </button>
+                )}
               </div>
 
               {/* Tag Selection and Submit Button */}

@@ -54,11 +54,9 @@ export const WeeklyMissionsPanel: React.FC<{ darkMode?: boolean }> = () => {
     openLuckyWheel,
     isDailyChainCompleted,
     userMissions,
-    missionStreak,
     claimAllCategoryMissions,
     claimMissionReward,
-    claimSubMissionReward,
-    claimStreakReward
+    claimSubMissionReward
   } = useTikTokApp();
 
   const [activeTab, setActiveTab] = useState<'daily' | 'weekly'>('daily');
@@ -461,7 +459,6 @@ export const WeeklyMissionsPanel: React.FC<{ darkMode?: boolean }> = () => {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1 flex-wrap">
                         <span className="text-xs font-bold text-white leading-tight">{mission.title}</span>
-                        {mission.category === 'special' && <span className="text-[8px] px-1 py-px rounded bg-purple-500/20 text-purple-300 font-mono">VIP</span>}
                         {mission.category === 'weekly'  && <span className="text-[8px] px-1 py-px rounded bg-amber-500/20 text-amber-300 font-mono">TUẦN</span>}
                       </div>
                       <p className="text-[10px] text-slate-400 leading-snug mt-0.5 line-clamp-2">{mission.description}</p>

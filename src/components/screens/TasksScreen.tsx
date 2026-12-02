@@ -43,6 +43,7 @@ import { FeatureGuideTooltip } from "../common/FeatureGuideTooltip";
 import { WeeklyMissionsPanel } from "./WeeklyMissionsPanel";
 import { DailyTaskReportCard } from "../common/DailyTaskReportCard";
 import { INITIAL_CROSS_FOLLOW_ITEMS, TIER_CROSS_FOLLOW_QUOTAS, getCrossFollowQuotaForRank } from "../../data/crossFollowData";
+import { getVietnamDateKey } from "../../utils/vnTime";
 import { TokenSinkStrategyModal } from "../modals/TokenSinkStrategyModal";
 import { parseMediaUrl, getTikTokAvatar, getPlatformAvatar } from "../../data/videoSources";
 import { SmartMediaThumbnail } from "../common/SmartMediaThumbnail";
@@ -114,9 +115,26 @@ export const TasksScreen: React.FC<{
   const [isNotificationsOpen, setIsNotificationsOpen] = useState<boolean>(false);
   const [boostConfirmTask, setBoostConfirmTask] = useState<TikTokTaskItem | null>(null);
 
-  // Cross follow states & limits
+  // Cross follow states & limits (lưu theo ngày VN để không bị reset khi reload)
+  const crossUsedStorageKey = `ava_cross_used_${(user.email || 'guest').toLowerCase().trim()}_${getVietnamDateKey()}`;
   const [crossFollowItems, setCrossFollowItems] = useState<CrossFollowItem[]>(INITIAL_CROSS_FOLLOW_ITEMS);
-  const [crossFollowUsedCount, setCrossFollowUsedCount] = useState<number>(0);
+  const [crossFollowUsedCount, setCrossFollowUsedCount] = useState<number>(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        const saved = localStorage.getItem(crossUsedStorageKey);
+        return saved ? Math.max(0, parseInt(saved, 10) || 0) : 0;
+      }
+    } catch {}
+    return 0;
+  });
+
+  useEffect(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(crossUsedStorageKey, String(crossFollowUsedCount));
+      }
+    } catch {}
+  }, [crossFollowUsedCount, crossUsedStorageKey]);
   const [crossFollowTypeFilter, setCrossFollowTypeFilter] = useState<"all" | "follow" | "watch" | "like" | "comment" | "share">("all");
   const [enterpriseFilter, setEnterpriseFilter] = useState<"all" | "follow" | "watch" | "like" | "comment" | "targeted">("all");
   const [feedCategoryFilter, setFeedCategoryFilter] = useState<'all' | 'missions' | 'live' | 'partner' | 'cross_follow'>('all');

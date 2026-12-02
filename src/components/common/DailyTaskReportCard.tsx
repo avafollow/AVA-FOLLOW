@@ -66,7 +66,14 @@ export const DailyTaskReportCard: React.FC<DailyTaskReportCardProps> = ({
   const totalDaily = dailyMissions.length;
   const doneCount = doneMissions.length;
   const remainingCount = Math.max(0, totalDaily - doneCount);
-  const progressPct = totalDaily > 0 ? Math.min(100, Math.round((doneCount / totalDaily) * 100)) : 0;
+  const totalTargetActions = dailyMissions.reduce((s, m) => s + (m.targetCount || 0), 0);
+  const totalDoneActions = dailyMissions.reduce((s, m) => s + Math.min(m.completedCount || 0, m.targetCount || 0), 0);
+  const remainingActions = Math.max(0, totalTargetActions - totalDoneActions);
+  const progressPct = totalTargetActions > 0
+    ? Math.min(100, Math.round((totalDoneActions / totalTargetActions) * 100))
+    : totalDaily > 0
+      ? Math.min(100, Math.round((doneCount / totalDaily) * 100))
+      : 0;
 
   const isAllDone = totalDaily > 0 && remainingCount === 0;
   const isAllClaimed = totalDaily > 0 && dailyMissions.every((m) => m.status === 'claimed');
@@ -120,7 +127,7 @@ export const DailyTaskReportCard: React.FC<DailyTaskReportCardProps> = ({
           <div className="flex items-center justify-between text-xs font-mono">
             <span className="text-slate-400">Tiến độ hôm nay:</span>
             <span className={`font-black ${isAllDone ? 'text-emerald-400' : 'text-amber-300'}`}>
-              {doneCount}/{totalDaily} nhiệm vụ ({progressPct}%)
+              {totalDoneActions}/{totalTargetActions} lượt ({progressPct}%)
             </span>
           </div>
           <div className="w-full h-2.5 rounded-full bg-white/10 overflow-hidden">
@@ -138,7 +145,7 @@ export const DailyTaskReportCard: React.FC<DailyTaskReportCardProps> = ({
               <span className="text-emerald-400 font-bold">✅ Đã xong đủ 100% chỉ tiêu hôm nay!</span>
             ) : (
               <span className="text-rose-300 font-bold">
-                ⏳ Còn thiếu {remainingCount} nhiệm vụ để đạt 100%
+                ⏳ Còn thiếu {remainingActions} lượt ({remainingCount} nhóm NV)
               </span>
             )}
           </div>
@@ -332,10 +339,10 @@ export const DailyTaskReportCard: React.FC<DailyTaskReportCardProps> = ({
                 BƯỚC 2
               </span>
               <span className={`text-[10px] font-mono font-bold ${isAllDone ? 'text-emerald-400' : 'text-rose-300'}`}>
-                {isAllDone ? `✓ Đã đủ ${totalDaily}/${totalDaily} NV` : `Còn thiếu ${remainingCount} NV`}
+                {isAllDone ? `✓ Đã đủ ${totalTargetActions}/${totalTargetActions} lượt` : `Còn thiếu ${remainingActions} lượt`}
               </span>
             </div>
-            <div className="font-bold text-white">Làm đủ {totalDaily} nhiệm vụ ngày</div>
+            <div className="font-bold text-white">Làm đủ {totalTargetActions} lượt nhiệm vụ ngày</div>
             <p className="text-[11px] text-slate-300 leading-relaxed">
               Mở trình lướt để xem video 15s, follow, thả tim hoặc bình luận. Làm 1 video được cộng dồn nhiều nhiệm vụ!
             </p>

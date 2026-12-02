@@ -105,7 +105,11 @@ export const HomeScreen: React.FC<{
         navigator.clipboard.writeText(homeInviteLink);
       }
       setCopiedHomeRef(true);
-      showToast(`✓ Đã sao chép Link Giới Thiệu (${homeInviteLink})! Hãy chia sẻ ngay để nhận +20.000 Xu/người & hoa hồng 20%–35%!`);
+      showToast(
+        isGrowthPackagesHidden
+          ? `✓ Đã sao chép Link Giới Thiệu (${homeInviteLink})! Chia sẻ ngay để bạn nhận +20.000 Xu & bạn mới nhận +50.000 Xu Tương Tác Chéo!`
+          : `✓ Đã sao chép Link Giới Thiệu (${homeInviteLink})! Hãy chia sẻ ngay để nhận +20.000 Xu/người & hoa hồng 20%–35%!`
+      );
       setTimeout(() => setCopiedHomeRef(false), 2500);
     } catch {}
   };
@@ -333,7 +337,9 @@ export const HomeScreen: React.FC<{
                 <span>CHIA SẺ LINK GIỚI THIỆU • PHÁT TRIỂN CỘNG ĐỒNG &amp; TĂNG XU NHANH NHẤT</span>
               </div>
               <h2 className="text-base sm:text-xl font-black text-white font-display leading-snug">
-                🚀 Hãy Chia Sẻ Link Của Bạn Ngay — Mời Nhiều Người Tham Gia Để Cùng Bùng Nổ Thu Nhập!
+                {isGrowthPackagesHidden
+                  ? '🚀 Hãy Chia Sẻ Link Của Bạn Ngay — Mời Nhiều Người Tham Gia Để Cùng Mở Rộng Cộng Đồng & Tích Lũy Xu!'
+                  : '🚀 Hãy Chia Sẻ Link Của Bạn Ngay — Mời Nhiều Người Tham Gia Để Cùng Bùng Nổ Thu Nhập!'}
               </h2>
               <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
                 {isGrowthPackagesHidden ? (
@@ -372,7 +378,7 @@ export const HomeScreen: React.FC<{
                 className="px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-amber-200 border border-amber-400/40 font-bold text-xs font-mono flex items-center gap-1.5 cursor-pointer transition-all"
               >
                 <Users className="w-4 h-4 text-amber-300" />
-                <span>Đổi Đuôi Link &amp; Quản Lý Aff</span>
+                <span>{isGrowthPackagesHidden ? 'Đổi Đuôi Link & Quản Lý Giới Thiệu' : 'Đổi Đuôi Link & Quản Lý Aff'}</span>
               </button>
             </div>
           </div>
@@ -428,7 +434,9 @@ export const HomeScreen: React.FC<{
                 </span>
               </h1>
               <p className="text-xs sm:text-sm md:text-base text-slate-200 max-w-3xl leading-relaxed">
-                Kết nối kênh TikTok, xem video FYP, follow chéo người thật, chia sẻ lan tỏa và nhận Xu tích lũy rút tiền mặt về tài khoản ngân hàng uy tín, nhanh chóng và an toàn!
+                {isGrowthPackagesHidden
+                  ? 'Kết nối kênh TikTok, YouTube & Facebook chính chủ, xem video FYP, tương tác chéo 100% người thật, chia sẻ lan tỏa và tích lũy Xu thưởng để phát triển kênh bền vững mỗi ngày!'
+                  : 'Kết nối kênh TikTok, xem video FYP, follow chéo người thật, chia sẻ lan tỏa và nhận Xu tích lũy rút tiền mặt về tài khoản ngân hàng uy tín, nhanh chóng và an toàn!'}
               </p>
             </div>
 
@@ -436,12 +444,21 @@ export const HomeScreen: React.FC<{
             <div className="space-y-2.5 pt-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-black text-slate-300 font-mono flex items-center gap-1.5 uppercase">
-                  <LayoutGrid className="w-4 h-4 text-neonGold" /> TRUNG TÂM TÁC VỤ &amp; KIẾM TIỀN CHỦ LỰC
+                  <LayoutGrid className="w-4 h-4 text-neonGold" />{' '}
+                  {isGrowthPackagesHidden ? 'TRUNG TÂM TÁC VỤ & TƯƠNG TÁC CHỦ LỰC' : 'TRUNG TÂM TÁC VỤ & KIẾM TIỀN CHỦ LỰC'}
                 </span>
                 <span className="text-[10px] text-slate-400 font-mono">Bấm vào ô để truy cập nhanh</span>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+              <div
+                className={`grid ${
+                  4 + (!isKocEscrowKycHidden ? 1 : 0) + (isDailyChainCompleted ? 1 : 0) === 4
+                    ? 'grid-cols-2 md:grid-cols-4 gap-3'
+                    : 4 + (!isKocEscrowKycHidden ? 1 : 0) + (isDailyChainCompleted ? 1 : 0) === 5
+                      ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3'
+                      : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5'
+                }`}
+              >
                 {/* Tab 1: Follow Chéo Cộng Đồng Creator & Xem Video */}
                 <button
                   type="button"
@@ -655,21 +672,27 @@ export const HomeScreen: React.FC<{
               <div className="flex items-center gap-2">
                 <PieChart className="w-5 h-5 text-cyan-400" />
                 <h3 className="text-base sm:text-lg font-black text-white font-display uppercase tracking-wide">
-                  BÁO CÁO THU NHẬP • BIỂU ĐỒ TRÒN &amp; CHỈ SỐ HOẠT ĐỘNG
+                  {isGrowthPackagesHidden
+                    ? 'THỐNG KÊ XU THƯỞNG • BIỂU ĐỒ TRÒN & CHỈ SỐ HOẠT ĐỘNG'
+                    : 'BÁO CÁO THU NHẬP • BIỂU ĐỒ TRÒN & CHỈ SỐ HOẠT ĐỘNG'}
                 </h3>
               </div>
               <p className="text-xs text-slate-400 font-mono">
-                Thống kê chi tiết tỷ trọng nguồn thu nhập từ Xu, Follow, Xem video và nhiệm vụ trên tài khoản.
+                {isGrowthPackagesHidden
+                  ? 'Thống kê chi tiết tỷ trọng Xu thưởng từ Follow, Xem video, Xem Live và tương tác chéo trên tài khoản.'
+                  : 'Thống kê chi tiết tỷ trọng nguồn thu nhập từ Xu, Follow, Xem video và nhiệm vụ trên tài khoản.'}
               </p>
             </div>
 
-            <button
-              onClick={() => onNavigate('analytics')}
-              className="px-3.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border border-white/10 text-xs font-mono font-bold flex items-center gap-1.5 transition-all self-start sm:self-center cursor-pointer"
-            >
-              <span>Xem Báo Cáo Đầy Đủ</span>
-              <ArrowRight className="w-3.5 h-3.5 text-cyan-400" />
-            </button>
+            {!isGrowthPackagesHidden && (
+              <button
+                onClick={() => onNavigate('analytics')}
+                className="px-3.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border border-white/10 text-xs font-mono font-bold flex items-center gap-1.5 transition-all self-start sm:self-center cursor-pointer"
+              >
+                <span>Xem Báo Cáo Đầy Đủ</span>
+                <ArrowRight className="w-3.5 h-3.5 text-cyan-400" />
+              </button>
+            )}
           </div>
 
           {(() => {
@@ -872,13 +895,17 @@ export const HomeScreen: React.FC<{
 
                     <div className="p-3 rounded-2xl bg-purple-500/10 border border-purple-500/30">
                       <div className="flex items-center justify-between">
-                        <span className="text-slate-400 text-[10px]">Booking KOC ({kocPct}%)</span>
+                        <span className="text-slate-400 text-[10px]">
+                          {isKocEscrowKycHidden ? `Tương Tác Chéo (${kocPct}%)` : `Booking KOC (${kocPct}%)`}
+                        </span>
                         <span className="w-2 h-2 rounded-full bg-purple-400" />
                       </div>
                       <div className="text-sm font-black text-purple-300 mt-1">
                         {kocEarned.toLocaleString()} Xu
                       </div>
-                      <div className="text-[10px] text-slate-400 mt-0.5">{kocCount} đơn hoàn thành</div>
+                      <div className="text-[10px] text-slate-400 mt-0.5">
+                        {isKocEscrowKycHidden ? `${kocCount} lượt tương tác chéo` : `${kocCount} đơn hoàn thành`}
+                      </div>
                     </div>
 
                     <div className="p-3 rounded-2xl bg-cyan-500/10 border border-cyan-500/30">
@@ -1017,7 +1044,7 @@ export const HomeScreen: React.FC<{
                 roomTitle: c.title,
                 targetUrl: c.targetUrl,
                 rewardPerMinute: liveB.rewardPerMinute,
-                currentViewers: 850,
+                currentViewers: c.completedQuantity || 0,
                 status: 'live' as const
               };
             }),
@@ -1393,7 +1420,7 @@ export const HomeScreen: React.FC<{
           <p className="text-[11px] text-slate-200 leading-snug">
             {isGrowthPackagesHidden ? (
               <>
-                Rủ bạn bè gia nhập: <strong className="text-amber-300">Bạn mới +50.000 Xu • Bạn +20.000 Xu</strong> vào Ví Tương Tác Chéo (mở khóa ngay khi người mới nối MXH &amp; làm 1 nhiệm vụ) để tạo chiến dịch Follow, Thả Tim, Like, Xem Live chéo — không rút tiền mặt!
+                Rủ bạn bè gia nhập: <strong className="text-amber-300">Bạn mới +50.000 Xu • Bạn +20.000 Xu</strong> vào Ví Tương Tác Chéo (mở khóa ngay khi người mới nối MXH &amp; làm 1 nhiệm vụ) để tạo chiến dịch Follow, Thả Tim, Like, Xem Live chéo xây kênh thật cùng cộng đồng!
               </>
             ) : (
               <>

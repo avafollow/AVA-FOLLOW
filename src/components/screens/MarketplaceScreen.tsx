@@ -140,7 +140,7 @@ export const MarketplaceScreen: React.FC<MarketplaceScreenProps> = ({
               Kho Gói Tăng Trưởng Toàn Năng
             </h1>
             <p className="text-[11px] sm:text-xs md:text-sm text-slate-300 leading-relaxed line-clamp-2 sm:line-clamp-none">
-              Tận dụng sức mạnh của hơn <strong>154,200+ người dùng thật</strong> để bùng nổ traffic, tăng tương tác tự nhiên, mở khóa kiếm tiền và gia tăng doanh số vượt bậc.
+              Tận dụng sức mạnh của <strong>cộng đồng người dùng thật 100%</strong> để bùng nổ traffic, tăng tương tác tự nhiên và gia tăng doanh số vượt bậc.
             </p>
           </div>
 
@@ -208,7 +208,7 @@ export const MarketplaceScreen: React.FC<MarketplaceScreenProps> = ({
             <Users className="w-3.5 h-3.5" />
           </div>
           <div className="min-w-0">
-            <h4 className="text-[11px] font-bold text-white truncate">154,200+ User Thật</h4>
+            <h4 className="text-[11px] font-bold text-white truncate">100% Người Dùng Thật</h4>
             <p className="text-[9px] text-slate-400 truncate">Tương tác chéo tự nhiên</p>
           </div>
         </div>

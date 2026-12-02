@@ -1456,7 +1456,7 @@ export const CreateCampaignScreen: React.FC<{
                         channelHandle: channelHandle,
                         channelAvatar: finalAvt,
                         roomTitle: title || `Phiên Live ${campaignPlatform === 'youtube' ? 'YouTube' : campaignPlatform === 'facebook' ? 'Facebook' : 'TikTok'}: ${finalName}`,
-                        currentViewers: 1420,
+                        currentViewers: 0,
                         targetMinutes: mins,
                         buyerPricePerEye: b.buyerPricePerEye,
                         rewardPerMinute: b.rewardPerMinute,
@@ -1465,7 +1465,7 @@ export const CreateCampaignScreen: React.FC<{
                         targetUrl: targetUrl,
                         status: 'live',
                         category: 'TikTok Live Stream',
-                        hostFollowers: '100K+ Followers',
+                        hostFollowers: 'Kênh Chính Chủ',
                         requiredRank: 'Đồng',
                         isLocked: false,
                         dailyTierLevel: 1,
@@ -1901,7 +1901,7 @@ export const CreateCampaignScreen: React.FC<{
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-300 mt-1 leading-relaxed">
-                  Chiến dịch sẽ hiển thị và chạy chữ từ phải qua trái liên tục 24/7 trên dải Bảng Điện LED toàn sàn, tiếp cận tức thì 128.000+ thành viên online cho đến khi hoàn thành chỉ tiêu!
+                  Chiến dịch sẽ hiển thị và chạy chữ từ phải qua trái liên tục 24/7 trên dải Bảng Điện LED toàn sàn, tiếp cận tức thì toàn bộ thành viên đang online cho đến khi hoàn thành chỉ tiêu!
                 </p>
               </div>
               <div className="text-right shrink-0">
@@ -2297,7 +2297,7 @@ export const CreateCampaignScreen: React.FC<{
               <div className="flex-1">
                 <div className="font-bold text-emerald-300 text-xs flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                  Gửi Thông Báo Đẩy (Push Notification) Tới 128.000+ Thành Viên Trước Giờ G (Miễn Phí)
+                  Gửi Thông Báo Đẩy (Push Notification) Tới Toàn Bộ Thành Viên Trước Giờ G (Miễn Phí)
                 </div>
                 <div className="text-[10px] text-slate-300 mt-0.5">
                   Hệ thống tự động thông báo trước 15 phút tới toàn bộ thành viên đang online để tập trung vào xem.
@@ -2651,7 +2651,7 @@ export const CreateCampaignScreen: React.FC<{
                             channelHandle: camp.channelHandle,
                             channelAvatar: camp.channelAvatar || getPlatformAvatar(camp.platform || 'tiktok', camp.channelHandle),
                             roomTitle: camp.title,
-                            currentViewers: 120,
+                            currentViewers: camp.completedQuantity || 0,
                             targetMinutes: mins,
                             buyerPricePerEye: b.buyerPricePerEye,
                             rewardPerMinute: b.rewardPerMinute,
@@ -2660,7 +2660,7 @@ export const CreateCampaignScreen: React.FC<{
                             targetUrl: camp.targetUrl,
                             status: 'live',
                             category: 'TikTok Shop Flash Sale',
-                            hostFollowers: '100K+ Followers',
+                            hostFollowers: 'Kênh Chính Chủ',
                             requiredRank: 'Đồng',
                             isLocked: false,
                             dailyTierLevel: 1,
@@ -2725,7 +2725,7 @@ export const CreateCampaignScreen: React.FC<{
                                   channelHandle: camp.channelHandle,
                                   channelAvatar: camp.channelAvatar || getPlatformAvatar(camp.platform || 'tiktok', camp.channelHandle),
                                   roomTitle: camp.title,
-                                  currentViewers: 120,
+                                  currentViewers: camp.completedQuantity || 0,
                                   targetMinutes: mins,
                                   buyerPricePerEye: b.buyerPricePerEye,
                                   rewardPerMinute: b.rewardPerMinute,
@@ -2734,7 +2734,7 @@ export const CreateCampaignScreen: React.FC<{
                                   targetUrl: camp.targetUrl,
                                   status: 'live',
                                   category: 'TikTok Shop Flash Sale',
-                                  hostFollowers: '100K+ Followers',
+                                  hostFollowers: 'Kênh Chính Chủ',
                                   requiredRank: 'Đồng',
                                   isLocked: false,
                                   dailyTierLevel: 1,

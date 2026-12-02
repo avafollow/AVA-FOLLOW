@@ -28,8 +28,9 @@ import { TEN_TIERS_LIST, getRankTierConfig } from '../../data/weeklyMissions';
 import { AffiliateTierInfo } from '../../types';
 
 export const PolicyGuideScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
-  const { user } = useTikTokApp();
+  const { user, isGrowthPackagesHidden } = useTikTokApp();
   const [activeTab, setActiveTab] = useState<'tiers' | 'affiliate_tiers' | 'rules' | 'three_task_types'>('three_task_types');
+  const effectiveTab = isGrowthPackagesHidden && activeTab === 'affiliate_tiers' ? 'three_task_types' : activeTab;
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto pb-12 animate-fade-in">
@@ -58,11 +59,13 @@ export const PolicyGuideScreen: React.FC<{ darkMode: boolean }> = ({ darkMode })
         {[
           { id: 'three_task_types' as const, label: '3 LOẠI TƯƠNG TÁC (FOLLOW CHÉO • CHIẾN DỊCH • NHIỆM VỤ DỰ ÁN)', icon: Sparkles },
           { id: 'tiers' as const, label: 'CẤP BẬC THÀNH VIÊN (ĐỒNG → KIM CƯƠNG)', icon: Award },
-          { id: 'affiliate_tiers' as const, label: 'CẤP BẬC HOA HỒNG (20% - 35%)', icon: TrendingUp },
+          ...(!isGrowthPackagesHidden
+            ? [{ id: 'affiliate_tiers' as const, label: 'CẤP BẬC HOA HỒNG (20% - 35%)', icon: TrendingUp }]
+            : []),
           { id: 'rules' as const, label: 'QUY CHUẨN AN TOÀN CHỐNG SPAM', icon: ShieldCheck }
         ].map((tab) => {
           const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
+          const isActive = effectiveTab === tab.id;
           return (
             <button
               key={tab.id}
@@ -80,8 +83,8 @@ export const PolicyGuideScreen: React.FC<{ darkMode: boolean }> = ({ darkMode })
         })}
       </div>
 
-      {/* TAB 0: 3 LOẠI TƯƠNG TÁC CHÍNH (CƠ CHẾ RẠCH RÒI DÒNG TIỀN & THƯỞNG) */}
-      {activeTab === 'three_task_types' && (
+      {/* TAB 0: 3 LOẠI TƯƠNG TÁC CHÍNH (CƠ CHẾ RẠCH RÒI DÒNG XU & THƯỞNG) */}
+      {effectiveTab === 'three_task_types' && (
         <div className="space-y-6">
           {/* Banner Giới Thiệu Tổng Quan */}
           <div className="p-6 rounded-3xl bg-gradient-to-r from-rose-950/40 via-purple-950/40 to-cyan-950/40 border-2 border-rose-500/40 shadow-2xl space-y-3">
@@ -90,11 +93,15 @@ export const PolicyGuideScreen: React.FC<{ darkMode: boolean }> = ({ darkMode })
                 HƯỚNG DẪN ĐỘC QUYỀN
               </span>
               <span className="text-xs font-mono text-rose-300 font-bold">
-                Phân Biệt Rạch Ròi 3 Cơ Chế Kiếm Tiền & Trả Thưởng
+                {isGrowthPackagesHidden
+                  ? 'Phân Biệt Rạch Ròi 3 Cơ Chế Tương Tác & Trả Thưởng Xu'
+                  : 'Phân Biệt Rạch Ròi 3 Cơ Chế Kiếm Tiền & Trả Thưởng'}
               </span>
             </div>
             <h3 className="text-lg sm:text-xl font-black text-white">
-              Quy Chế Hoạt Động & Cơ Chế Phân Phối Dòng Tiền Giữa 3 Loại Nhiệm Vụ
+              {isGrowthPackagesHidden
+                ? 'Quy Chế Hoạt Động & Cơ Chế Phân Phối Quỹ Xu Giữa 3 Loại Nhiệm Vụ'
+                : 'Quy Chế Hoạt Động & Cơ Chế Phân Phối Dòng Tiền Giữa 3 Loại Nhiệm Vụ'}
             </h3>
             <p className="text-xs text-slate-300 leading-relaxed max-w-3xl">
               Nhằm đảm bảo tính minh bạch, công bằng và phát triển bền vững cho cộng đồng, Sàn quy định rõ ràng giữa 3 loại tương tác: 
@@ -126,14 +133,16 @@ export const PolicyGuideScreen: React.FC<{ darkMode: boolean }> = ({ darkMode })
                   </p>
                 </div>
                 <div className="space-y-1 text-xs text-slate-300">
-                  <div className="font-bold text-white text-[11px]">Dòng tiền:</div>
+                  <div className="font-bold text-white text-[11px]">{isGrowthPackagesHidden ? 'Dòng Xu:' : 'Dòng tiền:'}</div>
                   <p className="text-[11px] text-slate-400 leading-relaxed">
                     Cộng thẳng vào ví người làm tương tác ngay sau khi hoàn thành.
                   </p>
                 </div>
               </div>
               <div className="pt-3 border-t border-white/5 text-[10px] font-mono text-cyan-300">
-                ✓ Phù hợp cho người mới bắt đầu kiếm vốn tiêu vặt
+                {isGrowthPackagesHidden
+                  ? '✓ Phù hợp cho thành viên mới bắt đầu tích lũy Xu kéo kênh'
+                  : '✓ Phù hợp cho người mới bắt đầu kiếm vốn tiêu vặt'}
               </div>
             </div>
 
@@ -142,7 +151,7 @@ export const PolicyGuideScreen: React.FC<{ darkMode: boolean }> = ({ darkMode })
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 font-mono font-bold text-[10px] border border-amber-500/30">
-                    LOẠI 2 • TRẢ TIỀN MẶT
+                    {isGrowthPackagesHidden ? 'LOẠI 2 • CHIẾN DỊCH CỘNG ĐỒNG' : 'LOẠI 2 • TRẢ TIỀN MẶT'}
                   </span>
                   <Sparkles className="w-5 h-5 text-amber-400" />
                 </div>
@@ -152,14 +161,25 @@ export const PolicyGuideScreen: React.FC<{ darkMode: boolean }> = ({ darkMode })
                 <div className="p-3 rounded-2xl bg-amber-950/20 border border-amber-500/20 text-xs text-slate-300 space-y-1.5">
                   <div className="font-bold text-amber-300">Cơ chế ngân sách:</div>
                   <p className="text-[11px] leading-relaxed">
-                    • Doanh nghiệp/Chủ shop nạp ngân sách trả trước để thuê người dùng tương tác.<br />
-                    • Người dùng làm nhiệm vụ chiến dịch nào sẽ <strong>nhận trực tiếp số Xu của chiến dịch đó</strong> ngay lập tức (VD: Xem live 1p-60p nhận 300đ-7.200đ, xem video đối tác nhận 500đ).
+                    {isGrowthPackagesHidden ? (
+                      <>
+                        • Chủ kênh tạo chiến dịch bằng quỹ Xu để thu hút cộng đồng tương tác thật.<br />
+                        • Người dùng làm nhiệm vụ chiến dịch nào sẽ <strong>nhận trực tiếp số Xu của chiến dịch đó</strong> ngay lập tức (VD: Xem live 1p-60p nhận 140 Xu–7.200 Xu, xem video nhận 150–500 Xu).
+                      </>
+                    ) : (
+                      <>
+                        • Doanh nghiệp/Chủ shop nạp ngân sách trả trước để thuê người dùng tương tác.<br />
+                        • Người dùng làm nhiệm vụ chiến dịch nào sẽ <strong>nhận trực tiếp số Xu của chiến dịch đó</strong> ngay lập tức (VD: Xem live 1p-60p nhận 300đ-7.200đ, xem video đối tác nhận 500đ).
+                      </>
+                    )}
                   </p>
                 </div>
                 <div className="space-y-1 text-xs text-slate-300">
-                  <div className="font-bold text-white text-[11px]">Dòng tiền:</div>
+                  <div className="font-bold text-white text-[11px]">{isGrowthPackagesHidden ? 'Dòng Xu:' : 'Dòng tiền:'}</div>
                   <p className="text-[11px] text-slate-400 leading-relaxed">
-                    Trừ từ ngân sách ký quỹ của bên thuê chuyển thẳng vào ví người làm. Có số lượng suất giới hạn (hết suất thì đóng chiến dịch).
+                    {isGrowthPackagesHidden
+                      ? 'Trừ từ ngân sách Xu chiến dịch chuyển thẳng vào ví người làm (40% cho cộng đồng • 60% đốt về sàn giữ cân bằng). Hết suất thì tự động đóng chiến dịch.'
+                      : 'Trừ từ ngân sách ký quỹ của bên thuê chuyển thẳng vào ví người làm. Có số lượng suất giới hạn (hết suất thì đóng chiến dịch).'}
                   </p>
                 </div>
               </div>
@@ -243,8 +263,10 @@ export const PolicyGuideScreen: React.FC<{ darkMode: boolean }> = ({ darkMode })
                 </tr>
                 <tr>
                   <td className="py-2.5 px-3 font-bold text-white">Tác Dụng Chính</td>
-                  <td className="py-2.5 px-3">Kiếm thêm Xu nhỏ & trao đổi follow</td>
-                  <td className="py-2.5 px-3">Kiếm thu nhập tiền mặt trực tiếp</td>
+                  <td className="py-2.5 px-3">Tích lũy Xu &amp; trao đổi follow</td>
+                  <td className="py-2.5 px-3">
+                    {isGrowthPackagesHidden ? 'Nhận thưởng Xu trực tiếp theo lượt' : 'Kiếm thu nhập tiền mặt trực tiếp'}
+                  </td>
                   <td className="py-2.5 px-3 text-emerald-400 font-bold">Tăng Rank Cấp Bậc, được Đề Xuất nhận việc VIP, x3.0 Thưởng</td>
                 </tr>
               </tbody>
@@ -254,7 +276,7 @@ export const PolicyGuideScreen: React.FC<{ darkMode: boolean }> = ({ darkMode })
       )}
 
       {/* TAB 1: CẤP BẬC THÀNH VIÊN (10 CẤP BẬC THĂNG TIẾN) */}
-      {activeTab === 'tiers' && (
+      {effectiveTab === 'tiers' && (
         <div className="space-y-6">
           {/* Header 10 Cấp Bậc */}
           <div className="p-5 rounded-3xl bg-[#0D111E] border border-white/10 space-y-4 shadow-xl">
@@ -352,8 +374,8 @@ export const PolicyGuideScreen: React.FC<{ darkMode: boolean }> = ({ darkMode })
                     </div>
                     <div className="text-xs text-slate-300 space-y-1.5 pt-2 border-t border-white/5">
                       <div>• Hạn mức: <strong className="text-white">{tier.maxSessionsPerDay} Live/ngày</strong></div>
-                      <div>• Thưởng/phút: <strong className="text-cyan-400">{tier.rewardPerMinuteVND}</strong> (chuẩn cố định)</div>
-                      <div>• Quà nhiệm vụ ngày: <strong className="text-emerald-300">{tier.dailyFullTaskBonus}</strong></div>
+                      <div>• Thưởng/phút: <strong className="text-cyan-400">{isGrowthPackagesHidden ? tier.rewardPerMinuteVND.replace(/đ/g, ' Xu') : tier.rewardPerMinuteVND}</strong> (chuẩn cố định)</div>
+                      <div>• Quà nhiệm vụ ngày: <strong className="text-emerald-300">{isGrowthPackagesHidden ? tier.dailyFullTaskBonus.replace(/đ/g, ' Xu') : tier.dailyFullTaskBonus}</strong></div>
                       <div>• Điều kiện: <span className="text-slate-400">{tier.requiredCondition}</span></div>
                     </div>
                   </div>
@@ -364,8 +386,8 @@ export const PolicyGuideScreen: React.FC<{ darkMode: boolean }> = ({ darkMode })
         </div>
       )}
 
-      {/* TAB 2: CẤP BẬC HOA HỒNG */}
-      {activeTab === 'affiliate_tiers' && (
+      {/* TAB 2: CẤP BẬC HOA HỒNG (Chỉ hiện khi Admin mở Gói Tăng Trưởng) */}
+      {!isGrowthPackagesHidden && effectiveTab === 'affiliate_tiers' && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {AFFILIATE_TIER_LEVELS.map((t: AffiliateTierInfo) => (
@@ -385,7 +407,7 @@ export const PolicyGuideScreen: React.FC<{ darkMode: boolean }> = ({ darkMode })
       )}
 
       {/* TAB 3: QUY CHUẨN AN TOÀN */}
-      {activeTab === 'rules' && (
+      {effectiveTab === 'rules' && (
         <div className="p-6 rounded-3xl bg-[#0D111E] border border-white/10 space-y-4">
           <h3 className="text-base font-black text-white flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-emerald-400" />

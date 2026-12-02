@@ -52,7 +52,7 @@ export const TOKEN_SINK_STRATEGIES: TokenSinkStrategyDef[] = [
     category: 'marquee_boost',
     burnCostXu: 100000,
     description: 'Bất kỳ người dùng, chủ shop hay KOC nào muốn xuất hiện trên dải Bảng Điện LED chạy chữ từ phải qua trái 24/7 đầu trang phải trả phí 100.000 Xu.',
-    benefitForUser: 'Tiếp cận tức thì 128.000+ thành viên đang online, nổ mắt xem live và tương tác video ngay lập tức.',
+    benefitForUser: 'Tiếp cận tức thì toàn bộ thành viên đang online, nổ mắt xem live và tương tác video ngay lập tức.',
     benefitForPlatform: 'Hấp thụ và triệt tiêu một lượng Xu cực lớn (100.000 Xu/lượt) ra khỏi lưu thông thị trường.',
     icon: '⚡'
   },

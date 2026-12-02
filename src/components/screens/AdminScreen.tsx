@@ -312,8 +312,21 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
   const totalRevenueNum = userDepositsTotal + (platformBoostRevenue || 0);
   const totalRevenueFormatted = totalRevenueNum > 0 ? totalRevenueNum.toLocaleString('vi-VN') + 'đ' : '0đ';
 
-  const totalUsersCount = adminUsers.length + (user.email ? 1 : 0);
-  const totalCoinsInCirculation = (user.avaliveCoins || 0) + adminUsers.reduce((s, u) => s + (u.coinsBalance || 0), 0);
+  const realUserEmailsSet = new Set<string>();
+  adminUsers.forEach((u) => {
+    if (u?.email) realUserEmailsSet.add(u.email.toLowerCase());
+    else if (u?.id) realUserEmailsSet.add(u.id);
+  });
+  if (user.email) realUserEmailsSet.add(user.email.toLowerCase());
+  const totalUsersCount = realUserEmailsSet.size;
+  const totalCoinsInCirculation = (() => {
+    const map = new Map<string, number>();
+    adminUsers.forEach((u) => {
+      if (u?.email) map.set(u.email.toLowerCase(), u.coinsBalance || 0);
+    });
+    if (user.email) map.set(user.email.toLowerCase(), user.avaliveCoins || 0);
+    return Array.from(map.values()).reduce((s, v) => s + v, 0);
+  })();
   const totalCampaignsCount = campaigns.length;
   const activeCampaignsCount = campaigns.filter(c => c.status === 'running').length;
 
@@ -365,7 +378,7 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
     }
   });
   const userHoldingsNum = Array.from(uniqueUsersWalletMap.values()).reduce((sum, val) => Number(sum) + Number(val || 0), 0);
-  const totalRealWalletsCount = Math.max(1, uniqueUsersWalletMap.size);
+  const totalRealWalletsCount = uniqueUsersWalletMap.size;
 
   // 4. Tổng Xu đã chuyển đổi thành tiền mặt / rút ngân hàng
   const totalWithdrawnNum = (user.transactions || [])
@@ -4279,7 +4292,7 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                 steps={[
                   "Hoa Hồng Affiliate (Mặc định 10%): Trích trả ngay cho người giới thiệu khi F1 nạp tiền hoặc mua gói",
                   "Phí Dịch Vụ Ký Quỹ Escrow (Mặc định 20%): Phí sàn trung gian bảo chứng giữ tiền an toàn 100% cho hợp đồng KOC, khách hàng & đối tác",
-                  "Quỹ Trả Thưởng Nhiệm Vụ (Mặc định 70%): Tỷ lệ tiền gói dịch vụ được phân bổ thành Xu chia cho 154,200+ user làm nhiệm vụ",
+                  "Quỹ Trả Thưởng Nhiệm Vụ (Mặc định 70%): Tỷ lệ tiền gói dịch vụ được phân bổ thành Xu chia cho cộng đồng người dùng thật làm nhiệm vụ",
                   "Lợi Nhuận Thuần Của Sàn: Phần còn lại sau khi trừ các chi phí duy trì máy chủ và cổng thanh toán"
                 ]}
                 tips="Điều chỉnh Quỹ trả thưởng cao hơn sẽ kích thích user hoàn thành nhiệm vụ nhanh gấp 3 lần."

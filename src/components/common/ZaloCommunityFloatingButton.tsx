@@ -119,7 +119,7 @@ export const ZaloCommunityFloatingButton: React.FC = () => {
               </div>
               <p className="text-xs text-slate-200">
                 {isGrowthPackagesHidden ? (
-                  <>Vào <strong>Ví Tương Tác Chéo</strong> để tạo chiến dịch Follow, Thả Tim, Like, Xem Live chéo cho kênh của bạn (không rút tiền mặt)!</>
+                  <>Vào <strong>Ví Tương Tác Chéo</strong> để tạo chiến dịch Follow, Thả Tim, Like, Xem Live chéo xây kênh thật cùng cộng đồng!</>
                 ) : (
                   <>Vào <strong>Ô Thưởng Mua Gói</strong> để chạy Follow, Thả Tim, Like cho kênh của bạn (không rút tiền mặt)!</>
                 )}
@@ -135,7 +135,7 @@ export const ZaloCommunityFloatingButton: React.FC = () => {
                 <div>
                   <strong className="text-white">Follow chéo &amp; Đẩy view 100% người thật:</strong>
                   <p className="text-slate-400 text-[11px] mt-0.5">
-                    Tương tác qua lại 2 chiều trong cộng đồng hơn 168.000+ thành viên, giúp kênh bứt phá lên tab Xu Hướng (FYP).
+                    Tương tác qua lại 2 chiều trong cộng đồng nhà sáng tạo thật đang hoạt động mỗi ngày, giúp kênh bứt phá lên tab Xu Hướng (FYP).
                   </p>
                 </div>
               </div>
@@ -145,9 +145,15 @@ export const ZaloCommunityFloatingButton: React.FC = () => {
                   <Flame className="w-4 h-4" />
                 </div>
                 <div>
-                  <strong className="text-white">Kiếm tiền 24/7 từ chiếc điện thoại của bạn:</strong>
+                  <strong className="text-white">
+                    {isGrowthPackagesHidden
+                      ? 'Tích lũy Xu thưởng 24/7 ngay trên chiếc điện thoại:'
+                      : 'Kiếm tiền 24/7 từ chiếc điện thoại của bạn:'}
+                  </strong>
                   <p className="text-slate-400 text-[11px] mt-0.5">
-                    Ai cũng có thể kiếm tiền! Chỉ cần rảnh rỗi ngồi lướt video 15s, thả tim, comment là có tiền cộng vào ví rút về ngân hàng.
+                    {isGrowthPackagesHidden
+                      ? 'Chỉ cần rảnh rỗi lướt video 15s, thả tim, comment hoặc xem Live là nhận Xu cộng ngay vào ví để kéo tương tác cho kênh của bạn.'
+                      : 'Ai cũng có thể kiếm tiền! Chỉ cần rảnh rỗi ngồi lướt video 15s, thả tim, comment là có tiền cộng vào ví rút về ngân hàng.'}
                   </p>
                 </div>
               </div>

@@ -77,7 +77,7 @@ const TOUR_STEPS: TourStep[] = [
     accentColor: 'text-purple-400',
     bgGradient: 'from-purple-500/20 via-slate-900/80 to-slate-950',
     keyPoints: [
-      '154,200+ người dùng thật đang hoạt động',
+      'Cộng đồng người dùng thật hoạt động trực tuyến mỗi ngày',
       'Cam kết bảo hành chống tụt 30 ngày bù đủ 100%',
       'Cơ chế phân phối Drip-feed nhịp độ tự nhiên'
     ],
@@ -111,7 +111,7 @@ interface OnboardingTourGuideProps {
 export const OnboardingTourGuide: React.FC<OnboardingTourGuideProps> = ({ onNavigate }) => {
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const [currentStepIndex, setCurrentStepIndex] = useState<number>(0);
-  const { openConnect, openFeedRunner, isGrowthPackagesHidden } = useTikTokApp();
+  const { openConnect, openFeedRunner, isGrowthPackagesHidden, isKocEscrowKycHidden } = useTikTokApp();
 
   useEffect(() => {
     // Chỉ hiển thị DUY NHẤT 1 LẦN. Đánh dấu ĐÃ XEM ngay lập tức để tránh việc tải lại trang nó hiện lại.
@@ -163,22 +163,55 @@ export const OnboardingTourGuide: React.FC<OnboardingTourGuideProps> = ({ onNavi
   if (!isOpen) return null;
 
   const rawStep = TOUR_STEPS[currentStepIndex];
-  const currentStep =
-    isGrowthPackagesHidden && rawStep.stepNumber === 4
-      ? {
-          ...rawStep,
-          title: 'Bước 4: Tích Lũy Xu Thưởng & Mời Bạn Bè Cộng Đồng',
-          subtitle: 'Nhận thưởng Xu mỗi ngày & tăng trưởng kênh bền vững',
-          description:
-            'Theo dõi số dư Ví Xu Nhiệm Vụ và Ví Tương Tác Chéo minh bạch, chia sẻ link mời bạn nhận thêm +20.000 Xu/người và dùng Xu tạo chiến dịch kéo Follow, Tim, View, Live thật.',
-          badge: 'CỘNG ĐỒNG XU THƯỞNG',
-          keyPoints: [
-            'Nhận thưởng Xu minh bạch từ mọi hoạt động tương tác thật',
-            'Mời bạn bè tham gia: Bạn mới +50.000 Xu • Bạn +20.000 Xu',
-            'Tự động đối soát lịch sử giao dịch Xu an toàn 24/7'
-          ]
-        }
-      : rawStep;
+  const currentStep = (() => {
+    if (!isGrowthPackagesHidden && !isKocEscrowKycHidden) return rawStep;
+    if (rawStep.stepNumber === 1) {
+      return {
+        ...rawStep,
+        subtitle: isGrowthPackagesHidden ? 'Khởi đầu xây kênh & bảo vệ tài khoản' : rawStep.subtitle,
+        description: isKocEscrowKycHidden
+          ? 'Liên kết kênh TikTok, YouTube, Facebook chính chủ để đồng bộ nhận diện 1-1 chống gian lận và mở khóa toàn bộ tính năng tương tác cộng đồng.'
+          : rawStep.description,
+        keyPoints: isGrowthPackagesHidden
+          ? [
+              'Xác thực kênh thật 100% không lo bị khóa',
+              'Nhận ngay quà người mới +50.000 Xu vào Ví Tương Tác Chéo (1 lần)',
+              'Đồng bộ tức thì mọi tương tác qua hệ thống'
+            ]
+          : rawStep.keyPoints
+      };
+    }
+    if (isGrowthPackagesHidden && rawStep.stepNumber === 2) {
+      return {
+        ...rawStep,
+        title: 'Bước 2: Lướt Video & Xem Live Nhận Xu',
+        badge: 'NHẬN XU THƯỞNG'
+      };
+    }
+    if (isGrowthPackagesHidden && rawStep.stepNumber === 3) {
+      return {
+        ...rawStep,
+        description:
+          'Sử dụng Xu tích lũy được để tạo chiến dịch tăng Follow người thật, tăng lượt xem video, tăng mắt xem Live và kích hoạt thuật toán đề xuất.'
+      };
+    }
+    if (isGrowthPackagesHidden && rawStep.stepNumber === 4) {
+      return {
+        ...rawStep,
+        title: 'Bước 4: Tích Lũy Xu Thưởng & Mời Bạn Bè Cộng Đồng',
+        subtitle: 'Nhận thưởng Xu mỗi ngày & tăng trưởng kênh bền vững',
+        description:
+          'Theo dõi số dư Ví Xu Nhiệm Vụ và Ví Tương Tác Chéo minh bạch, chia sẻ link mời bạn nhận thêm +20.000 Xu/người và dùng Xu tạo chiến dịch kéo Follow, Tim, View, Live thật.',
+        badge: 'CỘNG ĐỒNG XU THƯỞNG',
+        keyPoints: [
+          'Nhận thưởng Xu minh bạch từ mọi hoạt động tương tác thật',
+          'Mời bạn bè tham gia: Bạn mới +50.000 Xu • Bạn +20.000 Xu',
+          'Tự động đối soát lịch sử giao dịch Xu an toàn 24/7'
+        ]
+      };
+    }
+    return rawStep;
+  })();
   const Icon = currentStep.icon;
   const progressPercent = ((currentStepIndex + 1) / TOUR_STEPS.length) * 100;
 

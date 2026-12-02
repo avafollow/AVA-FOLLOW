@@ -24,18 +24,23 @@ import {
   Cpu,
   BarChart3,
   Check,
-  Sparkle
+  Sparkle,
+  Heart,
+  Gift,
+  TrendingUp,
+  Share2
 } from 'lucide-react';
 import { BrandLogo } from '../common/BrandLogo';
 import { VietnameseLegalPolicyModal } from '../modals/VietnameseLegalPolicyModal';
 import { VIETNAMESE_LEGAL_OVERVIEW } from '../../data/vietnameseLegalPolicies';
 
 const NAV_TABS = [
-  { id: 'hero', label: 'Giới Thiệu App', icon: Sparkles },
-  { id: 'services', label: 'Dịch Vụ Cốt Lõi', icon: Layers },
+  { id: 'hero', label: 'Giới Thiệu', icon: Sparkles },
+  { id: 'benefits', label: 'Quyền Lợi & Giá Trị', icon: Gift },
+  { id: 'services', label: 'Tính Năng Cốt Lõi', icon: Layers },
   { id: 'platforms', label: 'Đa Nền Tảng', icon: Globe },
   { id: 'escrow', label: 'Ký Quỹ Escrow', icon: Lock },
-  { id: 'legal-footer', label: 'Pháp Lý & Bảo Mật', icon: Scale }
+  { id: 'legal-footer', label: 'Pháp Lý', icon: Scale }
 ] as const;
 
 const LandingPageCore: React.FC = () => {
@@ -345,15 +350,16 @@ const LandingPageCore: React.FC = () => {
               </div>
 
               <div className="space-y-4">
-                <h1 className="text-3xl sm:text-5xl xl:text-[58px] font-black font-display tracking-tight leading-[1.09] text-white">
-                  Xây Kênh Bứt Phá Cùng{' '}
+                <h1 className="text-3xl sm:text-5xl xl:text-[56px] font-black font-display tracking-tight leading-[1.09] text-white">
+                  Cùng Nhau Xây Kênh,{' '}
                   <span className="bg-gradient-to-r from-[#FF0050] via-fuchsia-400 to-[#00F2FE] bg-clip-text text-transparent">
-                    AVA FOLLOW
-                  </span>
+                    Lan Tỏa Giá Trị
+                  </span>{' '}
+                  Cùng AVA FOLLOW
                 </h1>
                 <p className="text-sm sm:text-base lg:text-lg text-slate-300/90 max-w-2xl mx-auto lg:mx-0 leading-relaxed font-normal">
-                  Kết nối hệ sinh thái cộng đồng người dùng thật trên{' '}
-                  <strong className="text-white">TikTok, YouTube &amp; Facebook</strong> — xác thực OAuth chính chủ, chống bot 7 lớp bằng AI và tăng trưởng tự nhiên bền vững.
+                  Hệ sinh thái kết nối cộng đồng nhà sáng tạo thật trên{' '}
+                  <strong className="text-white">TikTok, YouTube &amp; Facebook</strong> — nơi mỗi thành viên hỗ trợ nhau tăng trưởng bền vững, cùng mở rộng cộng đồng hàng triệu người thật và tạo ra giá trị thiết thực cho mọi nhà làm nội dung.
                 </p>
               </div>
 
@@ -543,6 +549,144 @@ const LandingPageCore: React.FC = () => {
                 <div className="text-[11px] text-slate-400 font-mono mt-0.5">{stat.sub}</div>
               </div>
             ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 2.5 QUYỀN LỢI & GIÁ TRỊ KHI ĐỒNG HÀNH CÙNG CỘNG ĐỒNG AVA FOLLOW */}
+      <section id="benefits" className="py-16 sm:py-24 px-4 sm:px-6 relative border-t border-white/[0.06] bg-gradient-to-b from-[#070B15] via-[#060912] to-[#05070D]">
+        <div className="max-w-7xl mx-auto space-y-12">
+          <div className="text-center space-y-3 max-w-3xl mx-auto">
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] font-mono font-bold uppercase tracking-wider">
+              <Heart className="w-3.5 h-3.5 text-rose-400" />
+              Quyền Lợi Thành Viên &amp; Sứ Mệnh Cộng Đồng
+            </span>
+            <h2 className="text-2xl sm:text-4xl lg:text-[42px] font-black font-display text-white tracking-tight leading-tight">
+              Tham Gia AVA FOLLOW — Bạn Nhận Được Gì &amp; Chúng Ta Cùng Tạo Nên Điều Gì?
+            </h2>
+            <p className="text-sm sm:text-base text-slate-300/90 leading-relaxed">
+              Một mình đi nhanh, nhưng cùng nhau chúng ta đi thật xa. AVA FOLLOW sinh ra để xóa bỏ rào cản xây kênh từ con số 0, kết nối những người làm nội dung thật giúp đỡ lẫn nhau phát triển bền vững mỗi ngày.
+            </p>
+          </div>
+
+          {/* 6 Thẻ Quyền Lợi Thiết Thực */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {[
+              {
+                icon: Gift,
+                badge: 'QUÀ KHỞI ĐẦU',
+                color: 'text-amber-300',
+                bg: 'from-amber-500/15 via-orange-500/5 to-transparent',
+                border: 'hover:border-amber-400/45',
+                title: 'Tặng Ngay +50.000 Xu Tương Tác Chéo',
+                desc: 'Đăng ký & kết nối tài khoản chính chủ để nhận ngay +50.000 Xu khởi đầu hoàn toàn miễn phí — đủ để bạn lập tức tạo chiến dịch kéo Follow, Thả tim, Xem video & giữ mắt Live thật cho kênh của mình.'
+              },
+              {
+                icon: Users,
+                badge: '100% NGƯỜI THẬT',
+                color: 'text-rose-400',
+                bg: 'from-rose-500/15 via-pink-500/5 to-transparent',
+                border: 'hover:border-rose-400/45',
+                title: 'Cộng Đồng Nâng Đỡ Nhau Bứt Phá Kênh',
+                desc: 'Mỗi lượt Follow, Thả tim, Bình luận, Chia sẻ và Xem Livestream đều đến từ những nhà sáng tạo thật đang hoạt động mỗi ngày — giúp kênh cắn đề xuất tự nhiên, an toàn 100% với thuật toán.'
+              },
+              {
+                icon: TrendingUp,
+                badge: '10 CẤP BẬC',
+                color: 'text-emerald-400',
+                bg: 'from-emerald-500/15 via-teal-500/5 to-transparent',
+                border: 'hover:border-emerald-400/45',
+                title: 'Nhiệm Vụ Mỗi Ngày — Thăng Cấp Không Giới Hạn',
+                desc: 'Hoàn thành nhiệm vụ tương tác mỗi ngày để tích lũy Xu đều đặn, nâng cấp từ Cấp 1 đến Cấp 10, mở rộng hạn mức hoạt động hằng ngày và mở khóa Vòng Quay May Mắn tri ân thành viên.'
+              },
+              {
+                icon: Share2,
+                badge: 'LAN TỎA GIÁ TRỊ',
+                color: 'text-purple-400',
+                bg: 'from-purple-500/15 via-indigo-500/5 to-transparent',
+                border: 'hover:border-purple-400/45',
+                title: 'Mời Bạn Bè Cùng Phát Triển — Nhận +20.000 Xu/Người',
+                desc: 'Khi bạn chia sẻ link giới thiệu cho bạn bè cùng xây kênh: bạn mới nhận +50.000 Xu khởi đầu, còn bạn nhận ngay +20.000 Xu vào Ví Tương Tác Chéo. Càng nhiều người tham gia, cộng đồng càng hùng mạnh!'
+              },
+              {
+                icon: Globe,
+                badge: '3 TRONG 1',
+                color: 'text-cyan-400',
+                bg: 'from-cyan-500/15 via-blue-500/5 to-transparent',
+                border: 'hover:border-cyan-400/45',
+                title: 'Phát Triển Đồng Thời TikTok • YouTube • Facebook',
+                desc: 'Quản lý và tăng trưởng cả 3 nền tảng lớn nhất ngay trên một ứng dụng duy nhất. Kết nối 1 chạm trên điện thoại, iPad và máy tính — đồng bộ đúng tên kênh, ảnh đại diện và số Follow thật.'
+              },
+              {
+                icon: ShieldCheck,
+                badge: 'CỘNG ĐỒNG VĂN MINH',
+                color: 'text-blue-400',
+                bg: 'from-blue-500/15 via-indigo-500/5 to-transparent',
+                border: 'hover:border-blue-400/45',
+                title: 'Giao Lưu Kinh Nghiệm & Bảo Vệ Công Bằng 24/7',
+                desc: 'Không gian Cộng Đồng Creator để kết bạn, chia sẻ bí quyết làm video viral, giữ chân người xem 3 giây đầu; kết hợp AI chống gian lận 7 lớp bảo vệ quyền lợi công bằng cho từng thành viên.'
+              }
+            ].map((item, idx) => {
+              const Icon = item.icon;
+              return (
+                <div
+                  key={idx}
+                  className={`relative p-6 rounded-[26px] bg-[#0B101C]/95 border border-white/[0.09] ${item.border} transition-all duration-300 hover:-translate-y-1.5 hover:shadow-2xl overflow-hidden group space-y-4`}
+                >
+                  <div className={`absolute inset-0 bg-gradient-to-br ${item.bg} opacity-40 group-hover:opacity-80 transition-opacity pointer-events-none`} />
+                  <div className="relative z-10 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="w-11 h-11 rounded-2xl bg-black/55 border border-white/10 flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
+                        <Icon className={`w-5 h-5 ${item.color}`} />
+                      </div>
+                      <span className="px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/10 text-[10px] font-mono font-bold text-slate-300">
+                        {item.badge}
+                      </span>
+                    </div>
+                    <h3 className="text-base sm:text-lg font-black font-display text-white leading-snug">
+                      {item.title}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-slate-300/90 leading-relaxed">
+                      {item.desc}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Banner Sứ Mệnh: Cùng Nhau Đưa AVA FOLLOW Chạm Tới Hàng Triệu Người */}
+          <div className="relative p-6 sm:p-10 rounded-[32px] bg-gradient-to-r from-[#1A0A22] via-[#0F172F] to-[#081A24] border border-white/15 shadow-[0_24px_70px_rgba(0,0,0,0.65)] overflow-hidden">
+            <div className="absolute -right-24 -top-24 w-72 h-72 rounded-full bg-[#FF0050]/15 blur-3xl pointer-events-none" />
+            <div className="absolute -left-24 -bottom-24 w-72 h-72 rounded-full bg-[#00F2FE]/12 blur-3xl pointer-events-none" />
+
+            <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
+              <div className="lg:col-span-8 space-y-3.5 text-center lg:text-left">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-mono font-bold text-cyan-300 uppercase">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Tầm Nhìn Cộng Đồng Triệu Thành Viên</span>
+                </div>
+                <h3 className="text-xl sm:text-3xl font-black font-display text-white leading-tight">
+                  Chung Tay Xây Dựng Nền Tảng — Giúp Hàng Triệu Nhà Sáng Tạo &amp; Chủ Shop Cùng Thành Công
+                </h3>
+                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                  Mỗi thành viên mới gia nhập đều mang thêm nguồn tương tác thật, thêm cơ hội kết nối và thêm sức mạnh lan tỏa cho toàn bộ hệ sinh thái. Khi chúng ta <strong className="text-white">cùng nhau chia sẻ AVA FOLLOW đến nhiều người hơn</strong>, người mới xây kênh dễ dàng hơn, chủ shop bán hàng hiệu quả hơn và cả cộng đồng cùng nhau lớn mạnh bền vững!
+                </p>
+              </div>
+              <div className="lg:col-span-4 flex flex-col sm:flex-row lg:flex-col gap-3 justify-center">
+                <button
+                  type="button"
+                  onClick={() => openAuthModal()}
+                  className="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-[#FF0050] via-rose-600 to-purple-600 hover:brightness-110 text-white font-black text-xs sm:text-sm font-display shadow-xl shadow-rose-600/30 flex items-center justify-center gap-2 transition-all hover:scale-[1.03] active:scale-95 cursor-pointer border border-white/20"
+                >
+                  <span>Đồng Hành Ngay (Miễn Phí)</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+                <div className="text-[11px] font-mono text-center text-emerald-300">
+                  ✓ Miễn phí tham gia • Tặng ngay +50.000 Xu khởi đầu
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -771,10 +915,10 @@ const LandingPageCore: React.FC = () => {
           {/* Final Clean CTA Banner */}
           <div className="p-8 sm:p-10 rounded-3xl bg-gradient-to-r from-[#FF0050]/15 via-purple-600/15 to-cyan-500/15 border border-white/15 text-center space-y-5 shadow-2xl hover:border-white/25 transition-all duration-300">
             <h3 className="text-2xl sm:text-3xl font-black font-display text-white">
-              Sẵn Sàng Trải Nghiệm AVA FOLLOW?
+              Sẵn Sàng Đồng Hành Cùng Cộng Đồng AVA FOLLOW?
             </h3>
-            <p className="text-xs sm:text-sm text-slate-300 max-w-xl mx-auto">
-              Đăng nhập ngay để kết nối kênh TikTok, YouTube, Facebook chính chủ và bắt đầu vận hành chiến dịch người thật siêu mượt.
+            <p className="text-xs sm:text-sm text-slate-300 max-w-2xl mx-auto leading-relaxed">
+              Hãy trở thành một phần của cộng đồng xây kênh 100% người thật ngay hôm nay — nhận +50.000 Xu khởi đầu, kết nối TikTok / YouTube / Facebook chính chủ và cùng nhau lan tỏa giá trị đến hàng triệu người dùng!
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3">
               <button
@@ -1136,24 +1280,28 @@ const LandingPageCore: React.FC = () => {
                     <span>Bảo vệ quyền lợi người tiêu dùng (Luật BVNTD)</span>
                   </button>
                 </li>
-                <li>
-                  <button
-                    onClick={() => openLegalPolicy('consumer-protection-refund')}
-                    className="hover:text-cyan-300 transition-colors text-left flex items-start gap-1.5 group cursor-pointer"
-                  >
-                    <span className="text-cyan-400 font-bold group-hover:translate-x-0.5 transition-transform">›</span>
-                    <span>Hoàn tiền 100% &amp; Bảo hành bù đắp tự động</span>
-                  </button>
-                </li>
-                <li>
-                  <button
-                    onClick={() => openLegalPolicy('affiliate-tax-policy')}
-                    className="hover:text-cyan-300 transition-colors text-left flex items-start gap-1.5 group cursor-pointer"
-                  >
-                    <span className="text-cyan-400 font-bold group-hover:translate-x-0.5 transition-transform">›</span>
-                    <span>Quy chuẩn rút tiền tài khoản ngân hàng chính chủ</span>
-                  </button>
-                </li>
+                {!isGrowthPackagesHidden && (
+                  <li>
+                    <button
+                      onClick={() => openLegalPolicy('consumer-protection-refund')}
+                      className="hover:text-cyan-300 transition-colors text-left flex items-start gap-1.5 group cursor-pointer"
+                    >
+                      <span className="text-cyan-400 font-bold group-hover:translate-x-0.5 transition-transform">›</span>
+                      <span>Hoàn tiền 100% &amp; Bảo hành bù đắp tự động</span>
+                    </button>
+                  </li>
+                )}
+                {!isGrowthPackagesHidden && (
+                  <li>
+                    <button
+                      onClick={() => openLegalPolicy('affiliate-tax-policy')}
+                      className="hover:text-cyan-300 transition-colors text-left flex items-start gap-1.5 group cursor-pointer"
+                    >
+                      <span className="text-cyan-400 font-bold group-hover:translate-x-0.5 transition-transform">›</span>
+                      <span>Quy chuẩn rút tiền tài khoản ngân hàng chính chủ</span>
+                    </button>
+                  </li>
+                )}
               </ul>
             </div>
           </div>

@@ -116,7 +116,11 @@ export const AffiliateScreen: React.FC<{
       navigator.clipboard.writeText(inviteNewUserLink);
     }
     setCopiedInvite(true);
-    showToast(`✓ Đã sao chép Link Giới Thiệu (Bạn nhận +20.000 Xu, người mới nhận +50.000 Xu vào Ô Thưởng Mua Gói)!`);
+    showToast(
+      isGrowthPackagesHidden
+        ? '✓ Đã sao chép Link Giới Thiệu (Bạn nhận +20.000 Xu, bạn mới nhận +50.000 Xu vào Ví Tương Tác Chéo)!'
+        : '✓ Đã sao chép Link Giới Thiệu (Bạn nhận +20.000 Xu, người mới nhận +50.000 Xu vào Ô Thưởng Mua Gói)!'
+    );
     setTimeout(() => setCopiedInvite(false), 2000);
   };
 
@@ -214,7 +218,11 @@ export const AffiliateScreen: React.FC<{
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-500/40 text-[10px] font-bold text-amber-300 font-mono">
               <Sparkles className="h-3.5 w-3.5 text-amber-400" />
-              <span>2 HỆ THỐNG TÁCH RIÊNG MINH BẠCH • ĐỒNG BỘ REALTIME 100%</span>
+              <span>
+                {isGrowthPackagesHidden
+                  ? 'CHƯƠNG TRÌNH GIỚI THIỆU CỘNG ĐỒNG • ĐỒNG BỘ REALTIME 100%'
+                  : '2 HỆ THỐNG TÁCH RIÊNG MINH BẠCH • ĐỒNG BỘ REALTIME 100%'}
+              </span>
             </div>
             <h2 className="text-xl sm:text-2xl font-black text-white font-display">
               {isGrowthPackagesHidden
@@ -253,7 +261,11 @@ export const AffiliateScreen: React.FC<{
           <form onSubmit={handleSaveCustomSlug} className="p-3.5 rounded-2xl bg-slate-900/95 border border-amber-500/40 space-y-2.5">
             <div className="flex items-center justify-between text-[11px] font-mono">
               <span className="font-bold text-amber-300 uppercase">⚙️ Tùy chỉnh mã định danh cá nhân:</span>
-              <span className="text-slate-400">Áp dụng đồng bộ cho cả 2 đường link bên dưới</span>
+              <span className="text-slate-400">
+                {isGrowthPackagesHidden
+                  ? 'Áp dụng ngay cho đường link giới thiệu của bạn bên dưới'
+                  : 'Áp dụng đồng bộ cho cả 2 đường link bên dưới'}
+              </span>
             </div>
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
               <div className="relative flex-1">
@@ -363,16 +375,26 @@ export const AffiliateScreen: React.FC<{
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="text-sm sm:text-base font-black text-white uppercase font-display">
-                  Phần 1: Giới Thiệu Người Mới (Người Giới Thiệu +20.000 Xu • Người Mới +50.000 Xu)
+                  {isGrowthPackagesHidden
+                    ? 'Giới Thiệu Người Mới (Người Giới Thiệu +20.000 Xu • Người Mới +50.000 Xu)'
+                    : 'Phần 1: Giới Thiệu Người Mới (Người Giới Thiệu +20.000 Xu • Người Mới +50.000 Xu)'}
                 </h3>
                 <FeatureGuideTooltip
                   title="Quy Định Thưởng Giới Thiệu (+20.000 Xu) & Người Mới (+50.000 Xu)"
                   description="Người mới tham gia qua link của bạn nhận +50.000 Xu (tối đa 1 lần/thiết bị). Người giới thiệu nhận +20.000 Xu NGAY KHI người mới kết nối tài khoản MXH thật & hoàn thành 1 nhiệm vụ (tự động chặn clone/cùng thiết bị/IP)."
-                  steps={[
-                    '20.000 Xu thưởng giới thiệu rớt trực tiếp vào Ô Thưởng Mua Gói (crossFollowCoins), tuyệt đối KHÔNG rớt vào Ô Nhiệm Vụ rút tiền.',
-                    'Mỗi IP/thiết bị chỉ được kết nối tối đa 2 TikTok, 2 Facebook, 2 YouTube và 2 Gmail để chống tự tạo link ref hack Xu.',
-                    'Số Xu này chỉ được dùng để nâng cấp / mua gói chạy dịch vụ — KHÔNG quy đổi rút tiền mặt.'
-                  ]}
+                  steps={
+                    isGrowthPackagesHidden
+                      ? [
+                          '20.000 Xu thưởng giới thiệu cộng trực tiếp vào Ví Tương Tác Chéo (crossFollowCoins) để bạn tạo chiến dịch kéo Follow/Tim/Live thật.',
+                          'Mỗi IP/thiết bị chỉ được kết nối tối đa 2 TikTok, 2 Facebook, 2 YouTube và 2 Gmail để đảm bảo 100% cộng đồng người thật.',
+                          'Càng nhiều bạn bè tham gia và hoạt động đều đặn, cộng đồng Tương Tác Chéo càng sôi nổi và kênh của bạn tăng trưởng càng nhanh!'
+                        ]
+                      : [
+                          '20.000 Xu thưởng giới thiệu rớt trực tiếp vào Ô Thưởng Mua Gói (crossFollowCoins), tuyệt đối KHÔNG rớt vào Ô Nhiệm Vụ rút tiền.',
+                          'Mỗi IP/thiết bị chỉ được kết nối tối đa 2 TikTok, 2 Facebook, 2 YouTube và 2 Gmail để chống tự tạo link ref hack Xu.',
+                          'Số Xu này chỉ được dùng để nâng cấp / mua gói chạy dịch vụ — KHÔNG quy đổi rút tiền mặt.'
+                        ]
+                  }
                   badge="NỐI MXH + 1 NHIỆM VỤ"
                   size="sm"
                 />
@@ -389,10 +411,14 @@ export const AffiliateScreen: React.FC<{
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <span className="font-bold text-purple-200 font-mono uppercase flex items-center gap-1.5">
               <Share2 className="w-3.5 h-3.5 text-purple-400" />
-              <span>Đường Link Giới Thiệu Người Mới (+50.000 Xu Mua Gói):</span>
+              <span>
+                {isGrowthPackagesHidden
+                  ? 'Đường Link Giới Thiệu Bạn Bè (Bạn +20.000 Xu • Bạn Mới +50.000 Xu):'
+                  : 'Đường Link Giới Thiệu Người Mới (+50.000 Xu Mua Gói):'}
+              </span>
             </span>
             <span className="text-[10px] text-amber-300 font-mono font-bold">
-              Bắt buộc bạn mới làm &gt;= 1 nhiệm vụ để bạn nhận +50.000 Xu
+              Bạn mới nối MXH &amp; làm &gt;= 1 nhiệm vụ → bạn nhận ngay +20.000 Xu
             </span>
           </div>
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
@@ -430,7 +456,7 @@ export const AffiliateScreen: React.FC<{
               {pendingReferrals.length} Người
             </div>
             <p className="text-[10px] text-amber-200 font-mono">
-              Đang chờ +{(pendingReferrals.length * 50000).toLocaleString()} Xu (Hãy nhắn hỏi thăm!)
+              Đang chờ +{(pendingReferrals.length * 20000).toLocaleString()} Xu (Hãy nhắn hỏi thăm!)
             </p>
           </div>
 
@@ -441,7 +467,7 @@ export const AffiliateScreen: React.FC<{
             <div className="text-2xl font-black text-emerald-400 font-mono">
               {activatedReferrals.length} Người
             </div>
-            <p className="text-[10px] text-emerald-300 font-mono">Đã đủ điều kiện mở khóa 50K Xu</p>
+            <p className="text-[10px] text-emerald-300 font-mono">Đã đủ điều kiện mở khóa +20K Xu</p>
           </div>
 
           <div className="p-3.5 rounded-2xl bg-purple-950/30 border border-purple-500/40 space-y-1">
@@ -449,9 +475,11 @@ export const AffiliateScreen: React.FC<{
               <Coins className="w-3.5 h-3.5 text-purple-400" /> 4. Xu Giới Thiệu Đã Nhận
             </span>
             <div className="text-2xl font-black text-purple-300 font-mono">
-              {(activatedReferrals.length * 50000).toLocaleString()} Xu
+              {(affiliateData.referralBonusCoinsTotal || activatedReferrals.length * 20000).toLocaleString()} Xu
             </div>
-            <p className="text-[10px] text-purple-200 font-mono">Nằm trong Ô Thưởng Mua Gói</p>
+            <p className="text-[10px] text-purple-200 font-mono">
+              {isGrowthPackagesHidden ? 'Nằm trong Ví Tương Tác Chéo' : 'Nằm trong Ô Thưởng Mua Gói'}
+            </p>
           </div>
         </div>
 
@@ -598,7 +626,11 @@ export const AffiliateScreen: React.FC<{
                           {ref.hasCompletedTask ? (
                             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-500/35 text-emerald-300 text-[11px] font-mono font-bold">
                               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                              <span>Đã nối MXH &amp; làm 1 nhiệm vụ • Bạn đã nhận +20.000 Xu vào Ô Thưởng Mua Gói</span>
+                              <span>
+                                {isGrowthPackagesHidden
+                                  ? 'Đã nối MXH & làm 1 nhiệm vụ • Bạn đã nhận +20.000 Xu vào Ví Tương Tác Chéo'
+                                  : 'Đã nối MXH & làm 1 nhiệm vụ • Bạn đã nhận +20.000 Xu vào Ô Thưởng Mua Gói'}
+                              </span>
                             </div>
                           ) : (
                             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-200 text-[11px] font-mono font-bold">
@@ -643,7 +675,9 @@ export const AffiliateScreen: React.FC<{
                           </>
                         ) : (
                           <div className="text-right font-mono px-3 py-1.5 rounded-xl bg-purple-500/15 border border-purple-500/30">
-                            <div className="text-[10px] text-purple-200">Đã cộng Ô Thưởng Mua Gói:</div>
+                            <div className="text-[10px] text-purple-200">
+                              {isGrowthPackagesHidden ? 'Đã cộng Ví Tương Tác Chéo:' : 'Đã cộng Ô Thưởng Mua Gói:'}
+                            </div>
                             <div className="text-sm font-black text-purple-300">+20.000 Xu</div>
                           </div>
                         )}

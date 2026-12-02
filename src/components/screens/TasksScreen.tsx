@@ -696,7 +696,7 @@ export const TasksScreen: React.FC<{
         <div>
           <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-rose-500/10 text-rose-400 text-[11px] font-mono mb-1">
             <Sparkles className="h-3 w-3" />
-            <span>TRUNG TÂM KIẾM TIỀN &amp; TƯƠNG TÁC THẬT</span>
+            <span>{isGrowthPackagesHidden ? 'TRUNG TÂM NHIỆM VỤ & TƯƠNG TÁC THẬT' : 'TRUNG TÂM KIẾM TIỀN & TƯƠNG TÁC THẬT'}</span>
           </div>
           <div className="flex items-center gap-2">
             <h2 className="text-xl sm:text-2xl font-black text-white font-display">
@@ -1399,7 +1399,9 @@ export const TasksScreen: React.FC<{
             <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse" />
             <h3 className="text-xs font-black text-white uppercase tracking-wider font-mono flex items-center gap-1.5">
               <LayoutGrid className="w-4 h-4 text-rose-400" />
-              CHỌN TÁC VỤ KIẾM TIỀN (BẤM VÀO ĐỂ XEM CHI TIẾT)
+              {isGrowthPackagesHidden
+                ? 'CHỌN TÁC VỤ TƯƠNG TÁC (BẤM VÀO ĐỂ XEM CHI TIẾT)'
+                : 'CHỌN TÁC VỤ KIẾM TIỀN (BẤM VÀO ĐỂ XEM CHI TIẾT)'}
             </h3>
           </div>
           <span className="text-[10px] font-mono text-slate-400 hidden sm:inline">

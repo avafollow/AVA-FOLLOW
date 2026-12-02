@@ -95,6 +95,21 @@ const FEELING_OPTIONS = [
 
 const INITIAL_POSTS: CommunityPostItem[] = [];
 
+// Bộ lọc nghiêm cấm dán đường link ngoài (TikTok, Facebook, YouTube, website...) trong bài viết, bình luận & nhắn tin
+const SOCIAL_LINK_REGEX =
+  /(?:https?:\/\/|www\.|tiktok\s*\.\s*com|vm\s*\.\s*tiktok|vt\s*\.\s*tiktok|facebook\s*\.\s*com|fb\s*\.\s*com|fb\s*\.\s*watch|youtube\s*\.\s*com|youtu\s*\.\s*be|instagram\s*\.\s*com|instagr\s*\.\s*am|zalo\s*\.\s*me|t\s*\.\s*me|bit\s*\.\s*ly|tinyurl\s*\.\s*com|linktr\s*\.\s*ee|goo\s*\.\s*gl|shopee\s*\.\s*vn|lazada\s*\.\s*vn)/i;
+
+const GENERIC_DOMAIN_REGEX =
+  /\b[a-z0-9][a-z0-9-]{1,}\s*\.\s*(?:com|vn|net|org|io|me|co|tv|gg|xyz|shop|link|site|online|app|live|info|ly|be|watch)(?:\/[^\s]*)?\b/i;
+
+const containsExternalLink = (text: string): boolean => {
+  if (!text) return false;
+  return SOCIAL_LINK_REGEX.test(text) || GENERIC_DOMAIN_REGEX.test(text);
+};
+
+const BLOCKED_LINK_MESSAGE =
+  '🚫 Không được phép dán đường link TikTok, Facebook, YouTube hoặc link ngoài tại Cộng Đồng! Vui lòng chỉ chia sẻ chữ & ảnh — mọi chiến dịch kéo Follow/Tim/Live hãy tạo tại mục "Tạo Chiến Dịch".';
+
 export const CommunityScreen: React.FC<{ darkMode: boolean }> = () => {
   const {
     user,
@@ -204,6 +219,10 @@ export const CommunityScreen: React.FC<{ darkMode: boolean }> = () => {
 
   const handleCreatePost = () => {
     if (!newContent.trim() && !uploadedImage) return;
+    if (containsExternalLink(newContent)) {
+      showToast(BLOCKED_LINK_MESSAGE);
+      return;
+    }
 
     const newPost: CommunityPostItem = {
       id: `post_${Date.now()}`,
@@ -265,6 +284,10 @@ export const CommunityScreen: React.FC<{ darkMode: boolean }> = () => {
   const handleAddComment = (postId: string) => {
     const text = commentInputs[postId]?.trim();
     if (!text) return;
+    if (containsExternalLink(text)) {
+      showToast(BLOCKED_LINK_MESSAGE);
+      return;
+    }
 
     const newCmt: CommentItem = {
       id: `c_${Date.now()}`,
@@ -299,9 +322,22 @@ export const CommunityScreen: React.FC<{ darkMode: boolean }> = () => {
   const handleSendChat = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!chatInputText.trim() || !activeChatUser) return;
+    if (containsExternalLink(chatInputText)) {
+      showToast(BLOCKED_LINK_MESSAGE);
+      return;
+    }
     sendChatMessage(activeChatUser.handle, chatInputText.trim());
     setChatInputText('');
   };
+
+  const displayFirstName =
+    (user.name || 'Creator')
+      .replace(/\s*\([^)]*\)\s*/g, '')
+      .trim()
+      .split(/\s+/)
+      .slice(-1)[0] || 'Creator';
+  const postHasBlockedLink = containsExternalLink(newContent);
+  const chatHasBlockedLink = containsExternalLink(chatInputText);
 
   const friendHandles = new Set(friends.filter((f) => f.status === 'friends').map((f) => f.handle));
 
@@ -629,9 +665,19 @@ export const CommunityScreen: React.FC<{ darkMode: boolean }> = () => {
                   rows={newContent || uploadedImage ? 3 : 2}
                   value={newContent}
                   onChange={(e) => setNewContent(e.target.value)}
-                  placeholder={`Bạn đang nghĩ gì thế, ${user.name.split(' ').slice(-1)[0]}? Chia sẻ bí quyết lên xu hướng, ảnh chụp kênh hoặc tìm đội tương tác chéo ngay...`}
-                  className="w-full px-4 py-3 rounded-2xl bg-[#1C2233] hover:bg-[#21283C] focus:bg-[#191F30] border border-white/10 focus:border-[#2E89FF] text-white placeholder-slate-400 focus:outline-none text-xs sm:text-sm leading-relaxed resize-none transition-colors"
+                  placeholder={`Bạn đang nghĩ gì thế, ${displayFirstName}? Chia sẻ kinh nghiệm xây kênh, ảnh thành tích hoặc trò chuyện cùng cộng đồng (chỉ chữ & ảnh, không dán link ngoài)...`}
+                  className={`w-full px-4 py-3 rounded-2xl bg-[#1C2233] hover:bg-[#21283C] focus:bg-[#191F30] border text-white placeholder-slate-400 focus:outline-none text-xs sm:text-sm leading-relaxed resize-none transition-colors ${
+                    postHasBlockedLink ? 'border-rose-500 focus:border-rose-400' : 'border-white/10 focus:border-[#2E89FF]'
+                  }`}
                 />
+                {postHasBlockedLink && (
+                  <div className="px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 text-[11px] font-medium flex items-start gap-2 animate-in fade-in">
+                    <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                    <span>
+                      Hệ thống đã phát hiện <strong>đường link ngoài</strong> (TikTok / Facebook / YouTube / Website). Cộng đồng chỉ cho phép đăng <strong>chữ &amp; ảnh</strong> — vui lòng xóa đường link trước khi đăng bài!
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -766,7 +812,7 @@ export const CommunityScreen: React.FC<{ darkMode: boolean }> = () => {
                 <button
                   type="button"
                   onClick={handleCreatePost}
-                  disabled={!newContent.trim() && !uploadedImage}
+                  disabled={(!newContent.trim() && !uploadedImage) || postHasBlockedLink}
                   className="px-5 py-2 rounded-xl bg-gradient-to-r from-[#1877F2] to-[#2E89FF] hover:brightness-110 disabled:opacity-40 text-white font-black text-xs flex items-center gap-1.5 shadow-lg shadow-blue-600/30 transition-all cursor-pointer active:scale-95"
                 >
                   <Send className="w-3.5 h-3.5" />
@@ -1091,33 +1137,47 @@ export const CommunityScreen: React.FC<{ darkMode: boolean }> = () => {
                           </div>
                         )}
 
-                        <div className="flex items-center gap-2">
-                          <img
-                            src={user.avatar}
-                            alt=""
-                            className="w-8 h-8 rounded-full object-cover shrink-0"
-                          />
-                          <div className="flex-1 flex items-center gap-1.5 bg-[#1C2233] border border-white/10 focus-within:border-[#2E89FF] rounded-full px-3.5 py-1.5">
-                            <input
-                              type="text"
-                              value={commentInputs[post.id] || ''}
-                              onChange={(e) =>
-                                setCommentInputs({ ...commentInputs, [post.id]: e.target.value })
-                              }
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') handleAddComment(post.id);
-                              }}
-                              placeholder="Viết bình luận công khai..."
-                              className="flex-1 bg-transparent text-white placeholder-slate-400 text-xs focus:outline-none"
+                        <div className="space-y-1.5">
+                          <div className="flex items-center gap-2">
+                            <img
+                              src={user.avatar}
+                              alt=""
+                              className="w-8 h-8 rounded-full object-cover shrink-0"
                             />
-                            <button
-                              type="button"
-                              onClick={() => handleAddComment(post.id)}
-                              className="p-1.5 rounded-full text-[#2E89FF] hover:bg-[#1877F2]/20 transition-colors cursor-pointer"
+                            <div
+                              className={`flex-1 flex items-center gap-1.5 bg-[#1C2233] border rounded-full px-3.5 py-1.5 ${
+                                containsExternalLink(commentInputs[post.id] || '')
+                                  ? 'border-rose-500'
+                                  : 'border-white/10 focus-within:border-[#2E89FF]'
+                              }`}
                             >
-                              <Send className="w-3.5 h-3.5" />
-                            </button>
+                              <input
+                                type="text"
+                                value={commentInputs[post.id] || ''}
+                                onChange={(e) =>
+                                  setCommentInputs({ ...commentInputs, [post.id]: e.target.value })
+                                }
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') handleAddComment(post.id);
+                                }}
+                                placeholder="Viết bình luận công khai (chỉ chữ, không dán link ngoài)..."
+                                className="flex-1 bg-transparent text-white placeholder-slate-400 text-xs focus:outline-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleAddComment(post.id)}
+                                disabled={containsExternalLink(commentInputs[post.id] || '')}
+                                className="p-1.5 rounded-full text-[#2E89FF] hover:bg-[#1877F2]/20 disabled:opacity-40 transition-colors cursor-pointer"
+                              >
+                                <Send className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </div>
+                          {containsExternalLink(commentInputs[post.id] || '') && (
+                            <p className="pl-10 text-[10px] text-rose-400 font-medium">
+                              🚫 Bình luận không được chứa đường link TikTok, Facebook, YouTube hoặc website ngoài.
+                            </p>
+                          )}
                         </div>
                       </div>
                     )}
@@ -1241,21 +1301,21 @@ export const CommunityScreen: React.FC<{ darkMode: boolean }> = () => {
             </h4>
             <ul className="text-xs text-slate-300 space-y-2 leading-relaxed">
               <li className="flex items-start gap-2">
-                <Award className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                <ShieldAlert className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
                 <span>
-                  Chỉ hỗ trợ <strong className="text-white">tải ảnh sắc nét</strong> (ảnh tăng trưởng kênh, thành tích nhận Xu thưởng), tự động hiển thị chuẩn khung không cắt xén.
+                  <strong className="text-rose-300">Chỉ trao đổi chữ &amp; tải ảnh:</strong> Nghiêm cấm dán đường link TikTok, Facebook, YouTube hay link ngoài trong bài viết, bình luận và tin nhắn.
                 </span>
               </li>
               <li className="flex items-start gap-2">
-                <Radio className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
+                <Award className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
                 <span>
-                  Kết bạn lập nhóm xem Livestream giữ mắt thật 3–10 phút, kích nổ đề xuất thuật toán tự nhiên.
+                  Chia sẻ kinh nghiệm xây kênh, ảnh thành tích tăng trưởng &amp; bí quyết lên xu hướng FYP cùng cộng đồng.
                 </span>
               </li>
               <li className="flex items-start gap-2">
                 <Heart className="w-3.5 h-3.5 text-pink-400 shrink-0 mt-0.5" />
                 <span>
-                  Nhắn tin Messenger trực tiếp trao đổi Follow chéo, Thả tim chéo 100% người thật bền vững.
+                  Muốn chạy Follow chéo, Thả tim chéo hay Xem Live chéo? Hãy tạo chiến dịch minh bạch tại mục <strong className="text-white">Tạo Chiến Dịch</strong> để cả hai bên đều được hệ thống đối soát &amp; cộng Xu chuẩn!
                 </span>
               </li>
             </ul>
@@ -1398,23 +1458,32 @@ export const CommunityScreen: React.FC<{ darkMode: boolean }> = () => {
           </div>
 
           {/* Messenger Input Form */}
-          <form onSubmit={handleSendChat} className="p-2.5 bg-[#131826] border-t border-white/10 flex items-center gap-2">
-            <input
-              type="text"
-              value={chatInputText}
-              onChange={(e) => setChatInputText(e.target.value)}
-              placeholder={`Nhắn tin cho ${activeChatUser.name}...`}
-              className="flex-1 px-3.5 py-2 rounded-full bg-[#1C2233] border border-white/10 text-white placeholder-slate-400 text-xs focus:outline-none focus:border-[#2E89FF]"
-              autoFocus
-            />
-            <button
-              type="submit"
-              disabled={!chatInputText.trim()}
-              className="w-8 h-8 rounded-full bg-[#1877F2] hover:bg-[#166FE5] disabled:opacity-40 text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
-            >
-              <Send className="w-3.5 h-3.5" />
-            </button>
-          </form>
+          <div className="bg-[#131826] border-t border-white/10">
+            {chatHasBlockedLink && (
+              <div className="px-3 pt-2 text-[10px] text-rose-400 font-medium">
+                🚫 Không được gửi đường link TikTok, Facebook, YouTube hoặc website ngoài trong tin nhắn.
+              </div>
+            )}
+            <form onSubmit={handleSendChat} className="p-2.5 flex items-center gap-2">
+              <input
+                type="text"
+                value={chatInputText}
+                onChange={(e) => setChatInputText(e.target.value)}
+                placeholder={`Nhắn tin cho ${activeChatUser.name} (không dán link)...`}
+                className={`flex-1 px-3.5 py-2 rounded-full bg-[#1C2233] border text-white placeholder-slate-400 text-xs focus:outline-none ${
+                  chatHasBlockedLink ? 'border-rose-500' : 'border-white/10 focus:border-[#2E89FF]'
+                }`}
+                autoFocus
+              />
+              <button
+                type="submit"
+                disabled={!chatInputText.trim() || chatHasBlockedLink}
+                className="w-8 h-8 rounded-full bg-[#1877F2] hover:bg-[#166FE5] disabled:opacity-40 text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              >
+                <Send className="w-3.5 h-3.5" />
+              </button>
+            </form>
+          </div>
         </div>
       )}
     </div>

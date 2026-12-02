@@ -100,7 +100,7 @@ export const MarqueeBoostModal: React.FC = () => {
             </div>
           </div>
           <p className="text-xs text-slate-300 leading-relaxed font-sans">
-            Đưa phiên Livestream hoặc Video của bạn lên <strong className="text-amber-300">dải bảng điện LED chạy chữ từ phải qua trái liên tục 24/7</strong> đầu trang, tiếp cận tức thì 128.000+ thành viên đang online!
+            Đưa phiên Livestream hoặc Video của bạn lên <strong className="text-amber-300">dải bảng điện LED chạy chữ từ phải qua trái liên tục 24/7</strong> đầu trang, tiếp cận tức thì toàn bộ thành viên đang online!
           </p>
         </div>
 

@@ -205,7 +205,7 @@ export const PolicyGuideModal: React.FC = () => {
                   <div className="p-3.5 rounded-xl bg-black/40 border border-white/10 space-y-1">
                     <div className="font-bold text-white text-xs text-rose-400">Bắn Thông Báo Khẩn (Live Push)</div>
                     <p className="text-slate-400 text-xs">
-                      Khi bắt đầu live, hệ thống gửi thông báo cho hơn 154,200+ tài khoản. Mắt xem tăng vọt trong 2-3 phút đầu tiên để bắt nhịp thuật toán TikTok.
+                      Khi bắt đầu live, hệ thống gửi thông báo đẩy trực tiếp tới toàn bộ cộng đồng đang online. Mắt xem tăng tự nhiên ngay từ những phút đầu tiên để bắt nhịp thuật toán TikTok.
                     </p>
                   </div>
                   <div className="p-3.5 rounded-xl bg-black/40 border border-white/10 space-y-1">

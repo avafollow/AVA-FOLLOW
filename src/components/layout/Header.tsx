@@ -125,7 +125,7 @@ export const Header: React.FC<HeaderProps> = ({
           channelHandle: item.channelHandle || '@creator_live',
           channelAvatar: getTikTokAvatar(item.channelHandle),
           roomTitle: item.title,
-          currentViewers: 1850,
+          currentViewers: 0,
           targetMinutes: 3,
           buyerPricePerEye: 1000,
           rewardPerMinute: calculateLivestreamPayoutBreakdown(1000, 3).rewardPerMinute,
@@ -134,7 +134,7 @@ export const Header: React.FC<HeaderProps> = ({
           targetUrl: item.targetUrl || 'https://www.tiktok.com/@creator/live',
           status: 'live',
           category: 'TikTok Live Stream',
-          hostFollowers: '100K+ Followers',
+          hostFollowers: 'Kênh Đối Tác Thật',
           requiredRank: 'Đồng',
           isLocked: false,
           dailyTierLevel: 1,
@@ -228,85 +228,113 @@ export const Header: React.FC<HeaderProps> = ({
           </span>
         </div>
 
-        {/* Center: Live Token Ticker & Quick Actions */}
-        <div className="hidden md:flex items-center gap-2 lg:gap-3">
+        {/* Center: Live Token Ticker & Quick Actions (Chỉ hiển thị ở giữa khi có từ 2 cụm nút trở lên; khi ẩn gói tăng trưởng thì nút Tạo Chiến Dịch chuyển gọn vào thanh công cụ bên phải cho cân đối đẹp mắt) */}
+        {(isDailyChainCompleted || !isGrowthPackagesHidden) && (
+          <div className="hidden md:flex items-center gap-2 lg:gap-3">
 
-          {/* Lucky Wheel Quick Button (Chỉ hiển thị khi hoàn thành 100% chuỗi nhiệm vụ ngày) */}
-          {isDailyChainCompleted && (
+            {/* Lucky Wheel Quick Button (Chỉ hiển thị khi hoàn thành 100% chuỗi nhiệm vụ ngày) */}
+            {isDailyChainCompleted && (
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={openLuckyWheel}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500/20 to-orange-500/20 border border-amber-500/40 text-amber-300 text-xs font-bold hover:scale-105 transition-transform font-display cursor-pointer"
+                >
+                  <Gift className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Vòng Quay May Mắn</span>
+                </button>
+                <FeatureGuideTooltip 
+                  title="Vòng Quay May Mắn Tri Ân Thành Viên"
+                  description="Mở khóa sau khi hoàn thành 100% chuỗi nhiệm vụ của ngày hôm nay. Cơ hội trúng thưởng lớn +5.000 Xu (15%) và Gói 50 Follow!"
+                  steps={[
+                    'Hoàn thành 100% chuỗi nhiệm vụ trong ngày để mở khóa.',
+                    'Nhấn QUAY NGAY để nhận phần thưởng ngẫu nhiên.',
+                    'Phần thưởng Xu được cộng thẳng vào Ví Nhiệm Vụ lập tức.'
+                  ]}
+                  size="xs"
+                />
+              </div>
+            )}
+
+            {/* Quick Create Campaign Button */}
             <div className="flex items-center gap-1">
               <button
-                onClick={openLuckyWheel}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500/20 to-orange-500/20 border border-amber-500/40 text-amber-300 text-xs font-bold hover:scale-105 transition-transform font-display cursor-pointer"
+                onClick={onOpenCreateCampaign}
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-rose-600 to-purple-600 hover:from-rose-500 hover:to-purple-500 text-white text-xs font-bold shadow-md shadow-rose-900/30 transition-all font-display cursor-pointer"
               >
-                <Gift className="w-3.5 h-3.5 text-amber-400" />
-                <span>Vòng Quay May Mắn</span>
+                <PlusCircle className="w-3.5 h-3.5" />
+                <span>Tạo Chiến Dịch Follow</span>
               </button>
               <FeatureGuideTooltip 
-                title="Vòng Quay May Mắn Tri Ân Thành Viên"
-                description="Mở khóa sau khi hoàn thành 100% chuỗi nhiệm vụ của ngày hôm nay. Cơ hội trúng thưởng lớn +5.000 Xu (15%) và Gói 50 Follow!"
+                title="Tạo Chiến Dịch Tăng Follow / Xây Kênh"
+                description="Khởi tạo chiến dịch tùy biến số lượng follow, tim, comment hoặc share cho kênh TikTok, YouTube, Facebook của bạn. Hệ thống tự động phân bổ đến cộng đồng người dùng thật."
                 steps={[
-                  'Hoàn thành 100% chuỗi nhiệm vụ trong ngày để mở khóa.',
-                  'Nhấn QUAY NGAY để nhận phần thưởng ngẫu nhiên.',
-                  'Phần thưởng Xu được cộng thẳng vào Ví Nhiệm Vụ lập tức.'
+                  'Nhập link kênh hoặc link video / Livestream.',
+                  'Chọn số lượng tương tác mong muốn và ngân sách Xu.',
+                  'Hệ thống xác thực và phân bổ nhiệm vụ ngay lập tức.'
                 ]}
                 size="xs"
               />
             </div>
-          )}
 
-          {/* Quick Create Campaign Button */}
-          <div className="flex items-center gap-1">
-            <button
-              onClick={onOpenCreateCampaign}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-rose-600 to-purple-600 hover:from-rose-500 hover:to-purple-500 text-white text-xs font-bold shadow-md shadow-rose-900/30 transition-all font-display"
-            >
-              <PlusCircle className="w-3.5 h-3.5" />
-              <span>Tạo Chiến Dịch Follow</span>
-            </button>
-            <FeatureGuideTooltip 
-              title="Tạo Chiến Dịch Tăng Follow / Xây Kênh"
-              description="Khởi tạo chiến dịch tùy biến số lượng follow, tim, comment hoặc share cho kênh TikTok của bạn. Hệ thống tự động phân bổ đến 154,200+ người dùng thật xem video."
-              steps={[
-                'Nhập link kênh TikTok hoặc link video.',
-                'Chọn số lượng tương tác mong muốn và ngân sách.',
-                'Sàn kiểm duyệt và phân bổ nhiệm vụ ngay lập tức.'
-              ]}
-              size="xs"
-            />
+            {/* Buyer Live Portal Trigger Button (Chỉ hiện khi Admin mở bán gói tăng trưởng) */}
+            {!isGrowthPackagesHidden && (
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={openBuyerPortal}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-rose-500/20 via-pink-500/20 to-purple-500/20 hover:from-rose-500/30 hover:to-pink-500/30 border border-rose-500/50 hover:border-rose-400 text-rose-300 text-xs font-bold transition-all shadow-sm group cursor-pointer"
+                  title="Dành cho chủ shop / idol TikTok đã mua gói mắt xem live"
+                >
+                  <div className="relative flex h-2.5 w-2.5 items-center justify-center">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-rose-500"></span>
+                  </div>
+                  <Radio className="w-3.5 h-3.5 text-rose-400 group-hover:scale-110 transition-transform" />
+                  <span className="font-display font-bold">Kích Hoạt Live (Chủ Shop)</span>
+                </button>
+                <FeatureGuideTooltip 
+                  title="Cổng Quản Trị & Kích Hoạt Live Dành Cho Chủ Shop"
+                  description="Dành riêng cho khách hàng đã mua gói mắt xem live. Khi bắt đầu phiên live thật trên TikTok, bạn dán link phòng live vào đây và bấm Bắt Đầu."
+                  steps={[
+                    'Dán link TikTok Live của bạn.',
+                    'Chọn gói mắt xem đã mua trong tài khoản.',
+                    'Bấm Kích Hoạt: Toàn bộ cộng đồng người dùng thật đang hoạt động sẽ nhận thông báo vào đẩy mắt xem, thả tim và comment.'
+                  ]}
+                  tips="Cam kết 100% người thật, bảo hành giữ mắt xem ổn định không lo tụt."
+                  size="xs"
+                />
+              </div>
+            )}
           </div>
+        )}
 
-          {/* Buyer Live Portal Trigger Button (Chỉ hiện khi Admin mở bán gói tăng trưởng) */}
-          {!isGrowthPackagesHidden && (
-            <div className="flex items-center gap-1">
-              <button
-                onClick={openBuyerPortal}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-rose-500/20 via-pink-500/20 to-purple-500/20 hover:from-rose-500/30 hover:to-pink-500/30 border border-rose-500/50 hover:border-rose-400 text-rose-300 text-xs font-bold transition-all shadow-sm group"
-                title="Dành cho chủ shop / idol TikTok đã mua gói mắt xem live"
-              >
-                <div className="relative flex h-2.5 w-2.5 items-center justify-center">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-rose-500"></span>
-                </div>
-                <Radio className="w-3.5 h-3.5 text-rose-400 group-hover:scale-110 transition-transform" />
-                <span className="font-display font-bold">Kích Hoạt Live (Chủ Shop)</span>
-              </button>
-              <FeatureGuideTooltip 
-                title="Cổng Quản Trị & Kích Hoạt Live Dành Cho Chủ Shop"
-                description="Dành riêng cho khách hàng đã mua gói mắt xem live. Khi bắt đầu phiên live thật trên TikTok, bạn dán link phòng live vào đây và bấm Bắt Đầu."
-                steps={[
-                  'Dán link TikTok Live của bạn.',
-                  'Chọn gói mắt xem đã mua trong tài khoản.',
-                  'Bấm Kích Hoạt: Toàn bộ 154,200+ người dùng sẽ nhận thông báo đỏ vào đẩy mắt xem, thả tim và comment.'
-                ]}
-                tips="Cam kết 100% người thật, bảo hành giữ mắt xem 60 ngày không lo tụt."
-                size="xs"
-              />
-            </div>
-          )}
-        </div>
-
-        {/* Right: Search, Balance, Connect, Notifications & User Avatar — Clean & Zero Overflow on Mobile */}
+        {/* Right: Create Campaign (when compact), Search, Balance, Connect, Notifications & User Avatar — Clean & Balanced */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+
+          {/* Compact Primary CTA aligned neatly in right toolbar when Growth Packages are hidden (restores to center automatically when reopened) */}
+          {!isDailyChainCompleted && isGrowthPackagesHidden && (
+            <>
+              <div className="hidden md:flex items-center gap-1.5">
+                <button
+                  onClick={onOpenCreateCampaign}
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#FF0050] via-rose-600 to-purple-600 hover:brightness-110 text-white text-xs font-black shadow-lg shadow-rose-600/25 border border-white/15 transition-all active:scale-95 font-display cursor-pointer"
+                >
+                  <PlusCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>Tạo Chiến Dịch</span>
+                </button>
+                <FeatureGuideTooltip 
+                  title="Tạo Chiến Dịch Tương Tác Chéo"
+                  description="Khởi tạo chiến dịch tùy biến số lượng Follow, Thả tim, Bình luận, Chia sẻ hoặc Xem Live cho kênh TikTok, YouTube, Facebook bằng Xu thưởng cộng đồng."
+                  steps={[
+                    'Dán link kênh, video hoặc phòng Livestream của bạn.',
+                    'Chọn loại tương tác và số lượng mong muốn.',
+                    'Hệ thống tự động phân bổ ngay đến cộng đồng người dùng thật.'
+                  ]}
+                  size="xs"
+                />
+              </div>
+              <div className="hidden md:block h-5 w-px bg-white/10" />
+            </>
+          )}
 
           {/* Global Search shortcut (Desktop/Tablet) */}
           <button
@@ -574,7 +602,7 @@ export const Header: React.FC<HeaderProps> = ({
                   >
                     <div className="flex items-center gap-2">
                       <Sparkles className="w-4 h-4 text-amber-300 group-hover:rotate-12 transition-transform" />
-                      <span className="font-display">Trang Chủ Bán Hàng (Landing)</span>
+                      <span className="font-display">Trang Chủ</span>
                     </div>
                     <span className="px-2 py-0.5 rounded-lg bg-white/20 text-[10px] font-mono font-bold">
                       XEM NGAY
@@ -640,7 +668,7 @@ export const Header: React.FC<HeaderProps> = ({
                     </span>
                   </button>
 
-                  {/* Tiếp thị liên kết */}
+                  {/* Giới thiệu bạn bè / Tiếp thị liên kết */}
                   <button
                     onClick={() => {
                       setIsProfileMenuOpen(false);
@@ -650,9 +678,17 @@ export const Header: React.FC<HeaderProps> = ({
                   >
                     <div className="flex items-center gap-2.5">
                       <Share2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                      <span>Tiếp Thị Liên Kết</span>
+                      <span>{isGrowthPackagesHidden ? 'Giới Thiệu Bạn Bè' : 'Tiếp Thị Liên Kết'}</span>
                     </div>
-                    <span className="px-1.5 py-0.5 text-[9px] font-bold bg-emerald-500/20 text-emerald-300 rounded font-mono">35%</span>
+                    <span
+                      className={`px-1.5 py-0.5 text-[9px] font-bold rounded font-mono ${
+                        isGrowthPackagesHidden
+                          ? 'bg-purple-500/20 text-purple-300'
+                          : 'bg-emerald-500/20 text-emerald-300'
+                      }`}
+                    >
+                      {isGrowthPackagesHidden ? '+20K XU' : '35%'}
+                    </span>
                   </button>
 
                   {/* Chính sách cấp bậc */}

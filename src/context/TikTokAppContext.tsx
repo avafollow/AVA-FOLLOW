@@ -9223,7 +9223,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     };
     setActiveBroadcastNotification(bcastNotice);
 
-    showToast('🔴 ĐÃ PHÁT ĐỘNG PHIÊN LIVE CHO TOÀN BỘ CỘNG ĐỒNG! Đã gửi thông báo cho hơn 154,200+ người dùng.');
+    showToast('🔴 ĐÃ PHÁT ĐỘNG PHIÊN LIVE CHO TOÀN BỘ CỘNG ĐỒNG! Đã gửi thông báo đẩy trực tiếp tới tất cả thành viên đang online.');
     return true;
   };
 
@@ -11549,7 +11549,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             targetUrl: campaignData.targetUrl,
             status: 'live',
             category: 'TikTok Shop Flash Sale',
-            hostFollowers: '100K+ Followers',
+            hostFollowers: 'Kênh Chính Chủ',
             requiredRank: 'Đồng',
             isLocked: false,
             dailyTierLevel: 1,
@@ -11709,7 +11709,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           targetUrl: campaignData.targetUrl,
           status: 'live',
           category: 'TikTok Shop Flash Sale',
-          hostFollowers: '100K+ Followers',
+          hostFollowers: 'Kênh Chính Chủ',
           requiredRank: 'Đồng',
           isLocked: false,
           dailyTierLevel: 1,

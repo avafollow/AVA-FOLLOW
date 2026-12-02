@@ -162,7 +162,7 @@ export const BuyerLiveManagerModal: React.FC = () => {
                 </span>
                 <FeatureGuideTooltip 
                   title="Trung Tâm Điều Phối Mắt Live"
-                  description="Dành cho các Shop và Creator phát sóng livestream. Bạn dán link live, hệ thống lập tức bắn thông báo cho 154,200+ người xem vào giữ mắt, tap tim và seeding giỏ hàng."
+                  description="Dành cho các Shop và Creator phát sóng livestream. Bạn dán link live, hệ thống lập tức bắn thông báo cho toàn bộ cộng đồng người xem thật vào giữ mắt, tap tim và tương tác."
                   steps={[
                     'Dán link live TikTok đang phát sóng và bấm Phát Động Phiên Live.',
                     'Cộng đồng người xem thật sẽ ùa vào trong 2-3 phút đầu để giữ mắt xem và tap tim liên tục.',
@@ -295,7 +295,7 @@ export const BuyerLiveManagerModal: React.FC = () => {
                     <span>Bước 2: Nhập Link Live TikTok & Tiêu Đề Phòng</span>
                   </div>
                   <span className="text-[10px] text-emerald-400 font-mono">
-                    Gửi thông báo khẩn tới 154,200+ tài khoản
+                    Gửi thông báo khẩn tới toàn bộ cộng đồng đang online
                   </span>
                 </div>
 
@@ -647,7 +647,7 @@ export const BuyerLiveManagerModal: React.FC = () => {
                   <span>Lên Lịch Phiên Live Sắp Tới & Thu Hút Người Xem Đăng Ký Trước (RSVP)</span>
                 </div>
                 <p className="text-[11px] text-slate-400">
-                  Lên lịch trước giúp hơn 154,200+ người làm nhiệm vụ bấm nhận thông báo nhắc nhở, đảm bảo khi bạn bật live là mắt xem ùa vào ngay lập tức!
+                  Lên lịch trước giúp toàn bộ cộng đồng làm nhiệm vụ bấm nhận thông báo nhắc nhở, đảm bảo khi bạn bật live là mắt xem thật vào ngay lập tức!
                 </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

@@ -52,6 +52,7 @@ import { KocRegistrationModal } from '../modals/KocRegistrationModal';
 import { BrandLogo } from '../common/BrandLogo';
 import { SmartMediaThumbnail } from '../common/SmartMediaThumbnail';
 import { DualWalletCards } from '../common/DualWalletCards';
+import { FeatureGuideTooltip } from '../common/FeatureGuideTooltip';
 import { getTikTokAvatar, getPlatformAvatar, detectPlatform } from '../../data/videoSources';
 import { Copy, Check } from 'lucide-react';
 
@@ -135,11 +136,21 @@ export const HomeScreen: React.FC<{
                 Tài Khoản Thực Hiện Nhiệm Vụ (TikTok • YouTube • Facebook)
               </span>
             </div>
-            <span className="text-[10px] text-amber-300 font-mono font-bold">
-              {isGrowthPackagesHidden
-                ? '🎁 Tặng +50.000 Xu vào Ví Tương Tác Chéo (tạo chiến dịch kéo Follow / Tim / Live, 1 lần duy nhất)'
-                : '🎁 Tặng +50.000 Xu (= 50.000đ) vào Ví Follow Chéo (mua gói kéo follow, 1 lần duy nhất)'}
-            </span>
+            <div className="flex items-center gap-1.5">
+              <span className="text-[10px] text-amber-300 font-mono font-bold">
+                🎁 Tặng +50.000 Xu khi kết nối lần đầu
+              </span>
+              <FeatureGuideTooltip
+                title="Quà Kết Nối Kênh Lần Đầu (+50.000 Xu)"
+                description={
+                  isGrowthPackagesHidden
+                    ? 'Tặng +50.000 Xu vào Ví Tương Tác Chéo (1 lần/thiết bị) để tạo chiến dịch kéo Follow, Thả tim, Xem video & Live thật.'
+                    : 'Tặng +50.000 Xu (= 50.000đ) vào Ví Follow Chéo (1 lần/thiết bị) để chạy chiến dịch xây kênh.'
+                }
+                size="xs"
+                placement="bottom"
+              />
+            </div>
           </div>
 
           {(() => {
@@ -327,36 +338,50 @@ export const HomeScreen: React.FC<{
         />
 
         {/* ========================================================================= */}
-        {/* KHỐI LINK GIỚI THIỆU (REF LINK) & KÊU GỌI CHIA SẺ CỘNG ĐỒNG NỔI BẬT NGAY TRANG CHỦ */}
+        {/* KHỐI LINK GIỚI THIỆU NGẮN GỌN, DỄ HIỂU (HƯỚNG DẪN CHI TIẾT TRONG DẤU ?)   */}
         {/* ========================================================================= */}
-        <div className="p-4 sm:p-6 rounded-3xl bg-gradient-to-br from-amber-950/50 via-[#151024] to-rose-950/40 border-2 border-amber-400/50 shadow-2xl shadow-amber-950/30 space-y-4">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="space-y-1.5 flex-1">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[11px] font-mono font-black uppercase">
-                <Share2 className="w-3.5 h-3.5 text-amber-300" />
-                <span>CHIA SẺ LINK GIỚI THIỆU • PHÁT TRIỂN CỘNG ĐỒNG &amp; TĂNG XU NHANH NHẤT</span>
+        <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-br from-amber-950/45 via-[#151024] to-rose-950/35 border border-amber-400/45 shadow-xl space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1 min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/35 text-amber-300 text-[10px] font-mono font-black uppercase">
+                  <Share2 className="w-3 h-3" />
+                  <span>MỜI BẠN BÈ • NHẬN +20.000 XU</span>
+                </span>
+                <FeatureGuideTooltip
+                  title="Hướng Dẫn Chia Sẻ Link Giới Thiệu"
+                  description="Mời càng nhiều bạn bè tham gia, cộng đồng tương tác thật càng lớn mạnh — kênh của bạn tăng Follow/Tim/Live càng nhanh!"
+                  steps={[
+                    'Bấm "Sao Chép Link" bên dưới và gửi cho bạn bè qua Zalo, Facebook, TikTok.',
+                    'Bạn mới đăng ký & kết nối MXH thật nhận ngay +50.000 Xu khởi đầu.',
+                    isGrowthPackagesHidden
+                      ? 'Khi bạn mới hoàn thành 1 nhiệm vụ đầu tiên, bạn nhận ngay +20.000 Xu vào Ví Tương Tác Chéo.'
+                      : 'Khi bạn mới hoàn thành 1 nhiệm vụ, bạn nhận +20.000 Xu + 20%–30% hoa hồng VNĐ khi bạn mới mua gói.'
+                  ]}
+                  size="xs"
+                  placement="bottom"
+                />
               </div>
-              <h2 className="text-base sm:text-xl font-black text-white font-display leading-snug">
-                {isGrowthPackagesHidden
-                  ? '🚀 Hãy Chia Sẻ Link Của Bạn Ngay — Mời Nhiều Người Tham Gia Để Cùng Mở Rộng Cộng Đồng & Tích Lũy Xu!'
-                  : '🚀 Hãy Chia Sẻ Link Của Bạn Ngay — Mời Nhiều Người Tham Gia Để Cùng Bùng Nổ Thu Nhập!'}
+              <h2 className="text-base sm:text-lg font-black text-white font-display leading-snug">
+                Mời Bạn Bè Cùng Xây Kênh — Nhận Ngay +20.000 Xu/Người
               </h2>
-              <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+              <p className="text-xs text-slate-300">
                 {isGrowthPackagesHidden ? (
                   <>
-                    Càng nhiều người tham gia qua link của bạn → cộng đồng càng lớn mạnh, càng nhiều người <strong>Làm Nhiệm Vụ mỗi ngày</strong> và <strong>Tương Tác Chéo</strong> (<em>Follow chéo, Thả tim chéo, Chia sẻ chéo, Bình luận chéo, Xem video &amp; Xem Live chéo</em>)!
-                    Bạn nhận ngay <strong className="text-amber-300">+20.000 Xu/người mới</strong> (Người mới nhận <strong className="text-cyan-300">+50.000 Xu</strong> vào Ví Tương Tác Chéo).
+                    Bạn nhận <strong className="text-amber-300">+20.000 Xu</strong> • Bạn mới nhận{' '}
+                    <strong className="text-cyan-300">+50.000 Xu</strong> vào Ví Tương Tác Chéo.
                   </>
                 ) : (
                   <>
-                    Càng nhiều người tham gia qua link của bạn → cộng đồng càng lớn mạnh, càng nhiều người <strong>Mua Gói Tăng Trưởng</strong>, <strong>Làm Nhiệm Vụ mỗi ngày</strong> và <strong>Tương Tác Chéo</strong> (<em>Follow chéo, Thả tim chéo, Chia sẻ chéo, Bình luận chéo, Xem video chéo</em>)!
-                    Bạn nhận ngay <strong className="text-amber-300">+20.000 Xu/người mới</strong> + <strong className="text-emerald-300">Hoa hồng 20%–30% VNĐ</strong> (Người mới nhận <strong className="text-cyan-300">+50.000 Xu</strong>).
+                    Bạn nhận <strong className="text-amber-300">+20.000 Xu</strong> +{' '}
+                    <strong className="text-emerald-300">20%–30% hoa hồng</strong> • Bạn mới nhận{' '}
+                    <strong className="text-cyan-300">+50.000 Xu</strong>.
                   </>
                 )}
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() =>
@@ -367,42 +392,42 @@ export const HomeScreen: React.FC<{
                       : 'Chia sẻ AVA FOLLOW — Nhận +50.000 Xu & Hoa hồng 20%–30% VNĐ!'
                   })
                 }
-                className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-pink-600 to-rose-600 hover:opacity-95 text-white font-black text-xs font-mono shadow-lg flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
+                className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-pink-600 to-rose-600 hover:brightness-110 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer"
               >
-                <Share2 className="w-4 h-4" />
-                <span>Chia Sẻ Lên MXH</span>
+                <Share2 className="w-3.5 h-3.5" />
+                <span>Chia Sẻ</span>
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('affiliate')}
-                className="px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-amber-200 border border-amber-400/40 font-bold text-xs font-mono flex items-center gap-1.5 cursor-pointer transition-all"
+                className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-amber-200 border border-amber-400/35 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
               >
-                <Users className="w-4 h-4 text-amber-300" />
-                <span>{isGrowthPackagesHidden ? 'Đổi Đuôi Link & Quản Lý Giới Thiệu' : 'Đổi Đuôi Link & Quản Lý Aff'}</span>
+                <Users className="w-3.5 h-3.5 text-amber-300" />
+                <span>Quản Lý Link</span>
               </button>
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 p-2.5 rounded-2xl bg-black/60 border border-amber-500/40">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-2 rounded-2xl bg-black/60 border border-amber-500/35">
             <input
               type="text"
               readOnly
               value={homeInviteLink}
               onClick={(e) => (e.currentTarget as HTMLInputElement).select()}
               aria-label="Link giới thiệu của bạn"
-              className="flex-1 bg-transparent px-3 py-2 text-xs sm:text-sm font-mono font-bold text-amber-300 outline-none truncate"
+              className="flex-1 bg-transparent px-3 py-1.5 text-xs sm:text-sm font-mono font-bold text-amber-300 outline-none truncate"
             />
             <button
               type="button"
               onClick={handleCopyHomeRef}
-              className={`px-5 py-2.5 rounded-xl font-black text-xs sm:text-sm font-mono flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer shrink-0 active:scale-95 ${
+              className={`px-4 py-2 rounded-xl font-black text-xs font-mono flex items-center justify-center gap-1.5 shadow-md transition-all cursor-pointer shrink-0 active:scale-95 ${
                 copiedHomeRef
                   ? 'bg-emerald-500 text-black'
-                  : 'bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-500 hover:opacity-95 text-black'
+                  : 'bg-gradient-to-r from-amber-400 to-orange-500 hover:brightness-105 text-black'
               }`}
             >
-              {copiedHomeRef ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-              <span>{copiedHomeRef ? 'ĐÃ SAO CHÉP LINK ✓' : 'SAO CHÉP LINK & CHIA SẺ NGAY'}</span>
+              {copiedHomeRef ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copiedHomeRef ? 'ĐÃ SAO CHÉP ✓' : 'SAO CHÉP LINK'}</span>
             </button>
           </div>
         </div>
@@ -433,10 +458,10 @@ export const HomeScreen: React.FC<{
                   NGƯỜI THẬT &amp; KOC HÀNG ĐẦU
                 </span>
               </h1>
-              <p className="text-xs sm:text-sm md:text-base text-slate-200 max-w-3xl leading-relaxed">
+              <p className="text-xs sm:text-sm text-slate-300 max-w-2xl">
                 {isGrowthPackagesHidden
-                  ? 'Kết nối kênh TikTok, YouTube & Facebook chính chủ, xem video FYP, tương tác chéo 100% người thật, chia sẻ lan tỏa và tích lũy Xu thưởng để phát triển kênh bền vững mỗi ngày!'
-                  : 'Kết nối kênh TikTok, xem video FYP, follow chéo người thật, chia sẻ lan tỏa và nhận Xu tích lũy rút tiền mặt về tài khoản ngân hàng uy tín, nhanh chóng và an toàn!'}
+                  ? 'Tương tác chéo 100% người thật trên TikTok, YouTube & Facebook — tích lũy Xu xây kênh bền vững.'
+                  : 'Tương tác chéo 100% người thật trên TikTok, YouTube & Facebook — nhận Xu thưởng minh bạch mỗi ngày.'}
               </p>
             </div>
 

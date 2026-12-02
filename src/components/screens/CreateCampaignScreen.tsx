@@ -46,6 +46,7 @@ import {
 } from '../../utils/livestreamPricing';
 import { useTikTokApp } from '../../context/TikTokAppContext';
 import { TikTokVideoPreviewPlayer } from '../common/TikTokVideoPreviewPlayer';
+import { FeatureGuideTooltip } from '../common/FeatureGuideTooltip';
 import {
   getTikTokAvatar,
   getPlatformAvatar,
@@ -256,13 +257,13 @@ export const CreateCampaignScreen: React.FC<{
   });
 
   const [title, setTitle] = useState('');
-  const userHandle = user.tiktokHandle || user.tiktokConnected || '@vtv24news';
-  const [channelHandle, setChannelHandle] = useState('@vtv24news');
-  const [channelDisplayName, setChannelDisplayName] = useState('VTV24 News');
+  const userHandle = user.tiktokHandle || user.tiktokConnected || '';
+  const [channelHandle, setChannelHandle] = useState(user.tiktokHandle || user.tiktokConnected || '');
+  const [channelDisplayName, setChannelDisplayName] = useState(user.tiktokNickname || '');
   const [channelAvatar, setChannelAvatar] = useState<string>('');
   const [isResolvingChannelMeta, setIsResolvingChannelMeta] = useState<boolean>(false);
   const resolveMetaReqIdRef = useRef<number>(0);
-  const [targetUrl, setTargetUrl] = useState('https://www.tiktok.com/@vtv24news/video/7178345719323135259');
+  const [targetUrl, setTargetUrl] = useState('');
   const [speed, setSpeed] = useState<'natural' | 'turbo'>('natural');
   const [instructions, setInstructions] = useState('Yêu cầu người dùng thật 100%, xem video 15s tự nhiên trước khi tương tác, bảo đảm không bị tụt.');
   
@@ -920,42 +921,39 @@ export const CreateCampaignScreen: React.FC<{
         </div>
       </div>
 
-      {/* AI Moderation & Compliance Sentinel Banner */}
-      <div className="p-3.5 rounded-2xl bg-gradient-to-r from-emerald-950/40 via-cyan-950/30 to-purple-950/40 border border-emerald-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs shadow-lg">
-        <div className="flex items-center gap-2.5">
-          <div className="p-2 rounded-xl bg-emerald-500/20 text-emerald-300 shrink-0">
-            <ShieldCheck className="w-4 h-4" />
-          </div>
-          <div>
-            <div className="font-bold text-white flex items-center gap-2">
-              <span>Hệ Thống AI Sentinel Tự Động Kiểm Duyệt Nội Dung</span>
-              <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono text-[9px] font-bold border border-emerald-500/30">
-                TỐI ĐA 5 PHÚT
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-300 mt-0.5">
-              Tất cả video, livestream và banner đều được AI quét liên tục chống cờ bạc, lừa đảo, 18+ và hành vi vi phạm pháp luật trước khi phân phối.
-            </p>
-          </div>
+      {/* Compact AI Moderation Strip */}
+      <div className="px-4 py-2.5 rounded-2xl bg-emerald-950/35 border border-emerald-500/30 flex items-center justify-between gap-2 text-xs">
+        <div className="flex items-center gap-2 min-w-0">
+          <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span className="font-bold text-white truncate">AI Kiểm Duyệt Tự Động (Tối đa 5 phút)</span>
+          <FeatureGuideTooltip
+            title="AI Sentinel Kiểm Duyệt Chiến Dịch"
+            description="Tất cả video, livestream và kênh đều được AI kiểm tra chống cờ bạc, lừa đảo, 18+ và nội dung vi phạm pháp luật trước khi phân phối."
+            size="xs"
+            placement="bottom"
+          />
         </div>
+        <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono text-[10px] font-bold shrink-0">
+          100% An Toàn
+        </span>
       </div>
 
       {/* Main Campaign Form */}
       {activeMainTab === 'standard' && (
-      <form onSubmit={handleSubmit} className="p-6 sm:p-8 rounded-3xl bg-[#0D111E] border border-white/10 space-y-6 text-xs shadow-2xl">
+      <form onSubmit={handleSubmit} className="p-5 sm:p-7 rounded-3xl bg-[#0D111E] border border-white/10 space-y-5 text-xs shadow-2xl">
         
         {/* 0. NỀN TẢNG CHIẾN DỊCH (TIKTOK / FACEBOOK / YOUTUBE) */}
         <div className="space-y-2.5">
           <label className="block text-zinc-300 font-mono font-black uppercase text-[11px]">
-            1. Chọn nền tảng muốn tăng trưởng:
+            1. Chọn nền tảng:
           </label>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <button
               type="button"
               onClick={() => {
                 setCampaignPlatform('tiktok');
-                setTargetUrl('https://www.tiktok.com/@vtv24news/video/7178345719323135259');
-                setChannelHandle('@vtv24news');
+                if (targetUrl && !targetUrl.toLowerCase().includes('tiktok')) setTargetUrl('');
+                if (!channelHandle && user.tiktokConnected) setChannelHandle(user.tiktokConnected);
               }}
               className={`p-3.5 rounded-2xl border flex items-center justify-center gap-2 font-bold text-xs transition-all cursor-pointer ${
                 campaignPlatform === 'tiktok'
@@ -963,14 +961,14 @@ export const CreateCampaignScreen: React.FC<{
                   : 'bg-white/5 hover:bg-white/10 text-slate-400 border-white/10'
               }`}
             >
-              <span>🎵 TikTok Channel &amp; Video</span>
+              <span>🎵 TikTok</span>
             </button>
             <button
               type="button"
               onClick={() => {
                 setCampaignPlatform('facebook');
-                setTargetUrl('https://www.facebook.com/watch/?v=10158739268396729');
-                setChannelHandle('Fanpage Doanh Nghiệp');
+                if (targetUrl && !targetUrl.toLowerCase().includes('facebook') && !targetUrl.toLowerCase().includes('fb.')) setTargetUrl('');
+                if (!channelHandle && user.facebookConnected) setChannelHandle(user.facebookConnected);
               }}
               className={`p-3.5 rounded-2xl border flex items-center justify-center gap-2 font-bold text-xs transition-all cursor-pointer ${
                 campaignPlatform === 'facebook'
@@ -978,14 +976,14 @@ export const CreateCampaignScreen: React.FC<{
                   : 'bg-white/5 hover:bg-white/10 text-slate-400 border-white/10'
               }`}
             >
-              <span>📘 Facebook Fanpage &amp; Reels</span>
+              <span>📘 Facebook</span>
             </button>
             <button
               type="button"
               onClick={() => {
                 setCampaignPlatform('youtube');
-                setTargetUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
-                setChannelHandle('@YouTubePartnerVN');
+                if (targetUrl && !targetUrl.toLowerCase().includes('youtube') && !targetUrl.toLowerCase().includes('youtu.be')) setTargetUrl('');
+                if (!channelHandle && user.youtubeConnected) setChannelHandle(user.youtubeConnected);
                 setSelectedTargets(prev => {
                   const next: Record<string, boolean> = { ...prev, share: false };
                   if (!Object.values(next).some(Boolean)) next.follow = true;
@@ -998,25 +996,26 @@ export const CreateCampaignScreen: React.FC<{
                   : 'bg-white/5 hover:bg-white/10 text-slate-400 border-white/10'
               }`}
             >
-              <span>🔴 YouTube Channel &amp; Video</span>
+              <span>🔴 YouTube</span>
             </button>
           </div>
         </div>
 
         {/* 1. Multi-Target Selector */}
         <div className="space-y-2.5">
-          <div className="flex items-center justify-between">
-            <label className="block text-zinc-300 font-mono font-black uppercase text-[11px]">
-              2. Chọn các mục tiêu chiến dịch (Hỗ trợ chọn nhiều mục cùng lúc):
-            </label>
-            <span className="text-[10px] text-emerald-400 font-bold">● 100% Người Thật • Chống Tụt 15-30 Ngày</span>
-          </div>
-
-          <div className="p-2.5 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-300 text-[11px] flex items-center gap-2 font-mono">
-            <Layers className="w-4 h-4 text-blue-400 shrink-0" />
-            <span>
-              💡 <strong>Linh hoạt kết hợp:</strong> Bạn có thể tick chọn 2, 3, 4 hoặc toàn bộ các mục tiêu. Hệ thống sẽ tự động cộng dồn số Xu và trừ 1 lần duy nhất từ ví.
-            </span>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5">
+              <label className="block text-zinc-300 font-mono font-black uppercase text-[11px]">
+                2. Chọn mục tiêu chiến dịch:
+              </label>
+              <FeatureGuideTooltip
+                title="Chọn Nhiều Mục Tiêu Cùng Lúc"
+                description="Bạn có thể tick chọn 1 hoặc nhiều mục tiêu (Follow, Thả tim, Xem video, Bình luận, Chia sẻ, Xem Live). Hệ thống tự động cộng dồn Xu và trừ 1 lần duy nhất."
+                size="xs"
+                placement="bottom"
+              />
+            </div>
+            <span className="text-[10px] text-emerald-400 font-bold">● 100% Người Thật</span>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
@@ -1208,112 +1207,87 @@ export const CreateCampaignScreen: React.FC<{
           </div>
         </div>
 
-        {/* 3. TikTok Channel Handle & URL - NỔI BẬT, TO RÕ, DỄ NHÌN THEO ẢNH SỐ 2 */}
-        <div className="p-5 sm:p-6 rounded-3xl bg-gradient-to-br from-[#0F172A]/90 via-[#0B0F1E] to-[#1E112A]/90 border-2 border-rose-500/60 shadow-[0_0_35px_rgba(244,63,94,0.25)] space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {/* CỘT 1: NHẬP LINK CHÍNH THỨC (NỔI BẬT NHẤT) */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="flex items-center gap-2 text-rose-400 font-mono font-black uppercase text-xs sm:text-sm tracking-wide">
-                  <span className="flex h-2.5 w-2.5 relative">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500"></span>
-                  </span>
-                  <span>2. ĐƯỜNG DẪN VIDEO / PHIÊN LIVE:</span>
-                </label>
-                <span className="px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[10px] font-mono font-black animate-pulse">
-                  🔥 DÁN LINK TẠI ĐÂY
+        {/* 3. Ô DÁN ĐƯỜNG DẪN VIDEO / PHIÊN LIVE TO RÕ FULL-WIDTH (100% BỀ NGANG, NHÌN RÕ TRỌN VẸN ĐƯỜNG LINK) */}
+        <div className="p-5 sm:p-6 rounded-3xl bg-gradient-to-br from-[#0F172A]/95 via-[#0B0F1E] to-[#1E112A]/95 border-2 border-rose-500/60 shadow-[0_0_40px_rgba(244,63,94,0.22)] space-y-5">
+          {/* HÀNG 1 (FULL-WIDTH 100%): Ô DÁN LINK TO RÕ RÀNG, KHÔNG CẮT CHỮ */}
+          <div className="space-y-2.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="flex h-2.5 w-2.5 relative shrink-0">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500"></span>
                 </span>
-              </div>
-              <div className="relative flex items-center">
-                <input
-                  type="text"
-                  value={targetUrl}
-                  onChange={(e) => handleTargetUrlChange(e.target.value)}
-                  placeholder="👉 Dán link video TikTok, YouTube, Facebook hoặc phiên Live chính thức..."
-                  className="w-full bg-black/80 border-2 border-rose-500/70 hover:border-rose-400 focus:border-rose-400 focus:ring-4 focus:ring-rose-500/20 rounded-2xl px-4 py-3.5 sm:py-4 pr-24 text-white placeholder-slate-400 font-mono text-xs sm:text-sm font-bold transition-all shadow-inner"
-                  required
+                <label className="text-rose-400 font-mono font-black uppercase text-xs sm:text-sm tracking-wide">
+                  3. ĐƯỜNG DẪN VIDEO / KÊNH / PHIÊN LIVE:
+                </label>
+                <FeatureGuideTooltip
+                  title="Hướng Dẫn Dán Đường Link Chiến Dịch"
+                  description="Dán trực tiếp link chia sẻ từ ứng dụng TikTok, YouTube hoặc Facebook. Hệ thống tự động nhận diện đúng kênh, ảnh đại diện và tiêu đề thật."
+                  steps={[
+                    'TikTok: Link kênh (@tenkenh), link video hoặc link phòng Live (vt.tiktok.com / www.tiktok.com).',
+                    'YouTube: Link kênh, Video dài, Shorts hoặc Livestream (youtube.com / youtu.be).',
+                    'Facebook: Link trang cá nhân, Fanpage, Reels hoặc Livestream (facebook.com / fb.watch).'
+                  ]}
+                  size="xs"
+                  placement="bottom"
                 />
-                <div className="absolute right-2.5 flex items-center gap-1">
-                  {targetUrl && (
-                    <button
-                      type="button"
-                      onClick={() => handleTargetUrlChange('')}
-                      className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-white text-xs font-bold transition-all cursor-pointer"
-                      title="Xóa link"
-                    >
-                      ✕
-                    </button>
-                  )}
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                {targetUrl && (
                   <button
                     type="button"
-                    onClick={handlePasteFromClipboard}
-                    className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 text-white text-[11px] font-mono font-bold shadow-md cursor-pointer transition-all active:scale-95 flex items-center gap-1"
-                    title="Dán từ bộ nhớ tạm"
+                    onClick={() => handleTargetUrlChange('')}
+                    className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-mono font-bold transition-all cursor-pointer"
                   >
-                    <span>📋 Dán</span>
+                    ✕ Xóa Link
                   </button>
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                <span className="text-[10px] text-slate-400 font-mono font-bold">Dán mẫu:</span>
+                )}
                 <button
                   type="button"
-                  onClick={() => handleTargetUrlChange('https://www.tiktok.com/@vtv24news/video/7178345719323135259')}
-                  className="px-2.5 py-1 rounded-xl bg-rose-500/20 hover:bg-rose-500/40 text-rose-300 text-[10px] font-mono font-bold border border-rose-500/40 cursor-pointer transition-all active:scale-95"
+                  onClick={handlePasteFromClipboard}
+                  className="px-4 py-1.5 rounded-xl bg-gradient-to-r from-[#FF0050] via-rose-600 to-pink-600 hover:brightness-110 text-white text-xs font-mono font-black shadow-lg shadow-rose-600/30 cursor-pointer transition-all active:scale-95 flex items-center gap-1.5"
                 >
-                  🎬 Video TikTok
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleTargetUrlChange('https://www.tiktok.com/@vtv24news/live')}
-                  className="px-2.5 py-1 rounded-xl bg-purple-500/20 hover:bg-purple-500/40 text-purple-300 text-[10px] font-mono font-bold border border-purple-500/40 cursor-pointer transition-all active:scale-95"
-                >
-                  🔴 Live TikTok
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleTargetUrlChange('https://www.youtube.com/watch?v=dQw4w9WgXcQ')}
-                  className="px-2.5 py-1 rounded-xl bg-red-500/20 hover:bg-red-500/40 text-red-300 text-[10px] font-mono font-bold border border-red-500/40 cursor-pointer transition-all active:scale-95"
-                >
-                  ▶️ YouTube
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleTargetUrlChange('https://www.facebook.com/watch/?v=10153231379946729')}
-                  className="px-2.5 py-1 rounded-xl bg-blue-500/20 hover:bg-blue-500/40 text-blue-300 text-[10px] font-mono font-bold border border-blue-500/40 cursor-pointer transition-all active:scale-95"
-                >
-                  🌐 Facebook
+                  <span>📋 Dán Link Nhanh</span>
                 </button>
               </div>
             </div>
 
-            {/* CỘT 2: CHANNEL / FANPAGE HANDLE */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="block text-cyan-300 font-mono font-black uppercase text-xs sm:text-sm tracking-wide">
-                  3. {campaignPlatform === 'youtube' ? 'YOUTUBE CHANNEL HANDLE / ID (@):' : campaignPlatform === 'facebook' ? 'FACEBOOK FANPAGE / TÀI KHOẢN (@):' : 'TIKTOK CHANNEL HANDLE (@):'}
-                </label>
-                <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-mono font-bold">
-                  ✓ Tự động điền kênh
-                </span>
-              </div>
-              <input
-                type="text"
-                value={channelHandle}
-                onChange={(e) => handleChannelHandleChange(e.target.value)}
-                placeholder={campaignPlatform === 'youtube' ? '@YouTubeChannel' : campaignPlatform === 'facebook' ? '@FanpageName' : '@username_chinh_thuc'}
-                className="w-full bg-black/80 border-2 border-cyan-500/50 hover:border-cyan-400 focus:border-cyan-400 focus:ring-4 focus:ring-cyan-500/20 rounded-2xl px-4 py-3.5 sm:py-4 text-white placeholder-slate-400 font-mono text-xs sm:text-sm font-bold transition-all shadow-inner"
-                required
-              />
-              <p className="text-[10px] text-slate-400 font-mono">
-                {campaignPlatform === 'youtube' 
+            <textarea
+              rows={2}
+              value={targetUrl}
+              onChange={(e) => handleTargetUrlChange(e.target.value)}
+              placeholder="👉 Dán toàn bộ đường link Video, Kênh hoặc Phòng Live (TikTok / YouTube / Facebook) vào đây..."
+              className="w-full bg-black/85 border-2 border-rose-500/75 hover:border-rose-400 focus:border-rose-400 focus:ring-4 focus:ring-rose-500/20 rounded-2xl px-5 py-4 text-white placeholder-slate-400 font-mono text-sm sm:text-base font-bold leading-relaxed break-all resize-none transition-all shadow-inner outline-none"
+              required
+            />
+          </div>
+
+          {/* HÀNG 2: KÊNH NHẬN TƯƠNG TÁC (@) TỰ ĐỘNG ĐIỀN */}
+          <div className="space-y-2 pt-1 border-t border-white/10">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <label className="block text-cyan-300 font-mono font-black uppercase text-xs sm:text-sm tracking-wide">
+                4. {campaignPlatform === 'youtube' ? 'TÊN KÊNH YOUTUBE (@):' : campaignPlatform === 'facebook' ? 'TÊN FANPAGE / FACEBOOK:' : 'TÊN KÊNH TIKTOK (@):'}
+              </label>
+              <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-mono font-bold">
+                ✓ Tự động nhận diện từ link
+              </span>
+            </div>
+            <input
+              type="text"
+              value={channelHandle}
+              onChange={(e) => handleChannelHandleChange(e.target.value)}
+              placeholder={campaignPlatform === 'youtube' ? '@TenKenhYouTube' : campaignPlatform === 'facebook' ? 'Tên Fanpage hoặc ID Facebook' : '@ten_kenh_tiktok'}
+              className="w-full bg-black/80 border-2 border-cyan-500/50 hover:border-cyan-400 focus:border-cyan-400 focus:ring-4 focus:ring-cyan-500/20 rounded-2xl px-5 py-3.5 text-white placeholder-slate-400 font-mono text-sm font-bold transition-all shadow-inner outline-none"
+              required
+            />
+            <p className="text-[11px] text-slate-400 font-mono">
+              {campaignPlatform === 'youtube' 
                   ? 'Kênh YouTube sẽ nhận tương tác & hiển thị huy hiệu xác thực.' 
                   : campaignPlatform === 'facebook' 
                     ? 'Trang Facebook sẽ nhận tương tác & xác thực.' 
                     : 'Kênh TikTok sẽ nhận tương tác & hiển thị huy hiệu xác thực.'}
-              </p>
-            </div>
+            </p>
           </div>
         </div>
 

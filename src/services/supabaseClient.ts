@@ -1034,7 +1034,12 @@ export async function fetchAllProfilesFromSupabase(): Promise<{ success: boolean
         for (const u of dbUsers) {
           const email = (u.email || '').toLowerCase().trim();
           const name = (u.name || '').trim();
-          if (email && email.includes('@') && name && !seenEmails.has(email)) {
+          const isGhostTest =
+            email === 'tiktok_user@gmail.com' ||
+            email === 'tiktok_user@tiktok.avafollow.vn' ||
+            email === 'demo@avalive.vn' ||
+            name.toLowerCase() === 'tiktok_user';
+          if (email && email.includes('@') && name && !isGhostTest && !seenEmails.has(email)) {
             seenEmails.add(email);
             profiles.push(u);
           }
@@ -1263,6 +1268,8 @@ export type RealtimeEventType =
   | 'ADMIN_GRANT_PERMISSIONS'
   | 'ADMIN_GRANT_FOLLOWERS'
   | 'ADMIN_UPDATE_RANK'
+  | 'COMMUNITY_POSTS_SYNC'
+  | 'SYSTEM_TOGGLES_SYNC'
   | 'ADMIN_UPDATE_USER'
   | 'ADMIN_DELETE_USER'
   | 'COMMISSION_SETTINGS_UPDATED'
@@ -1386,6 +1393,107 @@ export function initSupabaseRealtimeListener(onEventReceived: (msg: RealtimeMess
   } catch (err) {
     console.warn('[RealtimeSyncBus] Supabase Realtime subscription error:', err);
     return () => {};
+  }
+}
+
+// ==============================================================================
+// 11. XÓA TÀI KHOẢN THEO LỆNH ADMIN + LƯU TRỮ BÀI ĐĂNG CỘNG ĐỒNG & CẤU HÌNH TRÊN SUPABASE
+// ==============================================================================
+
+/**
+ * Xóa vĩnh viễn 1 tài khoản khỏi Supabase Postgres & Storage (CHỈ chạy khi Admin bấm Xóa)
+ */
+export async function deleteProfileFromSupabase(email: string): Promise<{ success: boolean }> {
+  try {
+    const cleanEmail = (email || '').toLowerCase().trim();
+    if (!cleanEmail) return { success: false };
+
+    try {
+      await supabaseAdmin.from('user_profiles').delete().eq('email', cleanEmail);
+    } catch {}
+
+    try {
+      const storageKey = `profiles/${cleanEmail.replace(/[^a-z0-9._-]/g, '_')}.json`;
+      await supabaseAdmin.storage.from('ava_data_sync').remove([storageKey]);
+    } catch {}
+
+    return { success: true };
+  } catch (err: any) {
+    console.warn('Xóa hồ sơ trên Supabase:', err?.message);
+    return { success: false };
+  }
+}
+
+const COMMUNITY_POSTS_SYNC_PATH = 'community/posts.json';
+const SYSTEM_TOGGLES_SYNC_PATH = 'settings/system_toggles.json';
+
+/**
+ * Lưu toàn bộ bài đăng Cộng Đồng & trạng thái Kiểm Duyệt lên Supabase (không mất khi deploy/reload)
+ */
+export async function syncCommunityPostsToSupabase(posts: any[]): Promise<{ success: boolean }> {
+  try {
+    await supabaseAdmin.storage
+      .from('ava_data_sync')
+      .upload(COMMUNITY_POSTS_SYNC_PATH, JSON.stringify({ posts, updatedAt: new Date().toISOString() }), {
+        contentType: 'application/json',
+        upsert: true
+      });
+    return { success: true };
+  } catch (err: any) {
+    console.warn('Lưu bài đăng cộng đồng lên Supabase:', err?.message);
+    return { success: false };
+  }
+}
+
+export async function fetchCommunityPostsFromSupabase(): Promise<{ success: boolean; data: any[] }> {
+  try {
+    const parsed = await downloadJsonFromSyncBucket<{ posts?: any[] }>(COMMUNITY_POSTS_SYNC_PATH);
+    if (parsed && Array.isArray(parsed.posts)) {
+      return { success: true, data: parsed.posts };
+    }
+    return { success: false, data: [] };
+  } catch {
+    return { success: false, data: [] };
+  }
+}
+
+/**
+ * Lưu trạng thái công tắc Admin (Ẩn Gói Tăng Trưởng, Ẩn KOC/KYC) lên Supabase để đồng bộ toàn sàn
+ */
+export async function syncSystemTogglesToSupabase(toggles: {
+  isGrowthPackagesHidden: boolean;
+  isKocEscrowKycHidden: boolean;
+}): Promise<{ success: boolean }> {
+  try {
+    await supabaseAdmin.storage
+      .from('ava_data_sync')
+      .upload(
+        SYSTEM_TOGGLES_SYNC_PATH,
+        JSON.stringify({ ...toggles, updatedAt: new Date().toISOString() }),
+        { contentType: 'application/json', upsert: true }
+      );
+    return { success: true };
+  } catch (err: any) {
+    console.warn('Lưu cấu hình hệ thống lên Supabase:', err?.message);
+    return { success: false };
+  }
+}
+
+export async function fetchSystemTogglesFromSupabase(): Promise<{
+  success: boolean;
+  data?: { isGrowthPackagesHidden?: boolean; isKocEscrowKycHidden?: boolean };
+}> {
+  try {
+    const parsed = await downloadJsonFromSyncBucket<{
+      isGrowthPackagesHidden?: boolean;
+      isKocEscrowKycHidden?: boolean;
+    }>(SYSTEM_TOGGLES_SYNC_PATH);
+    if (parsed) {
+      return { success: true, data: parsed };
+    }
+    return { success: false };
+  } catch {
+    return { success: false };
   }
 }
 

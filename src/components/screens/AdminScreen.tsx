@@ -178,10 +178,16 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
     isGrowthPackagesHidden,
     toggleGrowthPackagesHidden,
     isKocEscrowKycHidden,
-    toggleKocEscrowKycHidden
+    toggleKocEscrowKycHidden,
+    communityPosts,
+    approveCommunityPost,
+    rejectCommunityPost,
+    deleteCommunityPost,
+    adminVerifyUserAccount
   } = useTikTokApp();
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'grant_permissions' | 'software_apps' | 'users' | 'locked_users' | 'referrals' | 'kyc' | 'token_ledger' | 'settings' | 'escrow' | 'campaigns' | 'missions' | 'staff_roles' | 'security_7layers' | 'appeals_audit'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'grant_permissions' | 'software_apps' | 'users' | 'locked_users' | 'referrals' | 'kyc' | 'community_moderation' | 'token_ledger' | 'settings' | 'escrow' | 'campaigns' | 'missions' | 'staff_roles' | 'security_7layers' | 'appeals_audit'>('overview');
+  const [communityModFilter, setCommunityModFilter] = useState<'pending_approval' | 'all' | 'published' | 'rejected'>('pending_approval');
   const [appealsSubTab, setAppealsSubTab] = useState<'pending' | 'all' | 'audit_trail'>('pending');
   const [reviewNoteInput, setReviewNoteInput] = useState<string>('');
   const [selectedAppealForReview, setSelectedAppealForReview] = useState<string | null>(null);
@@ -893,6 +899,21 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                 title: 'Xác Minh Danh Tính KYC',
                 description: 'Duyệt ảnh CCCD 2 mặt và ảnh chân dung selfie của người dùng để cấp huy hiệu Tích Xanh uy tín và mở khóa hạn mức rút tiền lớn.',
                 steps: ['Kiểm tra ảnh mặt trước / sau CCCD', 'Đối chiếu thông tin họ tên & ngày sinh', 'Bấm Duyệt KYC hoặc Từ chối có lý do']
+              }
+            },
+            {
+              id: 'community_moderation',
+              label: 'Duyệt Bài Cộng Đồng',
+              subLabel: 'Kiểm Duyệt & Xác Minh TK',
+              icon: MessageSquare,
+              badge: `${(communityPosts || []).filter(p => p.status === 'pending_approval').length} Chờ Duyệt`,
+              border: 'border-blue-500/40',
+              activeBg: 'bg-gradient-to-r from-[#1877F2] to-indigo-600 text-white shadow-lg shadow-blue-900/40 ring-2 ring-blue-400',
+              iconColor: 'text-blue-400',
+              guide: {
+                title: 'Kiểm Duyệt Bài Đăng Cộng Đồng',
+                description: 'Bài viết từ tài khoản chưa xác minh sẽ vào đây chờ Admin duyệt. Bấm Xác Minh TK để thành viên được đăng tự do.',
+                steps: ['Xem nội dung ảnh/video/chữ của bài chờ duyệt', 'Bấm Duyệt, Từ chối hoặc Xóa vĩnh viễn', 'Bấm Xác Minh TK để cấp quyền đăng công khai ngay']
               }
             },
             {
@@ -3199,7 +3220,7 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                               title="Bấm để nâng cấp bậc tiếp theo"
                               className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 hover:bg-amber-500/30 transition-colors whitespace-nowrap cursor-pointer"
                             >
-                              {rankCfg.badge} Cấp {rankCfg.tierNumber} • {rankCfg.name.split(' - ')[1] || u.rankLevel} ✎
+                              {rankCfg.badge} • {rankCfg.name.split(' - ')[1] || u.rankLevel} ✎
                             </button>
 
                             {u.registrationSource === 'link' || u.referredBy ? (
@@ -3346,12 +3367,25 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                         </button>
 
                         <button
+                          onClick={() => adminVerifyUserAccount(u.email || u.id, u.kycStatus !== 'verified')}
+                          title={u.kycStatus === 'verified' ? 'Đã xác minh tài khoản (bấm để hủy)' : 'Xác minh tài khoản để đăng bài tự do'}
+                          className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all flex items-center gap-1 whitespace-nowrap cursor-pointer ${
+                            u.kycStatus === 'verified'
+                              ? 'bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-300 border-emerald-500/40'
+                              : 'bg-cyan-500/15 hover:bg-cyan-500/30 text-cyan-200 border-cyan-500/35'
+                          }`}
+                        >
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                          <span>{u.kycStatus === 'verified' ? 'Đã Xác Minh' : 'Xác Minh'}</span>
+                        </button>
+
+                        <button
                           onClick={() => {
-                            if (window.confirm(`Bạn có chắc chắn muốn xóa tài khoản ${u.name} (${u.email}) khỏi hệ thống?`)) {
-                              adminDeleteUser(u.id);
+                            if (window.confirm(`Bạn có chắc chắn muốn xóa vĩnh viễn tài khoản ${u.name} (${u.email}) khỏi hệ thống & Supabase?`)) {
+                              adminDeleteUser(u.email || u.id);
                             }
                           }}
-                          title="Xóa tài khoản khỏi hệ thống"
+                          title="Xóa vĩnh viễn tài khoản khỏi hệ thống & Supabase"
                           className="p-2 rounded-xl bg-red-500/20 hover:bg-red-500/35 text-red-400 border border-red-500/30 transition-all cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -7092,6 +7126,195 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
           </div>
         </div>
       )}
+
+      {/* ========================================================================= */}
+      {/* TAB: KIỂM DUYỆT BÀI ĐĂNG CỘNG ĐỒNG & XÁC MINH TÀI KHOẢN (SUPABASE SYNC)   */}
+      {/* ========================================================================= */}
+      {activeTab === 'community_moderation' && (() => {
+        const allPosts = communityPosts || [];
+        const pendingPosts = allPosts.filter(p => p.status === 'pending_approval');
+        const publishedPosts = allPosts.filter(p => p.status === 'published');
+        const rejectedPosts = allPosts.filter(p => p.status === 'rejected');
+        const displayedPosts =
+          communityModFilter === 'all'
+            ? allPosts
+            : allPosts.filter(p => p.status === communityModFilter);
+
+        return (
+          <div className="space-y-5 animate-in fade-in duration-200">
+            <div className="p-5 rounded-3xl bg-gradient-to-r from-[#1877F2]/20 via-indigo-950/40 to-slate-900 border border-blue-500/35 shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <div className="p-2 rounded-xl bg-[#1877F2]/25 text-blue-300 border border-blue-400/35">
+                    <MessageSquare className="w-5 h-5" />
+                  </div>
+                  <h3 className="text-base font-black text-white font-display">
+                    Trung Tâm Kiểm Duyệt Bài Đăng Cộng Đồng
+                  </h3>
+                </div>
+                <p className="text-xs text-slate-300">
+                  Tài khoản đã xác minh đăng tự do • Tài khoản chưa xác minh chờ Admin duyệt • Mọi dữ liệu lưu vĩnh viễn trên Supabase.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 shrink-0 text-center font-mono">
+                <div className="px-3.5 py-2 rounded-2xl bg-amber-500/15 border border-amber-500/35">
+                  <div className="text-lg font-black text-amber-300">{pendingPosts.length}</div>
+                  <div className="text-[10px] text-amber-200">Chờ duyệt</div>
+                </div>
+                <div className="px-3.5 py-2 rounded-2xl bg-emerald-500/15 border border-emerald-500/35">
+                  <div className="text-lg font-black text-emerald-300">{publishedPosts.length}</div>
+                  <div className="text-[10px] text-emerald-200">Đã duyệt</div>
+                </div>
+                <div className="px-3.5 py-2 rounded-2xl bg-rose-500/15 border border-rose-500/35">
+                  <div className="text-lg font-black text-rose-300">{rejectedPosts.length}</div>
+                  <div className="text-[10px] text-rose-200">Từ chối</div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {(
+                [
+                  { id: 'pending_approval', label: `⏳ Chờ duyệt (${pendingPosts.length})` },
+                  { id: 'published', label: `✅ Đã công khai (${publishedPosts.length})` },
+                  { id: 'rejected', label: `❌ Đã từ chối (${rejectedPosts.length})` },
+                  { id: 'all', label: `Tất cả (${allPosts.length})` }
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setCommunityModFilter(f.id)}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-bold font-mono cursor-pointer transition-all ${
+                    communityModFilter === f.id
+                      ? 'bg-[#1877F2] text-white shadow-md'
+                      : 'bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            {displayedPosts.length === 0 ? (
+              <div className="p-10 text-center rounded-3xl bg-[#0D111E] border border-white/10 space-y-2">
+                <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
+                <div className="text-sm font-bold text-white">Không có bài đăng nào trong mục này</div>
+                <p className="text-xs text-slate-400">
+                  Khi thành viên chưa xác minh đăng bài mới, bài sẽ lập tức xuất hiện tại đây để Admin phê duyệt.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {displayedPosts.map((post) => (
+                  <div
+                    key={post.id}
+                    className={`p-4 sm:p-5 rounded-3xl bg-[#0D111E] border space-y-3 shadow-lg ${
+                      post.status === 'pending_approval'
+                        ? 'border-amber-500/45'
+                        : post.status === 'rejected'
+                          ? 'border-rose-500/40'
+                          : 'border-white/10'
+                    }`}
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <img
+                          src={post.author.avatar}
+                          alt={post.author.name}
+                          className="w-10 h-10 rounded-full object-cover ring-2 ring-white/15 shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-bold text-white text-sm">{post.author.name}</span>
+                            {post.author.email && (
+                              <span className="text-xs text-cyan-400 font-mono">{post.author.email}</span>
+                            )}
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
+                                post.author.verified
+                                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                                  : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                              }`}
+                            >
+                              {post.author.verified ? '✓ TK Đã Xác Minh' : 'Chưa Xác Minh'}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-400 font-mono">{post.time}</div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                        {post.status !== 'published' && (
+                          <button
+                            type="button"
+                            onClick={() => approveCommunityPost(post.id)}
+                            className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer"
+                          >
+                            ✅ Duyệt Đăng
+                          </button>
+                        )}
+                        {post.author.email && !post.author.verified && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              adminVerifyUserAccount(post.author.email!, true);
+                              if (post.status !== 'published') approveCommunityPost(post.id);
+                            }}
+                            className="px-3 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/35 text-cyan-200 border border-cyan-500/40 font-bold text-xs cursor-pointer"
+                          >
+                            ✓ Xác Minh TK &amp; Duyệt
+                          </button>
+                        )}
+                        {post.status !== 'rejected' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const reason = window.prompt('Nhập lý do từ chối (tùy chọn):', 'Nội dung chưa đạt chuẩn cộng đồng');
+                              if (reason !== null) rejectCommunityPost(post.id, reason);
+                            }}
+                            className="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-500/40 font-bold text-xs cursor-pointer"
+                          >
+                            ❌ Từ Chối
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (window.confirm('Xóa vĩnh viễn bài viết này khỏi Cộng Đồng & Supabase?')) {
+                              deleteCommunityPost(post.id);
+                            }
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 border border-rose-500/40 font-bold text-xs cursor-pointer"
+                        >
+                          🗑️ Xóa
+                        </button>
+                      </div>
+                    </div>
+
+                    {post.content && (
+                      <p className="text-sm text-slate-100 leading-relaxed whitespace-pre-line bg-black/30 p-3.5 rounded-2xl border border-white/5">
+                        {post.content}
+                      </p>
+                    )}
+
+                    {post.image && (
+                      <img src={post.image} alt="Ảnh bài viết" className="max-h-72 rounded-2xl border border-white/10 object-contain" />
+                    )}
+                    {post.video && (
+                      <video src={post.video} controls playsInline className="max-h-72 rounded-2xl border border-white/10" />
+                    )}
+                    {post.gifUrl && (
+                      <img src={post.gifUrl} alt="GIF" className="max-h-48 rounded-2xl border border-white/10 object-contain" />
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* ========================================================================= */}
       {/* TAB: TRUNG TÂM KHÁNG CÁO & KIỂM TOÁN 2 CHIỀU (FRAUD APPEALS & 2-WAY AUDIT) */}

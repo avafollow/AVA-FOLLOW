@@ -2365,8 +2365,8 @@ export const ProfileWalletScreen: React.FC<{
                             id: `audit_tx_${tx.id}`,
                             taskId: tx.id,
                             taskTitle: tx.title,
-                            channelHandle: '@vtv24news',
-                            channelName: 'TikTok Creator',
+                            channelHandle: user.tiktokConnected || user.handle || '@creator',
+                            channelName: user.tiktokNickname || user.name || 'Kênh Chính Chủ',
                             actionType: tx.missionType || 'task',
                             actionLabel: tx.title,
                             coinsEarned: numericAmount,
@@ -2443,7 +2443,7 @@ export const ProfileWalletScreen: React.FC<{
                       const clean = (log.targetHandle || '').trim();
                       const matchedCamp = campaigns?.find(c => c.id === clean || clean.includes(c.id));
                       const matchedTask = tasks?.find(t => t.id === clean || clean.includes(t.id));
-                      const channel = matchedCamp?.channelHandle || matchedTask?.channelHandle || (clean.startsWith('@') ? clean : (clean.startsWith('camp_') || clean.startsWith('task_') ? '@vtv24news' : `@${clean.replace(/^@+/, '')}`));
+                      const channel = matchedCamp?.channelHandle || matchedTask?.channelHandle || (clean.startsWith('@') ? clean : (clean.startsWith('camp_') || clean.startsWith('task_') ? '@kenh_chien_dich' : `@${clean.replace(/^@+/, '')}`));
                       const logPlatform = log.platform || 'tiktok';
                       
                       const actionLabel = 

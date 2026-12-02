@@ -152,12 +152,17 @@ import {
   fetchUserProfileFromSupabase,
   pingSupabaseKeepAlive,
   fetchAllProfilesFromSupabase,
+  deleteProfileFromSupabase,
+  syncCommunityPostsToSupabase,
+  fetchCommunityPostsFromSupabase,
+  syncSystemTogglesToSupabase,
+  fetchSystemTogglesFromSupabase,
   broadcastRealtimeEvent,
   subscribeToRealtimeEvents,
   initSupabaseRealtimeListener,
   RealtimeMessage
 } from '../services/supabaseClient';
-import { SecurityLayerDef } from '../types';
+import { SecurityLayerDef, CommunityPostItem, CommunityReactionType, CommunityCommentItem } from '../types';
 import { 
   MAX_TIKTOK_ACCOUNTS_PER_IP, 
   MAX_GMAIL_ACCOUNTS_PER_IP,
@@ -562,6 +567,23 @@ interface TikTokAppContextType {
   // Báo cáo hoạt động Ngày - Tuần - Tháng chi tiết
   getActivityReport: (period: 'day' | 'week' | 'month') => UserActivityPeriodReport;
 
+  // Mạng Xã Hội Cộng Đồng: Bài Đăng, Tương Tác & Kiểm Duyệt Admin (Lưu Supabase Real-time)
+  communityPosts: CommunityPostItem[];
+  createCommunityPost: (payload: {
+    content: string;
+    image?: string;
+    video?: string;
+    gifUrl?: string;
+    tag?: string;
+    feeling?: string;
+  }) => CommunityPostItem;
+  reactCommunityPost: (postId: string, reaction: CommunityReactionType) => void;
+  addCommunityComment: (postId: string, content: string, gifUrl?: string) => void;
+  approveCommunityPost: (postId: string) => void;
+  rejectCommunityPost: (postId: string, note?: string) => void;
+  deleteCommunityPost: (postId: string) => void;
+  adminVerifyUserAccount: (emailOrId: string, verified?: boolean) => void;
+
   // Mạng Xã Hội Facebook: Bạn bè & Nhắn tin Messenger
   friends: CommunityFriendItem[];
   chatConversations: Record<string, ChatMessageItem[]>;
@@ -862,27 +884,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return EMPTY_GUEST_USER;
   });
 
-  // Tự động dọn sạch 100% dữ liệu demo cũ từ localStorage (Bao gồm TikTok, Facebook, YouTube demo)
-  if (typeof window !== 'undefined') {
-    try {
-      const hasPurged = localStorage.getItem('ava_purged_demo_v7_clean_real_only');
-      if (!hasPurged) {
-        localStorage.removeItem('ava_tasks');
-        localStorage.removeItem('ava_livestream_tasks');
-        localStorage.removeItem('ava_campaigns');
-        localStorage.removeItem('ava_marquee_items');
-        localStorage.removeItem('ava_marquee_history');
-        localStorage.removeItem('ava_cross_follow_items');
-        localStorage.removeItem('ava_fraud_appeals');
-        localStorage.removeItem('ava_campaign_audit_trail');
-        localStorage.removeItem('ava_community_posts');
-        localStorage.removeItem('ava_friends');
-        localStorage.removeItem('ava_chat_conversations');
-        localStorage.removeItem('ava_koc_profiles');
-        localStorage.setItem('ava_purged_demo_v7_clean_real_only', 'true');
-      }
-    } catch {}
-  }
+  // KHÔNG tự động xóa hay reset dữ liệu người dùng/chiến dịch khi deploy lại code — mọi thông số được bảo toàn vĩnh viễn trên Supabase trừ khi Admin bấm xóa.
 
   const [tasks, setTasks] = useState<TikTokTaskItem[]>(() => {
     try {
@@ -1122,7 +1124,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             !u.id.startsWith('mock_') && 
             !u.id.startsWith('demo_') &&
             !u.id.includes('demo') &&
-            !['phuongbeauty.koc@gmail.com', 'thanhgrowth@tiktok.com', 'contact@zenskin.vn', 'long@agencyvip.com', 'demo@avalive.vn', 'nguyenvana@gmail.com', 'tranthib@gmail.com', 'lequangc@gmail.com'].includes(emailClean)
+            nameClean.toLowerCase() !== 'tiktok_user' &&
+            !['phuongbeauty.koc@gmail.com', 'thanhgrowth@tiktok.com', 'contact@zenskin.vn', 'long@agencyvip.com', 'demo@avalive.vn', 'nguyenvana@gmail.com', 'tranthib@gmail.com', 'lequangc@gmail.com', 'tiktok_user@gmail.com', 'tiktok_user@tiktok.avafollow.vn'].includes(emailClean)
           );
         });
         const sanitizeHandle = (val?: string) => {
@@ -1146,7 +1149,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             avatar: cleanAvatar,
             tiktokConnected: cleanTiktok,
             isTikTokVerified: !!cleanTiktok,
-            status: 'active', // Mở khóa toàn bộ tài khoản hiện tại theo yêu cầu
+            status: u.status || 'active',
             orders: realOrders,
             purchasedPackagesCount: realCount,
             escrowLockedAmountVND: realCount > 0 ? (u.escrowLockedAmountVND || '0đ') : '0đ',
@@ -1216,78 +1219,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     user.bankInfo?.accountNumber
   ]);
 
-  // ONE-TIME CLEAN RESET: ĐƯA TOÀN BỘ THÔNG SỐ LÀM NHIỆM VỤ CŨ CỦA TẤT CẢ TÀI KHOẢN VỀ 0 & ĐỒNG BỘ SUPABASE
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const RESET_KEY = 'AVA_RESET_MISSION_STATS_2026_11_29';
-    try {
-      if (localStorage.getItem(RESET_KEY) === 'done') return;
-      localStorage.setItem(RESET_KEY, 'done');
-
-      // 1. Xóa toàn bộ lịch sử & tiến độ làm nhiệm vụ cũ trên máy
-      [
-        'ava_user_completed_actions',
-        'ava_task_history_logs',
-        'ava_multiplatform_task_ledger',
-        'avalive_user_missions',
-        'avalive_mission_streak',
-        'ava_daily_bundle',
-        'ava_analytics_data'
-      ].forEach(k => localStorage.removeItem(k));
-
-      setUserCompletedActions({});
-      setUserMissions(prev => prev.map(m => ({ ...m, completedCount: 0, status: 'active' as const })));
-      setAnalytics(prev => ({
-        ...prev,
-        todayWatchMinutes: 0,
-        todayVideosWatched: 0,
-        completedToday: 0,
-        todayEarningsCoins: 0,
-        weeklyEarningsCoins: 0,
-        monthlyEarningsCoins: 0
-      }));
-
-      // 2. Đưa thông số làm nhiệm vụ của user hiện tại về 0 (giữ nguyên tài khoản kết nối thật & ví Follow chéo)
-      setUser(prev => {
-        const crossOnly = prev.crossFollowCoins ?? 0;
-        const cleaned: UserProfileWallet = {
-          ...prev,
-          missionCoins: 0,
-          avaliveCoins: crossOnly,
-          tokenBalance: crossOnly,
-          coinsValueVND: '0đ',
-          totalEarnedCoins: 0,
-          completedTasksCount: 0,
-          dailyTasksCompleted: 0,
-          firstTaskCompleted: false
-        };
-        try { localStorage.setItem('ava_user_profile', JSON.stringify(cleaned)); } catch {}
-        if (cleaned.email) syncUserProfileToSupabase(cleaned);
-        return cleaned;
-      });
-
-      // 3. Đưa thông số làm nhiệm vụ của TẤT CẢ tài khoản trong danh sách Admin về 0
-      setAdminUsers(prev => {
-        const cleanedList = prev.map(u => {
-          const crossOnly = u.crossFollowCoins ?? 0;
-          return {
-            ...u,
-            completedTasksCount: 0,
-            firstTaskCompleted: false,
-            missionCoins: 0,
-            coinsBalance: crossOnly,
-            tokenBalance: crossOnly
-          };
-        });
-        try { localStorage.setItem('ava_admin_users', JSON.stringify(cleanedList)); } catch {}
-        return cleanedList;
-      });
-
-      // 4. Đồng bộ reset lên Supabase Cloud cho toàn bộ tài khoản
-      resetAllMissionStatsOnSupabase();
-    } catch {}
-  }, []);
-
+  // BẢO TOÀN DỮ LIỆU SUPABASE 100%: Đã gỡ toàn bộ tác vụ tự động reset khi tải trang / deploy lại code.
+  // Mọi thao tác reset hoặc xóa dữ liệu CHỈ chạy khi Admin chủ động bấm lệnh trong trang Quản Trị!
   const LEGACY_RESET_EMAILS_KEY = 'ava_legacy_reset_emails_2026_12_01';
 
   const getLegacyResetEmailsSet = (): Set<string> => {
@@ -1319,212 +1252,6 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (!clean) return false;
     return getLegacyResetEmailsSet().has(clean);
   };
-
-  // HARD RESET TOÀN BỘ TÀI KHOẢN HIỆN TẠI VỀ 0 XU (CHỈ TÀI KHOẢN ĐĂNG KÝ MỚI SAU NÀY MỚI ĐƯỢC CỘNG +50.000 XU)
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const HARD_RESET_KEY = 'AVA_HARD_RESET_ALL_ZERO_2026_12_01';
-    try {
-      if (localStorage.getItem(HARD_RESET_KEY) === 'done') return;
-      localStorage.setItem(HARD_RESET_KEY, 'done');
-
-      // 1. Lưu danh sách email hiện tại vào danh sách đã reset để không bao giờ nhận lại +50.000 Xu chào mừng khi đăng nhập/kết nối lại
-      const emailsToMark: string[] = [];
-      if (user?.email) emailsToMark.push(user.email);
-      adminUsers.forEach(u => { if (u?.email) emailsToMark.push(u.email); });
-      const savedEmail = localStorage.getItem('ava_user_email');
-      if (savedEmail) emailsToMark.push(savedEmail);
-      markLegacyResetAccounts(emailsToMark);
-
-      // 2. Dọn sạch toàn bộ lịch sử nhiệm vụ & ví cũ trên localStorage
-      const keysToReset: string[] = [];
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (
-          k && (
-            k === 'ava_user_completed_actions' ||
-            k.startsWith('ava_user_completed_actions_') ||
-            k === 'ava_task_history_logs' ||
-            k === 'ava_multiplatform_task_ledger' ||
-            k === 'avalive_user_missions' ||
-            k === 'avalive_mission_streak' ||
-            k === 'ava_daily_bundle' ||
-            k === 'ava_analytics_data' ||
-            k === 'ava_affiliate_data' ||
-            k.startsWith('ava_affiliate_data_')
-          )
-        ) {
-          keysToReset.push(k);
-        }
-      }
-      keysToReset.forEach(k => localStorage.removeItem(k));
-
-      setUserCompletedActions({});
-      setUserMissions(prev => prev.map(m => ({ ...m, completedCount: 0, status: 'active' as const })));
-      setAnalytics(prev => ({
-        ...prev,
-        todayWatchMinutes: 0,
-        todayVideosWatched: 0,
-        completedToday: 0,
-        todayEarningsCoins: 0,
-        weeklyEarningsCoins: 0,
-        monthlyEarningsCoins: 0
-      }));
-      setAffiliateData(prev => ({
-        ...prev,
-        totalCommissionVND: '0đ',
-        availableCommissionVND: 0,
-        withdrawnCommissionVND: 0,
-        referralBonusCoinsTotal: 0,
-        referralPendingCoins: 0,
-        commissionHistory: []
-      }));
-
-      // 3. Đưa tài khoản hiện tại về 0 toàn bộ Xu & chỉ số, vẫn giữ nguyên kênh MXH thật đã kết nối (xóa handle giả @chưa_kết_nối / @creator)
-      setUser(prev => {
-        const cleanTt = (!prev.tiktokConnected || prev.tiktokConnected === '@chưa_kết_nối' || prev.tiktokConnected === '@creator' || prev.tiktokConnected.includes('chưa_kết_nối')) ? '' : prev.tiktokConnected;
-        const cleanedUser: UserProfileWallet = {
-          ...prev,
-          handle: cleanTt || (prev.email ? prev.email.split('@')[0] : ''),
-          tiktokConnected: cleanTt,
-          isTikTokVerified: !!cleanTt,
-          avaliveCoins: 0,
-          missionCoins: 0,
-          crossFollowCoins: 0,
-          tokenBalance: 0,
-          affiliateBalanceVND: 0,
-          affiliateTotalEarnedVND: 0,
-          coinsValueVND: '0đ',
-          totalEarnedCoins: 0,
-          grantedCoinsTotal: 0,
-          grantedPackagesTotal: 0,
-          completedTasksCount: 0,
-          dailyTasksCompleted: 0,
-          firstTaskCompleted: false,
-          isNewUserBonusClaimed: true,
-          myOrders: [],
-          transactions: []
-        };
-        try { localStorage.setItem('ava_user_profile', JSON.stringify(cleanedUser)); } catch {}
-        if (cleanedUser.email) syncUserProfileToSupabase(cleanedUser);
-        return cleanedUser;
-      });
-
-      // 4. Lọc bỏ các dòng rác rỗng tên/email & reset toàn bộ tài khoản trong adminUsers về 0
-      setAdminUsers(prev => {
-        const cleanedList = prev
-          .filter(u => u && u.email?.trim() && u.name?.trim() && !u.id?.startsWith('mock_') && !u.id?.startsWith('demo_'))
-          .map(u => {
-            const cleanTt = (!u.tiktokConnected || u.tiktokConnected === '@chưa_kết_nối' || u.tiktokConnected === '@creator' || u.tiktokConnected.includes('chưa_kết_nối')) ? '' : u.tiktokConnected;
-            const cleanAvatar = (u.avatar && !u.avatar.includes('unsplash'))
-              ? u.avatar
-              : `https://ui-avatars.com/api/?name=${encodeURIComponent(u.name)}&background=0284C7&color=fff&bold=true`;
-            return {
-              ...u,
-              handle: cleanTt || u.email.split('@')[0],
-              avatar: cleanAvatar,
-              tiktokConnected: cleanTt,
-              isTikTokVerified: !!cleanTt,
-              coinsBalance: 0,
-              missionCoins: 0,
-              crossFollowCoins: 0,
-              tokenBalance: 0,
-              grantedCoinsTotal: 0,
-              grantedPackagesTotal: 0,
-              purchasedPackagesCount: 0,
-              createdCampaignsCount: 0,
-              completedTasksCount: 0,
-              firstTaskCompleted: false,
-              isNewUserBonusClaimed: true,
-              escrowLockedAmountVND: '0đ',
-              orders: [],
-              ...({ avaliveCoins: 0 })
-            } as AdminUserManagementItem;
-          });
-        try { localStorage.setItem('ava_admin_users', JSON.stringify(cleanedList)); } catch {}
-        syncMasterSnapshotToSupabase({ adminUsers: cleanedList });
-        return cleanedList;
-      });
-
-      // 5. Reset toàn bộ hồ sơ trên Supabase Database & Storage về 0
-      resetAllAccountsToZeroOnSupabase();
-    } catch {}
-  }, []);
-
-  // CLEAN ZERO & VN-TIMEZONE RESET V2: Bảo đảm mọi chỉ số demo (streak 5/7, 18/30, retention giả) được đưa về 0 triệt để
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const CLEAN_V2_KEY = 'AVA_ZERO_CLEAN_VN_2026_12_02';
-    try {
-      if (localStorage.getItem(CLEAN_V2_KEY) === 'done') return;
-      localStorage.setItem(CLEAN_V2_KEY, 'done');
-
-      [
-        'avalive_mission_streak',
-        'ava_daily_bundle',
-        'ava_analytics_data',
-        'ava_pending_hold_entries'
-      ].forEach(k => localStorage.removeItem(k));
-
-      setMissionStreak(prev => ({
-        ...prev,
-        dailyCompletedCount: 0,
-        isDailyAllClear: false,
-        dailyBonusClaimed: false,
-        weeklyStreakDays: 0,
-        isWeeklyStreakDone: false,
-        weeklyBonusClaimed: false,
-        monthlyStreakDays: 0,
-        isMonthlyStreakDone: false,
-        monthlyBonusClaimed: false
-      }));
-
-      setAnalytics(prev => ({
-        ...prev,
-        todayWatchMinutes: 0,
-        todayVideosWatched: 0,
-        retentionScore: 0,
-        completedToday: 0,
-        todayEarningsCoins: 0,
-        weeklyEarningsCoins: 0,
-        monthlyEarningsCoins: 0,
-        todayLiveMinutes: 0,
-        todayLiveSessionsCompleted: 0,
-        todayLiveCoinsEarned: 0,
-        liveRetentionRate: 0,
-        liveWatchHistory: [],
-        dailyStreak: 0,
-        checkedInToday: false
-      }));
-
-      setPendingHoldEntries([]);
-      setUser(prev => {
-        const cleaned = {
-          ...prev,
-          pendingHoldCoins: 0,
-          pendingHoldEntries: []
-        };
-        try { localStorage.setItem('ava_user_profile', JSON.stringify(cleaned)); } catch {}
-        return cleaned;
-      });
-    } catch {}
-  }, []);
-
-  // MỞ KHÓA TOÀN BỘ TÀI KHOẢN HIỆN TẠI THEO YÊU CẦU QUẢN TRỊ
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const keysToRemove: string[] = [];
-        for (let i = 0; i < localStorage.length; i++) {
-          const k = localStorage.key(i);
-          if (k && (k.startsWith('ava_task_lockout_') || k.startsWith('ava_fraud_lockout_'))) {
-            keysToRemove.push(k);
-          }
-        }
-        keysToRemove.forEach(k => localStorage.removeItem(k));
-      } catch {}
-    }
-  }, []);
 
   // TỰ ĐỘNG NẠP MÃ REF TIẾP THỊ LIÊN KẾT CỦA TỪNG NGƯỜI DÙNG — TUYỆT ĐỐI KHÔNG TỰ Ý ĐỔI ĐUÔI LINK REF ĐÃ ĐẶT
   useEffect(() => {
@@ -1969,12 +1696,40 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     let isMounted = true;
     const loadCloudData = async () => {
       try {
-        const [cloudRes, allProfilesRes] = await Promise.all([
+        const [cloudRes, allProfilesRes, communityRes, togglesRes] = await Promise.all([
           fetchMasterSnapshotFromSupabase(),
-          fetchAllProfilesFromSupabase()
+          fetchAllProfilesFromSupabase(),
+          fetchCommunityPostsFromSupabase(),
+          fetchSystemTogglesFromSupabase()
         ]);
 
         if (isMounted) {
+          if (communityRes.success && Array.isArray(communityRes.data) && communityRes.data.length > 0) {
+            setCommunityPosts(prev => {
+              const map = new Map<string, CommunityPostItem>();
+              cloudSafeMerge: {
+                prev.forEach(p => { if (p?.id) map.set(p.id, p); });
+                communityRes.data.forEach((p: CommunityPostItem) => { if (p?.id) map.set(p.id, p); });
+                break cloudSafeMerge;
+              }
+              const merged = Array.from(map.values()).sort(
+                (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+              );
+              try { localStorage.setItem('ava_community_posts', JSON.stringify(merged)); } catch {}
+              return merged;
+            });
+          }
+          if (togglesRes.success && togglesRes.data) {
+            if (typeof togglesRes.data.isGrowthPackagesHidden === 'boolean') {
+              setIsGrowthPackagesHiddenState(togglesRes.data.isGrowthPackagesHidden);
+              try { localStorage.setItem(GROWTH_PACKAGES_HIDDEN_KEY, togglesRes.data.isGrowthPackagesHidden ? 'true' : 'false'); } catch {}
+            }
+            if (typeof togglesRes.data.isKocEscrowKycHidden === 'boolean') {
+              setIsKocEscrowKycHiddenState(togglesRes.data.isKocEscrowKycHidden);
+              try { localStorage.setItem(KOC_ESCROW_KYC_HIDDEN_KEY, togglesRes.data.isKocEscrowKycHidden ? 'true' : 'false'); } catch {}
+            }
+          }
+
           const cloudData = cloudRes.success && cloudRes.data ? cloudRes.data : null;
           const individualProfiles = allProfilesRes.success && Array.isArray(allProfilesRes.data) ? allProfilesRes.data : [];
 
@@ -1986,6 +1741,14 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               const nameStr = String(item?.name || '').trim();
               if (!emailStr || !emailStr.includes('@') || !nameStr || nameStr === 'Người dùng') return false;
               if (item?.id?.startsWith('mock_') || item?.id?.startsWith('demo_')) return false;
+              if (
+                emailStr === 'tiktok_user@gmail.com' ||
+                emailStr === 'tiktok_user@tiktok.avafollow.vn' ||
+                emailStr === 'demo@avalive.vn' ||
+                nameStr.toLowerCase() === 'tiktok_user'
+              ) {
+                return false;
+              }
               return true;
             };
             const cleanHandleVal = (h?: string) => {
@@ -2416,6 +2179,24 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             return nextList;
           });
         }
+      } else if (msg.type === 'COMMUNITY_POSTS_SYNC') {
+        if (Array.isArray(msg.payload?.posts)) {
+          setCommunityPosts(msg.payload.posts);
+          try {
+            if (typeof window !== 'undefined') {
+              localStorage.setItem('ava_community_posts', JSON.stringify(msg.payload.posts));
+            }
+          } catch {}
+        }
+      } else if (msg.type === 'SYSTEM_TOGGLES_SYNC') {
+        if (typeof msg.payload?.isGrowthPackagesHidden === 'boolean') {
+          setIsGrowthPackagesHiddenState(msg.payload.isGrowthPackagesHidden);
+          try { localStorage.setItem(GROWTH_PACKAGES_HIDDEN_KEY, msg.payload.isGrowthPackagesHidden ? 'true' : 'false'); } catch {}
+        }
+        if (typeof msg.payload?.isKocEscrowKycHidden === 'boolean') {
+          setIsKocEscrowKycHiddenState(msg.payload.isKocEscrowKycHidden);
+          try { localStorage.setItem(KOC_ESCROW_KYC_HIDDEN_KEY, msg.payload.isKocEscrowKycHidden ? 'true' : 'false'); } catch {}
+        }
       } else if (msg.type === 'COMMISSION_SETTINGS_UPDATED') {
         if (msg.payload?.settings) {
           setCommissionSettings(msg.payload.settings);
@@ -2761,6 +2542,222 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   });
 
+  // ============================================================================
+  // BÀI ĐĂNG CỘNG ĐỒNG & KIỂM DUYỆT ADMIN (LƯU TRỮ SUPABASE REAL-TIME 100%)
+  // ============================================================================
+  const [communityPosts, setCommunityPosts] = useState<CommunityPostItem[]>(() => {
+    try {
+      if (typeof window === 'undefined') return [];
+      const saved = localStorage.getItem('ava_community_posts');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  });
+
+  const persistCommunityPosts = (nextPosts: CommunityPostItem[]) => {
+    try {
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('ava_community_posts', JSON.stringify(nextPosts));
+      }
+    } catch {}
+    syncCommunityPostsToSupabase(nextPosts).catch(() => {});
+    broadcastRealtimeEvent('COMMUNITY_POSTS_SYNC', { posts: nextPosts });
+  };
+
+  const createCommunityPost = (payload: {
+    content: string;
+    image?: string;
+    video?: string;
+    gifUrl?: string;
+    tag?: string;
+    feeling?: string;
+  }): CommunityPostItem => {
+    const isVerifiedAuthor =
+      user.kycStatus === 'verified' ||
+      Boolean(user.isAdmin) ||
+      Boolean(user.isWhitelisted) ||
+      user.email?.toLowerCase() === 'quocthiencr90@gmail.com';
+
+    const nowIso = new Date().toISOString();
+    const newPost: CommunityPostItem = {
+      id: `post_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      author: {
+        name: user.name || 'Thành viên AVA',
+        email: user.email || '',
+        handle: user.tiktokHandle || user.tiktokConnected || (user.email ? `@${user.email.split('@')[0]}` : '@creator'),
+        role: user.rankLevel || 'Cấp 1 - Tập Sự',
+        avatar: user.avatar,
+        verified: isVerifiedAuthor,
+        isKycVerified: isVerifiedAuthor
+      },
+      time: isVerifiedAuthor ? 'Vừa xong' : 'Chờ Admin duyệt',
+      createdAt: nowIso,
+      tag: payload.tag || 'Chia sẻ',
+      feeling: payload.feeling || undefined,
+      content: (payload.content || '').trim(),
+      image: payload.image || undefined,
+      video: payload.video || undefined,
+      gifUrl: payload.gifUrl || undefined,
+      likes: isVerifiedAuthor ? 1 : 0,
+      commentsCount: 0,
+      shares: 0,
+      isLiked: isVerifiedAuthor,
+      userReaction: isVerifiedAuthor ? 'like' : undefined,
+      commentsList: [],
+      status: isVerifiedAuthor ? 'published' : 'pending_approval'
+    };
+
+    setCommunityPosts(prev => {
+      const next = [newPost, ...prev];
+      persistCommunityPosts(next);
+      return next;
+    });
+
+    if (isVerifiedAuthor) {
+      showToast('🎉 Đã đăng bài viết công khai lên Cộng Đồng & lưu lên Supabase!');
+    } else {
+      showToast('🛡️ Bài viết đã gửi vào hàng chờ Admin kiểm duyệt! Hãy xác minh tài khoản để được đăng công khai ngay lập tức.');
+    }
+    return newPost;
+  };
+
+  const reactCommunityPost = (postId: string, reaction: CommunityReactionType) => {
+    setCommunityPosts(prev => {
+      const next = prev.map(p => {
+        if (p.id !== postId) return p;
+        const isSame = p.isLiked && p.userReaction === reaction;
+        if (isSame) {
+          return { ...p, likes: Math.max(0, p.likes - 1), isLiked: false, userReaction: undefined };
+        }
+        return {
+          ...p,
+          likes: p.isLiked ? p.likes : p.likes + 1,
+          isLiked: true,
+          userReaction: reaction
+        };
+      });
+      persistCommunityPosts(next);
+      return next;
+    });
+  };
+
+  const addCommunityComment = (postId: string, content: string, gifUrl?: string) => {
+    const cleanText = (content || '').trim();
+    if (!cleanText && !gifUrl) return;
+    const newCmt: CommunityCommentItem = {
+      id: `cmt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      authorName: user.name || 'Thành viên AVA',
+      authorEmail: user.email || '',
+      authorHandle: user.tiktokHandle || user.tiktokConnected || '@member',
+      authorAvatar: user.avatar,
+      content: cleanText,
+      gifUrl: gifUrl || undefined,
+      time: 'Vừa xong',
+      createdAt: new Date().toISOString()
+    };
+    setCommunityPosts(prev => {
+      const next = prev.map(p =>
+        p.id === postId
+          ? { ...p, commentsCount: (p.commentsCount || 0) + 1, commentsList: [...(p.commentsList || []), newCmt] }
+          : p
+      );
+      persistCommunityPosts(next);
+      return next;
+    });
+    showToast('✓ Đã gửi bình luận!');
+  };
+
+  const approveCommunityPost = (postId: string) => {
+    const nowTime = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+    setCommunityPosts(prev => {
+      const next = prev.map(p =>
+        p.id === postId
+          ? {
+              ...p,
+              status: 'published' as const,
+              time: `Đã duyệt lúc ${nowTime}`,
+              reviewedBy: user.email || 'Admin',
+              reviewedAt: new Date().toISOString(),
+              moderationNote: undefined
+            }
+          : p
+      );
+      persistCommunityPosts(next);
+      return next;
+    });
+    showToast('✅ Đã duyệt bài đăng hiển thị công khai trên Cộng Đồng!');
+  };
+
+  const rejectCommunityPost = (postId: string, note?: string) => {
+    setCommunityPosts(prev => {
+      const next = prev.map(p =>
+        p.id === postId
+          ? {
+              ...p,
+              status: 'rejected' as const,
+              moderationNote: note || 'Nội dung chưa phù hợp quy chuẩn cộng đồng',
+              reviewedBy: user.email || 'Admin',
+              reviewedAt: new Date().toISOString()
+            }
+          : p
+      );
+      persistCommunityPosts(next);
+      return next;
+    });
+    showToast('❌ Đã từ chối bài đăng & lưu trạng thái kiểm duyệt!');
+  };
+
+  const deleteCommunityPost = (postId: string) => {
+    setCommunityPosts(prev => {
+      const next = prev.filter(p => p.id !== postId);
+      persistCommunityPosts(next);
+      return next;
+    });
+    showToast('🗑️ Đã xóa vĩnh viễn bài đăng theo lệnh quản trị!');
+  };
+
+  const adminVerifyUserAccount = (emailOrId: string, verified: boolean = true) => {
+    const key = (emailOrId || '').toLowerCase().trim();
+    if (!key) return;
+    const nextStatus: KycStatus = verified ? 'verified' : 'unverified';
+    setAdminUsers(prev => {
+      const nextList = prev.map(u => {
+        if (u.email?.toLowerCase().trim() === key || u.id?.toLowerCase().trim() === key) {
+          return { ...u, kycStatus: nextStatus };
+        }
+        return u;
+      });
+      try { localStorage.setItem('ava_admin_users', JSON.stringify(nextList)); } catch {}
+      syncMasterSnapshotToSupabase({ adminUsers: nextList });
+      return nextList;
+    });
+    if (user.email?.toLowerCase().trim() === key) {
+      setUser(prev => {
+        const updated = { ...prev, kycStatus: nextStatus };
+        try { localStorage.setItem('ava_user_profile', JSON.stringify(updated)); } catch {}
+        syncUserProfileToSupabase(updated);
+        return updated;
+      });
+    }
+    setCommunityPosts(prev => {
+      const next = prev.map(p =>
+        p.author?.email?.toLowerCase().trim() === key
+          ? { ...p, author: { ...p.author, verified, isKycVerified: verified } }
+          : p
+      );
+      persistCommunityPosts(next);
+      return next;
+    });
+    showToast(
+      verified
+        ? `✅ Đã xác minh tài khoản ${emailOrId}! Thành viên này từ giờ được đăng bài công khai ngay lập tức.`
+        : `⚠️ Đã hủy xác minh tài khoản ${emailOrId} — bài đăng mới sẽ cần kiểm duyệt.`
+    );
+  };
+
   const setGrowthPackagesHidden = (hidden: boolean) => {
     setIsGrowthPackagesHiddenState(hidden);
     try {
@@ -2768,6 +2765,14 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         localStorage.setItem(GROWTH_PACKAGES_HIDDEN_KEY, hidden ? 'true' : 'false');
       }
     } catch {}
+    syncSystemTogglesToSupabase({
+      isGrowthPackagesHidden: hidden,
+      isKocEscrowKycHidden
+    }).catch(() => {});
+    broadcastRealtimeEvent('SYSTEM_TOGGLES_SYNC', {
+      isGrowthPackagesHidden: hidden,
+      isKocEscrowKycHidden
+    });
     if (hidden) {
       setIsDepositOpen(false);
       setIsSepayModalOpen(false);
@@ -2787,6 +2792,14 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         localStorage.setItem(KOC_ESCROW_KYC_HIDDEN_KEY, hidden ? 'true' : 'false');
       }
     } catch {}
+    syncSystemTogglesToSupabase({
+      isGrowthPackagesHidden,
+      isKocEscrowKycHidden: hidden
+    }).catch(() => {});
+    broadcastRealtimeEvent('SYSTEM_TOGGLES_SYNC', {
+      isGrowthPackagesHidden,
+      isKocEscrowKycHidden: hidden
+    });
     if (hidden) {
       setIsBookingModalOpen(false);
       setIsKocModalOpen(false);
@@ -11971,8 +11984,24 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const deleteAdminUser = (userId: string) => {
-    setAdminUsers(prev => prev.filter(u => u.id !== userId));
-    showToast(`🗑️ Đã xóa vĩnh viễn tài khoản người dùng ${userId} theo lệnh Admin!`);
+    const cleanKey = (userId || '').toLowerCase().trim();
+    setAdminUsers(prev => {
+      const target = prev.find(
+        u => u.id.toLowerCase().trim() === cleanKey || u.email.toLowerCase().trim() === cleanKey
+      );
+      const nextList = prev.filter(
+        u => u.id.toLowerCase().trim() !== cleanKey && u.email.toLowerCase().trim() !== cleanKey
+      );
+      try { localStorage.setItem('ava_admin_users', JSON.stringify(nextList)); } catch {}
+      const emailToDelete = target?.email || (cleanKey.includes('@') ? cleanKey : '');
+      if (emailToDelete) {
+        deleteProfileFromSupabase(emailToDelete).catch(() => {});
+      }
+      syncMasterSnapshotToSupabase({ adminUsers: nextList });
+      return nextList;
+    });
+    broadcastRealtimeEvent('ADMIN_DELETE_USER', { userId: cleanKey });
+    showToast(`🗑️ Đã xóa vĩnh viễn tài khoản khỏi hệ thống & Supabase theo lệnh Admin!`);
   };
 
   const createGrowthService = (pkg: GrowthServiceItem) => {
@@ -13328,13 +13357,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const adminDeleteUser = (userId: string) => {
-    const cleanKey = (userId || '').toLowerCase().trim();
-    setAdminUsers(prev => prev.filter(u => 
-      u.id.toLowerCase().trim() !== cleanKey && 
-      u.email.toLowerCase().trim() !== cleanKey
-    ));
-    broadcastRealtimeEvent('ADMIN_DELETE_USER', { userId: cleanKey });
-    showToast('🗑️ Đã xóa tài khoản khỏi hệ thống!');
+    deleteAdminUser(userId);
   };
 
   // RESET TOÀN BỘ TÀI KHOẢN HIỆN TẠI VỀ 0 XU (CHỈ TÀI KHOẢN ĐĂNG KÝ MỚI SAU NÀY MỚI NHẬN +50.000 XU)
@@ -13850,6 +13873,14 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         adminAddUser,
         adminUpdateUser,
         adminDeleteUser,
+        adminVerifyUserAccount,
+        communityPosts,
+        createCommunityPost,
+        reactCommunityPost,
+        addCommunityComment,
+        approveCommunityPost,
+        rejectCommunityPost,
+        deleteCommunityPost,
         adminUpdateGrantedOrder,
         adminDeleteGrantedOrder,
         // KYC Verification

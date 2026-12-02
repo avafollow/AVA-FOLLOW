@@ -224,19 +224,39 @@ export const AffiliateScreen: React.FC<{
                   : '2 HỆ THỐNG TÁCH RIÊNG MINH BẠCH • ĐỒNG BỘ REALTIME 100%'}
               </span>
             </div>
-            <h2 className="text-xl sm:text-2xl font-black text-white font-display">
-              {isGrowthPackagesHidden
-                ? 'Trung Tâm Giới Thiệu Thành Viên Cộng Đồng (+20.000 Xu / +50.000 Xu)'
-                : 'Trung Tâm Giới Thiệu Thành Viên (+20.000 Xu / +50.000 Xu) & Tiếp Thị Liên Kết (20%–30%)'}
-            </h2>
-            <p className="text-xs text-slate-300 max-w-3xl leading-relaxed">
+            <div className="flex items-center gap-2">
+              <h2 className="text-lg sm:text-2xl font-black text-white font-display">
+                {isGrowthPackagesHidden
+                  ? 'Giới Thiệu Bạn Bè (+20.000 Xu / +50.000 Xu)'
+                  : 'Giới Thiệu Bạn Bè & Tiếp Thị Liên Kết (20%–30%)'}
+              </h2>
+              <FeatureGuideTooltip
+                title="Chi Tiết Cơ Chế Giới Thiệu Cộng Đồng"
+                description={
+                  isGrowthPackagesHidden
+                    ? 'Chia sẻ link giới thiệu để xây dựng cộng đồng Tương Tác Chéo lớn mạnh. Tên đuôi link Ref của bạn được lưu vĩnh viễn trên Supabase.'
+                    : 'Tách bạch rõ ràng: (1) Thưởng giới thiệu người mới +20K/+50K Xu vào Ví Tương Tác Chéo và (2) Hoa hồng 20%–30% VNĐ khi F1 mua gói tăng trưởng.'
+                }
+                steps={[
+                  'Bạn mới đăng ký qua link của bạn → nhận +50.000 Xu khởi đầu (1 lần/thiết bị).',
+                  'Bạn mới nối MXH thật & làm 1 nhiệm vụ → bạn nhận ngay +20.000 Xu.',
+                  'Đuôi link Ref tùy chỉnh lưu cố định, không tự thay đổi.'
+                ]}
+                size="sm"
+                placement="bottom"
+              />
+            </div>
+            <p className="text-xs text-slate-300">
               {isGrowthPackagesHidden ? (
                 <>
-                  Chia sẻ đường link giới thiệu để xây dựng cộng đồng Tương Tác Chéo lớn mạnh: <strong className="text-purple-300">Người mới nhận +50.000 Xu • Người giới thiệu nhận +20.000 Xu vào Ví Tương Tác Chéo</strong> (tự động mở khóa ngay khi người mới kết nối MXH thật &amp; hoàn thành 1 nhiệm vụ). Tên đuôi link Ref của bạn được lưu vĩnh viễn!
+                  Bạn mới nhận <strong className="text-cyan-300">+50.000 Xu</strong> • Bạn nhận{' '}
+                  <strong className="text-amber-300">+20.000 Xu</strong> vào Ví Tương Tác Chéo.
                 </>
               ) : (
                 <>
-                  Hệ thống tách bạch hoàn toàn <strong className="text-purple-300">Thưởng Giới Thiệu Người Mới (Người mới +50.000 Xu • Người giới thiệu +20.000 Xu vào Ô Thưởng Mua Gói)</strong> và <strong className="text-amber-300">Tiếp Thị Liên Kết Bán Gói (20%–30% Hoa Hồng VNĐ rút tiền mặt)</strong>. Tên đuôi link Ref của bạn được lưu vĩnh viễn và chỉ thay đổi khi bạn chủ động sửa!
+                  Bạn mới <strong className="text-cyan-300">+50.000 Xu</strong> • Bạn nhận{' '}
+                  <strong className="text-purple-300">+20.000 Xu</strong> &amp;{' '}
+                  <strong className="text-amber-300">20%–30% Hoa Hồng VNĐ</strong>.
                 </>
               )}
             </p>

@@ -1642,5 +1642,51 @@ export interface DailyMissionPackageBundle {
   items: DailyMissionBundleItem[];
 }
 
+// ===== CỘNG ĐỒNG CREATOR & KIỂM DUYỆT BÀI ĐĂNG (LƯU TRỮ SUPABASE REAL-TIME) =====
+export type CommunityReactionType = 'like' | 'love' | 'fire' | 'wow' | 'haha';
+
+export interface CommunityCommentItem {
+  id: string;
+  authorName: string;
+  authorEmail?: string;
+  authorAvatar: string;
+  authorHandle: string;
+  content: string;
+  gifUrl?: string;
+  time: string;
+  createdAt?: string;
+}
+
+export interface CommunityPostItem {
+  id: string;
+  author: {
+    name: string;
+    email?: string;
+    handle: string;
+    role: string;
+    avatar: string;
+    verified: boolean;
+    isKycVerified: boolean;
+  };
+  time: string;
+  createdAt?: string;
+  tag: string;
+  feeling?: string;
+  content: string;
+  image?: string;
+  video?: string;
+  gifUrl?: string;
+  likes: number;
+  commentsCount: number;
+  shares: number;
+  isLiked?: boolean;
+  userReaction?: CommunityReactionType;
+  commentsList: CommunityCommentItem[];
+  status: 'published' | 'pending_approval' | 'rejected';
+  moderationNote?: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+}
+
 
 

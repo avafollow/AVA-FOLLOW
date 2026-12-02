@@ -2,9 +2,7 @@ import React, { useState, useRef } from 'react';
 import {
   Heart,
   MessageSquare,
-  Share2,
   Send,
-  Sparkles,
   CheckCircle2,
   ShieldCheck,
   ShieldAlert,
@@ -14,108 +12,65 @@ import {
   Users,
   UserCheck,
   MessageCircle,
-  Camera,
-  Check,
-  TrendingUp,
   ThumbsUp,
   Globe,
   Search,
-  Plus,
-  Flame,
   Smile,
-  Hash,
-  Bookmark,
-  Radio,
-  Compass,
-  Award,
-  Image as ImageIcon
+  Image as ImageIcon,
+  Video as VideoIcon,
+  Trash2,
+  Check,
+  Sparkles,
+  BadgeCheck
 } from 'lucide-react';
 import { useTikTokApp } from '../../context/TikTokAppContext';
+import { CommunityReactionType } from '../../types';
+import { FeatureGuideTooltip } from '../common/FeatureGuideTooltip';
 
-interface CommentItem {
-  id: string;
-  authorName: string;
-  authorAvatar: string;
-  authorHandle: string;
-  content: string;
-  time: string;
-}
-
-type ReactionType = 'like' | 'love' | 'fire' | 'wow' | 'haha';
-
-interface CommunityPostItem {
-  id: string;
-  author: {
-    name: string;
-    handle: string;
-    role: string;
-    avatar: string;
-    verified: boolean;
-    isKycVerified: boolean;
-  };
-  time: string;
-  tag: string;
-  feeling?: string;
-  content: string;
-  image?: string;
-  likes: number;
-  commentsCount: number;
-  shares: number;
-  isLiked?: boolean;
-  userReaction?: ReactionType;
-  commentsList: CommentItem[];
-  status: 'published' | 'pending_approval';
-}
-
-interface StoryItem {
-  id: string;
-  authorName: string;
-  authorAvatar: string;
-  image: string;
-  caption: string;
-  time: string;
-  gradient: string;
-}
-
-const REACTION_META: Record<ReactionType, { emoji: string; label: string; color: string }> = {
+const REACTION_META: Record<CommunityReactionType, { emoji: string; label: string; color: string }> = {
   like: { emoji: '👍', label: 'Thích', color: 'text-[#2E89FF]' },
-  love: { emoji: '❤️', label: 'Yêu thích', color: 'text-rose-400' },
+  love: { emoji: '❤️', label: 'Thả tim', color: 'text-rose-400' },
   fire: { emoji: '🔥', label: 'Đỉnh quá', color: 'text-amber-400' },
-  wow: { emoji: '😮', label: 'Bất ngờ', color: 'text-yellow-300' },
+  wow: { emoji: '😮', label: 'Wow', color: 'text-yellow-300' },
   haha: { emoji: '😂', label: 'Haha', color: 'text-amber-300' }
 };
 
-const FEELING_OPTIONS = [
-  '🔥 đang kéo Follow thật',
-  '🚀 vừa cắn đề xuất FYP',
-  '📺 chuẩn bị lên Livestream',
-  '🤝 tìm đội tương tác chéo',
-  '✨ đang chia sẻ kinh nghiệm'
+const QUICK_EMOJIS = [
+  '❤️', '🔥', '👍', '😂', '😍', '👏', '🎉', '🚀', '💯', '🙌',
+  '🤝', '✨', '🎬', '📺', '💪', '🥰', '🥳', '🤩', '💡', '⚡'
 ];
 
-const INITIAL_POSTS: CommunityPostItem[] = [];
+const CURATED_GIFS: { id: string; label: string; url: string }[] = [
+  { id: 'gif_clap', label: 'Vỗ tay', url: 'https://media.giphy.com/media/l3q2XhfQ8oCkm1Ts4/giphy.gif' },
+  { id: 'gif_fire', label: 'Quá đỉnh', url: 'https://media.giphy.com/media/Lopx9eUi34rbq/giphy.gif' },
+  { id: 'gif_heart', label: 'Thả tim', url: 'https://media.giphy.com/media/26BRv0ThflsHCqDrG/giphy.gif' },
+  { id: 'gif_hi', label: 'Xin chào', url: 'https://media.giphy.com/media/ASd0Ukj0y3qMM/giphy.gif' },
+  { id: 'gif_party', label: 'Chúc mừng', url: 'https://media.giphy.com/media/g9582DNuQppxC/giphy.gif' },
+  { id: 'gif_ok', label: 'Tuyệt vời', url: 'https://media.giphy.com/media/111ebonMs90YLu/giphy.gif' },
+  { id: 'gif_rocket', label: 'Lên Top', url: 'https://media.giphy.com/media/mi6DsSSNKDbUY/giphy.gif' },
+  { id: 'gif_laugh', label: 'Cười vui', url: 'https://media.giphy.com/media/10JhviFuU2gWD6/giphy.gif' }
+];
 
-// Bộ lọc nghiêm cấm dán đường link ngoài (TikTok, Facebook, YouTube, website...) trong bài viết, bình luận & nhắn tin
-const SOCIAL_LINK_REGEX =
-  /(?:https?:\/\/|www\.|tiktok\s*\.\s*com|vm\s*\.\s*tiktok|vt\s*\.\s*tiktok|facebook\s*\.\s*com|fb\s*\.\s*com|fb\s*\.\s*watch|youtube\s*\.\s*com|youtu\s*\.\s*be|instagram\s*\.\s*com|instagr\s*\.\s*am|zalo\s*\.\s*me|t\s*\.\s*me|bit\s*\.\s*ly|tinyurl\s*\.\s*com|linktr\s*\.\s*ee|goo\s*\.\s*gl|shopee\s*\.\s*vn|lazada\s*\.\s*vn)/i;
+// BỘ LỌC KHÓA 100% ĐƯỜNG LINK NGOÀI (Link MXH, Zalo, FB, Nhóm, Page, Link rút gọn, tên miền ẩn...)
+const STRICT_LINK_REGEX =
+  /(?:https?:\/\/|ftp:\/\/|www\.|tiktok\s*\.\s*com|vm\s*\.\s*tiktok|vt\s*\.\s*tiktok|tiktokv|facebook\s*\.\s*com|fb\s*\.\s*com|fb\s*\.\s*me|fb\s*\.\s*watch|m\s*\.\s*fb|youtube\s*\.\s*com|youtu\s*\.\s*be|zalo\s*\.\s*me|chat\s*\.\s*zalo|zaloapp\s*\.\s*com|zalo\/g\/|t\s*\.\s*me|telegram\s*\.\s*me|instagram\s*\.\s*com|instagr\s*\.\s*am|threads\s*\.\s*net|twitter\s*\.\s*com|x\s*\.\s*com|shopee\s*\.\s*vn|lazada\s*\.\s*vn|tiki\s*\.\s*vn|linktr\s*\.\s*ee|beacons\s*\.\s*ai|bio\s*\.\s*link|bit\s*\.\s*ly|bitly\s*\.\s*com|tinyurl\s*\.\s*com|goo\s*\.\s*gl|cutt\s*\.\s*ly|shorturl\s*\.\s*at|rb\s*\.\s*gy|is\s*\.\s*gd|s\s*\.\s*id|bom\s*\.\s*so|bom\s*\.\s*to|by\s*\.\s*com\s*\.\s*vn|rebrand\s*\.\s*ly|t\s*\.\s*co|ow\s*\.\s*ly|lnkd\s*\.\s*in|tiny\s*\.\s*cc|v\s*\.\s*gd|shrtco\s*\.\s*de|short\s*\.\s*link|s\s*\.\s*net\s*\.\s*vn|rutgon\s*\.\s*me|fb\/groups|facebook\/groups|\[dot\]|\(dot\)|chấm\s*(?:com|vn|me|net|ly|gl|to|so))/i;
 
 const GENERIC_DOMAIN_REGEX =
-  /\b[a-z0-9][a-z0-9-]{1,}\s*\.\s*(?:com|vn|net|org|io|me|co|tv|gg|xyz|shop|link|site|online|app|live|info|ly|be|watch)(?:\/[^\s]*)?\b/i;
+  /\b[a-z0-9][a-z0-9-]{1,}\s*\.\s*(?:com|vn|net|org|io|me|co|tv|gg|xyz|shop|link|site|online|app|live|info|ly|be|to|so|cc|gl|gd|id|page|bio|pro|vip|store|club|top|click|work|dev|ai|edu|gov|at|us|uk)(?:\/[^\s]*)?\b/i;
 
 const containsExternalLink = (text: string): boolean => {
   if (!text) return false;
-  return SOCIAL_LINK_REGEX.test(text) || GENERIC_DOMAIN_REGEX.test(text);
+  return STRICT_LINK_REGEX.test(text) || GENERIC_DOMAIN_REGEX.test(text);
 };
 
-const BLOCKED_LINK_MESSAGE =
-  '🚫 Không được phép dán đường link TikTok, Facebook, YouTube hoặc link ngoài tại Cộng Đồng! Vui lòng chỉ chia sẻ chữ & ảnh — mọi chiến dịch kéo Follow/Tim/Live hãy tạo tại mục "Tạo Chiến Dịch".';
+const BLOCKED_LINK_TOAST =
+  '🚫 Nghiêm cấm dán mọi đường link (Zalo, Facebook, TikTok, YouTube, link nhóm/page, link rút gọn)! Chỉ được chia sẻ chữ, ảnh, video, icon & GIF.';
 
 export const CommunityScreen: React.FC<{ darkMode: boolean }> = () => {
   const {
     user,
     openKycModal,
     showToast,
-    openShareModal,
     friends,
     chatConversations,
     activeChatUser,
@@ -123,815 +78,551 @@ export const CommunityScreen: React.FC<{ darkMode: boolean }> = () => {
     closeChat,
     toggleFriendship,
     sendChatMessage,
-    isGrowthPackagesHidden,
-    isKocEscrowKycHidden
+    communityPosts,
+    createCommunityPost,
+    reactCommunityPost,
+    addCommunityComment,
+    approveCommunityPost,
+    rejectCommunityPost,
+    deleteCommunityPost,
+    adminVerifyUserAccount
   } = useTikTokApp();
 
-  const [activeTag, setActiveTag] = useState<string>('Tất cả');
-  const [feedSort, setFeedSort] = useState<'latest' | 'popular' | 'friends'>('latest');
+  const [feedFilter, setFeedFilter] = useState<'all' | 'friends' | 'pending'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [posts, setPosts] = useState<CommunityPostItem[]>(INITIAL_POSTS);
-  const [stories, setStories] = useState<StoryItem[]>([]);
-  const [viewingStory, setViewingStory] = useState<StoryItem | null>(null);
   const [newContent, setNewContent] = useState<string>('');
-  const [selectedTag, setSelectedTag] = useState<string>('Thuật toán FYP');
-  const [selectedFeeling, setSelectedFeeling] = useState<string>('');
-  const [showFeelingPicker, setShowFeelingPicker] = useState<boolean>(false);
-  const [showTagPicker, setShowTagPicker] = useState<boolean>(false);
   const [uploadedImage, setUploadedImage] = useState<string | null>(null);
+  const [uploadedVideo, setUploadedVideo] = useState<string | null>(null);
+  const [selectedGif, setSelectedGif] = useState<string | null>(null);
+  const [showEmojiPicker, setShowEmojiPicker] = useState<boolean>(false);
+  const [showGifPicker, setShowGifPicker] = useState<boolean>(false);
   const [expandedComments, setExpandedComments] = useState<Record<string, boolean>>({});
   const [reactionPickerPostId, setReactionPickerPostId] = useState<string | null>(null);
   const [commentInputs, setCommentInputs] = useState<Record<string, string>>({});
+  const [commentEmojiPostId, setCommentEmojiPostId] = useState<string | null>(null);
+  const [commentGifPostId, setCommentGifPostId] = useState<string | null>(null);
   const [chatInputText, setChatInputText] = useState<string>('');
-  const [savedPostIds, setSavedPostIds] = useState<string[]>([]);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const storyFileInputRef = useRef<HTMLInputElement>(null);
+  const [showChatEmoji, setShowChatEmoji] = useState<boolean>(false);
 
-  const isUserKycVerified = user.kycStatus === 'verified';
-  const canAutoPublish = isKocEscrowKycHidden || isUserKycVerified;
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const videoInputRef = useRef<HTMLInputElement>(null);
 
-  const tags = isKocEscrowKycHidden
-    ? ['Tất cả', 'Thuật toán FYP', 'Tương Tác Chéo', 'Bí quyết Hook 3s', 'Mắt Xem Live', 'Chiến Dịch']
-    : ['Tất cả', 'Thuật toán FYP', 'Kinh nghiệm Booking', 'Bí quyết Hook 3s', 'Mắt Xem Live', 'Chiến Dịch'];
+  const isAdmin =
+    Boolean(user.isAdmin) || user.email?.toLowerCase().trim() === 'quocthiencr90@gmail.com';
+  const isVerifiedAccount =
+    user.kycStatus === 'verified' || isAdmin || Boolean(user.isWhitelisted);
 
-  // Handle local image upload (STRICTLY IMAGES ONLY)
-  const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const displayFirstName =
+    (user.name || 'Bạn')
+      .replace(/\s*\([^)]*\)\s*/g, '')
+      .trim()
+      .split(/\s+/)
+      .slice(-1)[0] || 'Bạn';
+
+  const postHasBlockedLink = containsExternalLink(newContent);
+  const chatHasBlockedLink = containsExternalLink(chatInputText);
+
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
     if (!file.type.startsWith('image/')) {
-      showToast('⚠️ Hệ thống chỉ hỗ trợ tải ảnh (PNG/JPG/WebP). Nghiêm cấm tải video!');
+      showToast('⚠️ Vui lòng chọn tệp ảnh (PNG, JPG, WebP, GIF).');
       return;
     }
-
     if (file.size > 5 * 1024 * 1024) {
-      showToast('⚠️ Ảnh vượt quá kích thước cho phép (tối đa 5MB). Vui lòng chọn ảnh khác!');
+      showToast('⚠️ Ảnh tối đa 5MB. Vui lòng chọn ảnh nhẹ hơn.');
       return;
     }
-
     const reader = new FileReader();
-    reader.onload = (event) => {
-      if (typeof event.target?.result === 'string') {
-        setUploadedImage(event.target.result);
-        showToast('📸 Đã đính kèm ảnh thành công!');
+    reader.onload = (ev) => {
+      if (typeof ev.target?.result === 'string') {
+        setUploadedImage(ev.target.result);
+        setUploadedVideo(null);
+        setSelectedGif(null);
       }
     };
     reader.readAsDataURL(file);
     e.target.value = '';
   };
 
-  // Handle Story photo upload (Facebook Stories style)
-  const handleStoryFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleVideoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      showToast('⚠️ Tin 24h chỉ hỗ trợ tải ảnh (PNG/JPG/WebP)!');
+    if (!file.type.startsWith('video/')) {
+      showToast('⚠️ Vui lòng chọn tệp video (MP4, WebM, MOV).');
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      showToast('⚠️ Ảnh vượt quá 5MB, vui lòng chọn ảnh nhẹ hơn!');
+    if (file.size > 15 * 1024 * 1024) {
+      showToast('⚠️ Video tối đa 15MB để tải mượt và lưu ổn định.');
       return;
     }
     const reader = new FileReader();
-    reader.onload = (event) => {
-      if (typeof event.target?.result === 'string') {
-        const newStory: StoryItem = {
-          id: `story_${Date.now()}`,
-          authorName: user.name,
-          authorAvatar: user.avatar,
-          image: event.target.result,
-          caption: selectedFeeling || 'Chia sẻ khoảnh khắc xây kênh cùng cộng đồng AVA FOLLOW!',
-          time: 'Vừa xong',
-          gradient: 'from-[#1877F2] via-purple-600 to-rose-500'
-        };
-        setStories((prev) => [newStory, ...prev]);
-        showToast('✨ Đã đăng Tin 24h mới lên đầu Bảng Tin!');
+    reader.onload = (ev) => {
+      if (typeof ev.target?.result === 'string') {
+        setUploadedVideo(ev.target.result);
+        setUploadedImage(null);
+        setSelectedGif(null);
       }
     };
     reader.readAsDataURL(file);
     e.target.value = '';
-  };
-
-  const handleSelectPresetImage = (url: string, label: string) => {
-    setUploadedImage(url);
-    showToast(`✓ Đã đính kèm ảnh: ${label}`);
   };
 
   const handleCreatePost = () => {
-    if (!newContent.trim() && !uploadedImage) return;
+    if (!newContent.trim() && !uploadedImage && !uploadedVideo && !selectedGif) return;
     if (containsExternalLink(newContent)) {
-      showToast(BLOCKED_LINK_MESSAGE);
+      showToast(BLOCKED_LINK_TOAST);
       return;
     }
-
-    const newPost: CommunityPostItem = {
-      id: `post_${Date.now()}`,
-      author: {
-        name: user.name,
-        handle: user.tiktokHandle || user.tiktokConnected || '@creator',
-        role: `${user.rankLevel}`,
-        avatar: user.avatar,
-        verified: canAutoPublish,
-        isKycVerified: isUserKycVerified
-      },
-      time: canAutoPublish ? 'Vừa xong' : 'Đang chờ duyệt',
-      tag: selectedTag,
-      feeling: selectedFeeling || undefined,
+    createCommunityPost({
       content: newContent.trim(),
       image: uploadedImage || undefined,
-      likes: canAutoPublish ? 1 : 0,
-      commentsCount: 0,
-      shares: 0,
-      isLiked: canAutoPublish,
-      userReaction: canAutoPublish ? 'like' : undefined,
-      commentsList: [],
-      status: canAutoPublish ? 'published' : 'pending_approval'
-    };
-
-    setPosts((prev) => [newPost, ...prev]);
+      video: uploadedVideo || undefined,
+      gifUrl: selectedGif || undefined
+    });
     setNewContent('');
     setUploadedImage(null);
-    setSelectedFeeling('');
-    setShowFeelingPicker(false);
-    setShowTagPicker(false);
-
-    if (canAutoPublish) {
-      showToast('🎉 Đã đăng bài viết công khai lên Bảng Tin Cộng Đồng!');
-    } else {
-      showToast('🛡️ Bài viết đã gửi phê duyệt! Hoàn tất KYC để bài đăng hiển thị tức thì.');
-    }
+    setUploadedVideo(null);
+    setSelectedGif(null);
+    setShowEmojiPicker(false);
+    setShowGifPicker(false);
   };
 
-  const handleReactPost = (postId: string, reaction: ReactionType) => {
-    setPosts((prev) =>
-      prev.map((p) => {
-        if (p.id !== postId) return p;
-        const isSameReaction = p.isLiked && p.userReaction === reaction;
-        if (isSameReaction) {
-          return { ...p, likes: Math.max(0, p.likes - 1), isLiked: false, userReaction: undefined };
-        }
-        return {
-          ...p,
-          likes: p.isLiked ? p.likes : p.likes + 1,
-          isLiked: true,
-          userReaction: reaction
-        };
-      })
-    );
-    setReactionPickerPostId(null);
-  };
-
-  const handleAddComment = (postId: string) => {
-    const text = commentInputs[postId]?.trim();
-    if (!text) return;
+  const handleSubmitComment = (postId: string, gifUrl?: string) => {
+    const text = (commentInputs[postId] || '').trim();
+    if (!text && !gifUrl) return;
     if (containsExternalLink(text)) {
-      showToast(BLOCKED_LINK_MESSAGE);
+      showToast(BLOCKED_LINK_TOAST);
       return;
     }
-
-    const newCmt: CommentItem = {
-      id: `c_${Date.now()}`,
-      authorName: user.name,
-      authorHandle: user.tiktokHandle || user.tiktokConnected || '@ban',
-      authorAvatar: user.avatar,
-      content: text,
-      time: 'Vừa xong'
-    };
-
-    setPosts((prev) =>
-      prev.map((p) =>
-        p.id === postId
-          ? { ...p, commentsCount: p.commentsCount + 1, commentsList: [...p.commentsList, newCmt] }
-          : p
-      )
-    );
-
-    setCommentInputs((prev) => ({ ...prev, [postId]: '' }));
-    setExpandedComments((prev) => ({ ...prev, [postId]: true }));
-    showToast('✓ Đã gửi bình luận!');
-  };
-
-  const handleToggleSavePost = (postId: string) => {
-    setSavedPostIds((prev) => {
-      const exists = prev.includes(postId);
-      showToast(exists ? 'Đã bỏ lưu bài viết' : '🔖 Đã lưu bài viết vào bộ sưu tập cá nhân');
-      return exists ? prev.filter((id) => id !== postId) : [...prev, postId];
-    });
+    addCommunityComment(postId, text, gifUrl);
+    setCommentInputs(prev => ({ ...prev, [postId]: '' }));
+    setExpandedComments(prev => ({ ...prev, [postId]: true }));
+    setCommentEmojiPostId(null);
+    setCommentGifPostId(null);
   };
 
   const handleSendChat = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!chatInputText.trim() || !activeChatUser) return;
     if (containsExternalLink(chatInputText)) {
-      showToast(BLOCKED_LINK_MESSAGE);
+      showToast(BLOCKED_LINK_TOAST);
       return;
     }
     sendChatMessage(activeChatUser.handle, chatInputText.trim());
     setChatInputText('');
+    setShowChatEmoji(false);
   };
 
-  const displayFirstName =
-    (user.name || 'Creator')
-      .replace(/\s*\([^)]*\)\s*/g, '')
-      .trim()
-      .split(/\s+/)
-      .slice(-1)[0] || 'Creator';
-  const postHasBlockedLink = containsExternalLink(newContent);
-  const chatHasBlockedLink = containsExternalLink(chatInputText);
+  const friendHandles = new Set(friends.filter(f => f.status === 'friends').map(f => f.handle));
+  const pendingCount = communityPosts.filter(p => p.status === 'pending_approval').length;
+  const userEmailLower = (user.email || '').toLowerCase().trim();
 
-  const friendHandles = new Set(friends.filter((f) => f.status === 'friends').map((f) => f.handle));
-
-  const filteredPosts = posts
-    .filter((p) => (activeTag === 'Tất cả' ? true : p.tag === activeTag))
-    .filter((p) => (feedSort === 'friends' ? friendHandles.has(p.author.handle) : true))
-    .filter((p) => {
+  const visiblePosts = communityPosts
+    .filter(p => {
+      const isAuthor = Boolean(userEmailLower && p.author?.email?.toLowerCase().trim() === userEmailLower);
+      if (feedFilter === 'pending') {
+        return isAdmin ? p.status === 'pending_approval' : isAuthor && p.status === 'pending_approval';
+      }
+      if (p.status === 'published') return true;
+      return isAdmin || isAuthor;
+    })
+    .filter(p => (feedFilter === 'friends' ? friendHandles.has(p.author.handle) : true))
+    .filter(p => {
       if (!searchQuery.trim()) return true;
       const q = searchQuery.toLowerCase();
       return (
-        p.content.toLowerCase().includes(q) ||
-        p.author.name.toLowerCase().includes(q) ||
-        p.tag.toLowerCase().includes(q)
+        (p.content || '').toLowerCase().includes(q) ||
+        (p.author?.name || '').toLowerCase().includes(q)
       );
-    })
-    .sort((a, b) => (feedSort === 'popular' ? b.likes + b.commentsCount - (a.likes + a.commentsCount) : 0));
+    });
 
-  const onlineFriends = friends.filter((f) => f.isOnline);
+  const onlineFriends = friends.filter(f => f.isOnline);
   const currentChatMessages = activeChatUser ? chatConversations[activeChatUser.handle] || [] : [];
 
-  const highlightGuides = [
-    {
-      id: 'hl_follow',
-      title: 'Hội Follow Chéo',
-      subtitle: '100% người thật',
-      icon: Users,
-      gradient: 'from-[#1877F2] via-blue-600 to-indigo-700',
-      tag: 'Tương Tác Chéo'
-    },
-    {
-      id: 'hl_live',
-      title: 'Đẩy Mắt Live',
-      subtitle: 'Giữ chân 3–10 phút',
-      icon: Radio,
-      gradient: 'from-rose-600 via-pink-600 to-purple-700',
-      tag: 'Mắt Xem Live'
-    },
-    {
-      id: 'hl_fyp',
-      title: 'Cắn Đề Xuất FYP',
-      subtitle: 'Bí quyết Hook 3s',
-      icon: Flame,
-      gradient: 'from-amber-500 via-orange-600 to-rose-600',
-      tag: 'Thuật toán FYP'
-    }
-  ];
-
   return (
-    <div className="max-w-[1380px] mx-auto pb-20 space-y-5">
-      {/* TOP FACEBOOK-STYLE GLASS BAR */}
-      <div className="sticky top-0 z-20 -mx-1 px-4 py-3 rounded-2xl bg-[#111625]/92 backdrop-blur-xl border border-white/10 shadow-[0_12px_40px_rgba(0,0,0,0.45)] flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#1877F2] via-[#2E89FF] to-[#00C6FF] flex items-center justify-center text-white shadow-lg shadow-blue-600/35 shrink-0">
-            <Users className="w-5 h-5" />
+    <div className="max-w-6xl mx-auto pb-20 space-y-4">
+      {/* 1. COMPACT TOP BAR */}
+      <div className="px-4 py-3 rounded-2xl bg-[#111625]/95 border border-white/10 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#1877F2] to-[#00C6FF] flex items-center justify-center text-white shrink-0">
+            <Users className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-sm sm:text-base font-black text-white font-display tracking-tight truncate">
-                Cộng Đồng Creator AVA
+            <div className="flex items-center gap-1.5">
+              <h1 className="text-sm sm:text-base font-black text-white font-display truncate">
+                Cộng Đồng Creator
               </h1>
-              <span className="px-2 py-0.5 rounded-full bg-[#1877F2]/20 border border-[#2E89FF]/40 text-[#60A5FA] text-[10px] font-mono font-bold">
-                SOCIAL FEED
-              </span>
+              <FeatureGuideTooltip
+                title="Quy Định Cộng Đồng AVA FOLLOW"
+                description="Không gian giao lưu, đăng ảnh/video, bình luận và nhắn tin trực tiếp giữa các thành viên thật."
+                steps={[
+                  'Hỗ trợ đăng bài chữ, ảnh, video (<=15MB), thả tim, emoji & GIF.',
+                  'Khóa 100% đường link (Zalo, Facebook, TikTok, YouTube, link nhóm/page, link rút gọn).',
+                  'Tài khoản đã xác minh được đăng công khai ngay. Tài khoản chưa xác minh sẽ chờ Admin duyệt.'
+                ]}
+                size="xs"
+                placement="bottom"
+              />
             </div>
             <p className="text-[11px] text-slate-400 truncate">
-              Giao lưu chia sẻ kinh nghiệm • Kết bạn tương tác chéo • Nhắn tin trực tiếp 24/7
+              Đăng bài • Tương tác • Nhắn tin trực tiếp (Chặn 100% link ngoài)
             </p>
           </div>
         </div>
 
-        {/* Center Facebook Search + Feed Tabs */}
         <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-          <div className="relative flex-1 sm:w-56">
+          <div className="relative flex-1 sm:w-52">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm bài viết, creator..."
-              className="w-full pl-8 pr-3 py-2 rounded-full bg-[#1C2233] border border-white/10 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-[#2E89FF] transition-colors"
+              placeholder="Tìm bài viết..."
+              className="w-full pl-8 pr-3 py-1.5 rounded-full bg-[#1C2233] border border-white/10 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-[#2E89FF]"
             />
           </div>
 
           <div className="flex items-center p-1 rounded-full bg-[#1C2233] border border-white/10 text-[11px] font-bold">
-            {(
-              [
-                { id: 'latest', label: 'Mới nhất' },
-                { id: 'popular', label: 'Nổi bật' },
-                { id: 'friends', label: 'Bạn bè' }
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setFeedSort(tab.id)}
-                className={`px-3 py-1 rounded-full transition-all cursor-pointer ${
-                  feedSort === tab.id
-                    ? 'bg-[#1877F2] text-white shadow-md shadow-blue-600/30'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          {!isKocEscrowKycHidden && (
             <button
               type="button"
-              onClick={isUserKycVerified ? undefined : openKycModal}
-              className={`px-3 py-1.5 rounded-full text-[10px] font-mono font-bold border flex items-center gap-1.5 shrink-0 ${
-                isUserKycVerified
-                  ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
-                  : 'bg-amber-500/15 border-amber-500/40 text-amber-300 hover:bg-amber-500/25 cursor-pointer'
+              onClick={() => setFeedFilter('all')}
+              className={`px-3 py-1 rounded-full cursor-pointer transition-colors ${
+                feedFilter === 'all' ? 'bg-[#1877F2] text-white' : 'text-slate-400 hover:text-white'
               }`}
             >
-              {isUserKycVerified ? <ShieldCheck className="w-3.5 h-3.5" /> : <ShieldAlert className="w-3.5 h-3.5" />}
-              <span>{isUserKycVerified ? 'Đã KYC' : 'KYC Ngay'}</span>
+              Bảng tin
+            </button>
+            <button
+              type="button"
+              onClick={() => setFeedFilter('friends')}
+              className={`px-3 py-1 rounded-full cursor-pointer transition-colors ${
+                feedFilter === 'friends' ? 'bg-[#1877F2] text-white' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              Bạn bè
+            </button>
+            {(isAdmin || pendingCount > 0) && (
+              <button
+                type="button"
+                onClick={() => setFeedFilter('pending')}
+                className={`px-3 py-1 rounded-full cursor-pointer transition-colors flex items-center gap-1 ${
+                  feedFilter === 'pending'
+                    ? 'bg-amber-500 text-slate-950'
+                    : 'text-amber-300 hover:text-white'
+                }`}
+              >
+                <span>Chờ duyệt</span>
+                {pendingCount > 0 && (
+                  <span className="px-1.5 rounded-full bg-black/30 text-[10px] font-mono">
+                    {pendingCount}
+                  </span>
+                )}
+              </button>
+            )}
+          </div>
+
+          {isVerifiedAccount ? (
+            <span className="px-2.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[10px] font-mono font-bold flex items-center gap-1 shrink-0">
+              <BadgeCheck className="w-3.5 h-3.5" />
+              <span>Đã xác minh</span>
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={openKycModal}
+              className="px-3 py-1.5 rounded-full bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/45 text-amber-300 text-[10px] font-mono font-bold flex items-center gap-1 shrink-0 cursor-pointer"
+            >
+              <ShieldAlert className="w-3.5 h-3.5" />
+              <span>Xác minh tài khoản</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* 3-COLUMN FACEBOOK LAYOUT */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-        {/* ============================================================ */}
-        {/* LEFT RAIL (Desktop): Facebook Profile Card + Shortcuts       */}
-        {/* ============================================================ */}
-        <aside className="hidden xl:block xl:col-span-3 sticky top-20 space-y-4">
-          {/* Mini Profile Cover Card */}
-          <div className="rounded-3xl bg-[#131826] border border-white/10 overflow-hidden shadow-xl">
-            <div className="h-16 bg-gradient-to-r from-[#1877F2] via-indigo-600 to-purple-700 relative">
-              <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(255,255,255,0.22),transparent_60%)]" />
-            </div>
-            <div className="px-4 pb-4 -mt-8 space-y-3">
-              <div className="flex items-end justify-between gap-2">
-                <div className="relative">
-                  <img
-                    src={user.avatar}
-                    alt={user.name}
-                    className="w-16 h-16 rounded-full object-cover ring-4 ring-[#131826] shadow-xl"
-                  />
-                  <span className="absolute bottom-1 right-1 w-3.5 h-3.5 rounded-full bg-emerald-500 ring-2 ring-[#131826]" />
-                </div>
-                <span className="px-2.5 py-1 rounded-full bg-white/10 border border-white/10 text-[10px] font-mono font-bold text-amber-300">
-                  {user.rankLevel}
-                </span>
-              </div>
-
-              <div>
-                <div className="font-black text-white text-sm flex items-center gap-1.5">
-                  <span className="truncate">{user.name}</span>
-                  <CheckCircle2 className="w-4 h-4 text-[#2E89FF] shrink-0" />
-                </div>
-                <div className="text-[11px] text-slate-400 font-mono truncate">
-                  {user.tiktokHandle || user.tiktokConnected || user.email || '@creator'}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/10 text-center">
-                <div className="p-2 rounded-2xl bg-black/35 border border-white/5">
-                  <div className="text-sm font-black text-amber-400 font-mono">
-                    {(user.avaliveCoins || 0).toLocaleString()}
-                  </div>
-                  <div className="text-[10px] text-slate-400 font-mono">Xu Hiện Có</div>
-                </div>
-                <div className="p-2 rounded-2xl bg-black/35 border border-white/5">
-                  <div className="text-sm font-black text-cyan-300 font-mono">
-                    {friends.filter((f) => f.status === 'friends').length}
-                  </div>
-                  <div className="text-[10px] text-slate-400 font-mono">Bạn Bè</div>
-                </div>
-              </div>
-            </div>
+      {/* 2. VERIFICATION STATUS STRIP (Chỉ hiện cho tài khoản chưa xác minh) */}
+      {!isVerifiedAccount && (
+        <div className="px-4 py-2.5 rounded-2xl bg-amber-950/35 border border-amber-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 text-amber-200">
+            <Clock className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>
+              Tài khoản chưa xác minh: bài đăng mới sẽ <strong>chờ Admin kiểm duyệt</strong> trước khi hiển thị công khai.
+            </span>
           </div>
+          <button
+            type="button"
+            onClick={openKycModal}
+            className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] shrink-0 cursor-pointer self-start sm:self-center"
+          >
+            Xác Minh Để Đăng Tự Do →
+          </button>
+        </div>
+      )}
 
-          {/* Facebook-style Left Shortcuts */}
-          <div className="p-3.5 rounded-3xl bg-[#131826] border border-white/10 shadow-xl space-y-1">
-            <div className="px-2.5 py-1.5 text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400">
-              Lối Tắt Bảng Tin
-            </div>
-            {[
-              { label: 'Bảng Tin Chính', icon: Compass, color: 'text-[#2E89FF] bg-[#1877F2]/15', action: () => { setActiveTag('Tất cả'); setFeedSort('latest'); } },
-              { label: 'Bài Viết Nổi Bật', icon: Flame, color: 'text-amber-400 bg-amber-500/15', action: () => setFeedSort('popular') },
-              { label: 'Bạn Bè Cộng Đồng', icon: Users, color: 'text-emerald-400 bg-emerald-500/15', action: () => setFeedSort('friends') },
-              { label: 'Hội Đẩy Mắt Live', icon: Radio, color: 'text-rose-400 bg-rose-500/15', action: () => setActiveTag('Mắt Xem Live') },
-              { label: `Đã Lưu (${savedPostIds.length})`, icon: Bookmark, color: 'text-purple-400 bg-purple-500/15', action: () => showToast(`🔖 Bạn đang lưu ${savedPostIds.length} bài viết yêu thích.`) }
-            ].map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.label}
-                  type="button"
-                  onClick={item.action}
-                  className="w-full flex items-center gap-3 px-2.5 py-2.5 rounded-2xl hover:bg-white/[0.06] text-left transition-colors cursor-pointer group"
-                >
-                  <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${item.color} group-hover:scale-105 transition-transform`}>
-                    <Icon className="w-4 h-4" />
-                  </div>
-                  <span className="text-xs font-bold text-slate-200 group-hover:text-white truncate">
-                    {item.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </aside>
-
-        {/* ============================================================ */}
-        {/* CENTER COLUMN: Stories Strip + FB Composer + Rich Feed       */}
-        {/* ============================================================ */}
-        <div className="xl:col-span-6 space-y-4">
-          {/* 1. FACEBOOK STORIES / TIN 24H STRIP */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            <input
-              type="file"
-              ref={storyFileInputRef}
-              accept="image/*"
-              onChange={handleStoryFileChange}
-              className="hidden"
-            />
-
-            {/* Create Story Card (Authentic Facebook Style) */}
-            <button
-              type="button"
-              onClick={() => storyFileInputRef.current?.click()}
-              className="group relative h-44 rounded-2xl overflow-hidden bg-[#131826] border border-white/10 hover:border-[#2E89FF]/60 shadow-lg flex flex-col transition-all cursor-pointer text-left"
-            >
-              <div className="h-[68%] w-full overflow-hidden relative">
-                <img
-                  src={user.avatar}
-                  alt={user.name}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#131826] via-transparent to-transparent" />
-              </div>
-              <div className="flex-1 bg-[#181F31] relative flex flex-col items-center justify-end pb-2.5 px-2">
-                <div className="absolute -top-4 w-8 h-8 rounded-full bg-[#1877F2] ring-4 ring-[#181F31] flex items-center justify-center text-white shadow-md group-hover:scale-110 transition-transform">
-                  <Plus className="w-4 h-4 stroke-[3]" />
-                </div>
-                <span className="text-[11px] font-black text-white text-center leading-tight">
-                  Tạo Tin 24h
-                </span>
-              </div>
-            </button>
-
-            {/* User Uploaded Stories (if any) */}
-            {stories.slice(0, 3).map((st) => (
-              <button
-                key={st.id}
-                type="button"
-                onClick={() => setViewingStory(st)}
-                className="group relative h-44 rounded-2xl overflow-hidden border border-[#2E89FF]/50 shadow-lg cursor-pointer text-left"
-              >
-                <img
-                  src={st.image}
-                  alt={st.authorName}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-black/30" />
-                <img
-                  src={st.authorAvatar}
-                  alt=""
-                  className="w-9 h-9 rounded-full object-cover ring-2 ring-[#2E89FF] absolute top-2.5 left-2.5 shadow-lg"
-                />
-                <div className="absolute bottom-2.5 inset-x-2.5">
-                  <div className="text-[11px] font-black text-white truncate">{st.authorName}</div>
-                  <div className="text-[9px] text-slate-300 truncate">{st.time}</div>
-                </div>
-              </button>
-            ))}
-
-            {/* Community Highlight Story Cards (fill up to 3 remaining slots) */}
-            {highlightGuides.slice(0, Math.max(0, 3 - stories.length)).map((hl) => {
-              const Icon = hl.icon;
-              return (
-                <button
-                  key={hl.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveTag(hl.tag);
-                    showToast(`✨ Đang lọc chủ đề #${hl.tag}`);
-                  }}
-                  className={`group relative h-44 rounded-2xl overflow-hidden bg-gradient-to-br ${hl.gradient} p-3 flex flex-col justify-between shadow-lg border border-white/15 hover:scale-[1.02] transition-all cursor-pointer text-left`}
-                >
-                  <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-white/15 blur-xl pointer-events-none" />
-                  <div className="w-9 h-9 rounded-full bg-black/30 backdrop-blur-md border border-white/25 flex items-center justify-center text-white relative z-10">
-                    <Icon className="w-4 h-4" />
-                  </div>
-                  <div className="relative z-10">
-                    <div className="text-xs font-black text-white leading-snug">{hl.title}</div>
-                    <div className="text-[10px] text-white/80 font-mono mt-0.5">{hl.subtitle}</div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* 2. AUTHENTIC FACEBOOK COMPOSER CARD */}
-          <div className="p-4 sm:p-5 rounded-3xl bg-[#131826] border border-white/10 shadow-2xl space-y-3.5">
+      {/* 3. CLEAN 2-COLUMN LAYOUT (MAIN FEED + CONTACTS) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* MAIN COLUMN (8 cols): COMPOSER + FEED */}
+        <div className="lg:col-span-8 space-y-4">
+          {/* STREAMLINED COMPOSER */}
+          <div className="p-4 sm:p-5 rounded-3xl bg-[#131826] border border-white/10 shadow-xl space-y-3">
             <div className="flex items-start gap-3">
-              <div className="relative shrink-0">
-                <img
-                  src={user.avatar}
-                  alt=""
-                  className="w-11 h-11 rounded-full object-cover ring-2 ring-[#2E89FF]/60"
-                />
-                <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-[#131826]" />
-              </div>
-
+              <img
+                src={user.avatar}
+                alt={user.name}
+                className="w-10 h-10 rounded-full object-cover ring-2 ring-[#2E89FF]/50 shrink-0"
+              />
               <div className="flex-1 min-w-0 space-y-2">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="font-black text-white text-xs sm:text-sm">{user.name}</span>
-                  {selectedFeeling && (
-                    <span className="text-[11px] text-amber-300 font-medium">
-                      — {selectedFeeling}
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-bold text-white text-sm">{user.name}</span>
+                  {isVerifiedAccount ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[10px] font-mono">
+                      <Globe className="w-2.5 h-2.5" /> Đăng công khai ngay
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 text-[10px] font-mono">
+                      <Clock className="w-2.5 h-2.5" /> Cần Admin duyệt
                     </span>
                   )}
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[10px] text-slate-300 font-mono">
-                    <Globe className="w-2.5 h-2.5 text-[#2E89FF]" /> Công khai
-                  </span>
                 </div>
 
                 <textarea
-                  rows={newContent || uploadedImage ? 3 : 2}
+                  rows={newContent || uploadedImage || uploadedVideo || selectedGif ? 3 : 2}
                   value={newContent}
                   onChange={(e) => setNewContent(e.target.value)}
-                  placeholder={`Bạn đang nghĩ gì thế, ${displayFirstName}? Chia sẻ kinh nghiệm xây kênh, ảnh thành tích hoặc trò chuyện cùng cộng đồng (chỉ chữ & ảnh, không dán link ngoài)...`}
-                  className={`w-full px-4 py-3 rounded-2xl bg-[#1C2233] hover:bg-[#21283C] focus:bg-[#191F30] border text-white placeholder-slate-400 focus:outline-none text-xs sm:text-sm leading-relaxed resize-none transition-colors ${
-                    postHasBlockedLink ? 'border-rose-500 focus:border-rose-400' : 'border-white/10 focus:border-[#2E89FF]'
+                  placeholder={`${displayFirstName} ơi, bạn đang nghĩ gì thế? (Hỗ trợ chữ, ảnh, video, icon, GIF — không dán link)`}
+                  className={`w-full px-4 py-3 rounded-2xl bg-[#1C2233] border text-white placeholder-slate-400 focus:outline-none text-sm leading-relaxed resize-none ${
+                    postHasBlockedLink
+                      ? 'border-rose-500 focus:border-rose-400'
+                      : 'border-white/10 focus:border-[#2E89FF]'
                   }`}
                 />
+
                 {postHasBlockedLink && (
-                  <div className="px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 text-[11px] font-medium flex items-start gap-2 animate-in fade-in">
-                    <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                  <div className="px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs flex items-center gap-2">
+                    <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0" />
                     <span>
-                      Hệ thống đã phát hiện <strong>đường link ngoài</strong> (TikTok / Facebook / YouTube / Website). Cộng đồng chỉ cho phép đăng <strong>chữ &amp; ảnh</strong> — vui lòng xóa đường link trước khi đăng bài!
+                      Đã khóa đường link ngoài (Zalo, FB, TikTok, link rút gọn...). Vui lòng xóa link để đăng bài!
                     </span>
                   </div>
                 )}
               </div>
             </div>
 
-            {/* Feeling / Activity Picker */}
-            {showFeelingPicker && (
-              <div className="flex flex-wrap gap-1.5 p-2.5 rounded-2xl bg-black/35 border border-white/10 animate-in fade-in">
-                {FEELING_OPTIONS.map((f) => (
+            {/* Emoji Picker */}
+            {showEmojiPicker && (
+              <div className="p-2.5 rounded-2xl bg-[#0D111E] border border-white/10 flex flex-wrap gap-1.5">
+                {QUICK_EMOJIS.map((em) => (
                   <button
-                    key={f}
+                    key={em}
                     type="button"
-                    onClick={() => {
-                      setSelectedFeeling((prev) => (prev === f ? '' : f));
-                      setShowFeelingPicker(false);
-                    }}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors cursor-pointer ${
-                      selectedFeeling === f
-                        ? 'bg-[#1877F2] text-white'
-                        : 'bg-white/5 hover:bg-white/10 text-slate-200 border border-white/10'
-                    }`}
+                    onClick={() => setNewContent(prev => prev + em)}
+                    className="w-8 h-8 rounded-xl hover:bg-white/10 text-lg flex items-center justify-center cursor-pointer transition-transform hover:scale-110"
                   >
-                    {f}
+                    {em}
                   </button>
                 ))}
               </div>
             )}
 
-            {/* Topic Tag Picker */}
-            {showTagPicker && (
-              <div className="flex flex-wrap gap-1.5 p-2.5 rounded-2xl bg-black/35 border border-white/10 animate-in fade-in">
-                {tags
-                  .filter((t) => t !== 'Tất cả')
-                  .map((t) => (
+            {/* GIF Picker */}
+            {showGifPicker && (
+              <div className="p-3 rounded-2xl bg-[#0D111E] border border-white/10 space-y-2">
+                <div className="flex items-center justify-between text-[11px] text-slate-400 font-mono">
+                  <span>Chọn GIF động đính kèm bài viết</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowGifPicker(false)}
+                    className="text-slate-400 hover:text-white cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-4 gap-2">
+                  {CURATED_GIFS.map((g) => (
                     <button
-                      key={t}
+                      key={g.id}
                       type="button"
                       onClick={() => {
-                        setSelectedTag(t);
-                        setShowTagPicker(false);
+                        setSelectedGif(g.url);
+                        setUploadedImage(null);
+                        setUploadedVideo(null);
+                        setShowGifPicker(false);
                       }}
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors cursor-pointer ${
-                        selectedTag === t
-                          ? 'bg-cyan-500/25 text-cyan-200 border border-cyan-400/50'
-                          : 'bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10'
-                      }`}
+                      className="group relative rounded-xl overflow-hidden border border-white/10 hover:border-[#2E89FF] h-20 bg-black cursor-pointer"
                     >
-                      #{t}
+                      <img src={g.url} alt={g.label} className="w-full h-full object-cover" loading="lazy" />
+                      <span className="absolute bottom-0 inset-x-0 bg-black/70 text-[10px] text-white py-0.5 text-center font-bold">
+                        {g.label}
+                      </span>
                     </button>
                   ))}
+                </div>
               </div>
             )}
 
-            {/* Smart Full Aspect-Ratio Image Preview */}
-            {uploadedImage && (
-              <div className="relative rounded-2xl overflow-hidden border border-[#2E89FF]/40 bg-black/70 flex items-center justify-center p-2">
-                <img
-                  src={uploadedImage}
-                  alt="Preview"
-                  className="w-auto h-auto max-h-[520px] max-w-full object-contain rounded-xl shadow-2xl mx-auto"
-                />
+            {/* Media Preview (Image / Video / GIF) */}
+            {(uploadedImage || uploadedVideo || selectedGif) && (
+              <div className="relative rounded-2xl overflow-hidden border border-white/15 bg-black/70 flex items-center justify-center p-2">
+                {uploadedImage && (
+                  <img
+                    src={uploadedImage}
+                    alt="Ảnh đính kèm"
+                    className="max-h-[420px] max-w-full object-contain rounded-xl"
+                  />
+                )}
+                {uploadedVideo && (
+                  <video
+                    src={uploadedVideo}
+                    controls
+                    playsInline
+                    className="max-h-[420px] max-w-full rounded-xl"
+                  />
+                )}
+                {selectedGif && (
+                  <img
+                    src={selectedGif}
+                    alt="GIF đính kèm"
+                    className="max-h-[260px] max-w-full object-contain rounded-xl"
+                  />
+                )}
                 <button
                   type="button"
-                  onClick={() => setUploadedImage(null)}
-                  className="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/80 hover:bg-rose-600 text-white flex items-center justify-center transition-colors shadow-lg cursor-pointer"
-                  title="Gỡ ảnh"
+                  onClick={() => {
+                    setUploadedImage(null);
+                    setUploadedVideo(null);
+                    setSelectedGif(null);
+                  }}
+                  className="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/80 hover:bg-rose-600 text-white flex items-center justify-center cursor-pointer"
+                  title="Gỡ tệp đính kèm"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
             )}
 
-            {/* Classic Facebook Action Row */}
-            <input
-              type="file"
-              ref={fileInputRef}
-              accept="image/*"
-              onChange={handleImageFileChange}
-              className="hidden"
-            />
-            <div className="pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1 sm:gap-1.5 flex-wrap">
+            {/* Action Toolbar */}
+            <input ref={imageInputRef} type="file" accept="image/*" onChange={handleImageUpload} className="hidden" />
+            <input ref={videoInputRef} type="file" accept="video/*" onChange={handleVideoUpload} className="hidden" />
+
+            <div className="pt-2.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1 flex-wrap">
                 <button
                   type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="px-3 py-2 rounded-xl hover:bg-white/[0.07] text-emerald-400 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  onClick={() => imageInputRef.current?.click()}
+                  className="px-3 py-1.5 rounded-xl hover:bg-white/[0.07] text-emerald-400 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                 >
                   <ImageIcon className="w-4 h-4" />
                   <span>Ảnh</span>
                 </button>
                 <button
                   type="button"
+                  onClick={() => videoInputRef.current?.click()}
+                  className="px-3 py-1.5 rounded-xl hover:bg-white/[0.07] text-rose-400 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <VideoIcon className="w-4 h-4" />
+                  <span>Video</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => {
-                    setShowFeelingPicker((v) => !v);
-                    setShowTagPicker(false);
+                    setShowEmojiPicker(v => !v);
+                    setShowGifPicker(false);
                   }}
-                  className="px-3 py-2 rounded-xl hover:bg-white/[0.07] text-amber-400 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="px-3 py-1.5 rounded-xl hover:bg-white/[0.07] text-amber-400 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                 >
                   <Smile className="w-4 h-4" />
-                  <span>Cảm xúc</span>
+                  <span>Icon</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => {
-                    setShowTagPicker((v) => !v);
-                    setShowFeelingPicker(false);
+                    setShowGifPicker(v => !v);
+                    setShowEmojiPicker(false);
                   }}
-                  className="px-3 py-2 rounded-xl hover:bg-white/[0.07] text-cyan-400 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="px-3 py-1.5 rounded-xl hover:bg-white/[0.07] text-purple-400 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Hash className="w-4 h-4" />
-                  <span>{selectedTag}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleSelectPresetImage(
-                      'https://images.unsplash.com/photo-1611162617213-7d7a39e9b1d7?w=800&auto=format&fit=crop&q=80',
-                      'Ảnh Tăng Follow'
-                    )
-                  }
-                  className="hidden sm:flex px-2.5 py-2 rounded-xl hover:bg-white/[0.07] text-slate-300 text-xs font-bold items-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  <Camera className="w-3.5 h-3.5 text-pink-400" />
-                  <span>Ảnh mẫu</span>
+                  <Sparkles className="w-4 h-4" />
+                  <span>GIF</span>
                 </button>
               </div>
 
-              <div className="flex items-center gap-2 ml-auto">
-                {!canAutoPublish && (
-                  <span className="text-[10px] text-amber-300 font-mono flex items-center gap-1">
-                    <Clock className="w-3 h-3" /> Chờ duyệt
-                  </span>
-                )}
-                <button
-                  type="button"
-                  onClick={handleCreatePost}
-                  disabled={(!newContent.trim() && !uploadedImage) || postHasBlockedLink}
-                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-[#1877F2] to-[#2E89FF] hover:brightness-110 disabled:opacity-40 text-white font-black text-xs flex items-center gap-1.5 shadow-lg shadow-blue-600/30 transition-all cursor-pointer active:scale-95"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Đăng Bài</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={handleCreatePost}
+                disabled={(!newContent.trim() && !uploadedImage && !uploadedVideo && !selectedGif) || postHasBlockedLink}
+                className="px-5 py-2 rounded-xl bg-gradient-to-r from-[#1877F2] to-[#2E89FF] hover:brightness-110 disabled:opacity-40 text-white font-black text-xs flex items-center gap-1.5 shadow-lg shadow-blue-600/25 cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>{isVerifiedAccount ? 'Đăng Bài' : 'Gửi Duyệt'}</span>
+              </button>
             </div>
           </div>
 
-          {/* 3. TOPIC PILLS BAR */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs no-scrollbar">
-            {tags.map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setActiveTag(t)}
-                className={`px-3.5 py-1.5 rounded-full font-bold whitespace-nowrap transition-all cursor-pointer ${
-                  activeTag === t
-                    ? 'bg-[#1877F2] text-white shadow-md shadow-blue-600/30'
-                    : 'bg-[#131826] border border-white/10 text-slate-300 hover:bg-white/10 hover:text-white'
-                }`}
-              >
-                {t === 'Tất cả' ? 'Tất cả bài viết' : `#${t}`}
-              </button>
-            ))}
-          </div>
-
-          {/* 4. FACEBOOK POST FEED */}
+          {/* FEED LIST */}
           <div className="space-y-4">
-            {filteredPosts.length === 0 ? (
-              <div className="p-8 sm:p-10 text-center bg-[#131826] border border-white/10 rounded-3xl space-y-4 shadow-xl">
-                <div className="w-16 h-16 mx-auto rounded-full bg-gradient-to-br from-[#1877F2]/25 to-purple-500/20 border border-[#2E89FF]/40 flex items-center justify-center text-[#60A5FA] shadow-lg">
-                  <Sparkles className="w-7 h-7" />
+            {visiblePosts.length === 0 ? (
+              <div className="p-8 text-center rounded-3xl bg-[#131826] border border-white/10 space-y-2">
+                <Users className="w-8 h-8 text-[#2E89FF] mx-auto" />
+                <div className="text-sm font-bold text-white">
+                  {feedFilter === 'pending'
+                    ? 'Không có bài viết nào đang chờ duyệt'
+                    : 'Chưa có bài viết nào trên bảng tin'}
                 </div>
-                <div className="space-y-1.5">
-                  <h4 className="text-base font-black text-white font-display">
-                    Bảng Tin Cộng Đồng Đang Chờ Bài Viết Đầu Tiên Của Bạn!
-                  </h4>
-                  <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
-                    Hãy đăng ảnh kênh TikTok / Facebook / YouTube, chia sẻ bí quyết lên xu hướng FYP hoặc rủ cộng đồng kết bạn Follow chéo, xem Live chéo ngay phía trên.
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setNewContent('👋 Xin chào cộng đồng AVA! Mình đang xây kênh mới, rất vui được kết bạn giao lưu Follow chéo & tương tác thật cùng mọi người nhé! 🔥');
-                      setSelectedTag(isKocEscrowKycHidden ? 'Tương Tác Chéo' : 'Thuật toán FYP');
-                      setSelectedFeeling('🤝 tìm đội tương tác chéo');
-                    }}
-                    className="px-4 py-2 rounded-full bg-[#1877F2] hover:bg-[#166FE5] text-white font-bold text-xs shadow-md shadow-blue-600/30 transition-all cursor-pointer"
-                  >
-                    ✨ Tạo Bài Chào Hỏi Kết Bạn Ngay
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="px-4 py-2 rounded-full bg-white/10 hover:bg-white/15 text-slate-200 font-bold text-xs border border-white/10 transition-all cursor-pointer"
-                  >
-                    📸 Tải Ảnh Thành Tích
-                  </button>
-                </div>
+                <p className="text-xs text-slate-400">
+                  Hãy đăng bài đầu tiên để trò chuyện, chia sẻ ảnh/video cùng cộng đồng!
+                </p>
               </div>
             ) : (
-              filteredPosts.map((post) => {
+              visiblePosts.map((post) => {
                 const isPending = post.status === 'pending_approval';
-                const isExpanded = expandedComments[post.id];
-                const friendRecord = friends.find((f) => f.handle === post.author.handle);
+                const isRejected = post.status === 'rejected';
+                const isExpanded = Boolean(expandedComments[post.id]);
+                const friendRecord = friends.find(f => f.handle === post.author.handle);
                 const isFriend = friendRecord?.status === 'friends';
-                const isSentInvite = friendRecord?.status === 'pending';
-                const isSelf = post.author.handle === (user.tiktokHandle || user.tiktokConnected || '@creator');
+                const isSelf =
+                  Boolean(userEmailLower && post.author.email?.toLowerCase().trim() === userEmailLower) ||
+                  post.author.handle === (user.tiktokHandle || user.tiktokConnected);
                 const activeReaction = post.userReaction ? REACTION_META[post.userReaction] : null;
-                const isSaved = savedPostIds.includes(post.id);
+                const cmtText = commentInputs[post.id] || '';
+                const cmtHasLink = containsExternalLink(cmtText);
 
                 return (
                   <article
                     key={post.id}
-                    className={`rounded-3xl bg-[#131826] border transition-all shadow-xl overflow-hidden ${
-                      isPending ? 'border-amber-500/40' : 'border-white/10 hover:border-white/15'
+                    className={`rounded-3xl bg-[#131826] border shadow-xl overflow-hidden ${
+                      isPending
+                        ? 'border-amber-500/50'
+                        : isRejected
+                          ? 'border-rose-500/50'
+                          : 'border-white/10'
                     }`}
                   >
-                    {/* Post Header */}
-                    <div className="p-4 sm:p-5 pb-3 flex items-start justify-between gap-3">
+                    {/* Header */}
+                    <div className="p-4 pb-3 flex items-start justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="relative shrink-0">
-                          <img
-                            src={post.author.avatar}
-                            alt=""
-                            className="w-11 h-11 rounded-full object-cover ring-2 ring-[#2E89FF]/40"
-                          />
-                          {friendRecord?.isOnline && (
-                            <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-[#131826]" />
-                          )}
-                        </div>
+                        <img
+                          src={post.author.avatar}
+                          alt={post.author.name}
+                          className="w-10 h-10 rounded-full object-cover ring-2 ring-[#2E89FF]/35 shrink-0"
+                        />
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-black text-white text-sm leading-tight">
-                              {post.author.name}
-                            </span>
+                            <span className="font-bold text-white text-sm">{post.author.name}</span>
                             {post.author.verified && (
                               <CheckCircle2 className="w-3.5 h-3.5 text-[#2E89FF] shrink-0" />
                             )}
-                            {!isKocEscrowKycHidden && post.author.isKycVerified && (
-                              <span className="text-[9px] font-mono text-emerald-400 bg-emerald-500/15 px-1.5 py-0.5 rounded-full border border-emerald-500/30 font-bold">
-                                KYC
+                            {isPending && (
+                              <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-mono font-bold">
+                                ⏳ Chờ duyệt
                               </span>
                             )}
-                            {post.feeling && (
-                              <span className="text-xs text-slate-300 font-normal">
-                                đang {post.feeling}
+                            {isRejected && (
+                              <span className="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[10px] font-mono font-bold">
+                                ❌ Từ chối
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] text-slate-400 font-mono flex items-center gap-1.5 mt-0.5">
-                            <span>{post.time}</span>
-                            <span>•</span>
-                            <Globe className="w-3 h-3 text-slate-400" />
-                            <span className="text-[#60A5FA] font-bold">#{post.tag}</span>
-                          </div>
+                          <div className="text-[11px] text-slate-400 font-mono">{post.time}</div>
                         </div>
                       </div>
 
@@ -943,32 +634,15 @@ export const CommunityScreen: React.FC<{ darkMode: boolean }> = () => {
                               onClick={() =>
                                 toggleFriendship(post.author.handle, post.author.name, post.author.avatar, post.author.role)
                               }
-                              className={`px-3 py-1.5 rounded-full text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer ${
+                              className={`px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 cursor-pointer ${
                                 isFriend
-                                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35'
-                                  : isSentInvite
-                                    ? 'bg-amber-500/15 text-amber-300 border border-amber-500/35'
-                                    : 'bg-[#1877F2] hover:bg-[#166FE5] text-white shadow-md shadow-blue-600/20'
+                                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                                  : 'bg-[#1877F2] hover:bg-[#166FE5] text-white'
                               }`}
                             >
-                              {isFriend ? (
-                                <>
-                                  <UserCheck className="w-3 h-3" />
-                                  <span>Bạn bè</span>
-                                </>
-                              ) : isSentInvite ? (
-                                <>
-                                  <Check className="w-3 h-3" />
-                                  <span>Đã mời</span>
-                                </>
-                              ) : (
-                                <>
-                                  <UserPlus className="w-3 h-3" />
-                                  <span>Kết bạn</span>
-                                </>
-                              )}
+                              {isFriend ? <UserCheck className="w-3 h-3" /> : <UserPlus className="w-3 h-3" />}
+                              <span>{isFriend ? 'Bạn bè' : 'Kết bạn'}</span>
                             </button>
-
                             <button
                               type="button"
                               onClick={() =>
@@ -979,86 +653,138 @@ export const CommunityScreen: React.FC<{ darkMode: boolean }> = () => {
                                   role: post.author.role
                                 })
                               }
-                              className="p-1.5 rounded-full bg-white/10 hover:bg-[#1877F2]/30 text-slate-200 hover:text-white transition-colors cursor-pointer"
-                              title="Nhắn tin trực tiếp"
+                              className="p-1.5 rounded-full bg-white/10 hover:bg-[#1877F2]/30 text-slate-200 cursor-pointer"
+                              title="Nhắn tin"
                             >
                               <MessageCircle className="w-4 h-4" />
                             </button>
                           </>
                         )}
-
-                        <button
-                          type="button"
-                          onClick={() => handleToggleSavePost(post.id)}
-                          className={`p-1.5 rounded-full transition-colors cursor-pointer ${
-                            isSaved
-                              ? 'bg-amber-500/20 text-amber-300'
-                              : 'hover:bg-white/10 text-slate-400 hover:text-white'
-                          }`}
-                          title="Lưu bài viết"
-                        >
-                          <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`} />
-                        </button>
+                        {(isAdmin || isSelf) && (
+                          <button
+                            type="button"
+                            onClick={() => deleteCommunityPost(post.id)}
+                            className="p-1.5 rounded-full hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 cursor-pointer"
+                            title="Xóa bài"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
                       </div>
                     </div>
 
-                    {isPending && (
-                      <div className="mx-4 sm:mx-5 mb-2 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/35 text-[11px] text-amber-200 font-mono">
-                        ⏳ Bài viết đang chờ quản trị viên duyệt hiển thị công khai.
+                    {/* Admin Moderation Bar right on pending posts */}
+                    {isAdmin && isPending && (
+                      <div className="mx-4 mb-3 p-2.5 rounded-2xl bg-amber-950/40 border border-amber-500/40 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="text-amber-200 font-bold flex items-center gap-1.5">
+                          <ShieldCheck className="w-4 h-4 text-amber-400" />
+                          Bài viết từ tài khoản chưa xác minh — chờ Admin duyệt
+                        </span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={() => approveCommunityPost(post.id)}
+                            className="px-3 py-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] cursor-pointer flex items-center gap-1"
+                          >
+                            <Check className="w-3 h-3" /> Duyệt
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => rejectCommunityPost(post.id)}
+                            className="px-3 py-1 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 border border-rose-500/40 font-bold text-[11px] cursor-pointer"
+                          >
+                            Từ chối
+                          </button>
+                          {post.author.email && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                adminVerifyUserAccount(post.author.email!, true);
+                                approveCommunityPost(post.id);
+                              }}
+                              className="px-3 py-1 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/35 text-cyan-200 border border-cyan-500/40 font-bold text-[11px] cursor-pointer"
+                            >
+                              ✓ Xác minh TK &amp; Duyệt
+                            </button>
+                          )}
+                        </div>
                       </div>
                     )}
 
-                    {/* Post Body */}
+                    {isRejected && post.moderationNote && (
+                      <div className="mx-4 mb-3 px-3 py-2 rounded-xl bg-rose-950/40 border border-rose-500/40 text-rose-200 text-xs">
+                        Lý do từ chối: {post.moderationNote}
+                      </div>
+                    )}
+
+                    {/* Content */}
                     {post.content && (
-                      <p className="px-4 sm:px-5 pb-3.5 text-sm text-slate-100 leading-relaxed whitespace-pre-line font-sans">
+                      <p className="px-4 pb-3 text-sm text-slate-100 leading-relaxed whitespace-pre-line">
                         {post.content}
                       </p>
                     )}
 
-                    {/* Full-bleed Facebook Image Frame (Zero Cropping) */}
+                    {/* Media */}
                     {post.image && (
                       <div className="bg-black/75 border-y border-white/10 flex items-center justify-center">
                         <img
                           src={post.image}
-                          alt="Post media"
-                          className="w-auto h-auto max-h-[600px] max-w-full object-contain mx-auto"
+                          alt="Ảnh bài viết"
+                          className="max-h-[540px] max-w-full object-contain"
+                          loading="lazy"
+                        />
+                      </div>
+                    )}
+                    {post.video && (
+                      <div className="bg-black border-y border-white/10 flex items-center justify-center">
+                        <video
+                          src={post.video}
+                          controls
+                          playsInline
+                          className="max-h-[540px] max-w-full"
+                        />
+                      </div>
+                    )}
+                    {post.gifUrl && (
+                      <div className="bg-black/60 border-y border-white/10 flex items-center justify-center p-3">
+                        <img
+                          src={post.gifUrl}
+                          alt="GIF"
+                          className="max-h-[280px] max-w-full rounded-xl object-contain"
                           loading="lazy"
                         />
                       </div>
                     )}
 
-                    {/* Reaction Summary Strip */}
-                    <div className="px-4 sm:px-5 py-2.5 flex items-center justify-between text-xs text-slate-400">
-                      <div className="flex items-center gap-1.5">
-                        <span className="inline-flex items-center -space-x-1 text-sm">
-                          <span>{activeReaction?.emoji || '👍'}</span>
-                          {post.likes > 1 && <span>❤️</span>}
-                        </span>
-                        <span className="font-medium">{post.likes}</span>
-                      </div>
-                      <div className="flex items-center gap-3 text-[11px]">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExpandedComments((prev) => ({ ...prev, [post.id]: !prev[post.id] }))
-                          }
-                          className="hover:underline cursor-pointer"
-                        >
-                          {post.commentsCount} bình luận
-                        </button>
-                        <span>{post.shares} lượt chia sẻ</span>
-                      </div>
+                    {/* Counters */}
+                    <div className="px-4 py-2 flex items-center justify-between text-xs text-slate-400">
+                      <span className="flex items-center gap-1">
+                        <span>{activeReaction?.emoji || '❤️'}</span>
+                        <span>{post.likes}</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedComments(prev => ({ ...prev, [post.id]: !prev[post.id] }))
+                        }
+                        className="hover:underline cursor-pointer"
+                      >
+                        {post.commentsCount} bình luận
+                      </button>
                     </div>
 
-                    {/* Facebook 3-Column Action Bar with Multi-Reaction Picker */}
-                    <div className="mx-4 sm:mx-5 py-1 border-t border-white/10 grid grid-cols-3 gap-1 relative">
+                    {/* 2-Column Clean Action Bar */}
+                    <div className="mx-4 py-1 border-t border-white/10 grid grid-cols-2 gap-1 relative">
                       {reactionPickerPostId === post.id && (
-                        <div className="absolute -top-12 left-2 z-20 px-2.5 py-1.5 rounded-full bg-[#1F2638] border border-white/15 shadow-2xl flex items-center gap-2 animate-in fade-in zoom-in-95 duration-150">
-                          {(Object.keys(REACTION_META) as ReactionType[]).map((rKey) => (
+                        <div className="absolute -top-12 left-2 z-20 px-2.5 py-1.5 rounded-full bg-[#1F2638] border border-white/15 shadow-2xl flex items-center gap-2">
+                          {(Object.keys(REACTION_META) as CommunityReactionType[]).map((rKey) => (
                             <button
                               key={rKey}
                               type="button"
-                              onClick={() => handleReactPost(post.id, rKey)}
+                              onClick={() => {
+                                reactCommunityPost(post.id, rKey);
+                                setReactionPickerPostId(null);
+                              }}
                               className="text-xl hover:scale-125 transition-transform cursor-pointer"
                               title={REACTION_META[rKey].label}
                             >
@@ -1070,50 +796,38 @@ export const CommunityScreen: React.FC<{ darkMode: boolean }> = () => {
 
                       <button
                         type="button"
-                        onClick={() => handleReactPost(post.id, post.userReaction || 'like')}
+                        onClick={() => reactCommunityPost(post.id, post.userReaction || 'love')}
                         onMouseEnter={() => setReactionPickerPostId(post.id)}
-                        onMouseLeave={() => setTimeout(() => setReactionPickerPostId((cur) => (cur === post.id ? null : cur)), 1400)}
-                        className={`py-2 rounded-xl hover:bg-white/[0.06] text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                        onMouseLeave={() =>
+                          setTimeout(() => setReactionPickerPostId(cur => (cur === post.id ? null : cur)), 1400)
+                        }
+                        className={`py-2 rounded-xl hover:bg-white/[0.06] text-xs font-bold flex items-center justify-center gap-2 cursor-pointer ${
                           activeReaction ? activeReaction.color : 'text-slate-300'
                         }`}
                       >
                         {activeReaction ? (
                           <span className="text-sm leading-none">{activeReaction.emoji}</span>
                         ) : (
-                          <ThumbsUp className="w-4 h-4" />
+                          <Heart className="w-4 h-4" />
                         )}
-                        <span>{activeReaction ? activeReaction.label : 'Thích'}</span>
+                        <span>{activeReaction ? activeReaction.label : 'Thả tim'}</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() =>
-                          setExpandedComments((prev) => ({ ...prev, [post.id]: !prev[post.id] }))
+                          setExpandedComments(prev => ({ ...prev, [post.id]: !prev[post.id] }))
                         }
-                        className="py-2 rounded-xl hover:bg-white/[0.06] text-slate-300 hover:text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                        className="py-2 rounded-xl hover:bg-white/[0.06] text-slate-300 hover:text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
                       >
                         <MessageSquare className="w-4 h-4" />
                         <span>Bình luận</span>
                       </button>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          openShareModal({
-                            targetUrl: `https://avafollowpro.vercel.app/community/${post.id}`,
-                            title: post.content.slice(0, 60) || 'Bài viết cộng đồng AVA FOLLOW'
-                          })
-                        }
-                        className="py-2 rounded-xl hover:bg-white/[0.06] text-slate-300 hover:text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                      >
-                        <Share2 className="w-4 h-4" />
-                        <span>Chia sẻ</span>
-                      </button>
                     </div>
 
-                    {/* Facebook Threaded Comments */}
+                    {/* Comments Thread */}
                     {isExpanded && (
-                      <div className="px-4 sm:px-5 pb-4 pt-3 border-t border-white/10 bg-black/20 space-y-3">
+                      <div className="px-4 pb-4 pt-3 border-t border-white/10 bg-black/20 space-y-3">
                         {post.commentsList.length > 0 && (
                           <div className="space-y-2.5">
                             {post.commentsList.map((c) => (
@@ -1121,61 +835,115 @@ export const CommunityScreen: React.FC<{ darkMode: boolean }> = () => {
                                 <img
                                   src={c.authorAvatar}
                                   alt=""
-                                  className="w-8 h-8 rounded-full object-cover shrink-0 mt-0.5"
+                                  className="w-7 h-7 rounded-full object-cover shrink-0 mt-0.5"
                                 />
-                                <div className="max-w-[88%]">
-                                  <div className="px-3.5 py-2 rounded-2xl bg-[#1E2538] border border-white/5 text-xs">
+                                <div className="max-w-[88%] space-y-1">
+                                  <div className="px-3 py-2 rounded-2xl bg-[#1E2538] text-xs space-y-1.5">
                                     <div className="font-bold text-white text-[11px]">{c.authorName}</div>
-                                    <p className="text-slate-200 leading-snug mt-0.5">{c.content}</p>
+                                    {c.content && <p className="text-slate-200 leading-snug">{c.content}</p>}
+                                    {c.gifUrl && (
+                                      <img
+                                        src={c.gifUrl}
+                                        alt="GIF"
+                                        className="max-h-32 rounded-xl object-contain"
+                                        loading="lazy"
+                                      />
+                                    )}
                                   </div>
-                                  <div className="text-[10px] text-slate-500 font-mono pl-3 mt-1">
-                                    {c.time}
-                                  </div>
+                                  <div className="text-[10px] text-slate-500 font-mono pl-2">{c.time}</div>
                                 </div>
                               </div>
                             ))}
                           </div>
                         )}
 
-                        <div className="space-y-1.5">
+                        {commentEmojiPostId === post.id && (
+                          <div className="p-2 rounded-xl bg-[#0D111E] border border-white/10 flex flex-wrap gap-1">
+                            {QUICK_EMOJIS.slice(0, 14).map((em) => (
+                              <button
+                                key={em}
+                                type="button"
+                                onClick={() =>
+                                  setCommentInputs(prev => ({ ...prev, [post.id]: (prev[post.id] || '') + em }))
+                                }
+                                className="w-7 h-7 rounded-lg hover:bg-white/10 text-base cursor-pointer"
+                              >
+                                {em}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
+                        {commentGifPostId === post.id && (
+                          <div className="p-2 rounded-xl bg-[#0D111E] border border-white/10 grid grid-cols-4 gap-1.5">
+                            {CURATED_GIFS.map((g) => (
+                              <button
+                                key={g.id}
+                                type="button"
+                                onClick={() => handleSubmitComment(post.id, g.url)}
+                                className="h-14 rounded-lg overflow-hidden border border-white/10 hover:border-[#2E89FF] cursor-pointer"
+                              >
+                                <img src={g.url} alt={g.label} className="w-full h-full object-cover" loading="lazy" />
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="space-y-1">
                           <div className="flex items-center gap-2">
-                            <img
-                              src={user.avatar}
-                              alt=""
-                              className="w-8 h-8 rounded-full object-cover shrink-0"
-                            />
+                            <img src={user.avatar} alt="" className="w-7 h-7 rounded-full object-cover shrink-0" />
                             <div
-                              className={`flex-1 flex items-center gap-1.5 bg-[#1C2233] border rounded-full px-3.5 py-1.5 ${
-                                containsExternalLink(commentInputs[post.id] || '')
-                                  ? 'border-rose-500'
-                                  : 'border-white/10 focus-within:border-[#2E89FF]'
+                              className={`flex-1 flex items-center gap-1 bg-[#1C2233] border rounded-full px-3 py-1 ${
+                                cmtHasLink ? 'border-rose-500' : 'border-white/10 focus-within:border-[#2E89FF]'
                               }`}
                             >
                               <input
                                 type="text"
-                                value={commentInputs[post.id] || ''}
+                                value={cmtText}
                                 onChange={(e) =>
-                                  setCommentInputs({ ...commentInputs, [post.id]: e.target.value })
+                                  setCommentInputs(prev => ({ ...prev, [post.id]: e.target.value }))
                                 }
                                 onKeyDown={(e) => {
-                                  if (e.key === 'Enter') handleAddComment(post.id);
+                                  if (e.key === 'Enter') handleSubmitComment(post.id);
                                 }}
-                                placeholder="Viết bình luận công khai (chỉ chữ, không dán link ngoài)..."
-                                className="flex-1 bg-transparent text-white placeholder-slate-400 text-xs focus:outline-none"
+                                placeholder="Viết bình luận (không dán link)..."
+                                className="flex-1 bg-transparent text-white placeholder-slate-400 text-xs focus:outline-none py-1"
                               />
                               <button
                                 type="button"
-                                onClick={() => handleAddComment(post.id)}
-                                disabled={containsExternalLink(commentInputs[post.id] || '')}
-                                className="p-1.5 rounded-full text-[#2E89FF] hover:bg-[#1877F2]/20 disabled:opacity-40 transition-colors cursor-pointer"
+                                onClick={() => {
+                                  setCommentEmojiPostId(cur => (cur === post.id ? null : post.id));
+                                  setCommentGifPostId(null);
+                                }}
+                                className="p-1 text-amber-400 hover:bg-white/10 rounded-full cursor-pointer"
+                                title="Chèn Icon"
+                              >
+                                <Smile className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCommentGifPostId(cur => (cur === post.id ? null : post.id));
+                                  setCommentEmojiPostId(null);
+                                }}
+                                className="px-1.5 py-0.5 text-[10px] font-black text-purple-300 hover:bg-white/10 rounded-md cursor-pointer"
+                                title="Gửi GIF"
+                              >
+                                GIF
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleSubmitComment(post.id)}
+                                disabled={cmtHasLink || !cmtText.trim()}
+                                className="p-1.5 rounded-full text-[#2E89FF] hover:bg-[#1877F2]/20 disabled:opacity-40 cursor-pointer"
                               >
                                 <Send className="w-3.5 h-3.5" />
                               </button>
                             </div>
                           </div>
-                          {containsExternalLink(commentInputs[post.id] || '') && (
-                            <p className="pl-10 text-[10px] text-rose-400 font-medium">
-                              🚫 Bình luận không được chứa đường link TikTok, Facebook, YouTube hoặc website ngoài.
+                          {cmtHasLink && (
+                            <p className="pl-9 text-[10px] text-rose-400">
+                              🚫 Không được dán đường link (Zalo, FB, TikTok, link rút gọn...) trong bình luận.
                             </p>
                           )}
                         </div>
@@ -1188,38 +956,31 @@ export const CommunityScreen: React.FC<{ darkMode: boolean }> = () => {
           </div>
         </div>
 
-        {/* ============================================================ */}
-        {/* RIGHT RAIL: Facebook Contacts / Online Friends + Rules       */}
-        {/* ============================================================ */}
-        <aside className="xl:col-span-3 sticky top-20 space-y-4">
-          {/* Contacts / Bạn Bè Trực Tuyến */}
-          <div className="p-4 sm:p-5 rounded-3xl bg-[#131826] border border-white/10 shadow-xl space-y-3.5">
+        {/* SLIM RIGHT COLUMN (4 cols): CONTACTS & MESSENGER */}
+        <aside className="lg:col-span-4 lg:sticky lg:top-20 space-y-4">
+          <div className="p-4 rounded-3xl bg-[#131826] border border-white/10 shadow-xl space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="font-bold text-slate-200 text-xs uppercase font-mono tracking-wider flex items-center gap-2">
-                <Users className="w-4 h-4 text-emerald-400" />
-                <span>Người Liên Hệ ({onlineFriends.length})</span>
+              <h3 className="font-bold text-white text-xs uppercase font-mono flex items-center gap-2">
+                <MessageCircle className="w-4 h-4 text-[#2E89FF]" />
+                <span>Bạn Bè &amp; Nhắn Tin ({onlineFriends.length})</span>
               </h3>
-              <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-mono font-bold flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                Online
+              <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[10px] font-mono font-bold">
+                ● Online
               </span>
             </div>
 
             {friends.length === 0 ? (
-              <div className="p-4 rounded-2xl bg-black/30 border border-white/5 text-center space-y-2">
-                <div className="w-10 h-10 rounded-full bg-[#1877F2]/15 text-[#60A5FA] flex items-center justify-center mx-auto">
-                  <UserPlus className="w-5 h-5" />
-                </div>
-                <p className="text-[11px] text-slate-400 leading-relaxed">
-                  Chưa có bạn bè nào trực tuyến. Đăng bài viết đầu tiên để kết nối &amp; nhắn tin Messenger cùng cộng đồng Creator!
+              <div className="p-4 rounded-2xl bg-black/30 border border-white/5 text-center space-y-1.5">
+                <p className="text-xs text-slate-400">
+                  Chưa có bạn bè. Bấm <strong>Kết bạn</strong> trên bài viết để trò chuyện trực tiếp!
                 </p>
               </div>
             ) : (
-              <div className="space-y-1.5 max-h-80 overflow-y-auto pr-1">
+              <div className="space-y-1.5 max-h-96 overflow-y-auto pr-1">
                 {friends.map((friend) => (
                   <div
                     key={friend.id}
-                    className="p-2 rounded-2xl hover:bg-white/[0.06] flex items-center justify-between gap-2.5 transition-colors"
+                    className="p-2 rounded-2xl hover:bg-white/[0.06] flex items-center justify-between gap-2 transition-colors"
                   >
                     <button
                       type="button"
@@ -1230,7 +991,7 @@ export const CommunityScreen: React.FC<{ darkMode: boolean }> = () => {
                         <img
                           src={friend.avatar}
                           alt={friend.name}
-                          className="w-9 h-9 rounded-full object-cover ring-1 ring-white/15"
+                          className="w-9 h-9 rounded-full object-cover"
                         />
                         <span
                           className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full ring-2 ring-[#131826] ${
@@ -1239,238 +1000,117 @@ export const CommunityScreen: React.FC<{ darkMode: boolean }> = () => {
                         />
                       </div>
                       <div className="min-w-0">
-                        <div className="text-white text-xs font-bold truncate flex items-center gap-1">
-                          <span>{friend.name}</span>
-                          {friend.status === 'friends' && (
-                            <CheckCircle2 className="w-3 h-3 text-[#2E89FF] shrink-0" />
-                          )}
-                        </div>
-                        <div className="text-[10px] text-slate-400 font-mono truncate">
-                          {friend.role} • {(friend.tiktokFollowers ?? 0).toLocaleString()} FL
-                        </div>
+                        <div className="text-white text-xs font-bold truncate">{friend.name}</div>
+                        <div className="text-[10px] text-slate-400 font-mono truncate">{friend.handle}</div>
                       </div>
                     </button>
-
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => openChatWithUser(friend)}
-                        className="p-1.5 rounded-full bg-[#1877F2]/20 hover:bg-[#1877F2] text-[#60A5FA] hover:text-white transition-colors cursor-pointer"
-                        title="Nhắn tin Messenger"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => toggleFriendship(friend.handle, friend.name, friend.avatar, friend.role)}
-                        className={`p-1.5 rounded-full transition-colors cursor-pointer ${
-                          friend.status === 'friends'
-                            ? 'bg-emerald-500/20 text-emerald-400 hover:bg-rose-500/20 hover:text-rose-400'
-                            : friend.status === 'pending'
-                              ? 'bg-amber-500/20 text-amber-300'
-                              : 'bg-white/10 hover:bg-[#1877F2] text-white'
-                        }`}
-                        title={
-                          friend.status === 'friends'
-                            ? 'Đã là bạn bè'
-                            : friend.status === 'pending'
-                              ? 'Đã gửi lời mời'
-                              : 'Kết bạn'
-                        }
-                      >
-                        {friend.status === 'friends' ? (
-                          <UserCheck className="w-3.5 h-3.5" />
-                        ) : friend.status === 'pending' ? (
-                          <Check className="w-3.5 h-3.5" />
-                        ) : (
-                          <UserPlus className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openChatWithUser(friend)}
+                      className="px-2.5 py-1.5 rounded-xl bg-[#1877F2]/20 hover:bg-[#1877F2] text-[#60A5FA] hover:text-white text-[11px] font-bold cursor-pointer shrink-0"
+                    >
+                      Nhắn tin
+                    </button>
                   </div>
                 ))}
               </div>
             )}
           </div>
 
-          {/* Community Guidelines Card */}
-          <div className="p-5 rounded-3xl bg-gradient-to-br from-[#131826] via-[#151D33] to-[#111625] border border-[#2E89FF]/25 shadow-xl space-y-3">
-            <h4 className="font-black text-white text-xs uppercase font-mono flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-[#2E89FF]" />
-              <span>Văn Hóa Cộng Đồng Văn Minh</span>
-            </h4>
-            <ul className="text-xs text-slate-300 space-y-2 leading-relaxed">
-              <li className="flex items-start gap-2">
-                <ShieldAlert className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
-                <span>
-                  <strong className="text-rose-300">Chỉ trao đổi chữ &amp; tải ảnh:</strong> Nghiêm cấm dán đường link TikTok, Facebook, YouTube hay link ngoài trong bài viết, bình luận và tin nhắn.
-                </span>
-              </li>
-              <li className="flex items-start gap-2">
-                <Award className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                <span>
-                  Chia sẻ kinh nghiệm xây kênh, ảnh thành tích tăng trưởng &amp; bí quyết lên xu hướng FYP cùng cộng đồng.
-                </span>
-              </li>
-              <li className="flex items-start gap-2">
-                <Heart className="w-3.5 h-3.5 text-pink-400 shrink-0 mt-0.5" />
-                <span>
-                  Muốn chạy Follow chéo, Thả tim chéo hay Xem Live chéo? Hãy tạo chiến dịch minh bạch tại mục <strong className="text-white">Tạo Chiến Dịch</strong> để cả hai bên đều được hệ thống đối soát &amp; cộng Xu chuẩn!
-                </span>
-              </li>
-            </ul>
+          {/* Concise Rule Card */}
+          <div className="p-4 rounded-3xl bg-[#131826] border border-white/10 space-y-2 text-xs text-slate-300">
+            <div className="font-bold text-white flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-emerald-400" />
+              <span>Nguyên Tắc Nhanh</span>
+            </div>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              • Cho phép: Chữ, ảnh, video, thả tim, icon &amp; GIF.<br />
+              • Cấm 100%: Mọi đường link (Zalo, FB, TikTok, nhóm, page, link rút gọn).<br />
+              • Kiểm duyệt: Đã xác minh đăng ngay — chưa xác minh chờ Admin duyệt.
+            </p>
           </div>
         </aside>
       </div>
 
-      {/* STORY LIGHTBOX MODAL */}
-      {viewingStory && (
-        <div
-          onClick={() => setViewingStory(null)}
-          className="fixed inset-0 z-[130] bg-black/90 backdrop-blur-xl flex items-center justify-center p-4 animate-in fade-in"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-3xl overflow-hidden bg-[#131826] border border-white/15 shadow-2xl relative"
-          >
-            <div className="p-3.5 flex items-center justify-between bg-gradient-to-b from-black/80 to-transparent absolute top-0 inset-x-0 z-10">
-              <div className="flex items-center gap-2.5">
-                <img
-                  src={viewingStory.authorAvatar}
-                  alt=""
-                  className="w-9 h-9 rounded-full object-cover ring-2 ring-[#2E89FF]"
-                />
-                <div>
-                  <div className="text-xs font-black text-white">{viewingStory.authorName}</div>
-                  <div className="text-[10px] text-slate-300 font-mono">{viewingStory.time}</div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setViewingStory(null)}
-                className="w-8 h-8 rounded-full bg-black/60 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <img
-              src={viewingStory.image}
-              alt={viewingStory.caption}
-              className="w-full max-h-[75vh] object-contain bg-black"
-            />
-            <div className="p-4 bg-[#131826] text-xs text-slate-200 text-center">
-              {viewingStory.caption}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* FLOATING FACEBOOK MESSENGER CHAT POPUP */}
+      {/* FLOATING MESSENGER CHAT POPUP */}
       {activeChatUser && (
-        <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 w-80 sm:w-96 rounded-2xl bg-[#131826] border border-[#2E89FF]/45 shadow-[0_20px_60px_rgba(0,0,0,0.75)] z-50 overflow-hidden flex flex-col animate-in fade-in slide-in-from-bottom-5">
-          {/* Messenger Header */}
-          <div className="p-3.5 bg-gradient-to-r from-[#1877F2] via-[#2E89FF] to-indigo-600 flex items-center justify-between text-white shadow-md">
-            <div className="flex items-center gap-2.5">
-              <div className="relative">
-                <img
-                  src={activeChatUser.avatar}
-                  alt={activeChatUser.name}
-                  className="w-9 h-9 rounded-full object-cover ring-2 ring-white/40"
-                />
-                <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#1877F2]" />
-              </div>
-              <div>
-                <div className="font-bold text-xs flex items-center gap-1">
-                  <span>{activeChatUser.name}</span>
-                  <CheckCircle2 className="w-3 h-3 text-cyan-200" />
-                </div>
-                <div className="text-[10px] text-blue-100 font-mono flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>Đang hoạt động • {activeChatUser.handle}</span>
-                </div>
+        <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 w-80 sm:w-96 rounded-2xl bg-[#131826] border border-[#2E89FF]/45 shadow-2xl z-50 overflow-hidden flex flex-col">
+          <div className="p-3 bg-gradient-to-r from-[#1877F2] to-indigo-600 flex items-center justify-between text-white">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <img
+                src={activeChatUser.avatar}
+                alt={activeChatUser.name}
+                className="w-8 h-8 rounded-full object-cover shrink-0"
+              />
+              <div className="min-w-0">
+                <div className="font-bold text-xs truncate">{activeChatUser.name}</div>
+                <div className="text-[10px] text-blue-100 font-mono truncate">{activeChatUser.handle}</div>
               </div>
             </div>
-
             <button
               type="button"
               onClick={closeChat}
-              className="p-1.5 rounded-full hover:bg-white/20 text-white transition-colors cursor-pointer"
-              title="Đóng cửa sổ chat"
+              className="p-1.5 rounded-full hover:bg-white/20 text-white cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          {/* Quick Chat Suggestion Chips */}
-          <div className="px-3 py-2 bg-[#0E1320] border-b border-white/10 flex items-center gap-1.5 overflow-x-auto text-[10px] font-mono">
-            {[
-              '👋 Chào bạn!',
-              '🤝 Trao đổi follow chéo nha!',
-              '🔥 Kênh bạn cắn FYP đỉnh quá!',
-              ...(isGrowthPackagesHidden ? ['📺 Cùng nhau giữ mắt Live nhé!'] : ['💰 Nhận tiền xong chưa bạn?'])
-            ].map((chip) => (
-              <button
-                key={chip}
-                type="button"
-                onClick={() => sendChatMessage(activeChatUser.handle, chip)}
-                className="px-2.5 py-1 rounded-full bg-white/5 hover:bg-[#1877F2]/30 text-slate-200 border border-white/10 whitespace-nowrap transition-colors cursor-pointer"
-              >
-                {chip}
-              </button>
-            ))}
-          </div>
-
-          {/* Messages Body */}
-          <div className="p-3.5 space-y-3 h-64 overflow-y-auto bg-[#0B0F1A] font-sans">
+          <div className="p-3 space-y-2.5 h-64 overflow-y-auto bg-[#0B0F1A]">
             {currentChatMessages.length === 0 ? (
-              <div className="text-center py-8 space-y-2">
-                <div className="w-12 h-12 rounded-full bg-[#1877F2]/15 border border-[#2E89FF]/30 text-[#60A5FA] flex items-center justify-center mx-auto">
-                  <MessageCircle className="w-6 h-6" />
-                </div>
-                <div className="text-white text-xs font-bold">
-                  Bắt đầu trò chuyện với {activeChatUser.name}
-                </div>
-                <div className="text-[11px] text-slate-400 max-w-xs mx-auto">
-                  Gửi lời chào hoặc đề xuất trao đổi Follow chéo, phối hợp xem Live cùng nhau ngay tại đây!
-                </div>
+              <div className="text-center py-10 text-xs text-slate-400">
+                Gửi lời chào đến {activeChatUser.name} (chặn link ngoài)
               </div>
             ) : (
               currentChatMessages.map((msg) => (
-                <div
-                  key={msg.id}
-                  className={`flex flex-col ${msg.isMe ? 'items-end' : 'items-start'}`}
-                >
+                <div key={msg.id} className={`flex flex-col ${msg.isMe ? 'items-end' : 'items-start'}`}>
                   <div
-                    className={`max-w-[82%] px-3.5 py-2 rounded-2xl text-xs leading-relaxed ${
-                      msg.isMe
-                        ? 'bg-gradient-to-r from-[#1877F2] to-[#2E89FF] text-white rounded-br-sm shadow-md'
-                        : 'bg-[#1E2538] text-slate-100 rounded-bl-sm border border-white/10'
+                    className={`max-w-[82%] px-3 py-2 rounded-2xl text-xs ${
+                      msg.isMe ? 'bg-[#1877F2] text-white' : 'bg-[#1E2538] text-slate-100'
                     }`}
                   >
                     {msg.text}
                   </div>
-                  <span className="text-[9px] text-slate-500 font-mono mt-0.5 px-1">
-                    {msg.timestamp}
-                  </span>
+                  <span className="text-[9px] text-slate-500 font-mono mt-0.5">{msg.timestamp}</span>
                 </div>
               ))
             )}
           </div>
 
-          {/* Messenger Input Form */}
           <div className="bg-[#131826] border-t border-white/10">
-            {chatHasBlockedLink && (
-              <div className="px-3 pt-2 text-[10px] text-rose-400 font-medium">
-                🚫 Không được gửi đường link TikTok, Facebook, YouTube hoặc website ngoài trong tin nhắn.
+            {showChatEmoji && (
+              <div className="p-2 border-b border-white/10 flex flex-wrap gap-1">
+                {QUICK_EMOJIS.slice(0, 12).map((em) => (
+                  <button
+                    key={em}
+                    type="button"
+                    onClick={() => setChatInputText(prev => prev + em)}
+                    className="w-7 h-7 rounded-lg hover:bg-white/10 text-base cursor-pointer"
+                  >
+                    {em}
+                  </button>
+                ))}
               </div>
             )}
-            <form onSubmit={handleSendChat} className="p-2.5 flex items-center gap-2">
+            {chatHasBlockedLink && (
+              <div className="px-3 pt-1.5 text-[10px] text-rose-400">
+                🚫 Không được gửi đường link ngoài trong tin nhắn.
+              </div>
+            )}
+            <form onSubmit={handleSendChat} className="p-2 flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setShowChatEmoji(v => !v)}
+                className="p-1.5 rounded-full text-amber-400 hover:bg-white/10 cursor-pointer shrink-0"
+              >
+                <Smile className="w-4 h-4" />
+              </button>
               <input
                 type="text"
                 value={chatInputText}
                 onChange={(e) => setChatInputText(e.target.value)}
-                placeholder={`Nhắn tin cho ${activeChatUser.name} (không dán link)...`}
-                className={`flex-1 px-3.5 py-2 rounded-full bg-[#1C2233] border text-white placeholder-slate-400 text-xs focus:outline-none ${
+                placeholder="Nhắn tin (không dán link)..."
+                className={`flex-1 px-3 py-1.5 rounded-full bg-[#1C2233] border text-white placeholder-slate-400 text-xs focus:outline-none ${
                   chatHasBlockedLink ? 'border-rose-500' : 'border-white/10 focus:border-[#2E89FF]'
                 }`}
                 autoFocus
@@ -1478,7 +1118,7 @@ export const CommunityScreen: React.FC<{ darkMode: boolean }> = () => {
               <button
                 type="submit"
                 disabled={!chatInputText.trim() || chatHasBlockedLink}
-                className="w-8 h-8 rounded-full bg-[#1877F2] hover:bg-[#166FE5] disabled:opacity-40 text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                className="w-8 h-8 rounded-full bg-[#1877F2] hover:bg-[#166FE5] disabled:opacity-40 text-white flex items-center justify-center cursor-pointer shrink-0"
               >
                 <Send className="w-3.5 h-3.5" />
               </button>

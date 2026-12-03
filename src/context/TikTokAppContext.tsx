@@ -14322,11 +14322,37 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (idx >= 0) {
         matchedUser = { ...prev[idx], ...data };
         if (data.coinsBalance !== undefined) {
-          matchedUser.coinsBalance = data.coinsBalance;
-          matchedUser.tokenBalance = data.coinsBalance;
-          (matchedUser as any).avaliveCoins = data.coinsBalance;
-          if (data.coinsBalance > (prev[idx].grantedCoinsTotal || 0)) {
-            matchedUser.grantedCoinsTotal = data.coinsBalance;
+          const targetTotal = Math.max(0, data.coinsBalance);
+          matchedUser.coinsBalance = targetTotal;
+          matchedUser.tokenBalance = targetTotal;
+          (matchedUser as any).avaliveCoins = targetTotal;
+          if (targetTotal > (prev[idx].grantedCoinsTotal || 0)) {
+            matchedUser.grantedCoinsTotal = targetTotal;
+          }
+          if (
+            data.missionCoins === undefined &&
+            data.depositCoins === undefined &&
+            data.crossFollowCoins === undefined
+          ) {
+            if (targetTotal === 0) {
+              matchedUser.missionCoins = 0;
+              matchedUser.depositCoins = 0;
+              matchedUser.crossFollowCoins = 0;
+            } else {
+              const curDep = Math.max(0, prev[idx].depositCoins || 0);
+              const curCross = Math.max(0, prev[idx].crossFollowCoins || 0);
+              if (curDep + curCross <= targetTotal) {
+                matchedUser.depositCoins = curDep;
+                matchedUser.crossFollowCoins = curCross;
+                matchedUser.missionCoins = targetTotal - curDep - curCross;
+              } else {
+                const newDep = Math.min(curDep, targetTotal);
+                const newCross = Math.min(curCross, Math.max(0, targetTotal - newDep));
+                matchedUser.depositCoins = newDep;
+                matchedUser.crossFollowCoins = newCross;
+                matchedUser.missionCoins = Math.max(0, targetTotal - newDep - newCross);
+              }
+            }
           }
         }
         nextList[idx] = matchedUser;
@@ -14362,6 +14388,42 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           newTransactions = [newTx, ...newTransactions];
         }
 
+        const walletUpdates: Partial<UserProfileWallet> = {};
+        if (data.coinsBalance !== undefined) {
+          const targetTotal = Math.max(0, data.coinsBalance);
+          walletUpdates.avaliveCoins = targetTotal;
+          walletUpdates.tokenBalance = targetTotal;
+          walletUpdates.coinsValueVND = `${targetTotal.toLocaleString()}đ`;
+          if (
+            data.missionCoins === undefined &&
+            data.depositCoins === undefined &&
+            data.crossFollowCoins === undefined
+          ) {
+            if (targetTotal === 0) {
+              walletUpdates.missionCoins = 0;
+              walletUpdates.depositCoins = 0;
+              walletUpdates.crossFollowCoins = 0;
+            } else {
+              const curDep = Math.max(0, prev.depositCoins || 0);
+              const curCross = Math.max(0, prev.crossFollowCoins || 0);
+              if (curDep + curCross <= targetTotal) {
+                walletUpdates.depositCoins = curDep;
+                walletUpdates.crossFollowCoins = curCross;
+                walletUpdates.missionCoins = targetTotal - curDep - curCross;
+              } else {
+                const newDep = Math.min(curDep, targetTotal);
+                const newCross = Math.min(curCross, Math.max(0, targetTotal - newDep));
+                walletUpdates.depositCoins = newDep;
+                walletUpdates.crossFollowCoins = newCross;
+                walletUpdates.missionCoins = Math.max(0, targetTotal - newDep - newCross);
+              }
+            }
+          }
+        }
+        if (data.missionCoins !== undefined) walletUpdates.missionCoins = Math.max(0, data.missionCoins);
+        if (data.depositCoins !== undefined) walletUpdates.depositCoins = Math.max(0, data.depositCoins);
+        if (data.crossFollowCoins !== undefined) walletUpdates.crossFollowCoins = Math.max(0, data.crossFollowCoins);
+
         const updated: UserProfileWallet = {
           ...prev,
           ...(data.name ? { name: data.name } : {}),
@@ -14372,7 +14434,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           ...(data.youtubeConnected ? { youtubeConnected: data.youtubeConnected } : {}),
           ...(data.tiktokFollowers !== undefined ? { tiktokFollowers: data.tiktokFollowers } : {}),
           ...(data.rankLevel ? { rankLevel: data.rankLevel } : {}),
-          ...(data.coinsBalance !== undefined ? { avaliveCoins: data.coinsBalance, tokenBalance: data.coinsBalance, coinsValueVND: `${data.coinsBalance.toLocaleString()}đ` } : {}),
+          ...walletUpdates,
           ...(data.kycStatus ? { kycStatus: data.kycStatus } : {}),
           ...(data.status ? { status: data.status } : {}),
           ...(data.hasAllPermissions !== undefined ? {

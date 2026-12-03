@@ -41,10 +41,18 @@ export const ShareVideoModal: React.FC = () => {
     setTimeout(() => setCopiedLink(null), 2500);
   };
 
-  const handleShareFacebook = (url: string) => {
-    const fbShareUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`;
-    window.open(fbShareUrl, '_blank', 'width=620,height=550');
-    showToast('🚀 Đang mở cửa sổ đăng bài chia sẻ lên Facebook!');
+  const handleShareFacebook = (url: string, mode: 'profile' | 'group' = 'profile') => {
+    const quoteText =
+      mode === 'group'
+        ? `🔥 Chia sẻ video/phiên live chất lượng từ "${videoTitle}" tới Hội Nhóm! Mời mọi người cùng xem & tương tác nhé!`
+        : `🔥 Đang xem "${videoTitle}" — Chia sẻ lên Trang Cá Nhân cho bạn bè cùng xem!`;
+    const fbShareUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}&quote=${encodeURIComponent(quoteText)}&display=popup`;
+    window.open(fbShareUrl, '_blank', 'width=640,height=580');
+    showToast(
+      mode === 'group'
+        ? '👥 Đang mở Facebook (chọn "Chia sẻ trong Nhóm" ở góc trên cửa sổ Facebook)!'
+        : '🚀 Đang mở cửa sổ đăng bài chia sẻ lên Trang Cá Nhân Facebook!'
+    );
   };
 
   const handleShareMessenger = (url: string) => {
@@ -124,22 +132,30 @@ export const ShareVideoModal: React.FC = () => {
               </button>
             </div>
 
-            {/* Quick Share to FB & Messenger buttons */}
-            <div className="grid grid-cols-2 gap-2.5 mt-3">
+            {/* Quick Share to FB Profile, FB Group & Messenger buttons */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3">
               <button
-                onClick={() => handleShareFacebook(videoUrl)}
-                className="flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#1877F2] hover:bg-[#166fe5] text-white text-xs font-black tracking-wide shadow-lg shadow-blue-600/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
+                onClick={() => handleShareFacebook(videoUrl, 'profile')}
+                className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#1877F2] hover:bg-[#166fe5] text-white text-[11px] font-black tracking-wide shadow-lg shadow-blue-600/20 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
               >
-                <Facebook className="w-4 h-4 fill-white" />
-                <span>ĐĂNG FACEBOOK</span>
+                <Facebook className="w-3.5 h-3.5 fill-white shrink-0" />
+                <span>TRANG CÁ NHÂN</span>
+              </button>
+
+              <button
+                onClick={() => handleShareFacebook(videoUrl, 'group')}
+                className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-black tracking-wide shadow-lg shadow-indigo-600/20 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+              >
+                <Users className="w-3.5 h-3.5 shrink-0" />
+                <span>HỘI NHÓM FB</span>
               </button>
 
               <button
                 onClick={() => handleShareMessenger(videoUrl)}
-                className="flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-gradient-to-r from-[#00B2FF] to-[#006AFF] hover:opacity-95 text-white text-xs font-black tracking-wide shadow-lg shadow-sky-500/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
+                className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-gradient-to-r from-[#00B2FF] to-[#006AFF] hover:opacity-95 text-white text-[11px] font-black tracking-wide shadow-lg shadow-sky-500/20 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
               >
-                <Send className="w-4 h-4" />
-                <span>GỬI MESSENGER</span>
+                <Send className="w-3.5 h-3.5 shrink-0" />
+                <span>MESSENGER</span>
               </button>
             </div>
           </div>

@@ -82,6 +82,8 @@ import {
   type BotTaskAction
 } from '../../services/taskVerificationBot';
 import { PlatformConnectGuardBanner } from '../common/PlatformConnectGuardBanner';
+import { getContextualComments, validateRealCommentContent } from '../../utils/smartComments';
+import { openDirectFacebookShareWindow } from '../../utils/facebookShareHelper';
 
 
 interface UnifiedFeedItem {
@@ -1305,7 +1307,6 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     if (!fraudCheck.allowed) {
       // Gian lận phát hiện → từ chối, trừ điểm tin cậy & hiển thị cảnh báo ngay lập tức
       if (fraudCheck.flags.length > 0 && !fraudCheck.waitMoreMs) {
-        applyFraudPenalty(userHandle, fraudCheck.fraudScore, fraudCheck.flags);
         triggerImmediateFraudAlert({
           title: 'CẢNH BÁO PHÁT HIỆN GIAN LẬN',
           reason: fraudCheck.reason || 'Hệ thống phát hiện bạn vừa chuyển tab hoặc không thực hiện thao tác tương tác thực tế.',
@@ -1340,6 +1341,8 @@ export const TikTokFeedRunnerModal: React.FC = () => {
         targetUrl: pv.tiktokUrl,
         verificationToken: botTokenToUse,
         commentText: pv.commentText,
+        shareDestination: pv.action === 'share' ? 'facebook' : undefined,
+        facebookHandle: user.facebookConnected || '',
         tabLeftCount: tabStats.tabLeftCount,
         tabTimeSpentMs: tabStats.totalHiddenMs
       });
@@ -1348,7 +1351,6 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       let res: { success: boolean; coinsEarned?: number; txHash?: string; message: string };
       if (!botVerdict.verified) {
         if (botVerdict.fraudDetected) {
-          applyFraudPenalty(userHandle, 15, [`${currentPlatform.toUpperCase()}_BOT_NO_REAL_ACTION`]);
           triggerImmediateFraudAlert({
             title: `🤖 BOT KIỂM SOÁT PHÁT HIỆN GIAN LẬN (${itemPlatformDisplayName.toUpperCase()})`,
             reason: botVerdict.reason,
@@ -1462,6 +1464,11 @@ export const TikTokFeedRunnerModal: React.FC = () => {
   const handleCommentAction = async (commentText: string) => {
     const text = commentText.trim();
     if (!text) return;
+    const cmtValid = validateRealCommentContent(text);
+    if (!cmtValid.valid) {
+      showToast(`⚠️ ${cmtValid.reason}`);
+      return;
+    }
     if (syncingAction) return;
 
     const platCheck = verifyPlatformAccountForTask(itemPlatform, user);
@@ -1552,9 +1559,17 @@ export const TikTokFeedRunnerModal: React.FC = () => {
   };
 
 
-  // 1-CLICK CHIA SẺ THẬT - WEB SHARE API + MỞ NỀN TẢNG + XÁC MINH ANTI-FRAUD
+  // 1-CLICK CHIA SẺ THẬT - ĐẨY THẲNG SANG TRANG FACEBOOK CÁ NHÂN / HỘI NHÓM CHO MỌI NỀN TẢNG (TIKTOK • YOUTUBE • FACEBOOK)
   const handleShareAction = async (e?: React.MouseEvent) => {
     e?.stopPropagation();
+
+    // Bắt buộc người dùng đã kết nối tài khoản Facebook để đẩy thẳng bài chia sẻ về trang của họ
+    const fbCheck = verifyPlatformAccountForTask('facebook', user);
+    if (!fbCheck.canExecute) {
+      showToast('📘 Vui lòng kết nối tài khoản Facebook cá nhân để hệ thống đẩy bài chia sẻ trực tiếp lên trang của bạn!');
+      autoActivatePlatformAccountForTask('facebook');
+      return;
+    }
 
     const platCheck = verifyPlatformAccountForTask(itemPlatform, user);
     if (!platCheck.canExecute) {
@@ -1569,36 +1584,24 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       return;
     }
 
-    if (itemPlatform === 'youtube') {
-      showToast('⚠️ YouTube API không hỗ trợ xác minh Chia sẻ cá nhân nên không mở thưởng Share trên YouTube.');
-      return;
-    }
-
     const cleanHandle = currentItem.channelHandle.replace(/^@+/, '');
     const targetUrl = currentItem.targetUrl || `https://www.tiktok.com/@${cleanHandle}`;
-    const shareTitle = currentItem.title || `Nội dung ${itemPlatformDisplayName} @${cleanHandle}`;
-    const shareText = `🔥 Xem nội dung hot của @${cleanHandle} trên ${itemPlatformDisplayName}! ${targetUrl}`;
 
     // 1. Bắt đầu Tab Tracker
     tabTrackerRef.current.reset();
     tabTrackerRef.current.start();
 
-    // 2. Thử dùng Web Share API thật (hỗ trợ trên mobile)
-    let sharedNatively = false;
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: shareTitle, text: shareText, url: targetUrl });
-        sharedNatively = true;
-      } catch (err) { console.warn('Web Share cancelled or failed:', err); }
-    }
-
-    // 3. Nếu không share native được, mở Facebook share URL
-    if (!sharedNatively) {
-      const fbShareUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(targetUrl)}&quote=${encodeURIComponent(shareText)}`;
-      if (typeof window !== 'undefined') {
-        try { window.open(fbShareUrl, '_blank', 'width=600,height=450'); } catch (err) { console.warn('Could not open Facebook share:', err); }
-      }
-    }
+    // 2. Đẩy thẳng sang trang chia sẻ Facebook cá nhân / đội nhóm (hỗ trợ cả link TikTok, YouTube & Facebook)
+    openDirectFacebookShareWindow({
+      targetUrl,
+      platform: itemPlatform,
+      channelHandle: cleanHandle,
+      title: currentItem.title,
+      isLive: isLiveItem,
+      scope: 'profile',
+      facebookProfileUrl: user.facebookConnected
+    });
+    showToast(`📘 Đã đẩy thẳng sang Facebook của bạn (${user.facebookConnected}) để chia sẻ ${isLiveItem ? 'phiên Live' : 'Video'} ${itemPlatformDisplayName}!`);
 
     if (currentClaimed.share) {
       tabTrackerRef.current.stop();
@@ -1670,9 +1673,13 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     ]
   };
 
-  const sampleComments = currentItem.sampleComments?.length 
-    ? currentItem.sampleComments 
-    : (defaultFeedComments[itemPlatform] || defaultFeedComments.tiktok);
+  const sampleComments = getContextualComments({
+    platform: itemPlatform,
+    title: currentItem.title,
+    isLive: isLiveItem,
+    channelHandle: currentItem.channelHandle,
+    customSamples: currentItem.sampleComments
+  });
 
   if (!isFeedRunnerOpen) return null;
 
@@ -2180,7 +2187,8 @@ export const TikTokFeedRunnerModal: React.FC = () => {
             </div>
           )}
 
-          {/* Bottom-Left: Clean TikTok v2 Creator & Caption Info */}
+          {/* Bottom-Left: Clean TikTok v2 Creator & Caption Info (ẩn khi Feed trống 0/0) */}
+          {currentItem.id !== 'empty_campaign_placeholder' && (
           <div className="absolute left-3 bottom-14 z-30 space-y-2 max-w-[72%] pointer-events-auto text-left">
             {/* TASK ACTION BADGE - Hiển thị rõ ràng nhiệm vụ cần làm */}
             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/85 backdrop-blur-md border border-neonGold/60 shadow-lg animate-in fade-in">
@@ -2282,9 +2290,10 @@ export const TikTokFeedRunnerModal: React.FC = () => {
               {effectiveItemTitle}
             </p>
           </div>
+          )}
 
           {/* Right Action Bar (Chỉ hiển thị trên Video Thường, ẩn khi Livestream hoặc Embed để không đè màn hình, chỉ hiện DUY NHẤT 1 nút tương ứng với loại chiến dịch) */}
-          {playerMode !== 'embed' && !isLiveItem && (
+          {playerMode !== 'embed' && !isLiveItem && currentItem.id !== 'empty_campaign_placeholder' && (
             <div className="absolute right-3 bottom-14 z-30 flex flex-col items-center gap-3.5 pointer-events-auto animate-in fade-in duration-300">
               {/* Creator Avatar with Follow Plus Badge (Hiện khi Follow hoặc Combo) */}
               {(targetCampaignAction === 'follow' || targetCampaignAction === 'combo' || targetCampaignAction === 'multi_target') && (

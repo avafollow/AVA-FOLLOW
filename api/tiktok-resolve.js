@@ -445,6 +445,15 @@ export default async function handler(req, res) {
         ? `https://www.tiktok.com/embed/live/@${encodeURIComponent(cleanHandle)}?lang=vi-VN`
         : null;
 
+    const safeRoomTitle =
+      roomTitle && !(roomStatus !== 2 && /NBC'?s\s*The\s*Voice|TikTok LIVE/i.test(roomTitle))
+        ? roomTitle
+        : null;
+    const safeVideoTitle =
+      videoTitle && !/NBC'?s\s*The\s*Voice/i.test(videoTitle)
+        ? videoTitle
+        : null;
+
     return res.status(200).json({
       original: rawUrl,
       resolved: finalUrl,
@@ -457,7 +466,7 @@ export default async function handler(req, res) {
       directPlayProxyUrl,
       hdPlayUrl: hdPlayUrl || null,
       authorHandle,
-      title: roomTitle || videoTitle || null,
+      title: safeRoomTitle || safeVideoTitle || null,
       authorName: authorName || null,
       authorAvatar: authorAvatar || null,
       thumbnailUrl: roomCover || thumbnailUrl || null,
@@ -469,7 +478,7 @@ export default async function handler(req, res) {
       rawHlsUrl: hlsUrl || null,
       flvUrl: flvUrl || null,
       roomCover,
-      roomTitle,
+      roomTitle: safeRoomTitle,
       liveData
     });
   } catch (error) {

@@ -110,6 +110,8 @@ export async function verifyBotTaskSession(params: {
   targetUrl: string;
   verificationToken?: string;
   commentText?: string;
+  shareDestination?: 'facebook' | 'native';
+  facebookHandle?: string;
   tabLeftCount?: number;
   tabTimeSpentMs?: number;
   activeFocusSeconds?: number;
@@ -142,6 +144,9 @@ export async function verifyBotTaskSession(params: {
         verificationToken: params.verificationToken,
         commentText: params.commentText || '',
         userOAuthToken: resolveUserOAuthToken(params.platform),
+        facebookOAuthToken: getFacebookOAuthToken(),
+        facebookHandle: params.facebookHandle || '',
+        shareDestination: params.shareDestination || '',
         tabLeftCount: params.tabLeftCount ?? 0,
         tabTimeSpentMs: params.tabTimeSpentMs ?? 0,
         activeFocusSeconds: params.activeFocusSeconds ?? 0,

@@ -60,10 +60,11 @@ import {
   type BotTaskAction
 } from '../../services/taskVerificationBot';
 import {
-  TabVisibilityTracker,
-  applyFraudPenalty
+  TabVisibilityTracker
 } from '../../services/antiFraudEngine';
 import { PlatformConnectGuardBanner } from '../common/PlatformConnectGuardBanner';
+import { getContextualComments, validateRealCommentContent } from '../../utils/smartComments';
+import { openDirectFacebookShareWindow } from '../../utils/facebookShareHelper';
 
 export const LivestreamRunnerModal: React.FC = () => {
   const { 
@@ -381,7 +382,6 @@ export const LivestreamRunnerModal: React.FC = () => {
         if (currentAct === 'follow') { requiredTime = 12000; actionName = actionFollowName; }
         
         if (timeSpentAway < requiredTime || tabStats.tabLeftCount < 1 || tabStats.totalHiddenMs < 5000) {
-          applyFraudPenalty(performerAccount, 20, ['TAB_BOUNCE_LIVE_ACTION']);
           triggerImmediateFraudAlert({
             title: '🤖 BOT PHÁT HIỆN GIAN LẬN LIVE',
             reason: `Thời gian thao tác quá nhanh (${(timeSpentAway / 1000).toFixed(1)}s). Phải MỞ ${platformDisplayName.toUpperCase()} bằng tài khoản [${performerAccount}] và ${actionName} thật mới được nhận Xu!`,
@@ -404,6 +404,8 @@ export const LivestreamRunnerModal: React.FC = () => {
           targetUrl: getLiveTargetUrl(),
           verificationToken: pendingActionBotTokenRef.current,
           commentText: pendingCommentText,
+          shareDestination: currentAct === 'share' ? 'facebook' : undefined,
+          facebookHandle: user.facebookConnected || '',
           tabLeftCount: tabStats.tabLeftCount,
           tabTimeSpentMs: tabStats.totalHiddenMs
         });
@@ -412,7 +414,6 @@ export const LivestreamRunnerModal: React.FC = () => {
 
         if (!botVerdict.verified) {
           if (botVerdict.fraudDetected) {
-            applyFraudPenalty(performerAccount, 15, [`LIVE_BOT_REJECT_${currentAct.toUpperCase()}`]);
             triggerImmediateFraudAlert({
               title: `🤖 BOT KIỂM SOÁT TỪ CHỐI (${platformDisplayName.toUpperCase()})`,
               reason: botVerdict.reason,
@@ -564,6 +565,12 @@ export const LivestreamRunnerModal: React.FC = () => {
   const handleSendChat = (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputMsg.trim() || !activeLiveTask) return;
+    const msg = inputMsg.trim();
+    const cmtCheck = validateRealCommentContent(msg);
+    if (!cmtCheck.valid) {
+      showToast(`⚠️ ${cmtCheck.reason}`);
+      return;
+    }
 
     const platCheck = verifyPlatformAccountForTask(taskPlatform, user);
     if (!platCheck.canExecute) {
@@ -571,8 +578,6 @@ export const LivestreamRunnerModal: React.FC = () => {
       openConnect();
       return;
     }
-
-    const msg = inputMsg.trim();
     
     // ĐÓNG BĂNG 60 LỚP: BẮT BUỘC COPY VÀ MỞ ỨNG DỤNG ĐỂ DÁN
     navigator.clipboard.writeText(msg).catch(() => {});
@@ -612,6 +617,13 @@ export const LivestreamRunnerModal: React.FC = () => {
     setIdleSeconds(0);
     setTapsCount((prev) => prev + 1);
 
+    const fbCheck = verifyPlatformAccountForTask('facebook', user);
+    if (!fbCheck.canExecute) {
+      showToast('📘 Vui lòng kết nối tài khoản Facebook cá nhân để hệ thống đẩy phiên Live chia sẻ trực tiếp lên trang của bạn!');
+      openConnect('facebook');
+      return;
+    }
+
     const platCheck = verifyPlatformAccountForTask(taskPlatform, user);
     if (!platCheck.canExecute) {
       showToast(platCheck.reason || `⚠️ BẮT BUỘC KẾT NỐI ${platformDisplayName.toUpperCase()}: Vui lòng kết nối tài khoản thật trước khi chia sẻ!`);
@@ -619,6 +631,7 @@ export const LivestreamRunnerModal: React.FC = () => {
       return;
     }
 
+    const liveUrl = getLiveTargetUrl();
     if (!claimedShareReward && activeLiveTask) {
       actionTabTrackerRef.current.reset();
       actionTabTrackerRef.current.start();
@@ -628,7 +641,7 @@ export const LivestreamRunnerModal: React.FC = () => {
         taskId: activeLiveTask.id,
         userHandle: performerAccount,
         targetHandle: activeLiveTask.channelHandle,
-        targetUrl: getLiveTargetUrl()
+        targetUrl: liveUrl
       }).then((s) => {
         if (s.ok && s.verificationToken) {
           pendingActionBotTokenRef.current = s.verificationToken;
@@ -638,9 +651,27 @@ export const LivestreamRunnerModal: React.FC = () => {
       });
       setPendingFraudAction('share');
       setPendingActionStartTime(Date.now());
-      window.open(getLiveTargetUrl(), '_blank', 'noopener,noreferrer');
+      openDirectFacebookShareWindow({
+        targetUrl: liveUrl,
+        platform: taskPlatform as 'tiktok' | 'youtube' | 'facebook',
+        channelHandle: activeLiveTask.channelHandle,
+        title: activeLiveTask.roomTitle,
+        isLive: true,
+        scope: 'profile',
+        facebookProfileUrl: user.facebookConnected
+      });
+      showToast(`📘 Đang đẩy thẳng phiên Live ${platformDisplayName} sang Facebook cá nhân / hội nhóm của bạn để chia sẻ!`);
     } else {
-      showToast('🚀 Đã mở chia sẻ phòng Live!');
+      openDirectFacebookShareWindow({
+        targetUrl: liveUrl,
+        platform: taskPlatform as 'tiktok' | 'youtube' | 'facebook',
+        channelHandle: activeLiveTask?.channelHandle,
+        title: activeLiveTask?.roomTitle,
+        isLive: true,
+        scope: 'profile',
+        facebookProfileUrl: user.facebookConnected
+      });
+      showToast('🚀 Đã mở chia sẻ phòng Live trực tiếp lên Facebook!');
     }
   };
 
@@ -655,7 +686,6 @@ export const LivestreamRunnerModal: React.FC = () => {
       setShowCaptcha(false);
       setIsPlaying(false);
       setSecondsInMinute(stepSecondsLength);
-      applyFraudPenalty(performerAccount, 15, ['WRONG_LIVE_CAPTCHA']);
       triggerImmediateFraudAlert({
         title: '🤖 CẢNH BÁO SAI CAPTCHA CHỐNG BOT',
         reason: 'Bạn đã chọn sai biểu tượng xác thực người thật! Đồng hồ phút xem Live bị reset và trừ điểm uy tín.',
@@ -1275,6 +1305,27 @@ export const LivestreamRunnerModal: React.FC = () => {
                   />
                 </div>
               </div>
+
+              {/* Gợi ý bình luận mẫu theo ngữ cảnh phiên Live (Bán hàng / Tương tác) */}
+              {activeLiveTask && (
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                  {getContextualComments({
+                    platform: taskPlatform as 'tiktok' | 'youtube' | 'facebook',
+                    title: activeLiveTask.roomTitle,
+                    isLive: true,
+                    channelHandle: activeLiveTask.channelHandle
+                  }).map((cmt, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setInputMsg(cmt)}
+                      className="px-2 py-1 rounded-lg bg-white/5 hover:bg-cyan-500/20 text-slate-300 hover:text-cyan-300 border border-white/10 text-[10px] font-mono whitespace-nowrap transition-all cursor-pointer shrink-0"
+                    >
+                      💬 {cmt.length > 42 ? cmt.slice(0, 42) + '…' : cmt}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {/* Custom Input Chat Form */}
               <form onSubmit={handleSendChat} className="flex items-center gap-2">

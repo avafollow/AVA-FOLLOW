@@ -55,6 +55,8 @@ import {
   triggerCascadingTaskLockout
 } from '../../services/antiFraudEngine';
 import { PlatformConnectGuardBanner } from '../common/PlatformConnectGuardBanner';
+import { getContextualComments, validateRealCommentContent } from '../../utils/smartComments';
+import { openDirectFacebookShareWindow } from '../../utils/facebookShareHelper';
 
 export const TikTokTaskRunnerModal: React.FC = () => {
   const { 
@@ -268,7 +270,6 @@ export const TikTokTaskRunnerModal: React.FC = () => {
         if (currentAction === 'like') actionName = actionLikeName;
         
         if (timeSpentAway < requiredClientMs || tabStats.tabLeftCount < 1 || tabStats.totalHiddenMs < 5000) {
-          applyFraudPenalty(performerAccount, 20, ['TAB_BOUNCE_NO_ACTION']);
           triggerImmediateFraudAlert({
             title: '🤖 BOT PHÁT HIỆN GIAN LẬN THAO TÁC',
             reason: `Bạn thoát ra và quay lại quá nhanh (${(timeSpentAway / 1000).toFixed(1)}s, rời tab ${tabStats.tabLeftCount} lần). Phải MỞ ${platformDisplayName.toUpperCase()} bằng tài khoản chính chủ [${performerAccount}] và ${actionName} thật ít nhất ${Math.round(requiredClientMs / 1000)}s mới được đối soát!`,
@@ -293,6 +294,8 @@ export const TikTokTaskRunnerModal: React.FC = () => {
           targetUrl: runnerTask.targetUrl || runnerTask.channelHandle,
           verificationToken: pendingBotTokenRef.current,
           commentText: pendingCommentText,
+          shareDestination: currentAction === 'share' ? 'facebook' : undefined,
+          facebookHandle: user.facebookConnected || '',
           tabLeftCount: tabStats.tabLeftCount,
           tabTimeSpentMs: tabStats.totalHiddenMs
         });
@@ -301,7 +304,6 @@ export const TikTokTaskRunnerModal: React.FC = () => {
 
         if (!botRes.verified) {
           if (botRes.fraudDetected) {
-            applyFraudPenalty(performerAccount, 15, [`BOT_REJECT_${taskPlatform.toUpperCase()}_${currentAction.toUpperCase()}`]);
             triggerImmediateFraudAlert({
               title: `🤖 BOT KIỂM SOÁT TỪ CHỐI (${platformDisplayName.toUpperCase()})`,
               reason: botRes.reason,
@@ -470,9 +472,15 @@ export const TikTokTaskRunnerModal: React.FC = () => {
     }
   };
 
-  // 3. Bình luận Video (Copy text + mở app thật để Paste + Bot giám sát)
+  // 3. Bình luận Video (Kiểm tra bình luận thật + Copy text + mở app thật để Paste + Bot giám sát)
   const handleCommentAction = (commentText: string) => {
-    if (!commentText.trim()) return;
+    const cleanText = commentText.trim();
+    if (!cleanText) return;
+    const cmtCheck = validateRealCommentContent(cleanText);
+    if (!cmtCheck.valid) {
+      showToast(`⚠️ ${cmtCheck.reason}`);
+      return;
+    }
     watchTapsCountRef.current += 1;
 
     const platCheck = verifyPlatformAccountForTask(taskPlatform, user);
@@ -483,7 +491,7 @@ export const TikTokTaskRunnerModal: React.FC = () => {
     }
     
     // ĐÓNG BĂNG 60 LỚP: BẮT BUỘC COPY VÀ MỞ ỨNG DỤNG ĐỂ DÁN
-    navigator.clipboard.writeText(commentText).catch(() => {});
+    navigator.clipboard.writeText(cleanText).catch(() => {});
     startUnifiedBotMonitor('comment');
     
     setIsSubmitting(true);
@@ -491,7 +499,7 @@ export const TikTokTaskRunnerModal: React.FC = () => {
       setIsSubmitting(false);
       setShowCommentSheet(false);
       
-      setPendingCommentText(commentText);
+      setPendingCommentText(cleanText);
       setPendingFraudAction('comment');
       setPendingActionStartTime(Date.now());
       showToast(`Đã Copy bình luận! Đang mở ${platformDisplayName}, vui lòng DÁN (Paste) bình luận vào video nhé.`);
@@ -500,10 +508,17 @@ export const TikTokTaskRunnerModal: React.FC = () => {
     }, 1000);
   };
 
-  // 4. Chia sẻ Video (Bắt buộc kết nối tài khoản thật + mở app thật + Bot giám sát)
+  // 4. Chia sẻ Video (Bắt buộc nối Facebook + Đẩy thẳng sang Facebook Cá nhân/Hội nhóm cho mọi nền tảng + Bot giám sát)
   const handleShareAction = (e?: React.MouseEvent) => {
     e?.stopPropagation();
     watchTapsCountRef.current += 1;
+
+    const fbCheck = verifyPlatformAccountForTask('facebook', user);
+    if (!fbCheck.canExecute) {
+      showToast('📘 Vui lòng kết nối tài khoản Facebook cá nhân để hệ thống đẩy bài chia sẻ trực tiếp lên trang của bạn!');
+      openConnect('facebook');
+      return;
+    }
 
     const platCheck = verifyPlatformAccountForTask(taskPlatform, user);
     if (!platCheck.canExecute) {
@@ -512,40 +527,36 @@ export const TikTokTaskRunnerModal: React.FC = () => {
       return;
     }
 
+    const destUrl = getDestinationUrl();
     if (!claimedActions.share) {
       startUnifiedBotMonitor('share');
       setPendingFraudAction('share');
       setPendingActionStartTime(Date.now());
-      window.open(getDestinationUrl(), '_blank', 'noopener,noreferrer');
+      openDirectFacebookShareWindow({
+        targetUrl: destUrl,
+        platform: taskPlatform as 'tiktok' | 'youtube' | 'facebook',
+        channelHandle: runnerTask.channelHandle,
+        title: runnerTask.title,
+        isLive: runnerTask.type === 'livestream',
+        scope: 'profile',
+        facebookProfileUrl: user.facebookConnected
+      });
+      showToast(`📘 Đang mở thẳng trang chia sẻ Facebook cá nhân / hội nhóm cho link ${platformDisplayName}!`);
     }
 
     openShareModal({
-      targetUrl: getDestinationUrl(),
+      targetUrl: destUrl,
       title: runnerTask.title
     });
   };
 
-  const defaultPlatformComments: Record<string, string[]> = {
-    youtube: [
-      'Nội dung video YouTube rất bổ ích và chất lượng! Đã Đăng ký kênh và bấm chuông ủng hộ bạn ❤️',
-      'Video làm rất chỉn chu, âm thanh hình ảnh sắc nét. Chúc kênh YouTube sớm đạt Nút Vàng!',
-      'Đã xem trọn vẹn video và Like ủng hộ! Mong bạn ra thêm nhiều video hay như này nhé.'
-    ],
-    facebook: [
-      'Bài viết / Video rất ý nghĩa và giá trị! Đã Thích và Theo dõi Fanpage để cập nhật bài mới ❤️',
-      'Nội dung chia sẻ rất thực tế và hữu ích. Chúc Trang ngày càng phát triển và nhiều tương tác!',
-      'Đã like và chia sẻ bài viết! Fanpage đầu tư nội dung chất lượng quá.'
-    ],
-    tiktok: [
-      'Sản phẩm dùng đỉnh chóp quá bạn ơi! Cho mình xin link bio với ❤️',
-      'Nội dung làm cuốn thực sự, mong bạn ra thêm nhiều clip như này nhé!',
-      'Đã theo dõi kênh và ủng hộ, chúc kênh sớm đạt 100k follow!'
-    ]
-  };
-
-  const sampleComments = runnerTask.sampleComments?.length 
-    ? runnerTask.sampleComments 
-    : (defaultPlatformComments[taskPlatform] || defaultPlatformComments.tiktok);
+  const sampleComments = getContextualComments({
+    platform: taskPlatform as 'tiktok' | 'youtube' | 'facebook',
+    title: runnerTask.title,
+    isLive: runnerTask.type === 'livestream',
+    channelHandle: runnerTask.channelHandle,
+    customSamples: runnerTask.sampleComments
+  });
 
   // Calculate session total earned
   const totalEarnedInSession = 

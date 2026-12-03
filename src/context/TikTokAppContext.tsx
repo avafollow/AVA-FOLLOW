@@ -4854,23 +4854,79 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const penaltyPts = alertData.penaltyPoints || (lockoutRes.violationLevel === 1 ? 20 : (lockoutRes.violationLevel === 2 ? 40 : (lockoutRes.violationLevel === 3 ? 60 : 100)));
     applyFraudPenalty(cleanUser, penaltyPts, [alertData.anomalyType || 'IMMEDIATE_FRAUD_ALERT'], alertData.reason);
 
-    // Áp dụng phạt trừ Xu nếu vi phạm từ cấp độ 2 trở lên
-    if (lockoutRes.fineCoins && lockoutRes.fineCoins > 0) {
+    // Áp dụng phạt trừ Xu + khóa rút tiền + đồng bộ toàn bộ ví con & Admin nếu vi phạm từ cấp độ 2 trở lên
+    if ((lockoutRes.fineCoins && lockoutRes.fineCoins > 0) || lockoutRes.isWithdrawLocked || lockoutRes.isPermanentBan) {
+      const fine = Math.max(0, lockoutRes.fineCoins || 0);
       setUser(prev => {
-        const nextCoins = Math.max(0, (prev.avaliveCoins || 0) - lockoutRes.fineCoins!);
-        const updated = {
+        let remFine = fine;
+        const curMission = Math.max(0, prev.missionCoins || 0);
+        const takeMission = Math.min(curMission, remFine);
+        remFine -= takeMission;
+        const curCross = Math.max(0, prev.crossFollowCoins || 0);
+        const takeCross = Math.min(curCross, remFine);
+        remFine -= takeCross;
+        const curDep = Math.max(0, prev.depositCoins || 0);
+        const takeDep = Math.min(curDep, remFine);
+
+        const nextMission = curMission - takeMission;
+        const nextCross = curCross - takeCross;
+        const nextDep = curDep - takeDep;
+        const nextCoins = Math.max(0, (prev.avaliveCoins || 0) - fine);
+        const now = new Date();
+        const exactTime = `${now.toLocaleDateString('vi-VN')} ${now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+        const fineTx: TransactionRecord | null = fine > 0 ? {
+          id: `tx_fraud_fine_${Date.now()}`,
+          type: 'spend',
+          title: `Phạt vi phạm chống gian lận Cấp ${lockoutRes.violationLevel}`,
+          amount: `-${fine.toLocaleString()} Xu (${fine.toLocaleString()}đ)`,
+          isPositive: false,
+          date: exactTime,
+          exactTime,
+          balanceAfter: nextCoins,
+          method: 'AVA Sentinel Anti-Fraud',
+          status: 'success'
+        } : null;
+
+        const updated: UserProfileWallet = {
           ...prev,
+          missionCoins: nextMission,
+          crossFollowCoins: nextCross,
+          depositCoins: nextDep,
           avaliveCoins: nextCoins,
           tokenBalance: nextCoins,
-          isWithdrawLocked: lockoutRes.isWithdrawLocked ? true : (prev as any).isWithdrawLocked,
-          isBanned: lockoutRes.isPermanentBan ? true : (prev as any).isBanned
-        };
+          coinsValueVND: `${nextCoins.toLocaleString()}đ`,
+          status: lockoutRes.isPermanentBan ? 'banned' : prev.status,
+          transactions: fineTx ? [fineTx, ...(prev.transactions || [])] : (prev.transactions || []),
+          ...(lockoutRes.isWithdrawLocked ? { isWithdrawLocked: true } : {}),
+          ...(lockoutRes.isPermanentBan ? { isBanned: true } : {})
+        } as UserProfileWallet;
         try {
           localStorage.setItem('ava_user_profile', JSON.stringify(updated));
         } catch {}
+        syncUserProfileToSupabase(updated);
+        setAdminUsers(admPrev => {
+          const nextAdm = admPrev.map(u => {
+            if ((user.id && u.id === user.id) || (user.email && u.email?.toLowerCase() === user.email.toLowerCase())) {
+              return {
+                ...u,
+                coinsBalance: nextCoins,
+                tokenBalance: nextCoins,
+                missionCoins: nextMission,
+                crossFollowCoins: nextCross,
+                depositCoins: nextDep,
+                status: (lockoutRes.isPermanentBan ? 'banned' : u.status) as AdminUserManagementItem['status']
+              };
+            }
+            return u;
+          });
+          try { localStorage.setItem('ava_admin_users', JSON.stringify(nextAdm)); } catch {}
+          return nextAdm;
+        });
         return updated;
       });
-      showToast(`⚠️ Vi phạm Cấp ${lockoutRes.violationLevel}: Bị phạt trừ -${lockoutRes.fineCoins.toLocaleString()} Xu vào số dư!`);
+      if (fine > 0) {
+        showToast(`⚠️ Vi phạm Cấp ${lockoutRes.violationLevel}: Bị phạt trừ -${fine.toLocaleString()} Xu vào số dư!`);
+      }
     }
 
     setFraudAlertModalData({

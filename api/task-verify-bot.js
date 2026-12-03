@@ -69,6 +69,30 @@ function isBlacklistedAccount(raw) {
   return blocked.some((b) => clean === b || clean === `@${b}` || clean.includes('chua_ket_noi'));
 }
 
+function validateRealCommentTextServer(rawText) {
+  const clean = String(rawText || '').trim();
+  if (clean.length < 6) {
+    return {
+      ok: false,
+      reason: '🤖 Bot Kiểm Soát: Nội dung bình luận quá ngắn (tối thiểu 6 ký tự có nghĩa). Hãy viết bình luận phù hợp với video/phiên live!'
+    };
+  }
+  const words = clean.split(/\s+/).filter((w) => /[a-zA-Z0-9\u00C0-\u1EF9]/.test(w));
+  if (words.length < 2) {
+    return {
+      ok: false,
+      reason: '🤖 Bot Kiểm Soát: Bình luận phải có tối thiểu 2 từ có nghĩa (chống spam số, ký tự đơn lẻ hoặc toàn icon).'
+    };
+  }
+  if (/(.)\1{4,}/i.test(clean.replace(/\s+/g, ''))) {
+    return {
+      ok: false,
+      reason: '🤖 Bot Kiểm Soát: Phát hiện chuỗi ký tự lặp spam! Không cộng Xu.'
+    };
+  }
+  return { ok: true };
+}
+
 // ────────── TIKTOK HELPERS ──────────
 function cleanTikTokHandle(raw) {
   if (!raw) return '';
@@ -453,6 +477,9 @@ export default async function handler(req, res) {
     const action = String(snap.action || 'follow').toLowerCase();
     const commentText = String(body.commentText || '').trim();
     const userOAuthToken = String(body.userOAuthToken || '').trim();
+    const facebookOAuthToken = String(body.facebookOAuthToken || '').trim();
+    const facebookHandle = String(body.facebookHandle || '').trim();
+    const shareDestination = String(body.shareDestination || '').toLowerCase();
     const tabLeftCount = Number(body.tabLeftCount ?? 0);
     const tabTimeSpentMs = Number(body.tabTimeSpentMs ?? 0);
     const activeFocusSeconds = Number(body.activeFocusSeconds ?? 0);
@@ -460,6 +487,18 @@ export default async function handler(req, res) {
     const captchaPassed = Boolean(body.captchaPassed);
 
     const proofHash = `BOT_${platform.toUpperCase().slice(0, 2)}_${action.toUpperCase()}_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
+
+    // Chặn bình luận spam / vô nghĩa ở cấp Server cho tất cả 3 nền tảng
+    if (action === 'comment') {
+      const cmtCheck = validateRealCommentTextServer(commentText);
+      if (!cmtCheck.ok) {
+        return res.status(200).json({
+          verified: false,
+          fraudDetected: true,
+          reason: cmtCheck.reason
+        });
+      }
+    }
 
     // ─── WATCH VIDEO / WATCH LIVESTREAM VERIFICATION ───
     if (action === 'watch' || action === 'livestream') {
@@ -507,6 +546,89 @@ export default async function handler(req, res) {
         verified: false,
         fraudDetected: true,
         reason: `🤖 Bot Kiểm Soát phát hiện bạn CHƯA rời sang trang ${platform.toUpperCase()} hoặc thoát ra quay lại ngay (${Math.round(tabTimeSpentMs / 1000)}s). Không cộng Xu!`
+      });
+    }
+
+    // ─── SHARED DIRECT FACEBOOK SHARE HANDLER (CHO CẢ TIKTOK, YOUTUBE & FACEBOOK) ───
+    if (action === 'share' && (shareDestination === 'facebook' || facebookHandle || platform === 'youtube')) {
+      const activeFbHandle = facebookHandle || (platform === 'facebook' ? snap.userHandle : '');
+      const activeFbToken = facebookOAuthToken || (platform === 'facebook' ? userOAuthToken : '');
+
+      if (!activeFbHandle || isBlacklistedAccount(activeFbHandle)) {
+        return res.status(200).json({
+          verified: false,
+          fraudDetected: false,
+          reason: '🤖 Bot Chia Sẻ: Bạn chưa kết nối tài khoản Facebook cá nhân để đẩy bài chia sẻ công khai. Vui lòng nối Facebook trước!'
+        });
+      }
+
+      if (tabTimeSpentMs < 8000) {
+        return res.status(200).json({
+          verified: false,
+          fraudDetected: true,
+          reason: `🤖 Bot Chia Sẻ Facebook: Thời gian thao tác trên trang Facebook quá ngắn (${Math.round(tabTimeSpentMs / 1000)}s < 8s). Phải đăng bài thật lên trang cá nhân/hội nhóm rồi mới quay lại!`
+        });
+      }
+
+      if (activeFbToken) {
+        try {
+          const targetMatchTokens = [snap.targetUrl, snap.videoId, snap.fbTargetId, snap.targetHandle]
+            .map((x) => String(x || '').replace(/^@+/, '').trim())
+            .filter((x) => x.length >= 4);
+          const sRes = await fetchWithTimeout(
+            `https://graph.facebook.com/v19.0/me/posts?fields=id,link,permalink_url,message&limit=15&access_token=${encodeURIComponent(activeFbToken)}`,
+            {},
+            6500
+          );
+          if (sRes.ok) {
+            const j = await sRes.json();
+            const matched = (j.data || []).find((p) =>
+              targetMatchTokens.some(
+                (tok) =>
+                  (p.link && p.link.includes(tok)) ||
+                  (p.permalink_url && p.permalink_url.includes(tok)) ||
+                  (p.message && p.message.includes(tok))
+              )
+            );
+            if (matched) {
+              markTokenConsumed(token);
+              return res.status(200).json({
+                verified: true,
+                verificationTier: 'PLATFORM_API_VERIFIED',
+                botProofHash: proofHash,
+                reason: `🤖 Bot 2 Lớp xác thực THẬT qua Meta Graph API: Tài khoản [${activeFbHandle}] đã chia sẻ công khai lên Facebook!`
+              });
+            }
+            return res.status(200).json({
+              verified: false,
+              fraudDetected: true,
+              reason: `🤖 Bot Facebook API: Không tìm thấy bài Chia Sẻ liên kết chiến dịch trên trang cá nhân [${activeFbHandle}]. Không cộng Xu!`
+            });
+          }
+        } catch {}
+      }
+
+      if (platform === 'tiktok') {
+        const videoStats1 = await fetchTikTokVideoStats(snap.targetUrl || snap.videoId);
+        const shareDelta =
+          videoStats1.ok && snap.videoShare0 !== null && videoStats1.shareCount !== null
+            ? videoStats1.shareCount - snap.videoShare0
+            : 0;
+        if (shareDelta >= 1) {
+          markTokenConsumed(token);
+          return res.status(200).json({
+            verified: true,
+            verificationTier: 'PLATFORM_API_VERIFIED',
+            botProofHash: proofHash,
+            reason: `🤖 Bot TikTok + Facebook xác thực THẬT: Video tăng +${shareDelta} lượt chia sẻ!`
+          });
+        }
+      }
+
+      return res.status(200).json({
+        verified: false,
+        fraudDetected: false,
+        reason: `🤖 Bot Chia Sẻ 2 Lớp: Đã đẩy sang trang chia sẻ Facebook [${activeFbHandle}], nhưng chưa có Meta OAuth Token (user_posts) để Graph API đối soát bài đăng thật trên tường cá nhân/nhóm. Tạm giữ không cộng Xu tự động!`
       });
     }
 

@@ -1021,7 +1021,7 @@ export const TikTokConnectModal: React.FC = () => {
               {/* Option 2: Ultra-Clean 1-Line Link / @username Input */}
               <form
                 onSubmit={handleQuickLinkConnect}
-                className="p-4 rounded-2xl bg-black/50 border border-white/10 space-y-3"
+                className="p-4 rounded-2xl bg-black/50 border border-white/10 space-y-3 mb-4"
               >
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="font-bold text-white flex items-center gap-1.5 font-display">

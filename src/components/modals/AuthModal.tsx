@@ -19,13 +19,15 @@ export const AuthModal: React.FC = () => {
     loginWithTikTokOAuth,
     loginWithFacebookOAuth,
     loginWithYoutubeOAuth,
+    loginWithEmail,
     isGrowthPackagesHidden
   } = useTikTokApp();
 
   const [loadingPlatform, setLoadingPlatform] = useState<string | null>(null);
   const [connectMode, setConnectMode] = useState<'direct' | 'switch'>('direct');
-  const [quickInputPlatform, setQuickInputPlatform] = useState<'tiktok' | 'facebook' | 'youtube' | null>(null);
+  const [quickInputPlatform, setQuickInputPlatform] = useState<'email' | 'tiktok' | 'facebook' | 'youtube' | null>(null);
   const [quickInputValue, setQuickInputValue] = useState<string>('');
+  const [quickDisplayName, setQuickDisplayName] = useState<string>('');
   const [inputError, setInputError] = useState<string>('');
   const [rememberedTikTok, setRememberedTikTok] = useState<string>('');
 
@@ -109,7 +111,23 @@ export const AuthModal: React.FC = () => {
     if (!quickInputPlatform) return;
     const trimmed = quickInputValue.trim();
     if (!trimmed || trimmed === '@') {
-      setInputError('Vui lòng nhập @username hoặc dán đường link tài khoản thật của bạn!');
+      setInputError(
+        quickInputPlatform === 'email'
+          ? 'Vui lòng nhập địa chỉ Email hợp lệ!'
+          : 'Vui lòng nhập @username hoặc dán đường link tài khoản thật của bạn!'
+      );
+      return;
+    }
+    if (quickInputPlatform === 'email') {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+        setInputError('Địa chỉ Email không đúng định dạng (VD: tenban@gmail.com).');
+        return;
+      }
+      setInputError('');
+      setLoadingPlatform('email');
+      const displayName = quickDisplayName.trim() || trimmed.split('@')[0];
+      loginWithEmail(trimmed, displayName);
+      setLoadingPlatform(null);
       return;
     }
     setInputError('');
@@ -125,6 +143,7 @@ export const AuthModal: React.FC = () => {
       setLoadingPlatform(null);
     } catch (err) {
       console.warn('Quick connect exception:', err);
+      setInputError('Không thể xác minh liên kết này. Hãy thử đăng nhập 1-chạm bằng Google/Facebook hoặc Email.');
       setLoadingPlatform(null);
     }
   };
@@ -153,7 +172,7 @@ export const AuthModal: React.FC = () => {
         </button>
 
         {/* Scrollable Content */}
-        <div className="overflow-y-auto overscroll-contain p-5 sm:p-7 space-y-5 relative z-10">
+        <div className="overflow-y-auto overscroll-contain modal-scroll-container p-4 sm:p-6 pb-6 space-y-4 relative z-10">
           {/* 1. Header */}
           <div className="text-center space-y-2.5 pt-1">
             <div className="flex justify-center">
@@ -300,12 +319,25 @@ export const AuthModal: React.FC = () => {
               )}
             </button>
 
-            {/* Quick 1-Line Link Fallback Bar (cho điện thoại / trình duyệt chặn popup OAuth) */}
+            {/* Quick 1-Line Link / Email Fallback Bar */}
             <div className="flex items-center justify-center gap-2 pt-1 flex-wrap text-[11px] text-slate-400">
               <span className="inline-flex items-center gap-1">
                 <Link2 className="w-3 h-3 text-cyan-400" />
-                <span>Hoặc vào nhanh bằng link:</span>
+                <span>Hoặc vào nhanh bằng:</span>
               </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setQuickInputPlatform(quickInputPlatform === 'email' ? null : 'email');
+                  setQuickInputValue('');
+                  setQuickDisplayName('');
+                  setInputError('');
+                }}
+                className="text-emerald-300 hover:text-white underline underline-offset-2 font-semibold cursor-pointer"
+              >
+                Email
+              </button>
+              <span>•</span>
               <button
                 type="button"
                 onClick={() => {
@@ -350,11 +382,13 @@ export const AuthModal: React.FC = () => {
               >
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold text-cyan-300 font-mono uppercase">
-                    {quickInputPlatform === 'tiktok'
-                      ? 'Vào nhanh bằng kênh TikTok'
-                      : quickInputPlatform === 'facebook'
-                        ? 'Vào nhanh bằng Facebook'
-                        : 'Vào nhanh bằng kênh YouTube'}
+                    {quickInputPlatform === 'email'
+                      ? 'Đăng nhập / Đăng ký nhanh bằng Email'
+                      : quickInputPlatform === 'tiktok'
+                        ? 'Vào nhanh bằng kênh TikTok'
+                        : quickInputPlatform === 'facebook'
+                          ? 'Vào nhanh bằng Facebook'
+                          : 'Vào nhanh bằng kênh YouTube'}
                   </span>
                   <button
                     type="button"
@@ -364,8 +398,17 @@ export const AuthModal: React.FC = () => {
                     Đóng
                   </button>
                 </div>
+                {quickInputPlatform === 'email' && (
+                  <input
+                    type="text"
+                    value={quickDisplayName}
+                    onChange={(e) => setQuickDisplayName(e.target.value)}
+                    placeholder="Tên hiển thị của bạn (VD: Nguyễn Minh Anh)..."
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-400"
+                  />
+                )}
                 <input
-                  type="text"
+                  type={quickInputPlatform === 'email' ? 'email' : 'text'}
                   autoFocus
                   value={quickInputValue}
                   onChange={(e) => {
@@ -373,11 +416,13 @@ export const AuthModal: React.FC = () => {
                     setInputError('');
                   }}
                   placeholder={
-                    quickInputPlatform === 'tiktok'
-                      ? 'Nhập @username hoặc dán link TikTok...'
-                      : quickInputPlatform === 'facebook'
-                        ? 'Nhập tên hoặc dán link facebook.com/...'
-                        : 'Nhập @handle hoặc dán link youtube.com/...'
+                    quickInputPlatform === 'email'
+                      ? 'Nhập địa chỉ Gmail / Email của bạn...'
+                      : quickInputPlatform === 'tiktok'
+                        ? 'Nhập @username hoặc dán link TikTok...'
+                        : quickInputPlatform === 'facebook'
+                          ? 'Nhập tên hoặc dán link facebook.com/...'
+                          : 'Nhập @handle hoặc dán link youtube.com/...'
                   }
                   className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400 font-mono"
                 />

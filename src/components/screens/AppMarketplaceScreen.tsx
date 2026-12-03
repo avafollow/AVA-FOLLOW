@@ -157,19 +157,22 @@ export const AppMarketplaceScreen: React.FC<{ darkMode: boolean }> = ({ darkMode
             </div>
           </div>
 
-          {/* User Wallet Summary Box (Hiển thị đúng Ví Xu Nạp tách riêng với Ví Làm Nhiệm Vụ) */}
-          <div className="p-5 rounded-2xl bg-black/60 border border-cyan-500/45 space-y-2 text-center shrink-0 min-w-[245px]">
+          {/* User Wallet Summary Box (Hiển thị tổng Xu mua App = Ví Xu Nạp + Ví Làm Nhiệm Vụ) */}
+          <div className="p-5 rounded-2xl bg-black/60 border border-cyan-500/45 space-y-2 text-center shrink-0 min-w-[250px]">
             <span className="text-[10px] text-cyan-300 font-mono uppercase tracking-wider font-bold block">
-              Số Dư Ví Xu Nạp (Mua App &amp; Gói)
+              Xu Khả Dụng Mua App (1 Xu = 1đ)
             </span>
             <div className="text-2xl sm:text-3xl font-black text-cyan-300 font-mono">
-              {(user.depositCoins ?? 0).toLocaleString()} <span className="text-sm text-amber-300 font-sans">Xu Nạp</span>
+              {((user.depositCoins ?? 0) + (user.missionCoins ?? 0)).toLocaleString()} <span className="text-sm text-amber-300 font-sans">Xu</span>
             </div>
+            <p className="text-[10px] text-slate-300 font-mono">
+              Ví Xu Nạp: <strong className="text-cyan-300">{(user.depositCoins ?? 0).toLocaleString()}</strong> • Ví NV: <strong className="text-emerald-300">{(user.missionCoins ?? 0).toLocaleString()}</strong>
+            </p>
             <p className="text-[11px] text-slate-300 font-mono">
               Hoa hồng Affiliate: <strong className="text-emerald-400">{affBalanceVnd.toLocaleString()}đ</strong>
             </p>
             <p className="text-[10px] text-amber-300/90 font-mono">
-              ⚠️ Xu Nạp không rút tiền • Xu Nhiệm Vụ không mua App
+              ✓ Ưu tiên trừ Ví Xu Nạp (không rút) trước • Tái dùng Xu NV
             </p>
             <div className="pt-2 border-t border-white/10 flex flex-col gap-1.5">
               <button
@@ -654,9 +657,9 @@ export const AppMarketplaceScreen: React.FC<{ darkMode: boolean }> = ({ darkMode
                 <div className="flex items-center gap-3">
                   <Coins className="w-5 h-5 text-cyan-400 shrink-0" />
                   <div>
-                    <div className="text-xs font-black text-white">Thanh Toán Bằng Ví Xu Nạp (Tách Riêng)</div>
+                    <div className="text-xs font-black text-white">Thanh Toán Bằng Xu (Ví Xu Nạp + Ví Làm Nhiệm Vụ)</div>
                     <div className="text-[11px] text-slate-400">
-                      Ví Xu Nạp hiện có: <strong className="text-cyan-300">{(user.depositCoins ?? 0).toLocaleString()} Xu</strong> (Không trừ Ví Làm Nhiệm Vụ)
+                      Khả dụng: <strong className="text-cyan-300">{((user.depositCoins ?? 0) + (user.missionCoins ?? 0)).toLocaleString()} Xu</strong> (Ưu tiên trừ Ví Xu Nạp trước)
                     </div>
                   </div>
                 </div>

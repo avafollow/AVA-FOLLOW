@@ -228,9 +228,9 @@ export const Header: React.FC<HeaderProps> = ({
           </span>
         </div>
 
-        {/* Center: Live Token Ticker & Quick Actions (Chỉ hiển thị ở giữa khi có từ 2 cụm nút trở lên; khi ẩn gói tăng trưởng thì nút Tạo Chiến Dịch chuyển gọn vào thanh công cụ bên phải cho cân đối đẹp mắt) */}
+        {/* Center: Live Token Ticker & Quick Actions (Chỉ hiện ở xl+ để màn hình Tablet 768px-1279px KHÔNG BAO GIỜ chồng đè Logo!) */}
         {(isDailyChainCompleted || !isGrowthPackagesHidden) && (
-          <div className="hidden md:flex items-center gap-2 lg:gap-3">
+          <div className="hidden xl:flex items-center gap-2 shrink-0 whitespace-nowrap">
 
             {/* Lucky Wheel Quick Button (Chỉ hiển thị khi hoàn thành 100% chuỗi nhiệm vụ ngày) */}
             {isDailyChainCompleted && (

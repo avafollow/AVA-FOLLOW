@@ -53,22 +53,22 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
                   {isGrowthPackagesHidden ? '1. Ví Tổng Xu Nhiệm Vụ' : '1. Ví Xu Làm Nhiệm Vụ (Rút ATM)'}
                 </h4>
                 <FeatureGuideTooltip
-                  title="Ví Xu Làm Nhiệm Vụ (Tách Biệt 100%)"
-                  description="Mọi nhiệm vụ làm trong ngày cộng vào Ví Tạm Hôm Nay -> 00:00 đêm chuyển sang Ví Tạm Giữ 7 Ngày -> Đủ 7 ngày giải ngân về Ví Tổng Nhiệm Vụ. Ví này tách riêng hoàn toàn: CHỈ dùng rút tiền mặt ATM, KHÔNG dùng mua Gói, KHÔNG mua App và KHÔNG lên chiến dịch!"
+                  title="Ví Xu Làm Nhiệm Vụ (Rút ATM & Tái Sử Dụng 1:1)"
+                  description="Mọi nhiệm vụ làm trong ngày cộng vào Ví Tạm Hôm Nay -> 00:00 đêm chuyển sang Ví Tạm Giữ 7 Ngày -> Đủ 7 ngày giải ngân về Ví Tổng Nhiệm Vụ. Số Xu này vừa rút được tiền mặt ATM (min 500K), vừa tái sử dụng 1:1 để mua mọi Gói Chiến Dịch & App Kiếm Tiền!"
                   steps={[
                     '1. Ví Tạm Hôm Nay -> 00:00 VN chốt sang Ví Giữ 7 Ngày Cuốn Chiếu.',
                     '2. Đủ 7 ngày tự động về Ví Tổng Nhiệm Vụ.',
-                    '3. Ví Xu Làm Nhiệm Vụ CHỈ rút tiền mặt về ngân hàng (tối thiểu 500.000đ) — KHÔNG gộp với Ví Xu Nạp.'
+                    '3. Dùng để rút ATM (min 500.000đ) HOẶC mua mọi Gói Tăng Trưởng, App Kiếm Tiền & Lên Chiến Dịch (1 Xu = 1đ).'
                   ]}
-                  tips="Muốn mua Gói Tăng Trưởng, mua App hoặc lên Chiến Dịch hãy dùng Ví Xu Nạp riêng biệt."
-                  badge="CHỈ RÚT TIỀN MẶT"
+                  tips="Tái sử dụng Xu Nhiệm Vụ để mua Gói/App giúp xây kênh nhanh không cần chờ đủ 500K rút tiền!"
+                  badge="RÚT ATM + MUA GÓI/APP"
                   size="sm"
                 />
               </div>
               <span className="text-[10px] font-mono text-emerald-300 font-bold block">
                 {isGrowthPackagesHidden
                   ? '✓ Tích lũy Xu nhiệm vụ thật • Giải ngân sau 7 ngày'
-                  : '✓ Chỉ rút ATM (Min 500K) • Không mua Gói / App'}
+                  : '✓ Rút ATM (Min 500K) • Mua được mọi Gói & App 1:1'}
               </span>
             </div>
           </div>
@@ -140,7 +140,7 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
               />
             </div>
             <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
-              <span>Chỉ rút tiền mặt • Không mua Gói/App</span>
+              <span>Rút ATM hoặc tái đầu tư mua mọi Gói/App</span>
               <span className="text-emerald-300">Trả 10:00 T2</span>
             </div>
           </div>

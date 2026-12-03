@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   ShieldCheck,
@@ -58,7 +59,16 @@ export const VietnameseLegalPolicyModal: React.FC<VietnameseLegalPolicyModalProp
     }
   }, [initialPolicyId, isOpen]);
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
+  if (!isOpen || typeof document === 'undefined') return null;
 
   const currentPolicy = VIETNAMESE_LEGAL_POLICIES.find(p => p.id === selectedPolicyId) || VIETNAMESE_LEGAL_POLICIES[0];
 
@@ -147,8 +157,13 @@ export const VietnameseLegalPolicyModal: React.FC<VietnameseLegalPolicyModalProp
       )
     : VIETNAMESE_LEGAL_POLICIES;
 
-  return (
-    <div className="fixed inset-0 z-[99999] flex items-center justify-center p-2 sm:p-4 bg-black/90 backdrop-blur-xl animate-in fade-in duration-200 font-sans">
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      onClick={onClose}
+      className="fixed inset-0 z-[99999] flex items-center justify-center p-2 sm:p-4 bg-black/90 backdrop-blur-xl animate-in fade-in duration-200 font-sans"
+    >
       <div 
         className="w-full max-w-5xl h-[92vh] max-h-[850px] rounded-3xl bg-[#080B11] border border-white/20 shadow-2xl overflow-hidden flex flex-col relative"
         onClick={(e) => e.stopPropagation()}
@@ -448,6 +463,7 @@ export const VietnameseLegalPolicyModal: React.FC<VietnameseLegalPolicyModalProp
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

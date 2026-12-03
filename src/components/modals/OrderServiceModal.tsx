@@ -141,11 +141,12 @@ export const OrderServiceModal: React.FC<OrderServiceModalProps> = ({
     effectivePriceNum = Math.max(35000, effectivePriceNum);
   }
 
-  // QUY TẮC TÁCH VÍ TUYỆT ĐỐI: Mua gói bằng Xu CHỈ dùng Ví Xu Nạp (depositCoins) — KHÔNG dùng Ví Xu Làm Nhiệm Vụ!
+  // CHIẾN LƯỢC TÁI SỬ DỤNG XU: Mua gói bằng Xu dùng Ví Xu Nạp (depositCoins) + Ví Xu Làm Nhiệm Vụ (missionCoins) (ưu tiên trừ Ví Xu Nạp trước!)
   const depositCoins = user?.depositCoins ?? 0;
   const crossFollowCoins = user?.crossFollowCoins ?? 0;
-  const missionCoins = user?.missionCoins ?? 0;
-  const isCoinsEnough = depositCoins >= effectivePriceNum;
+  const missionCoins = user?.missionCoins ?? Math.max(0, (user?.avaliveCoins || 0) - crossFollowCoins - depositCoins);
+  const totalSpendableCoins = depositCoins + missionCoins;
+  const isCoinsEnough = totalSpendableCoins >= effectivePriceNum;
   const affiliateBalanceVND = user?.affiliateBalanceVND ?? (affiliateData?.availableCommissionVND ?? 0);
   const isAffiliateEnough = affiliateBalanceVND >= effectivePriceNum;
 
@@ -624,13 +625,12 @@ export const OrderServiceModal: React.FC<OrderServiceModalProps> = ({
                 >
                   <Coins className="w-3.5 h-3.5 text-amber-400" />
                   <span>
-                    Trừ Bằng Ví Xu Nạp (-{effectivePriceNum.toLocaleString()} Xu • Ví Xu Nạp hiện có: {depositCoins.toLocaleString()} Xu)
+                    Trừ Bằng Xu (-{effectivePriceNum.toLocaleString()} Xu • Ví Nạp: {depositCoins.toLocaleString()} + Ví NV: {missionCoins.toLocaleString()})
                   </span>
                 </button>
               ) : (
                 <div className="p-2.5 rounded-xl bg-slate-900/90 border border-white/10 text-[11px] text-slate-300 font-mono text-center">
-                  💳 Ví Xu Nạp hiện có: <strong className="text-cyan-300">{depositCoins.toLocaleString()} Xu</strong> (Cần {effectivePriceNum.toLocaleString()} Xu).{' '}
-                  <span className="text-amber-300">Lưu ý: Ví Xu Làm Nhiệm Vụ ({missionCoins.toLocaleString()} Xu) tách riêng chỉ rút ATM, không dùng mua gói.</span>
+                  💳 Khả dụng mua gói: <strong className="text-cyan-300">{totalSpendableCoins.toLocaleString()} Xu</strong> (Ví Xu Nạp: {depositCoins.toLocaleString()} + Ví Nhiệm Vụ: {missionCoins.toLocaleString()}) • Cần {effectivePriceNum.toLocaleString()} Xu.
                 </div>
               )}
 

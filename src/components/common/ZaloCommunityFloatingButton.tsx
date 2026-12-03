@@ -18,10 +18,24 @@ export const ZaloCommunityFloatingButton: React.FC = () => {
   } = useTikTokApp();
   const [isOpenModal, setIsOpenModal] = useState<boolean>(false);
   const [isCopied, setIsCopied] = useState<boolean>(false);
+  const [isMinimized, setIsMinimized] = useState<boolean>(false);
 
   // Ẩn nút Zalo nổi khi đang mở bảng Đăng nhập / Kết nối / Xem Video để không bao giờ che giao diện trên điện thoại
   if (isAuthModalOpen || isConnectOpen || isFeedRunnerOpen || isRunnerOpen || isLiveRunnerOpen) {
     return null;
+  }
+
+  if (isMinimized) {
+    return (
+      <button
+        type="button"
+        onClick={() => setIsMinimized(false)}
+        className="fixed bottom-[86px] md:bottom-11 right-2.5 z-30 px-2.5 py-1.5 rounded-full bg-[#0068FF]/90 hover:bg-[#0055d4] text-white text-[10px] font-mono font-black shadow-lg border border-white/25 cursor-pointer"
+        title="Mở lại nút Zalo Cộng Đồng"
+      >
+        Zalo
+      </button>
+    );
   }
 
   const zaloGroupLink = 'https://zalo.me/g/avafull_growth_os_2026';
@@ -41,31 +55,39 @@ export const ZaloCommunityFloatingButton: React.FC = () => {
 
   return (
     <>
-      {/* Floating Button at Bottom Right — Gọn gàng trên Mobile, không che nút chính */}
-      <div className="fixed bottom-[76px] md:bottom-6 right-2.5 sm:right-6 z-30 flex items-center gap-2 pointer-events-auto">
-        
-        {/* Zalo Icon Button with Official Styling */}
-        <button
-          onClick={() => setIsOpenModal(true)}
-          className="relative w-11 h-11 sm:w-14 sm:h-14 rounded-2xl bg-[#0068FF] hover:bg-[#0055d4] p-0.5 shadow-[0_0_20px_rgba(0,104,255,0.5)] hover:scale-105 active:scale-95 transition-all flex items-center justify-center cursor-pointer group"
-          title="Kết nối cộng đồng qua Zalo - Nhận 50.000 Xu"
-        >
-          {/* Official Zalo Icon Graphics */}
-          <div className="w-full h-full rounded-[14px] bg-[#0068FF] flex flex-col items-center justify-center text-white relative overflow-hidden">
-            <svg viewBox="0 0 48 48" className="w-6 h-6 sm:w-7 sm:h-7 fill-current">
-              <path d="M24 4C12.95 4 4 12.06 4 22c0 5.48 2.76 10.38 7.15 13.73-.31 3.51-1.77 7.02-3.86 9.47 4.95-.54 9.43-2.61 12.44-5.22 1.4.34 2.86.52 4.27.52 11.05 0 20-8.06 20-18S35.05 4 24 4z" fill="#FFFFFF"/>
-              <path d="M14 26.5h4.2l-4.2-7.5V17h6.5v2.5h-4.2l4.2 7.5V29H14v-2.5zm10.5-9.5c-2.8 0-4.5 2-4.5 4.5s1.7 4.5 4.5 4.5c2.8 0 4.5-2 4.5-4.5s-1.7-4.5-4.5-4.5zm0 6.5c-1.2 0-2-1-2-2s.8-2 2-2 2 1 2 2-.8 2-2 2zm7.5-6.5h2.5v9.5H32V17z" fill="#0068FF"/>
-            </svg>
-            <span className="text-[8px] sm:text-[9px] font-black tracking-tighter text-white font-mono uppercase mt-[-2px]">
-              ZALO
-            </span>
-          </div>
+      {/* Floating Button at Bottom Right — Đặt cao hơn thanh Ticker & Mobile Nav để KHÔNG BAO GIỜ che nút chức năng */}
+      <div className="fixed bottom-[86px] md:bottom-11 right-2.5 sm:right-4 z-30 flex items-center gap-1.5 pointer-events-auto">
+        <div className="relative">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsMinimized(true);
+            }}
+            aria-label="Thu gọn nút Zalo"
+            title="Thu gọn nút Zalo"
+            className="absolute -top-2 -left-2 z-10 w-5 h-5 rounded-full bg-slate-900/95 border border-white/25 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer shadow"
+          >
+            <X className="w-3 h-3" />
+          </button>
 
-          {/* Top Badge: 50.000 Xu */}
-          <span className="hidden sm:inline-block absolute -top-2 -right-2 px-1.5 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 text-[9px] font-mono font-black border border-white/50 shadow-md">
-            +50K
-          </span>
-        </button>
+          {/* Zalo Icon Button with Official Styling */}
+          <button
+            onClick={() => setIsOpenModal(true)}
+            className="relative w-11 h-11 rounded-2xl bg-[#0068FF] hover:bg-[#0055d4] p-0.5 shadow-[0_0_20px_rgba(0,104,255,0.45)] hover:scale-105 active:scale-95 transition-all flex items-center justify-center cursor-pointer group"
+            title="Kết nối cộng đồng qua Zalo - Nhận 50.000 Xu"
+          >
+            <div className="w-full h-full rounded-[14px] bg-[#0068FF] flex flex-col items-center justify-center text-white relative overflow-hidden">
+              <svg viewBox="0 0 48 48" className="w-5 h-5 fill-current">
+                <path d="M24 4C12.95 4 4 12.06 4 22c0 5.48 2.76 10.38 7.15 13.73-.31 3.51-1.77 7.02-3.86 9.47 4.95-.54 9.43-2.61 12.44-5.22 1.4.34 2.86.52 4.27.52 11.05 0 20-8.06 20-18S35.05 4 24 4z" fill="#FFFFFF"/>
+                <path d="M14 26.5h4.2l-4.2-7.5V17h6.5v2.5h-4.2l4.2 7.5V29H14v-2.5zm10.5-9.5c-2.8 0-4.5 2-4.5 4.5s1.7 4.5 4.5 4.5c2.8 0 4.5-2 4.5-4.5s-1.7-4.5-4.5-4.5zm0 6.5c-1.2 0-2-1-2-2s.8-2 2-2 2 1 2 2-.8 2-2 2zm7.5-6.5h2.5v9.5H32V17z" fill="#0068FF"/>
+              </svg>
+              <span className="text-[8px] font-black tracking-tighter text-white font-mono uppercase mt-[-2px]">
+                ZALO
+              </span>
+            </div>
+          </button>
+        </div>
       </div>
 
       {/* Modal: Kết Nối Cộng Đồng Zalo & Nhận 50.000 Xu */}

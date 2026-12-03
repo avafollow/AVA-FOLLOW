@@ -9,7 +9,8 @@ import {
   BarChart3,
   Building2,
   Video,
-  ShoppingBag
+  ShoppingBag,
+  Cpu
 } from 'lucide-react';
 import { ScreenId } from '../../types';
 import { useTikTokApp } from '../../context/TikTokAppContext';
@@ -34,8 +35,10 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
   onSelectScreen,
   darkMode
 }) => {
-  const { user, tasks, growthServices, openFeedRunner, isGrowthPackagesHidden, isKocEscrowKycHidden } = useTikTokApp();
+  const { user, tasks, growthServices, softwareApps, openFeedRunner, isGrowthPackagesHidden, isKocEscrowKycHidden, isAppMarketplaceHidden } = useTikTokApp();
   const openTasksCount = tasks.filter(t => t.status === 'open').length;
+  const visibleGrowthCount = growthServices.filter(g => !g.isHidden).length;
+  const visibleAppsCount = softwareApps.filter(a => !a.isHidden).length;
 
   const navItems: NavItem[] = [
     { id: 'home', label: 'TRANG CHỦ', icon: Home },
@@ -47,7 +50,16 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
     { id: 'business_portal', label: 'QUẢN LÝ CHIẾN DỊCH', icon: Building2 },
     ...(!isGrowthPackagesHidden
       ? [
-          { id: 'marketplace' as const, label: 'GÓI TĂNG TRƯỞNG', icon: ShoppingBag, badge: `${growthServices.length} GÓI` },
+          { id: 'marketplace' as const, label: 'GÓI TĂNG TRƯỞNG', icon: ShoppingBag, badge: `${visibleGrowthCount} GÓI` }
+        ]
+      : []),
+    ...(!isAppMarketplaceHidden
+      ? [
+          { id: 'app_marketplace' as const, label: 'KHO APP KIẾM TIỀN', icon: Cpu, badge: `${visibleAppsCount} APP` }
+        ]
+      : []),
+    ...(!isGrowthPackagesHidden
+      ? [
           { id: 'analytics' as const, label: 'BÁO CÁO & THỐNG KÊ', icon: BarChart3 }
         ]
       : []),

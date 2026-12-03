@@ -525,6 +525,10 @@ export const TikTokTaskRunnerModal: React.FC = () => {
     (claimedActions.watch ? TASK_ACTION_REWARDS.WATCH_15S : 0);
 
   const handleCompleteAndClose = () => {
+    if ((runnerTask.type === 'watch' || !runnerTask.type) && timeLeft > 0) {
+      showToast(`⏳ Vui lòng xem đủ thời lượng video (còn ${timeLeft} giây) để hệ thống đối soát!`);
+      return;
+    }
     setIsSubmitting(true);
     setTimeout(() => {
       const result = completeTask(runnerTask.id, {
@@ -535,7 +539,7 @@ export const TikTokTaskRunnerModal: React.FC = () => {
         commentText: selectedComment || customComment
       });
       setIsSubmitting(false);
-      if (result && result.coinsEarned > 0) {
+      if (result && (result.coinsEarned > 0 || claimedActions.follow || claimedActions.like || claimedActions.comment || claimedActions.share || claimedActions.watch)) {
         closeRunner();
       }
     }, 400);
@@ -543,7 +547,7 @@ export const TikTokTaskRunnerModal: React.FC = () => {
 
   const handleOpenTikTok = () => {
     handleFollowAction();
-    showToast(`✨ Đã theo dõi kênh ${runnerTask.channelHandle}!`);
+    showToast(`🔗 Đã mở kênh ${runnerTask.channelHandle} — hãy bấm Follow thật rồi quay lại để Bot đối soát!`);
   };
 
   return (

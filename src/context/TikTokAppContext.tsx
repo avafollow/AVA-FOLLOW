@@ -157,6 +157,10 @@ import {
   fetchCommunityPostsFromSupabase,
   syncSystemTogglesToSupabase,
   fetchSystemTogglesFromSupabase,
+  syncGrowthCatalogToSupabase,
+  fetchGrowthCatalogFromSupabase,
+  syncSoftwareAppsCatalogToSupabase,
+  fetchSoftwareAppsCatalogFromSupabase,
   broadcastRealtimeEvent,
   subscribeToRealtimeEvents,
   initSupabaseRealtimeListener,
@@ -255,6 +259,15 @@ interface TikTokAppContextType {
   isKocEscrowKycHidden: boolean;
   toggleKocEscrowKycHidden: () => void;
   setKocEscrowKycHidden: (hidden: boolean) => void;
+
+  // Admin Master Switch: Ẩn / Mở toàn bộ Kho App Kiếm Tiền (App Marketplace)
+  isAppMarketplaceHidden: boolean;
+  toggleAppMarketplaceHidden: () => void;
+  setAppMarketplaceHidden: (hidden: boolean) => void;
+
+  // Admin Đóng / Mở riêng lẻ từng Gói Tăng Trưởng & từng App Kiếm Tiền
+  toggleGrowthServiceVisibility: (pkgId: string) => void;
+  toggleSoftwareAppVisibility: (appId: string) => void;
   
   // Auth state
   isAuthenticated: boolean;
@@ -431,7 +444,7 @@ interface TikTokAppContextType {
   disconnectFacebook: () => void;
   connectYoutube: (urlOrHandle: string, subscribers?: number, avatarUrl?: string, channelTitle?: string) => void;
   disconnectYoutube: () => void;
-  deposit: (amountVND: number, method: string) => void;
+  deposit: (amountVND: number, method: string, bonusCrossCoins?: number) => void;
   withdraw: (amountVND: number, bankInfo: BankAccountInfo) => boolean;
   saveBankInfo: (bankInfo: BankAccountInfo) => void;
   createCampaign: (campaign: {
@@ -469,7 +482,7 @@ interface TikTokAppContextType {
   convertTokenToCoins: (tokenAmount: number) => void;
 
   // Escrow Actions
-  createEscrowBooking: (data: Omit<EscrowBookingContract, 'id' | 'contractCode' | 'status' | 'createdAt'>) => boolean;
+  createEscrowBooking: (data: Omit<EscrowBookingContract, 'id' | 'contractCode' | 'status' | 'createdAt'>, paymentMethod?: 'coins' | 'sepay') => boolean;
   acceptEscrowBooking: (contractId: string) => void;
   submitEscrowDemo: (contractId: string, demoUrl: string, note: string) => void;
   approveEscrowDisburse: (contractId: string) => void;
@@ -504,7 +517,7 @@ interface TikTokAppContextType {
   updateSoftwareApp: (appId: string, updated: Partial<SoftwareAppItem>) => void;
   deleteSoftwareApp: (appId: string) => void;
   myAppLicenses: AppLicensePurchase[];
-  buySoftwareApp: (appId: string, paymentMethod?: 'token' | 'coins' | 'vnd') => AppLicensePurchase | null;
+  buySoftwareApp: (appId: string, paymentMethod?: 'token' | 'coins' | 'vnd' | 'sepay' | 'affiliate') => AppLicensePurchase | null;
 
   // Token Management & Sinks (Cung cấp bởi sàn)
   tokenLedger: TokenLedgerRecord[];
@@ -990,14 +1003,29 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (saved) {
         const parsed: GrowthServiceItem[] = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          const officialById = new Map<string, GrowthServiceItem>(
-            COMPREHENSIVE_GROWTH_PACKAGES.map(pkg => [pkg.id, pkg])
-          );
-          const merged: GrowthServiceItem[] = COMPREHENSIVE_GROWTH_PACKAGES.map(pkg => ({ ...pkg }));
-          const seenIds = new Set(merged.map(p => p.id));
+          const savedById = new Map<string, GrowthServiceItem>();
+          parsed.forEach(p => {
+            if (p?.id && !REMOVED_UNSUPPORTED_IDS.has(p.id)) savedById.set(p.id, p);
+          });
 
-          // Giữ lại các gói custom do Admin thêm (không nằm trong danh sách gói không hỗ trợ đã xóa)
-          if (savedVersion === AUDIT_VERSION || parsed.some(p => !officialById.has(p.id))) {
+          // Giữ nguyên mọi chỉnh sửa / trạng thái ẩn-hiện (isHidden) do Admin lưu, chỉ bổ sung gói mới chưa có
+          const merged: GrowthServiceItem[] = [];
+          const seenIds = new Set<string>();
+
+          // 1. Giữ các gói đã lưu (bao gồm gói chỉnh sửa, gói ẩn riêng & gói Admin tự thêm)
+          if (savedVersion === AUDIT_VERSION) {
+            parsed.forEach(p => {
+              if (p?.id && !seenIds.has(p.id) && !REMOVED_UNSUPPORTED_IDS.has(p.id)) {
+                merged.push(p);
+                seenIds.add(p.id);
+              }
+            });
+          } else {
+            COMPREHENSIVE_GROWTH_PACKAGES.forEach(pkg => {
+              const savedOverride = savedById.get(pkg.id);
+              merged.push(savedOverride ? { ...pkg, ...savedOverride } : { ...pkg });
+              seenIds.add(pkg.id);
+            });
             parsed.forEach(p => {
               if (p?.id && !seenIds.has(p.id) && !REMOVED_UNSUPPORTED_IDS.has(p.id)) {
                 merged.push(p);
@@ -1098,11 +1126,12 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          // Lọc sạch 100% hợp đồng mock / demo cũ
+          // Lọc sạch 100% hợp đồng mock / demo cũ, GIỮ NGUYÊN hợp đồng thật do người dùng tạo (esc_...)
           const realOnly = parsed.filter((c: EscrowBookingContract) => 
             c && c.id && 
             !c.id.startsWith('mock_') && 
-            !c.id.startsWith('esc_') &&
+            !c.id.startsWith('esc_mock_') &&
+            !c.id.startsWith('esc_demo_') &&
             !c.id.startsWith('escrow_demo') &&
             !c.id.startsWith('escrow_mock') &&
             !c.id.startsWith('koc_contract_') &&
@@ -1731,16 +1760,26 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           .trim();
         const isAdminSession = Boolean(user.isAdmin) || currentEmail === 'quocthiencr90@gmail.com';
 
-        const [cloudRes, allProfilesRes, communityRes, togglesRes] = await Promise.all([
+        const [cloudRes, allProfilesRes, communityRes, togglesRes, growthCatRes, appsCatRes] = await Promise.all([
           cachedDedupedFetch('cloud_master_snapshot', () => fetchMasterSnapshotFromSupabase(), 20000),
           isAdminSession
             ? cachedDedupedFetch('cloud_all_profiles', () => fetchAllProfilesFromSupabase(), 20000)
             : Promise.resolve({ success: true, data: [] as any[] }),
           cachedDedupedFetch('cloud_community_posts', () => fetchCommunityPostsFromSupabase(), 12000),
-          cachedDedupedFetch('cloud_system_toggles', () => fetchSystemTogglesFromSupabase(), 30000)
+          cachedDedupedFetch('cloud_system_toggles', () => fetchSystemTogglesFromSupabase(), 30000),
+          cachedDedupedFetch('cloud_growth_catalog', () => fetchGrowthCatalogFromSupabase(), 30000),
+          cachedDedupedFetch('cloud_apps_catalog', () => fetchSoftwareAppsCatalogFromSupabase(), 30000)
         ]);
 
         if (isMounted) {
+          if (growthCatRes.success && Array.isArray(growthCatRes.data) && growthCatRes.data.length > 0) {
+            setGrowthServices(growthCatRes.data);
+            try { localStorage.setItem('ava_growth_packages', JSON.stringify(growthCatRes.data)); } catch {}
+          }
+          if (appsCatRes.success && Array.isArray(appsCatRes.data) && appsCatRes.data.length > 0) {
+            setSoftwareApps(appsCatRes.data);
+            try { localStorage.setItem('tiktok_software_apps_catalog', JSON.stringify(appsCatRes.data)); } catch {}
+          }
           if (communityRes.success && Array.isArray(communityRes.data) && communityRes.data.length > 0) {
             setCommunityPosts(prev => {
               const map = new Map<string, CommunityPostItem>();
@@ -1764,6 +1803,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             if (typeof togglesRes.data.isKocEscrowKycHidden === 'boolean') {
               setIsKocEscrowKycHiddenState(togglesRes.data.isKocEscrowKycHidden);
               try { localStorage.setItem(KOC_ESCROW_KYC_HIDDEN_KEY, togglesRes.data.isKocEscrowKycHidden ? 'true' : 'false'); } catch {}
+            }
+            if (typeof togglesRes.data.isAppMarketplaceHidden === 'boolean') {
+              setIsAppMarketplaceHiddenState(togglesRes.data.isAppMarketplaceHidden);
+              try { localStorage.setItem(APP_MARKETPLACE_HIDDEN_KEY, togglesRes.data.isAppMarketplaceHidden ? 'true' : 'false'); } catch {}
             }
           }
 
@@ -2234,6 +2277,19 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           setIsKocEscrowKycHiddenState(msg.payload.isKocEscrowKycHidden);
           try { localStorage.setItem(KOC_ESCROW_KYC_HIDDEN_KEY, msg.payload.isKocEscrowKycHidden ? 'true' : 'false'); } catch {}
         }
+        if (typeof msg.payload?.isAppMarketplaceHidden === 'boolean') {
+          setIsAppMarketplaceHiddenState(msg.payload.isAppMarketplaceHidden);
+          try { localStorage.setItem(APP_MARKETPLACE_HIDDEN_KEY, msg.payload.isAppMarketplaceHidden ? 'true' : 'false'); } catch {}
+        }
+      } else if (msg.type === 'CATALOG_SYNC') {
+        if (Array.isArray(msg.payload?.growthServices)) {
+          setGrowthServices(msg.payload.growthServices);
+          try { localStorage.setItem('ava_growth_packages', JSON.stringify(msg.payload.growthServices)); } catch {}
+        }
+        if (Array.isArray(msg.payload?.softwareApps)) {
+          setSoftwareApps(msg.payload.softwareApps);
+          try { localStorage.setItem('tiktok_software_apps_catalog', JSON.stringify(msg.payload.softwareApps)); } catch {}
+        }
       } else if (msg.type === 'COMMISSION_SETTINGS_UPDATED') {
         if (msg.payload?.settings) {
           setCommissionSettings(msg.payload.settings);
@@ -2550,7 +2606,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   
   // Commission & Fee state
   const [commissionSettings, setCommissionSettings] = useState<PlatformCommissionSettings>(PLATFORM_COMMISSION_DEFAULTS);
-  const [isInstantRewardEnabled, setIsInstantRewardEnabled] = useState<boolean>(false);
+  // Mặc định BẬT Nhận Xu Ngay để người dùng mới nhận đúng Xu thực ngay sau khi hệ thống xác thực tương tác!
+  const [isInstantRewardEnabled, setIsInstantRewardEnabled] = useState<boolean>(true);
   const toggleInstantReward = () => setIsInstantRewardEnabled(prev => !prev);
 
   // Admin Master Switch 1: Ẩn toàn bộ Gói Tăng Trưởng, Nạp/Rút Tiền & Hoa Hồng % (mặc định: ẨN)
@@ -2573,6 +2630,19 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (typeof window === 'undefined') return true;
       const saved = localStorage.getItem(KOC_ESCROW_KYC_HIDDEN_KEY);
       if (saved === null) return true; // Mặc định ban đầu: Ẩn Ký quỹ KOC Escrow & KYC
+      return saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+
+  // Admin Master Switch 3: Ẩn / Mở toàn bộ Kho App Kiếm Tiền (App Marketplace, mặc định: ẨN)
+  const APP_MARKETPLACE_HIDDEN_KEY = 'ava_hide_app_marketplace_v1';
+  const [isAppMarketplaceHidden, setIsAppMarketplaceHiddenState] = useState<boolean>(() => {
+    try {
+      if (typeof window === 'undefined') return true;
+      const saved = localStorage.getItem(APP_MARKETPLACE_HIDDEN_KEY);
+      if (saved === null) return true;
       return saved === 'true';
     } catch {
       return true;
@@ -2866,11 +2936,13 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     } catch {}
     syncSystemTogglesToSupabase({
       isGrowthPackagesHidden: hidden,
-      isKocEscrowKycHidden
+      isKocEscrowKycHidden,
+      isAppMarketplaceHidden
     }).catch(() => {});
     broadcastRealtimeEvent('SYSTEM_TOGGLES_SYNC', {
       isGrowthPackagesHidden: hidden,
-      isKocEscrowKycHidden
+      isKocEscrowKycHidden,
+      isAppMarketplaceHidden
     });
     if (hidden) {
       setIsDepositOpen(false);
@@ -2893,11 +2965,13 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     } catch {}
     syncSystemTogglesToSupabase({
       isGrowthPackagesHidden,
-      isKocEscrowKycHidden: hidden
+      isKocEscrowKycHidden: hidden,
+      isAppMarketplaceHidden
     }).catch(() => {});
     broadcastRealtimeEvent('SYSTEM_TOGGLES_SYNC', {
       isGrowthPackagesHidden,
-      isKocEscrowKycHidden: hidden
+      isKocEscrowKycHidden: hidden,
+      isAppMarketplaceHidden
     });
     if (hidden) {
       setIsBookingModalOpen(false);
@@ -2911,7 +2985,30 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setKocEscrowKycHidden(!isKocEscrowKycHidden);
   };
 
-  // Đồng bộ trạng thái Ẩn / Mở Gói Tăng Trưởng & Ký Quỹ KOC/KYC giữa các tab trình duyệt theo thời gian thực
+  const setAppMarketplaceHidden = (hidden: boolean) => {
+    setIsAppMarketplaceHiddenState(hidden);
+    try {
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(APP_MARKETPLACE_HIDDEN_KEY, hidden ? 'true' : 'false');
+      }
+    } catch {}
+    syncSystemTogglesToSupabase({
+      isGrowthPackagesHidden,
+      isKocEscrowKycHidden,
+      isAppMarketplaceHidden: hidden
+    }).catch(() => {});
+    broadcastRealtimeEvent('SYSTEM_TOGGLES_SYNC', {
+      isGrowthPackagesHidden,
+      isKocEscrowKycHidden,
+      isAppMarketplaceHidden: hidden
+    });
+  };
+
+  const toggleAppMarketplaceHidden = () => {
+    setAppMarketplaceHidden(!isAppMarketplaceHidden);
+  };
+
+  // Đồng bộ trạng thái Ẩn / Mở Gói Tăng Trưởng, Kho App & Ký Quỹ KOC/KYC giữa các tab trình duyệt theo thời gian thực
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onStorageSync = (e: StorageEvent) => {
@@ -2920,6 +3017,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
       if (e.key === KOC_ESCROW_KYC_HIDDEN_KEY && e.newValue !== null) {
         setIsKocEscrowKycHiddenState(e.newValue === 'true');
+      }
+      if (e.key === APP_MARKETPLACE_HIDDEN_KEY && e.newValue !== null) {
+        setIsAppMarketplaceHiddenState(e.newValue === 'true');
       }
     };
     window.addEventListener('storage', onStorageSync);
@@ -3709,11 +3809,13 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return { releasedCount, clawedBackCount };
   };
 
-  // Tự động chạy đối soát Ví Tạm Giữ 7 Ngày mỗi 45 giây
+  // Tự động chạy đối soát Ví Tạm Giữ 7 Ngày mỗi 45 giây (dùng ref tránh lỗi stale-closure trả trùng mỗi 45s!)
+  const retentionAuditRef = useRef(runAutomatedRetentionAudit);
+  retentionAuditRef.current = runAutomatedRetentionAudit;
   useEffect(() => {
-    runAutomatedRetentionAudit();
+    retentionAuditRef.current();
     const timer = setInterval(() => {
-      runAutomatedRetentionAudit();
+      retentionAuditRef.current();
     }, 45000);
     return () => clearInterval(timer);
   }, []);
@@ -5193,17 +5295,28 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const REFERRAL_COOKIE_KEY = 'ava_referral_cookie';
   const REFERRAL_COOKIE_DAYS = 30;
 
-  const saveReferralCookie = (refCode: string) => {
+  const saveReferralCookie = (refCode: string, forceOverwrite: boolean = false) => {
     if (typeof window === 'undefined' || !refCode) return;
     try {
-      const cleanCode = refCode.trim().toUpperCase();
+      const cleanCode = refCode.trim().toUpperCase().replace(/[^A-Z0-9_@.-]/g, '');
+      if (!cleanCode) return;
+      // Bảo vệ First-Touch 30 ngày: nếu đã có cookie còn hạn thì giữ nguyên người giới thiệu đầu tiên
+      if (!forceOverwrite) {
+        const existingRaw = localStorage.getItem(REFERRAL_COOKIE_KEY);
+        if (existingRaw) {
+          const parsedExisting = JSON.parse(existingRaw);
+          if (parsedExisting?.code && parsedExisting?.expiresAt && Date.now() < parsedExisting.expiresAt) {
+            return;
+          }
+        }
+      }
       const data = {
         code: cleanCode,
         expiresAt: Date.now() + REFERRAL_COOKIE_DAYS * 24 * 60 * 60 * 1000,
         createdAt: new Date().toISOString()
       };
       localStorage.setItem(REFERRAL_COOKIE_KEY, JSON.stringify(data));
-      document.cookie = `${REFERRAL_COOKIE_KEY}=${cleanCode}; max-age=${REFERRAL_COOKIE_DAYS * 24 * 60 * 60}; path=/`;
+      document.cookie = `${REFERRAL_COOKIE_KEY}=${encodeURIComponent(cleanCode)}; max-age=${REFERRAL_COOKIE_DAYS * 24 * 60 * 60}; path=/; SameSite=Lax`;
     } catch (err) {
       console.warn('Cannot save referral cookie:', err);
     }
@@ -5222,7 +5335,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
       }
       const match = document.cookie.match(new RegExp('(^| )' + REFERRAL_COOKIE_KEY + '=([^;]+)'));
-      if (match && match[2]) return match[2];
+      if (match && match[2]) return decodeURIComponent(match[2]);
     } catch {}
     return null;
   };
@@ -5352,7 +5465,16 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           actorEmail: user.email || '',
           note: `Khách truy cập trang web qua mã giới thiệu ${cleanCode}`
         });
-        showToast(`🤝 Đã ghi nhận mã bảo trợ "${cleanCode}" (Lưu trữ cookie 30 ngày)`);
+        showToast(`🤝 Đã ghi nhận mã bảo trợ "${cleanCode}" (Bảo lưu cookie 30 ngày)`);
+        // Xóa tham số ?ref khỏi thanh địa chỉ sau khi đã lưu cookie 30 ngày để F5 không đếm trùng click
+        try {
+          searchParams.delete('ref');
+          searchParams.delete('refCode');
+          searchParams.delete('r');
+          const nextSearch = searchParams.toString();
+          const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+          window.history.replaceState({}, '', cleanUrl);
+        } catch {}
       }
 
       // Cập nhật refLink động theo đúng origin hiện tại (local hoặc production)
@@ -6832,7 +6954,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const cleanEmail = email.toLowerCase().trim();
     const formattedHandle = handle ? (handle.startsWith('@') ? handle : `@${handle}`) : '';
     const isAdmin = cleanEmail === 'quocthiencr90@gmail.com';
-    const activeRefSponsor = getReferralCookie() || 'THIENVUAAPP88';
+    // Chỉ ghi nhận người giới thiệu thật từ cookie 30 ngày (tuyệt đối không gán ép mã mặc định khi khách đăng ký trực tiếp)
+    const activeRefSponsor = getReferralCookie() || '';
 
     // 1. Kiểm tra giới hạn tối đa 5 tài khoản Gmail / 1 địa chỉ IP
     const ipGmailListKey = `ava_ip_gmails_${clientIp}`;
@@ -7835,14 +7958,27 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         rawSponsor === buyerPrefix ||
         rawSponsor.toLowerCase() === buyerEmail;
 
-      if (!isSelfReferral && paymentMethod !== 'affiliate') {
+      // CHỈ chi trả hoa hồng tiền mặt (VNĐ rút ATM) khi đơn hàng thanh toán bằng dòng tiền thật (SePay VietQR),
+      // chặn tuyệt đối kẽ hở lấy Xu thưởng miễn phí mua gói để rút tiền mặt hoa hồng!
+      if (!isSelfReferral && paymentMethod === 'sepay') {
         const sponsorRef = rawSponsor;
-        const sponsorUser = adminUsers.find(u => {
+        const matchesSponsorRecord = (u: AdminUserManagementItem) => {
           const em = (u.email || '').toLowerCase().trim();
           const pr = em.split('@')[0].toUpperCase().replace(/[^A-Z0-9_-]/g, '');
           const hd = (u.handle || '').toUpperCase().replace(/^@+/, '');
-          return em === sponsorRef.toLowerCase() || pr === sponsorRef || hd === sponsorRef;
-        });
+          const custom = ((u as any).customRefCode || '').toUpperCase().trim();
+          const aliases = Array.isArray((u as any).refAliases)
+            ? (u as any).refAliases.map((a: string) => String(a).toUpperCase().trim())
+            : [];
+          return (
+            em === sponsorRef.toLowerCase() ||
+            pr === sponsorRef ||
+            hd === sponsorRef ||
+            (custom && custom === sponsorRef) ||
+            aliases.includes(sponsorRef)
+          );
+        };
+        const sponsorUser = adminUsers.find(matchesSponsorRecord);
 
         let ratePercent = commissionSettings?.affiliateRatePercent || 20;
         const sponsorRank = sponsorUser?.rankLevel || 'Bạc';
@@ -7859,17 +7995,14 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           packageTitle: pkg.title,
           amountVND: pkg.priceNum,
           commissionVND,
-          note: `F1 mua gói "${pkg.title}" (${pkg.priceNum.toLocaleString()}đ) • Hoa hồng ${ratePercent}% (+${commissionVND.toLocaleString()}đ) cho người bảo trợ ${sponsorRef}`
+          note: `F1 mua gói "${pkg.title}" (${pkg.priceNum.toLocaleString()}đ) qua SePay • Hoa hồng ${ratePercent}% (+${commissionVND.toLocaleString()}đ) cho người bảo trợ ${sponsorRef}`
         });
 
         if (commissionVND > 0) {
           // 1. Cộng vào Admin Users state cho người giới thiệu thật
           setAdminUsers(prev => {
             const updatedSponsors = prev.map(u => {
-              const em = (u.email || '').toLowerCase().trim();
-              const pr = em.split('@')[0].toUpperCase().replace(/[^A-Z0-9_-]/g, '');
-              const hd = (u.handle || '').toUpperCase().replace(/^@+/, '');
-              if (em === sponsorRef.toLowerCase() || pr === sponsorRef || hd === sponsorRef) {
+              if (matchesSponsorRecord(u)) {
                 return {
                   ...u,
                   affiliateBalanceVND: (u.affiliateBalanceVND ?? 0) + commissionVND
@@ -7890,8 +8023,14 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                 if (!rawAff) continue;
                 const parsedAff: AffiliateStats = JSON.parse(rawAff);
                 const affCode = (parsedAff.refCode || '').toUpperCase().trim();
+                const affAliases = (parsedAff.refAliases || []).map(a => String(a).toUpperCase().trim());
                 const keyOwner = k.replace('ava_affiliate_data_', '').toLowerCase();
-                if (affCode === sponsorRef || keyOwner === sponsorRef.toLowerCase() || keyOwner.split('@')[0].toUpperCase() === sponsorRef) {
+                if (
+                  affCode === sponsorRef ||
+                  affAliases.includes(sponsorRef) ||
+                  keyOwner === sponsorRef.toLowerCase() ||
+                  keyOwner.split('@')[0].toUpperCase() === sponsorRef
+                ) {
                   const curTot = parseInt((parsedAff.totalCommissionVND || '0').replace(/\D/g, '') || '0', 10);
                   const curMon = parseInt((parsedAff.monthlyCommission || '0').replace(/\D/g, '') || '0', 10);
                   const updatedSponsorAff: AffiliateStats = {
@@ -7899,25 +8038,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                     totalPurchases: (parsedAff.totalPurchases || 0) + 1,
                     availableCommissionVND: (parsedAff.availableCommissionVND ?? 0) + commissionVND,
                     totalCommissionVND: `${(curTot + commissionVND).toLocaleString()}đ`,
-                    monthlyCommission: `${(curMon + commissionVND).toLocaleString()}đ`,
-                    referralsList: [
-                      {
-                        id: `ref_order_${Date.now()}`,
-                        username: user.name || 'Thành viên F1',
-                        email: user.email || '',
-                        avatar: user.avatar,
-                        tiktokHandle: user.tiktokConnected || '@f1_user',
-                        joinedDate: 'Hôm nay',
-                        hasCompletedTask: true,
-                        taskCompletedType: `Mua gói: ${pkg.title}`,
-                        status: `Đã cộng hoa hồng ${ratePercent}% (+${commissionVND.toLocaleString()}đ)`,
-                        bonusCoins: 0,
-                        isClaimed: true,
-                        packageSpentVND: `${pkg.priceNum.toLocaleString()}đ`,
-                        earnedVND: `+${commissionVND.toLocaleString()}đ`
-                      },
-                      ...(parsedAff.referralsList || [])
-                    ]
+                    monthlyCommission: `${(curMon + commissionVND).toLocaleString()}đ`
                   };
                   localStorage.setItem(k, JSON.stringify(updatedSponsorAff));
                   syncAffiliateToSupabase(updatedSponsorAff);
@@ -8079,6 +8200,13 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return { coinsEarned: 0, vndEarned: 0 };
     }
 
+    // Chặn hoàn toàn nhận thưởng lặp lại nhiều lần cho cùng 1 taskId
+    const prevRecord = userCompletedActions[taskId];
+    if (prevRecord && (prevRecord as any).completedFullTask) {
+      showToast('⚠️ Bạn đã hoàn thành và nhận đủ Xu cho nhiệm vụ này rồi. Không thể nhận trùng!');
+      return { coinsEarned: 0, vndEarned: 0 };
+    }
+
     const taskPlatform = task.platform || 'tiktok';
     const platCheck = verifyPlatformAccountForTask(taskPlatform, user);
 
@@ -8091,7 +8219,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     let baseCoins = task.rewardCoins;
     
     // YÊU CẦU: BẮT BUỘC PHẢI LÀM NHIỆM VỤ THEO ĐÚNG LOẠI (task.type)
-    const tType = task.type || 'watch'; // 'follow' | 'watch' | 'like' | 'comment' | 'share' | 'review' | 'affiliate' | 'livestream'
+    const tType = task.type || 'watch';
     let isTaskValid = true;
     let missingReason = '';
 
@@ -8108,23 +8236,53 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       isTaskValid = false;
       missingReason = 'Bạn chưa Chia Sẻ (yêu cầu bắt buộc của nhiệm vụ này).';
     }
-    // Đối với 'watch' hoặc 'livestream', action xem (hoàn thành đếm ngược) đã được gọi tự động
 
     if (!isTaskValid) {
       showToast(`❌ NHIỆM VỤ THẤT BẠI: ${missingReason} Hệ thống đối soát không ghi nhận tương tác của bạn.`);
       return { coinsEarned: 0, vndEarned: 0 };
     }
 
-    // Nếu KHÓA XU (Nhận một cục cuối cùng), cộng dồn toàn bộ số Xu từ các hành động đơn lẻ vào đây.
+    // Tránh cộng trùng 2 lần: Nếu hành động chính đã được claimTaskAction trả Xu ngay khi bật Instant Reward -> KHÔNG cộng lại baseCoins!
+    const alreadyPaidPrimary =
+      isInstantRewardEnabled &&
+      Boolean(
+        (tType === 'follow' && prevRecord?.followed) ||
+        (tType === 'like' && prevRecord?.liked) ||
+        (tType === 'comment' && prevRecord?.commented) ||
+        (tType === 'share' && prevRecord?.shared) ||
+        (tType === 'watch' && prevRecord?.viewed)
+      );
+
+    if (alreadyPaidPrimary) {
+      setUserCompletedActions(prev => ({
+        ...prev,
+        [taskId]: { ...(prev[taskId] || { taskId, timestamp: new Date().toISOString() }), completedFullTask: true } as any
+      }));
+      showToast('✅ Nhiệm vụ đã hoàn tất và Xu đã được cộng trước đó vào Ví Tạm!');
+      return { coinsEarned: 0, vndEarned: 0 };
+    }
+
+    // Nếu KHÓA XU (Nhận một cục cuối cùng), cộng dồn các hành động đơn lẻ chưa được trả.
     if (!isInstantRewardEnabled) {
       if (actions.followed && tType !== 'follow') baseCoins += TASK_ACTION_REWARDS.FOLLOW; 
       if (actions.liked && tType !== 'like') baseCoins += TASK_ACTION_REWARDS.LIKE;
       if (actions.commented && tType !== 'comment') baseCoins += TASK_ACTION_REWARDS.COMMENT;
       if (actions.shared && tType !== 'share') baseCoins += TASK_ACTION_REWARDS.SHARE;
-    } else {
-      // Nếu Nhận Xu Ngay đang bật, chỉ cộng các phần thưởng extra nhỏ chưa nhận trong claimTaskAction (nếu có logic riêng)
-      if (actions.liked && tType !== 'like') baseCoins += 100;
     }
+
+    // Đánh dấu taskId đã hoàn thành toàn phần để không thể bấm gọi completeTask lần 2
+    setUserCompletedActions(prev => ({
+      ...prev,
+      [taskId]: {
+        ...(prev[taskId] || { taskId, timestamp: new Date().toISOString() }),
+        followed: prev[taskId]?.followed || actions.followed,
+        liked: prev[taskId]?.liked || actions.liked,
+        commented: prev[taskId]?.commented || actions.commented,
+        shared: prev[taskId]?.shared || actions.shared,
+        viewed: true,
+        completedFullTask: true
+      } as any
+    }));
 
     // Bỏ hệ số nhân để chống lạm phát (Chuẩn minh bạch 1:1)
     const totalCoins = baseCoins;
@@ -9386,9 +9544,25 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       };
     }
 
+    // Chặn hoàn tiền lặp lại nhiều lần cho cùng 1 đơn hàng đã hoàn tiền
+    if (order?.status === 'refunded' || camp?.status === 'completed') {
+      showToast('⚠️ Đơn hàng / chiến dịch này đã được đối soát hoàn tiền trước đó. Không thể hoàn lặp!');
+      return {
+        success: false,
+        refundAmount: 0,
+        completedPercent: 100,
+        remainingPercent: 0,
+        message: 'Đơn hàng đã được hoàn tiền trước đó.',
+        totalPrice: 0,
+        usedPrice: 0,
+        targetQty: 0,
+        completedQty: 0
+      };
+    }
+
     const targetQuantity = order?.targetQuantity || camp?.targetQuantity || 1000;
     const completedQuantity = order ? (order.completedQuantity || order.deliveredEyes || 0) : (camp?.completedQuantity || 0);
-    const totalPriceString = order?.price || camp?.budgetTotal || '1,000,000đ';
+    const totalPriceString = (order?.price || camp?.budgetTotal || '1,000,000đ').split('(')[0];
     const totalPriceNumeric = parseInt(totalPriceString.replace(/[^0-9]/g, ''), 10) || (targetQuantity * 200);
 
     const completedRatio = Math.min(1, Math.max(0, completedQuantity / (targetQuantity || 1)));
@@ -9592,16 +9766,16 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return { success: true, message: `Đã cập nhật đuôi link tiếp thị: ${clean}` };
   };
 
-  // 3. Tương tác với phòng Live cộng đồng & Cập nhật tiến độ gói của Người Mua
+  // 3. Tương tác với phòng Live cộng đồng & Cập nhật tiến độ gói của Người Mua (Hỗ trợ đầy đủ TikTok / Facebook / YouTube)
   const interactWithLiveBroadcast = (broadcastId: string, action: 'eye' | 'heart' | 'comment' | 'share') => {
-    // BẮT BUỘC ĐỒNG BỘ TÀI KHOẢN TIKTOK CHÍNH CHỦ ĐÃ ĐĂNG KÝ
-    if (!user.tiktokConnected || !user.tiktokConnected.trim() || user.tiktokConnected === '@chưa_kết_nối') {
-      showToast('⚠️ BẮT BUỘC KẾT NỐI TIKTOK: Vui lòng kết nối kênh TikTok của bạn để nhận Xu nhiệm vụ!');
+    const liveObj = livestreamTasks.find(l => l.id === broadcastId);
+    const livePlatform = liveObj?.platform || 'tiktok';
+    const platCheck = verifyPlatformAccountForTask(livePlatform, user);
+    if (!platCheck.canExecute) {
+      showToast(platCheck.reason || `⚠️ BẮT BUỘC KẾT NỐI ${livePlatform.toUpperCase()}: Vui lòng kết nối tài khoản chính chủ trước khi tương tác Live!`);
       return 0;
     }
 
-    // Mắt xem ('eye') đã được cộng Xu chuẩn 40% qua watchLivestreamMinute theo từng phút thực tế;
-    // ở đây chỉ cập nhật tiến độ deliveredEyes để tuyệt đối không trả trùng 2 lần!
     let finalReward = 0;
     let actionLabel = 'Ghi nhận mắt xem Live';
     if (action === 'heart') {
@@ -9615,8 +9789,6 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       actionLabel = 'Chia sẻ phòng Live';
     }
 
-    const newCoins = user.avaliveCoins + finalReward;
-
     // Increment Buyer's package delivery progress
     setActiveBroadcastNotification(prev => {
       if (!prev) return null;
@@ -9627,27 +9799,52 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return updated;
     });
 
-    // Update Buyer's order counters in user state if owned by current user
-    setUser(prev => ({
-      ...prev,
-      avaliveCoins: newCoins,
-      coinsValueVND: `${newCoins.toLocaleString()}đ`,
-      myOrders: prev.myOrders?.map(o => {
-        if (o.isLivePackage) {
-          const newDelivered = action === 'eye' ? (o.deliveredEyes || 0) + 1 : (o.deliveredEyes || 0);
-          const newHearts = action === 'heart' ? (o.deliveredHearts || 0) + 25 : (o.deliveredHearts || 0);
-          const newComments = action === 'comment' ? (o.deliveredComments || 0) + 1 : (o.deliveredComments || 0);
-          return {
-            ...o,
-            deliveredEyes: newDelivered,
-            deliveredHearts: newHearts,
-            deliveredComments: newComments,
-            completedQuantity: newDelivered
-          };
-        }
-        return o;
-      })
-    }));
+    const isFreeFunded = liveObj?.fundingSource === 'free_coins';
+
+    // Route thưởng chuẩn 2 ví: nếu chiến dịch Live từ free_coins -> crossFollowCoins; nếu paid -> dailyTempMissionCoins (đối soát 7 ngày)
+    setUser(prev => {
+      const curCross = prev.crossFollowCoins ?? 0;
+      const curMission = prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - curCross);
+      const nextCross = isFreeFunded ? curCross + finalReward : curCross;
+      const nextDailyTemp = !isFreeFunded ? (prev.dailyTempMissionCoins ?? 0) + finalReward : (prev.dailyTempMissionCoins ?? 0);
+      const nextTotal = curMission + nextCross;
+      const tx: TransactionRecord | null = finalReward > 0
+        ? {
+            id: `tx_live_act_${Date.now()}`,
+            type: 'earn',
+            title: `${actionLabel} Live (${livePlatform.toUpperCase()})`,
+            amount: `+${finalReward.toLocaleString()} Xu`,
+            isPositive: true,
+            date: 'Vừa xong',
+            status: 'success'
+          }
+        : null;
+      const updated: UserProfileWallet = {
+        ...prev,
+        crossFollowCoins: nextCross,
+        dailyTempMissionCoins: nextDailyTemp,
+        avaliveCoins: nextTotal,
+        coinsValueVND: `${curMission.toLocaleString()}đ`,
+        transactions: tx ? [tx, ...(prev.transactions || [])] : prev.transactions,
+        myOrders: prev.myOrders?.map(o => {
+          if (o.isLivePackage) {
+            const newDelivered = action === 'eye' ? (o.deliveredEyes || 0) + 1 : (o.deliveredEyes || 0);
+            const newHearts = action === 'heart' ? (o.deliveredHearts || 0) + 25 : (o.deliveredHearts || 0);
+            const newComments = action === 'comment' ? (o.deliveredComments || 0) + 1 : (o.deliveredComments || 0);
+            return {
+              ...o,
+              deliveredEyes: newDelivered,
+              deliveredHearts: newHearts,
+              deliveredComments: newComments,
+              completedQuantity: newDelivered
+            };
+          }
+          return o;
+        })
+      };
+      try { localStorage.setItem('ava_user_profile', JSON.stringify(updated)); } catch {}
+      return updated;
+    });
 
     if (finalReward > 0) {
       showToast(`✓ +${finalReward.toLocaleString()} Xu! Đã tính 1 lượt ${actionLabel}.`);
@@ -10903,19 +11100,25 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     showToast('Đã ngắt kết nối kênh YouTube.');
   };
 
-  // Deposit (Nạp Xu vào hệ thống - Đồng bộ ngay lập tức vào Admin)
-  const deposit = (amountVND: number, method: string) => {
-    const addedCoins = amountVND;
+  // Deposit (Nạp Xu vào hệ thống - Tách bạch Xu nạp thật vào Ví Chính và Xu khuyến mãi vào Ví Chéo chống arbitrage!)
+  const deposit = (amountVND: number, method: string, bonusCrossCoins: number = 0) => {
+    if (!Number.isFinite(amountVND) || amountVND <= 0) {
+      showToast('❌ Số tiền nạp không hợp lệ!');
+      return;
+    }
+    const cleanBonus = Number.isFinite(bonusCrossCoins) && bonusCrossCoins > 0 ? Math.round(bonusCrossCoins) : 0;
+    const addedMissionCoins = Math.round(amountVND);
     const curCross = user.crossFollowCoins ?? 0;
     const curMission = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - curCross);
-    const nextMission = curMission + addedCoins;
-    const newCoins = nextMission + curCross;
+    const nextMission = curMission + addedMissionCoins;
+    const nextCross = curCross + cleanBonus;
+    const newCoins = nextMission + nextCross;
 
     const newTx: TransactionRecord = {
       id: `tx_dep_${Date.now()}`,
       type: 'deposit',
-      title: `Nạp tiền thành công qua ${method} (+${addedCoins.toLocaleString()} Xu)`,
-      amount: `+${amountVND.toLocaleString()}đ (+${addedCoins.toLocaleString()} Xu)`,
+      title: `Nạp tiền thành công qua ${method} (+${addedMissionCoins.toLocaleString()} Xu${cleanBonus > 0 ? ` • +${cleanBonus.toLocaleString()} Xu khuyến mãi mua gói` : ''})`,
+      amount: `+${addedMissionCoins.toLocaleString()}đ (+${(addedMissionCoins + cleanBonus).toLocaleString()} Xu)`,
       isPositive: true,
       date: 'Vừa xong',
       method: method,
@@ -10926,9 +11129,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       ...user,
       avaliveCoins: newCoins,
       missionCoins: nextMission,
-      crossFollowCoins: curCross,
+      crossFollowCoins: nextCross,
       coinsValueVND: `${nextMission.toLocaleString()}đ`,
-      fiatVND: `${(parseInt(user.fiatVND.replace(/\D/g, '') || '0') + amountVND).toLocaleString()}đ`,
+      fiatVND: `${(parseInt(user.fiatVND.replace(/\D/g, '') || '0') + addedMissionCoins).toLocaleString()}đ`,
       transactions: [newTx, ...user.transactions]
     };
 
@@ -10940,7 +11143,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
     } catch {}
 
-    // Cập nhật ngay lập tức vào adminUsers
+    // Cập nhật ngay lập tức vào adminUsers (KHÔNG ghi đè tokenBalance = newCoins để chống lạm phát 1.000x!)
     setAdminUsers(prev => {
       const idx = prev.findIndex(u => (user.email && u.email.toLowerCase() === user.email.toLowerCase()) || u.id === user.id);
       if (idx >= 0) {
@@ -10949,8 +11152,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           ...copy[idx],
           coinsBalance: newCoins,
           missionCoins: nextMission,
-          crossFollowCoins: curCross,
-          tokenBalance: newCoins
+          crossFollowCoins: nextCross
         };
         try {
           if (typeof window !== 'undefined') {
@@ -10965,14 +11167,24 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     // Cập nhật vào adminData
     setAdminData(prev => ({
       ...prev,
-      totalRevenueVND: `${(parseInt(prev.totalRevenueVND.replace(/\D/g, '') || '0') + amountVND).toLocaleString()}đ`
+      totalRevenueVND: `${(parseInt(prev.totalRevenueVND.replace(/\D/g, '') || '0') + addedMissionCoins).toLocaleString()}đ`
     }));
 
-    showToast(`💳 Nạp thành công ${amountVND.toLocaleString()}đ qua ${method}! Số dư đã cập nhật & đồng bộ Supabase.`);
+    showToast(`💳 Nạp thành công ${addedMissionCoins.toLocaleString()}đ qua ${method}! Số dư đã cập nhật & đồng bộ Supabase.`);
   };
 
-  // Withdraw từ Ví Xu Làm Nhiệm Vụ (MIN 500.000đ = 500.000 Xu • CHỈ lấy từ Ví Xu Nhiệm Vụ, KHÔNG lấy từ Ví Xu Follow Chéo • Giải ngân 10:00 Sáng Thứ Hai hàng tuần)
+  // Withdraw từ Ví Xu Làm Nhiệm Vụ (MIN 500.000đ = 500.000 Xu • CHỈ lấy từ Ví Xu Nhiệm Vụ, KHÔNG lấy từ Ví Xu Follow Chéo)
   const withdraw = (amountVND: number, bankInfo: BankAccountInfo): boolean => {
+    if (!Number.isFinite(amountVND) || amountVND <= 0) {
+      showToast('❌ Số tiền rút không hợp lệ!');
+      return false;
+    }
+    const trustProf = getTrustProfile(user.tiktokConnected || user.email || user.id || user.name);
+    if (user.status === 'banned' || trustProf.isBlocked || trustProf.isFrozenWallet) {
+      showToast('⛔ Tài khoản hoặc ví đang bị tạm khóa kiểm tra an toàn. Không thể thực hiện lệnh rút tiền!');
+      return false;
+    }
+
     const currentWithdrawCount = user.withdrawCount || 0;
     const isFirstWithdraw = currentWithdrawCount === 0;
     const curCross = user.crossFollowCoins ?? 0;
@@ -11027,6 +11239,14 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     setUser(updatedUser);
     syncUserProfileToSupabase(updatedUser);
+    syncTokenLedgerToSupabase({
+      userId: user.email || user.id || user.name,
+      txType: 'withdraw_cashout',
+      tokenAmount: -amountVND,
+      tokenBalanceAfter: nextMission,
+      vndEquivalent: netReceivedVND,
+      note: `Lệnh rút ${amountVND.toLocaleString()}đ về ${bankInfo.bankName} - ${bankInfo.accountNumber} (Thực nhận ${netReceivedVND.toLocaleString()}đ)`
+    });
     try {
       if (typeof window !== 'undefined') {
         localStorage.setItem('ava_user_profile', JSON.stringify(updatedUser));
@@ -11042,8 +11262,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           coinsBalance: newCoins,
           missionCoins: nextMission,
           crossFollowCoins: curCross,
-          bankInfo,
-          tokenBalance: newCoins
+          bankInfo
         };
         try { localStorage.setItem('ava_admin_users', JSON.stringify(copy)); } catch {}
         return copy;
@@ -11057,6 +11276,16 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   // Rút tiền Hoa Hồng Tiếp Thị Liên Kết (Affiliate) — MIN 100.000đ • Giải ngân 10:00 Sáng Thứ Hai hàng tuần
   const withdrawAffiliateCommission = (amountVND: number, bankInfo: BankAccountInfo): boolean => {
+    if (!Number.isFinite(amountVND) || amountVND <= 0) {
+      showToast('❌ Số tiền rút hoa hồng không hợp lệ!');
+      return false;
+    }
+    const trustProf = getTrustProfile(user.tiktokConnected || user.email || user.id || user.name);
+    if (user.status === 'banned' || trustProf.isBlocked || trustProf.isFrozenWallet) {
+      showToast('⛔ Tài khoản đang bị khóa hoặc đóng băng ví. Không thể rút hoa hồng!');
+      return false;
+    }
+
     const curAffVND = user.affiliateBalanceVND ?? (affiliateData.availableCommissionVND ?? 0);
 
     if (amountVND < 100000) {
@@ -11092,13 +11321,17 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     syncUserProfileToSupabase(updatedUser);
     try { localStorage.setItem('ava_user_profile', JSON.stringify(updatedUser)); } catch {}
 
+    const userEmailKey = (user.email || '').toLowerCase().trim();
     setAffiliateData(prev => {
       const nextAff: AffiliateStats = {
         ...prev,
         availableCommissionVND: nextAffVND,
         withdrawnCommissionVND: (prev.withdrawnCommissionVND || 0) + amountVND
       };
-      try { localStorage.setItem('ava_affiliate_stats', JSON.stringify(nextAff)); } catch {}
+      try {
+        if (userEmailKey) localStorage.setItem(`ava_affiliate_data_${userEmailKey}`, JSON.stringify(nextAff));
+        localStorage.setItem('ava_affiliate_data', JSON.stringify(nextAff));
+      } catch {}
       syncAffiliateToSupabase(nextAff);
       return nextAff;
     });
@@ -11112,11 +11345,15 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       note: `Yêu cầu rút ${amountVND.toLocaleString()}đ hoa hồng về ${bankInfo.bankName} - ${bankInfo.accountNumber} (${bankInfo.accountHolder})`
     });
 
-    setAdminUsers(prev => prev.map(u => (
-      (user.email && u.email.toLowerCase() === user.email.toLowerCase()) || u.id === user.id
-        ? { ...u, affiliateBalanceVND: nextAffVND, bankInfo }
-        : u
-    )));
+    setAdminUsers(prev => {
+      const nextList = prev.map(u => (
+        (user.email && u.email.toLowerCase() === user.email.toLowerCase()) || u.id === user.id
+          ? { ...u, affiliateBalanceVND: nextAffVND, bankInfo }
+          : u
+      ));
+      try { localStorage.setItem('ava_admin_users', JSON.stringify(nextList)); } catch {}
+      return nextList;
+    });
 
     showToast(`💰 Đã tạo lệnh rút ${amountVND.toLocaleString()}đ Hoa hồng Affiliate! Sẽ được chuyển vào 10:00 Sáng Thứ Hai hàng tuần.`);
     return true;
@@ -11195,55 +11432,120 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   // ============================================================================
-  // APP MARKETPLACE ACTIONS (QUẢN TRỊ & MUA APP KIẾM TIỀN BẰNG XU)
+  // APP MARKETPLACE ACTIONS (QUẢN TRỊ & MUA APP KIẾM TIỀN BẰNG XU / SEPAY / AFFILIATE)
   // ============================================================================
+  const persistSoftwareAppsCatalog = (nextApps: SoftwareAppItem[]) => {
+    try {
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('tiktok_software_apps_catalog', JSON.stringify(nextApps));
+      }
+    } catch {}
+    syncSoftwareAppsCatalogToSupabase(nextApps).catch(() => {});
+    broadcastRealtimeEvent('CATALOG_SYNC', { softwareApps: nextApps });
+  };
+
   const addSoftwareApp = (appData: Omit<SoftwareAppItem, 'id' | 'rating' | 'reviewCount' | 'downloadsCount'>) => {
     const newApp: SoftwareAppItem = {
       ...appData,
       id: `app_${Date.now()}`,
       rating: 5.0,
-      reviewCount: 1,
-      downloadsCount: 1,
+      reviewCount: 0,
+      downloadsCount: 0,
       fiatPriceVND: `${(appData.priceXu || 0).toLocaleString('vi-VN')}đ`,
-      downloadUrl: appData.downloadUrl || 'https://drive.google.com'
+      downloadUrl: appData.downloadUrl || 'https://drive.google.com',
+      bannerImage: appData.bannerImage || appData.thumbnail,
+      articleContent: appData.articleContent || appData.description,
+      isHidden: Boolean(appData.isHidden)
     };
-    setSoftwareApps(prev => [newApp, ...prev]);
-    showToast(`✅ Đã thêm ứng dụng "${newApp.title}" thành công!`);
+    setSoftwareApps(prev => {
+      const next = [newApp, ...prev];
+      persistSoftwareAppsCatalog(next);
+      return next;
+    });
+    showToast(`✅ Đã thêm ứng dụng "${newApp.title}" và đồng bộ lên Supabase!`);
   };
 
   const updateSoftwareApp = (appId: string, updated: Partial<SoftwareAppItem>) => {
-    setSoftwareApps(prev => prev.map(app => {
-      if (app.id === appId) {
-        const nextPrice = updated.priceXu !== undefined ? updated.priceXu : app.priceXu;
-        return {
-          ...app,
-          ...updated,
-          fiatPriceVND: `${nextPrice.toLocaleString('vi-VN')}đ`
-        };
-      }
-      return app;
-    }));
-    showToast(`✅ Đã lưu cập nhật ứng dụng thành công!`);
+    setSoftwareApps(prev => {
+      const next = prev.map(app => {
+        if (app.id === appId) {
+          const nextPrice = updated.priceXu !== undefined ? updated.priceXu : app.priceXu;
+          return {
+            ...app,
+            ...updated,
+            fiatPriceVND: `${nextPrice.toLocaleString('vi-VN')}đ`
+          };
+        }
+        return app;
+      });
+      persistSoftwareAppsCatalog(next);
+      return next;
+    });
+    showToast(`✅ Đã lưu cập nhật ứng dụng và đồng bộ lên Supabase!`);
   };
 
   const deleteSoftwareApp = (appId: string) => {
-    setSoftwareApps(prev => prev.filter(app => app.id !== appId));
-    showToast(`🗑️ Đã xóa ứng dụng khỏi danh sách!`);
+    setSoftwareApps(prev => {
+      const next = prev.filter(app => app.id !== appId);
+      persistSoftwareAppsCatalog(next);
+      return next;
+    });
+    showToast(`🗑️ Đã xóa ứng dụng khỏi kho phần mềm & Supabase!`);
   };
 
-  const buySoftwareApp = (appId: string, paymentMethod: 'token' | 'coins' | 'vnd' = 'coins'): AppLicensePurchase | null => {
+  const toggleSoftwareAppVisibility = (appId: string) => {
+    setSoftwareApps(prev => {
+      const target = prev.find(a => a.id === appId);
+      const nextHidden = !target?.isHidden;
+      const next = prev.map(a => (a.id === appId ? { ...a, isHidden: nextHidden } : a));
+      persistSoftwareAppsCatalog(next);
+      showToast(
+        nextHidden
+          ? `👁️‍🗨️ Đã ẨN ứng dụng "${target?.title || appId}" khỏi trang bán App!`
+          : `✅ Đã MỞ BÁN ứng dụng "${target?.title || appId}" trên trang bán App!`
+      );
+      return next;
+    });
+  };
+
+  const buySoftwareApp = (
+    appId: string,
+    paymentMethod: 'token' | 'coins' | 'vnd' | 'sepay' | 'affiliate' = 'coins'
+  ): AppLicensePurchase | null => {
     const app = softwareApps.find(a => a.id === appId) || SOFTWARE_APPS_CATALOG.find(a => a.id === appId);
     if (!app) return null;
 
     const costXu = app.priceXu || (app.tokenPrice ? app.tokenPrice * 1000 : 500000);
+    const curCross = user.crossFollowCoins ?? 0;
+    const curMission = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - curCross);
+    const curAffVnd = user.affiliateBalanceVND ?? (affiliateData.availableCommissionVND ?? 0);
 
-    if (user.avaliveCoins < costXu) {
-      showToast(`❌ Số dư Xu không đủ! Bạn cần ${costXu.toLocaleString()} Xu (Hiện có: ${user.avaliveCoins.toLocaleString()} Xu).`);
-      return null;
+    let nextCross = curCross;
+    let nextMission = curMission;
+    let nextAffVnd = curAffVnd;
+
+    if (paymentMethod === 'sepay' || paymentMethod === 'vnd') {
+      // Đã thanh toán tiền thật qua SePay VietQR -> KHÔNG trừ Xu trong ví người dùng!
+    } else if (paymentMethod === 'affiliate') {
+      if (curAffVnd < costXu) {
+        showToast(`❌ Số dư Hoa hồng Affiliate (${curAffVnd.toLocaleString()}đ) chưa đủ để mua "${app.title}" (${costXu.toLocaleString()}đ).`);
+        return null;
+      }
+      nextAffVnd = curAffVnd - costXu;
+    } else {
+      if (curCross + curMission < costXu) {
+        showToast(`❌ Số dư Xu không đủ! Bạn cần ${costXu.toLocaleString()} Xu (Hiện có: ${(curCross + curMission).toLocaleString()} Xu).`);
+        return null;
+      }
+      // Ưu tiên trừ Ví Follow Chéo trước, phần còn lại trừ Ví Nhiệm Vụ (đảm bảo avaliveCoins === missionCoins + crossFollowCoins)
+      const fromCross = Math.min(curCross, costXu);
+      const fromMission = costXu - fromCross;
+      nextCross = curCross - fromCross;
+      nextMission = Math.max(0, curMission - fromMission);
     }
 
-    const newCoins = user.avaliveCoins - costXu;
-    const cleanKey = `TKPRO-${app.category.toUpperCase()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
+    const newCoins = nextMission + nextCross;
+    const cleanKey = `AVAAPP-${app.category.toUpperCase()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
 
     const newLicense: AppLicensePurchase = {
       id: `lic_${Date.now()}`,
@@ -11252,33 +11554,145 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       licenseKey: cleanKey,
       xuPaid: costXu,
       tokenPaid: Math.round(costXu / 1000),
-      purchasedAt: 'Vừa xong',
+      purchasedAt: formatFullDateTimeVN(new Date()),
       expiryDate: 'Trọn đời (Lifetime)',
       status: 'active',
       downloadUrl: app.downloadUrl || 'https://drive.google.com'
     };
 
+    const payLabel =
+      paymentMethod === 'sepay' || paymentMethod === 'vnd'
+        ? 'SePay VietQR'
+        : paymentMethod === 'affiliate'
+          ? 'Số dư Hoa hồng Affiliate'
+          : 'Ví Xu AVA';
+
     const newTx: TransactionRecord = {
-      id: `tx_${Date.now()}`,
+      id: `tx_app_${Date.now()}`,
       type: 'spend',
-      title: `Mua bản quyền: ${app.title}`,
-      amount: `-${costXu.toLocaleString()} Xu`,
+      title: `Mua bản quyền phần mềm: ${app.title} (${payLabel})`,
+      amount:
+        paymentMethod === 'sepay' || paymentMethod === 'vnd'
+          ? `${costXu.toLocaleString()}đ (SePay)`
+          : paymentMethod === 'affiliate'
+            ? `-${costXu.toLocaleString()}đ (Affiliate)`
+            : `-${costXu.toLocaleString()} Xu`,
       isPositive: false,
       date: 'Vừa xong',
+      method: payLabel,
       status: 'success'
     };
 
-    setUser(prev => ({
-      ...prev,
+    const updatedUser: UserProfileWallet = {
+      ...user,
       avaliveCoins: newCoins,
-      coinsValueVND: `${newCoins.toLocaleString('vi-VN')}đ`,
-      myAppLicenses: [newLicense, ...(prev.myAppLicenses || [])],
-      transactions: [newTx, ...(prev.transactions || [])]
-    }));
+      missionCoins: nextMission,
+      crossFollowCoins: nextCross,
+      affiliateBalanceVND: nextAffVnd,
+      coinsValueVND: `${nextMission.toLocaleString('vi-VN')}đ`,
+      myAppLicenses: [newLicense, ...(user.myAppLicenses || [])],
+      transactions: [newTx, ...(user.transactions || [])]
+    };
 
+    setUser(updatedUser);
     setMyAppLicenses(prev => [newLicense, ...prev]);
+    try { localStorage.setItem('ava_user_profile', JSON.stringify(updatedUser)); } catch {}
+    syncUserProfileToSupabase(updatedUser);
 
-    showToast(`🎉 Mua bản quyền phần mềm "${app.title}" thành công! Đã cấp License Key.`);
+    // Tăng lượt tải phần mềm & đồng bộ Admin/Supabase
+    setSoftwareApps(prev => {
+      const next = prev.map(a => (a.id === app.id ? { ...a, downloadsCount: (a.downloadsCount || 0) + 1 } : a));
+      persistSoftwareAppsCatalog(next);
+      return next;
+    });
+
+    setAdminUsers(prev => {
+      const nextList = prev.map(u =>
+        (user.email && u.email.toLowerCase() === user.email.toLowerCase()) || u.id === user.id
+          ? {
+              ...u,
+              coinsBalance: newCoins,
+              missionCoins: nextMission,
+              crossFollowCoins: nextCross,
+              affiliateBalanceVND: nextAffVnd
+            }
+          : u
+      );
+      try { localStorage.setItem('ava_admin_users', JSON.stringify(nextList)); } catch {}
+      return nextList;
+    });
+
+    syncOrderToSupabase({
+      userId: user.email || user.id || user.name,
+      packageId: app.id,
+      packageTitle: `[APP] ${app.title}`,
+      category: app.category,
+      priceVnd: costXu,
+      tokenPaid: paymentMethod === 'sepay' ? 0 : costXu,
+      paymentCurrency: paymentMethod,
+      targetUrl: app.downloadUrl || 'software_license',
+      targetQuantity: 1
+    });
+
+    syncTokenLedgerToSupabase({
+      userId: user.email || user.id || user.name,
+      txType: 'buy_software_app',
+      tokenAmount: paymentMethod === 'sepay' ? 0 : -costXu,
+      tokenBalanceAfter: newCoins,
+      vndEquivalent: costXu,
+      note: `Mua bản quyền App "${app.title}" (${payLabel}) • Key: ${cleanKey}`
+    });
+
+    // Chi trả Hoa hồng Tiếp Thị Liên Kết (20%-35% VNĐ) cho người giới thiệu khi F1 mua App bằng tiền thật SePay!
+    if (paymentMethod === 'sepay' || paymentMethod === 'vnd') {
+      try {
+        const buyerEmail = (user.email || '').toLowerCase().trim();
+        const buyerPrefix = buyerEmail ? buyerEmail.split('@')[0].toUpperCase().replace(/[^A-Z0-9_-]/g, '') : '';
+        const myOwnAffCode = (affiliateData.refCode || buyerPrefix).toUpperCase().trim();
+        const rawSponsor = (user.referredBy || getReferralCookie() || '').trim().toUpperCase();
+        const isSelfRef = !rawSponsor || rawSponsor === myOwnAffCode || rawSponsor === buyerPrefix || rawSponsor.toLowerCase() === buyerEmail;
+
+        if (!isSelfRef) {
+          const sponsorUser = adminUsers.find(u => {
+            const em = (u.email || '').toLowerCase().trim();
+            const pr = em.split('@')[0].toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+            const custom = ((u as any).customRefCode || '').toUpperCase().trim();
+            const aliases = Array.isArray((u as any).refAliases) ? (u as any).refAliases.map((a: string) => String(a).toUpperCase().trim()) : [];
+            return em === rawSponsor.toLowerCase() || pr === rawSponsor || (custom && custom === rawSponsor) || aliases.includes(rawSponsor);
+          });
+          let ratePercent = commissionSettings?.affiliateRatePercent || 20;
+          const sRank = sponsorUser?.rankLevel || 'Bạc';
+          if (sRank === 'Kim Cương' || sRank === 'Cấp 10 - Thống Lĩnh') ratePercent = 35;
+          else if (sRank === 'Vàng') ratePercent = 25;
+          const commVND = Math.round((costXu * ratePercent) / 100);
+
+          if (commVND > 0) {
+            trackAffiliateEvent({
+              type: 'purchase',
+              refCode: rawSponsor,
+              actorName: user.name || 'Thành viên F1',
+              actorEmail: user.email || '',
+              packageTitle: `[APP] ${app.title}`,
+              amountVND: costXu,
+              commissionVND: commVND,
+              note: `F1 mua App "${app.title}" (${costXu.toLocaleString()}đ) qua SePay • Hoa hồng ${ratePercent}% (+${commVND.toLocaleString()}đ) cho ${rawSponsor}`
+            });
+            creditReferrerAffiliateCommissionOnSupabase(rawSponsor, commVND);
+            broadcastRealtimeEvent('REFERRAL_PACKAGE_COMMISSION', {
+              sponsorRef: rawSponsor,
+              f1Email: user.email,
+              f1Name: user.name,
+              packageTitle: `[APP] ${app.title}`,
+              priceNum: costXu,
+              ratePercent,
+              commissionVND: commVND
+            });
+          }
+        }
+      } catch {}
+    }
+
+    showToast(`🎉 Mua bản quyền phần mềm "${app.title}" thành công! Đã cấp License Key trọn đời & đồng bộ Supabase.`);
     return newLicense;
   };
 
@@ -12050,33 +12464,55 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const camp = campaigns.find(c => c.id === campaignId);
     if (!camp) return { refundedCoins: 0, message: 'Không tìm thấy chiến dịch' };
 
-    const totalTarget = camp.targetQuantity || 1;
-    const completed = camp.completedQuantity || 0;
+    // Chặn hoàn tiền lặp lại vô hạn khi chiến dịch đã kết thúc
+    if (camp.status === 'completed' || (camp.status as string) === 'cancelled') {
+      const alreadyMsg = '⚠️ Chiến dịch này đã kết thúc và hoàn tất đối soát trước đó.';
+      showToast(alreadyMsg);
+      return { refundedCoins: 0, message: alreadyMsg };
+    }
+
+    const totalTarget = Math.max(1, camp.targetQuantity || 1);
+    const completed = Math.min(totalTarget, Math.max(0, camp.completedQuantity || 0));
     const remaining = Math.max(0, totalTarget - completed);
 
-    // Tính đơn giá Xu mỗi lượt
-    const totalBudgetXu = parseInt(camp.budgetTotal?.replace(/\D/g, '') || '0') || 0;
+    // Tách đúng số tiền gốc trước dấu "(" để tránh lỗi regex ghép "500,000 Xu (500,000đ)" thành 500 tỷ!
+    const primaryBudgetSegment = String(camp.budgetTotal || '0').split('(')[0];
+    const totalBudgetXu =
+      (typeof (camp as any).budgetCoins === 'number' && (camp as any).budgetCoins > 0)
+        ? (camp as any).budgetCoins
+        : parseInt(primaryBudgetSegment.replace(/\D/g, '') || '0', 10) || 0;
     const unitPriceXu = totalTarget > 0 ? Math.round(totalBudgetXu / totalTarget) : 0;
-    const refundCoins = remaining * unitPriceXu;
+    const refundCoins = Math.min(totalBudgetXu, remaining * unitPriceXu);
 
     if (refundCoins > 0) {
-      const newCoins = user.avaliveCoins + refundCoins;
-      const newTx: TransactionRecord = {
-        id: `tx_refund_live_${Date.now()}`,
-        type: 'earn',
-        title: `Hoàn Xu phiên Live kết thúc (${completed}/${totalTarget} mắt): +${refundCoins.toLocaleString()} Xu`,
-        amount: `+${refundCoins.toLocaleString()} Xu`,
-        isPositive: true,
-        date: 'Vừa xong',
-        status: 'success'
-      };
-
-      setUser(prev => ({
-        ...prev,
-        avaliveCoins: newCoins,
-        coinsValueVND: `${newCoins.toLocaleString()}đ`,
-        transactions: [newTx, ...prev.transactions]
-      }));
+      setUser(prev => {
+        const curCross = prev.crossFollowCoins ?? 0;
+        const curMission = prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - curCross);
+        const isFree = (camp as any).fundingSource === 'free_coins';
+        const nextCross = isFree ? curCross + refundCoins : curCross;
+        const nextMission = isFree ? curMission : curMission + refundCoins;
+        const newCoins = nextMission + nextCross;
+        const newTx: TransactionRecord = {
+          id: `tx_refund_live_${Date.now()}`,
+          type: 'earn',
+          title: `Hoàn Xu phiên Live kết thúc (${completed}/${totalTarget} mắt): +${refundCoins.toLocaleString()} Xu`,
+          amount: `+${refundCoins.toLocaleString()} Xu`,
+          isPositive: true,
+          date: 'Vừa xong',
+          status: 'success'
+        };
+        const updated: UserProfileWallet = {
+          ...prev,
+          avaliveCoins: newCoins,
+          missionCoins: nextMission,
+          crossFollowCoins: nextCross,
+          coinsValueVND: `${nextMission.toLocaleString()}đ`,
+          transactions: [newTx, ...prev.transactions]
+        };
+        try { localStorage.setItem('ava_user_profile', JSON.stringify(updated)); } catch {}
+        syncUserProfileToSupabase(updated);
+        return updated;
+      });
     }
 
     // Đánh dấu chiến dịch kết thúc
@@ -12116,19 +12552,56 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     showToast(`🗑️ Đã xóa vĩnh viễn tài khoản khỏi hệ thống & Supabase theo lệnh Admin!`);
   };
 
+  const persistGrowthCatalog = (nextList: GrowthServiceItem[]) => {
+    try {
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('ava_growth_packages', JSON.stringify(nextList));
+      }
+    } catch {}
+    syncGrowthCatalogToSupabase(nextList).catch(() => {});
+    broadcastRealtimeEvent('CATALOG_SYNC', { growthServices: nextList });
+  };
+
   const createGrowthService = (pkg: GrowthServiceItem) => {
-    setGrowthServices(prev => [pkg, ...prev]);
-    showToast(`✅ Đã thêm mới gói dịch vụ "${pkg.title}" thành công!`);
+    setGrowthServices(prev => {
+      const next = [pkg, ...prev];
+      persistGrowthCatalog(next);
+      return next;
+    });
+    showToast(`✅ Đã thêm mới gói dịch vụ "${pkg.title}" & đồng bộ lên Supabase!`);
   };
 
   const updateGrowthService = (pkg: GrowthServiceItem) => {
-    setGrowthServices(prev => prev.map(p => p.id === pkg.id ? pkg : p));
-    showToast(`✅ Đã cập nhật thông tin gói dịch vụ "${pkg.title}" thành công!`);
+    setGrowthServices(prev => {
+      const next = prev.map(p => (p.id === pkg.id ? pkg : p));
+      persistGrowthCatalog(next);
+      return next;
+    });
+    showToast(`✅ Đã cập nhật thông tin gói dịch vụ "${pkg.title}" & đồng bộ lên Supabase!`);
   };
 
   const deleteGrowthService = (pkgId: string) => {
-    setGrowthServices(prev => prev.filter(p => p.id !== pkgId));
-    showToast(`🗑️ Đã xóa gói dịch vụ ${pkgId} khỏi toàn bộ hệ thống!`);
+    setGrowthServices(prev => {
+      const next = prev.filter(p => p.id !== pkgId);
+      persistGrowthCatalog(next);
+      return next;
+    });
+    showToast(`🗑️ Đã xóa gói dịch vụ ${pkgId} khỏi hệ thống & Supabase!`);
+  };
+
+  const toggleGrowthServiceVisibility = (pkgId: string) => {
+    setGrowthServices(prev => {
+      const target = prev.find(p => p.id === pkgId);
+      const nextHidden = !target?.isHidden;
+      const next = prev.map(p => (p.id === pkgId ? { ...p, isHidden: nextHidden } : p));
+      persistGrowthCatalog(next);
+      showToast(
+        nextHidden
+          ? `👁️‍🗨️ Đã ẨN riêng gói "${target?.title || pkgId}" khỏi trang Gói Tăng Trưởng!`
+          : `✅ Đã MỞ BÁN riêng gói "${target?.title || pkgId}" trên trang Gói Tăng Trưởng!`
+      );
+      return next;
+    });
   };
 
   const orderService = (service: GrowthServiceItem) => {
@@ -12139,11 +12612,21 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   // ESCROW SMART VAULT ACTIONS
   // ==============================================================================
 
-  const createEscrowBooking = (data: Omit<EscrowBookingContract, 'id' | 'contractCode' | 'status' | 'createdAt'>): boolean => {
-    const rawAmount = parseInt(data.totalEscrowAmount.replace(/\D/g, '')) || 0;
+  const createEscrowBooking = (
+    data: Omit<EscrowBookingContract, 'id' | 'contractCode' | 'status' | 'createdAt'>,
+    paymentMethod: 'coins' | 'sepay' = 'coins'
+  ): boolean => {
+    const rawAmount = parseInt(String(data.totalEscrowAmount || '0').split('(')[0].replace(/\D/g, ''), 10) || 0;
+    if (rawAmount <= 0) {
+      showToast('❌ Giá trị hợp đồng ký quỹ không hợp lệ!');
+      return false;
+    }
 
-    if (user.avaliveCoins < rawAmount) {
-      showToast(`❌ Số dư Xu không đủ để ký quỹ ${data.totalEscrowAmount}! Vui lòng nạp thêm Xu.`);
+    const curCross = user.crossFollowCoins ?? 0;
+    const curMission = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - curCross);
+
+    if (paymentMethod !== 'sepay' && curMission < rawAmount) {
+      showToast(`❌ Số dư Ví Xu Nhiệm Vụ/Nạp (${curMission.toLocaleString()} Xu) không đủ để ký quỹ ${data.totalEscrowAmount}! (Lưu ý: Xu Follow Chéo không dùng ký quỹ rút tiền cho KOC).`);
       return false;
     }
 
@@ -12155,32 +12638,39 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       autoReleaseHoursLeft: 72,
       ...data,
       status: 'escrow_locked',
-      createdAt: 'Vừa xong'
+      createdAt: formatFullDateTimeVN(new Date())
     };
 
-    const newCoins = user.avaliveCoins - rawAmount;
+    const nextMission = paymentMethod === 'sepay' ? curMission : Math.max(0, curMission - rawAmount);
+    const newCoins = nextMission + curCross;
     const newTx: TransactionRecord = {
       id: `tx_esc_${Date.now()}`,
       type: 'escrow_lock',
-      title: `Khóa ký quỹ Escrow hợp đồng ${contractCode} (${data.kocHandle})`,
-      amount: `-${data.totalEscrowAmount}`,
+      title: `Khóa ký quỹ Escrow hợp đồng ${contractCode} (${data.kocHandle})${paymentMethod === 'sepay' ? ' • SePay VietQR' : ''}`,
+      amount: paymentMethod === 'sepay' ? `${data.totalEscrowAmount} (SePay)` : `-${data.totalEscrowAmount}`,
       isPositive: false,
       date: 'Vừa xong',
       status: 'success'
     };
 
-    setUser(prev => ({
-      ...prev,
+    const updatedUser: UserProfileWallet = {
+      ...user,
       avaliveCoins: newCoins,
-      coinsValueVND: `${newCoins.toLocaleString()}đ`,
-      transactions: [newTx, ...prev.transactions]
-    }));
+      missionCoins: nextMission,
+      crossFollowCoins: curCross,
+      coinsValueVND: `${nextMission.toLocaleString()}đ`,
+      transactions: [newTx, ...user.transactions]
+    };
+
+    setUser(updatedUser);
+    try { localStorage.setItem('ava_user_profile', JSON.stringify(updatedUser)); } catch {}
+    syncUserProfileToSupabase(updatedUser);
 
     setEscrowBookings(prev => [newContract, ...prev]);
 
     setAdminData(prev => ({
       ...prev,
-      totalEscrowLockedVND: `${(parseInt(prev.totalEscrowLockedVND.replace(/\D/g, '')) + rawAmount).toLocaleString()}đ`
+      totalEscrowLockedVND: `${(parseInt(prev.totalEscrowLockedVND.replace(/\D/g, '') || '0', 10) + rawAmount).toLocaleString()}đ`
     }));
 
     // Đồng bộ hợp đồng và biến động khóa Xu vào Supabase Cloud
@@ -12188,10 +12678,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     syncTokenLedgerToSupabase({
       userId: user.email || user.name,
       txType: 'escrow_lock',
-      tokenAmount: 0,
+      tokenAmount: paymentMethod === 'sepay' ? 0 : -rawAmount,
       tokenBalanceAfter: newCoins,
       vndEquivalent: rawAmount,
-      note: `Khóa ký quỹ bảo chứng Escrow hợp đồng ${contractCode} (${data.kocHandle})`
+      note: `Khóa ký quỹ bảo chứng Escrow hợp đồng ${contractCode} (${data.kocHandle}) qua ${paymentMethod.toUpperCase()}`
     });
 
     showToast(`🔒 Đã khóa ký quỹ an toàn ${data.totalEscrowAmount} vào Két Sàn Escrow & đồng bộ Supabase! Bảo hành nghiệm thu 3 ngày (72h) đảm bảo an toàn tuyệt đối cho đôi bên.`);
@@ -12200,22 +12690,31 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const acceptEscrowBooking = (contractId: string) => {
     const signedDate = new Date().toLocaleDateString('vi-VN');
-    setEscrowBookings(prev => prev.map(c => c.id === contractId ? { ...c, status: 'in_progress', kocSignedAt: signedDate } : c));
+    setEscrowBookings(prev => prev.map(c => {
+      if (c.id === contractId && c.status === 'escrow_locked') {
+        const next = { ...c, status: 'in_progress' as const, kocSignedAt: signedDate };
+        syncEscrowContractToSupabase(next);
+        return next;
+      }
+      return c;
+    }));
     showToast('Đã xác nhận ký điện tử và nhận hợp đồng Booking! Hợp đồng chính thức có hiệu lực 3 bên.');
   };
 
   const submitEscrowDemo = (contractId: string, demoUrl: string, note: string) => {
     setEscrowBookings(prev => prev.map(c => {
-      if (c.id === contractId) {
-        return {
+      if (c.id === contractId && (c.status === 'in_progress' || c.status === 'escrow_locked')) {
+        const next = {
           ...c,
-          status: 'demo_submitted',
+          status: 'demo_submitted' as const,
           demoVideoUrl: demoUrl,
           demoNote: note,
-          demoSubmittedAt: 'Vừa xong',
+          demoSubmittedAt: formatFullDateTimeVN(new Date()),
           warrantyDays: 3,
-          autoReleaseHoursLeft: 72 // Thời gian bảo hành & nghiệm thu 3 ngày (72 giờ)
+          autoReleaseHoursLeft: 72
         };
+        syncEscrowContractToSupabase(next);
+        return next;
       }
       return c;
     }));
@@ -12224,45 +12723,111 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     closeSubmitDemoModal();
   };
 
+  const creditEscrowRecipientWallet = (
+    recipientIdentifier: string,
+    amountCoins: number,
+    txTitle: string,
+    txType: TransactionRecord['type']
+  ) => {
+    if (amountCoins <= 0) return;
+    const cleanId = (recipientIdentifier || '').toLowerCase().trim().replace(/^@/, '');
+    const myEmail = (user.email || '').toLowerCase().trim();
+    const myHandle = (user.tiktokConnected || user.handle || '').toLowerCase().trim().replace(/^@/, '');
+    const myName = (user.name || '').toLowerCase().trim();
+    const isLoggedInRecipient = Boolean(
+      cleanId &&
+      ((myEmail && cleanId === myEmail) || (myHandle && cleanId === myHandle) || (myName && cleanId === myName))
+    );
+
+    // 1. Cộng đúng vào hồ sơ KOC / Bên thuê trong adminUsers + Supabase
+    setAdminUsers(prev => {
+      const nextList = prev.map(u => {
+        const uEm = (u.email || '').toLowerCase().trim();
+        const uHd = (u.handle || '').toLowerCase().trim().replace(/^@/, '');
+        const uTt = (u.tiktokConnected || '').toLowerCase().trim().replace(/^@/, '');
+        const uNm = (u.name || '').toLowerCase().trim();
+        if (cleanId && (uEm === cleanId || uHd === cleanId || uTt === cleanId || uNm === cleanId)) {
+          const curCross = Number(u.crossFollowCoins) || 0;
+          const curMission = Number(u.missionCoins ?? Math.max(0, (Number(u.coinsBalance) || 0) - curCross));
+          const nextMission = curMission + amountCoins;
+          const nextTotal = nextMission + curCross;
+          const updatedTarget = {
+            ...u,
+            missionCoins: nextMission,
+            coinsBalance: nextTotal,
+            ...({ avaliveCoins: nextTotal })
+          };
+          syncUserProfileToSupabase(updatedTarget as any);
+          return updatedTarget;
+        }
+        return u;
+      });
+      try { localStorage.setItem('ava_admin_users', JSON.stringify(nextList)); } catch {}
+      return nextList;
+    });
+
+    // 2. CHỈ cộng vào user state hiện tại NẾU người đang đăng nhập ĐÚNG LÀ người thụ hưởng (tuyệt đối không cộng tiền KOC vào ví Brand/Admin!)
+    if (isLoggedInRecipient) {
+      setUser(prev => {
+        const curCross = prev.crossFollowCoins ?? 0;
+        const curMission = prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - curCross);
+        const nextMission = curMission + amountCoins;
+        const nextTotal = nextMission + curCross;
+        const newTx: TransactionRecord = {
+          id: `tx_esc_settle_${Date.now()}`,
+          type: txType,
+          title: txTitle,
+          amount: `+${amountCoins.toLocaleString()} Xu (+${amountCoins.toLocaleString()}đ)`,
+          isPositive: true,
+          date: 'Vừa xong',
+          status: 'success'
+        };
+        const updated: UserProfileWallet = {
+          ...prev,
+          avaliveCoins: nextTotal,
+          missionCoins: nextMission,
+          crossFollowCoins: curCross,
+          coinsValueVND: `${nextMission.toLocaleString()}đ`,
+          transactions: [newTx, ...prev.transactions]
+        };
+        try { localStorage.setItem('ava_user_profile', JSON.stringify(updated)); } catch {}
+        syncUserProfileToSupabase(updated);
+        return updated;
+      });
+    }
+  };
+
   const approveEscrowDisburse = (contractId: string) => {
     const contract = escrowBookings.find(c => c.id === contractId);
     if (!contract) return;
 
-    const rawAmount = parseInt(contract.totalEscrowAmount.replace(/\D/g, '')) || 0;
-    // Phí sàn trung gian 20% - KOC nhận 80%
+    // CHẶN GIẢI NGÂN TRÙNG LẶP VÔ HẠN!
+    if (contract.status === 'disbursed' || contract.status === 'refunded') {
+      showToast('⚠️ Hợp đồng này đã được tất toán/hoàn cọc trước đó. Không thể giải ngân lần 2!');
+      return;
+    }
+
+    const rawAmount = parseInt(String(contract.totalEscrowAmount || '0').split('(')[0].replace(/\D/g, ''), 10) || 0;
     const platformFee = Math.round(rawAmount * 0.20);
     const kocPayout = rawAmount - platformFee;
 
-    setEscrowBookings(prev => prev.map(c => {
-      if (c.id === contractId) {
-        return {
-          ...c,
-          status: 'disbursed',
-          disbursedAt: 'Vừa xong'
-        };
-      }
-      return c;
-    }));
+    setEscrowBookings(prev => prev.map(c => (
+      c.id === contractId ? { ...c, status: 'disbursed', disbursedAt: formatFullDateTimeVN(new Date()) } : c
+    )));
 
-    const newCoins = user.avaliveCoins + kocPayout;
-    const newTx: TransactionRecord = {
-      id: `tx_payout_${Date.now()}`,
-      type: 'escrow_payout',
-      title: `Thanh toán hợp đồng ${contract.contractCode} từ ${contract.clientName} (KOC nhận 80%)`,
-      amount: `+${kocPayout.toLocaleString()} Xu (+${kocPayout.toLocaleString()}đ)`,
-      isPositive: true,
-      date: 'Vừa xong',
-      status: 'success'
-    };
-
-    setUser(prev => ({
+    setAdminData(prev => ({
       ...prev,
-      avaliveCoins: newCoins,
-      coinsValueVND: `${newCoins.toLocaleString()}đ`,
-      transactions: [newTx, ...prev.transactions]
+      totalEscrowLockedVND: `${Math.max(0, (parseInt(prev.totalEscrowLockedVND.replace(/\D/g, '') || '0', 10) - rawAmount)).toLocaleString()}đ`
     }));
 
-    // Đồng bộ tất toán giải ngân lên Supabase Cloud
+    // Cộng 80% thù lao ĐÚNG vào ví KOC (không bao giờ cộng nhầm vào ví Brand/Admin!)
+    creditEscrowRecipientWallet(
+      contract.kocHandle || contract.kocName,
+      kocPayout,
+      `Thanh toán hợp đồng ${contract.contractCode} từ ${contract.clientName} (KOC nhận 80%)`,
+      'escrow_payout'
+    );
+
     syncEscrowContractToSupabase({
       ...contract,
       status: 'disbursed'
@@ -12271,23 +12836,26 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     syncTokenLedgerToSupabase({
       userId: contract.kocHandle,
       txType: 'escrow_payout',
-      tokenAmount: 0,
-      tokenBalanceAfter: newCoins,
+      tokenAmount: kocPayout,
+      tokenBalanceAfter: 0,
       vndEquivalent: kocPayout,
-      note: `Tất toán giải ngân 80% hợp đồng ${contract.contractCode} (Phí sàn 20%: -${platformFee.toLocaleString()}đ)`
+      note: `Tất toán giải ngân 80% hợp đồng ${contract.contractCode} cho KOC ${contract.kocHandle} (Phí sàn 20%: -${platformFee.toLocaleString()}đ)`
     });
 
-    showToast(`💰 Nghiệm thu thành công & đồng bộ Supabase! KOC thực nhận 80% (+${kocPayout.toLocaleString()}đ). Phí sàn trung gian bảo chứng 20% (-${platformFee.toLocaleString()}đ).`);
+    showToast(`💰 Nghiệm thu thành công & đồng bộ Supabase! KOC ${contract.kocName} thực nhận 80% (+${kocPayout.toLocaleString()}đ). Phí sàn bảo chứng 20% (-${platformFee.toLocaleString()}đ).`);
   };
 
   const disputeEscrow = (contractId: string, reason: string) => {
+    const contract = escrowBookings.find(c => c.id === contractId);
+    if (!contract || contract.status === 'disbursed' || contract.status === 'refunded') {
+      showToast('⚠️ Hợp đồng đã tất toán/hoàn cọc, không thể mở tranh chấp lại!');
+      return;
+    }
     setEscrowBookings(prev => prev.map(c => {
       if (c.id === contractId) {
-        return {
-          ...c,
-          status: 'disputed',
-          disputeReason: reason
-        };
+        const next = { ...c, status: 'disputed' as const, disputeReason: reason };
+        syncEscrowContractToSupabase(next);
+        return next;
       }
       return c;
     }));
@@ -12296,15 +12864,43 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const adminResolveDispute = (contractId: string, resolution: 'release_to_koc' | 'refund_to_brand') => {
+    if (!user.isAdmin && user.email?.toLowerCase() !== 'quocthiencr90@gmail.com') {
+      showToast('⛔ Chỉ Quản Trị Viên mới có quyền phân xử tranh chấp Escrow!');
+      return;
+    }
     const contract = escrowBookings.find(c => c.id === contractId);
-    if (!contract) return;
+    if (!contract || contract.status === 'disbursed' || contract.status === 'refunded') {
+      showToast('⚠️ Hợp đồng này đã được giải quyết trước đó.');
+      return;
+    }
 
     if (resolution === 'release_to_koc') {
       approveEscrowDisburse(contractId);
-      showToast(`Admin đã phân xử: Giải ngân hợp đồng ${contract.contractCode} cho KOC!`);
+      showToast(`Admin đã phân xử: Giải ngân hợp đồng ${contract.contractCode} cho KOC ${contract.kocName}!`);
     } else {
-      setEscrowBookings(prev => prev.map(c => c.id === contractId ? { ...c, status: 'refunded' } : c));
-      showToast(`Admin đã phân xử: Hoàn lại tiền ký quỹ hợp đồng ${contract.contractCode} cho bên thuê!`);
+      const rawAmount = parseInt(String(contract.totalEscrowAmount || '0').split('(')[0].replace(/\D/g, ''), 10) || 0;
+      setEscrowBookings(prev => prev.map(c => (c.id === contractId ? { ...c, status: 'refunded' } : c)));
+      setAdminData(prev => ({
+        ...prev,
+        totalEscrowLockedVND: `${Math.max(0, (parseInt(prev.totalEscrowLockedVND.replace(/\D/g, '') || '0', 10) - rawAmount)).toLocaleString()}đ`
+      }));
+      // Hoàn tiền THẬT về ví Bên Thuê (Brand)
+      creditEscrowRecipientWallet(
+        contract.clientName,
+        rawAmount,
+        `Admin hoàn cọc 100% hợp đồng ${contract.contractCode} (${contract.title})`,
+        'deposit'
+      );
+      syncEscrowContractToSupabase({ ...contract, status: 'refunded' });
+      syncTokenLedgerToSupabase({
+        userId: contract.clientName,
+        txType: 'escrow_lock',
+        tokenAmount: rawAmount,
+        tokenBalanceAfter: 0,
+        vndEquivalent: rawAmount,
+        note: `Admin phân xử hoàn cọc 100% hợp đồng ${contract.contractCode} cho bên thuê ${contract.clientName}`
+      });
+      showToast(`✅ Admin đã phân xử: Hoàn trả 100% (${rawAmount.toLocaleString()}đ) tiền ký quỹ hợp đồng ${contract.contractCode} về ví bên thuê!`);
     }
   };
 
@@ -12314,8 +12910,15 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     reason: string, 
     refundToBrand: boolean = true
   ) => {
+    if (!user.isAdmin && user.email?.toLowerCase() !== 'quocthiencr90@gmail.com') {
+      showToast('⛔ Chỉ Quản Trị Viên mới có quyền thực thi chế tài KOC!');
+      return;
+    }
     const contract = escrowBookings.find(c => c.id === contractId);
     if (!contract) return;
+
+    const rawAmount = parseInt(String(contract.totalEscrowAmount || '0').split('(')[0].replace(/\D/g, ''), 10) || 0;
+    const alreadySettled = contract.status === 'refunded' || contract.status === 'disbursed';
 
     setEscrowBookings(prev => prev.map(c => c.id === contractId ? {
       ...c,
@@ -12323,14 +12926,52 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       disputeReason: `[CHẾ TÀI CẤP ${level}] ${reason}`
     } : c));
 
+    if (refundToBrand && !alreadySettled && rawAmount > 0) {
+      creditEscrowRecipientWallet(
+        contract.clientName,
+        rawAmount,
+        `Hoàn cọc 100% do áp chế tài KOC cấp ${level} (${contract.contractCode})`,
+        'deposit'
+      );
+      setAdminData(prev => ({
+        ...prev,
+        totalEscrowLockedVND: `${Math.max(0, (parseInt(prev.totalEscrowLockedVND.replace(/\D/g, '') || '0', 10) - rawAmount)).toLocaleString()}đ`
+      }));
+    }
+
+    // Thực thi khóa tài khoản KOC thật khi áp chế tài Cấp 3 hoặc Cấp 4
+    if (level >= 3) {
+      const kocKey = (contract.kocHandle || contract.kocName || '').toLowerCase().trim().replace(/^@/, '');
+      setAdminUsers(prev => {
+        const nextList = prev.map(u => {
+          const uHd = (u.handle || '').toLowerCase().replace(/^@/, '');
+          const uTt = (u.tiktokConnected || '').toLowerCase().replace(/^@/, '');
+          const uNm = (u.name || '').toLowerCase();
+          if (kocKey && (uHd === kocKey || uTt === kocKey || uNm === kocKey)) {
+            const locked = { ...u, status: 'banned' as const };
+            syncUserProfileToSupabase(locked as any);
+            return locked;
+          }
+          return u;
+        });
+        try { localStorage.setItem('ava_admin_users', JSON.stringify(nextList)); } catch {}
+        return nextList;
+      });
+    }
+
+    syncEscrowContractToSupabase({
+      ...contract,
+      status: refundToBrand ? 'refunded' : contract.status
+    });
+
     if (level === 4) {
-      showToast(`⛔ CHẾ TÀI CẤP 4: Khóa vĩnh viễn KOC ${contract.kocName}, tịch thu 100% số dư Xu bồi thường cho bên thuê!`);
+      showToast(`⛔ CHẾ TÀI CẤP 4: Đã khóa vĩnh viễn KOC ${contract.kocName} & hoàn trả 100% cọc cho bên thuê!`);
     } else if (level === 3) {
-      showToast(`🚨 CHẾ TÀI CẤP 3: Phạt gian lận mẫu KOC ${contract.kocName}! Đóng băng ví, bồi thường 100% mẫu + 100% hợp đồng.`);
+      showToast(`🚨 CHẾ TÀI CẤP 3: Đã khóa tài khoản KOC ${contract.kocName} & hoàn trả 100% cọc hợp đồng!`);
     } else if (level === 2) {
-      showToast(`⚠️ CHẾ TÀI CẤP 2: KOC ${contract.kocName} làm sơ sài, đình chỉ 14 ngày, phạt 50%-100% thù lao hợp đồng.`);
+      showToast(`⚠️ CHẾ TÀI CẤP 2: Đã xử lý KOC ${contract.kocName} & ghi nhận bồi thường hợp đồng.`);
     } else {
-      showToast(`⚠️ CHẾ TÀI CẤP 1: KOC ${contract.kocName} vi phạm nhẹ, yêu cầu sửa trong 48h, trừ 20% thù lao hợp đồng.`);
+      showToast(`⚠️ CHẾ TÀI CẤP 1: Đã cảnh cáo KOC ${contract.kocName}, yêu cầu chỉnh sửa trong 48h.`);
     }
   };
 
@@ -12446,41 +13087,50 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const contract = escrowBookings.find(c => c.id === contractId);
     if (!contract) return;
 
-    const rawAmount = parseInt(contract.totalEscrowAmount.replace(/\D/g, '')) || 0;
+    // CHẶN GIẢI NGÂN TRÙNG LẶP VÔ HẠN!
+    if (contract.status === 'disbursed' || contract.status === 'refunded') {
+      showToast('⚠️ Hợp đồng này đã nghiệm thu và giải ngân trước đó!');
+      return;
+    }
+
+    const rawAmount = parseInt(String(contract.totalEscrowAmount || '0').split('(')[0].replace(/\D/g, ''), 10) || 0;
     const platformFee = Math.round(rawAmount * 0.20);
     const kocPayout = rawAmount - platformFee;
 
-    setEscrowBookings(prev => prev.map(c => {
-      if (c.id === contractId) {
-        return {
-          ...c,
-          status: 'disbursed',
-          disbursedAt: 'Vừa xong',
-          clientRating: rating,
-          clientReview: review,
-          clientApprovedAt: 'Vừa xong'
-        };
-      }
-      return c;
-    }));
+    setEscrowBookings(prev => prev.map(c => (
+      c.id === contractId
+        ? {
+            ...c,
+            status: 'disbursed',
+            disbursedAt: formatFullDateTimeVN(new Date()),
+            clientRating: rating,
+            clientReview: review,
+            clientApprovedAt: formatFullDateTimeVN(new Date())
+          }
+        : c
+    )));
 
-    const newCoins = user.avaliveCoins + kocPayout;
-    const newTx: TransactionRecord = {
-      id: `tx_payout_${Date.now()}`,
-      type: 'escrow_payout',
-      title: `Nghiệm thu hợp đồng ${contract.contractCode} từ ${contract.clientName} (KOC nhận 80% • Đánh giá ${rating}⭐)`,
-      amount: `+${kocPayout.toLocaleString()} Xu (+${kocPayout.toLocaleString()}đ)`,
-      isPositive: true,
-      date: 'Vừa xong',
-      status: 'success'
-    };
-
-    setUser(prev => ({
+    setAdminData(prev => ({
       ...prev,
-      avaliveCoins: newCoins,
-      coinsValueVND: `${newCoins.toLocaleString()}đ`,
-      transactions: [newTx, ...prev.transactions]
+      totalEscrowLockedVND: `${Math.max(0, (parseInt(prev.totalEscrowLockedVND.replace(/\D/g, '') || '0', 10) - rawAmount)).toLocaleString()}đ`
     }));
+
+    // Cộng 80% thù lao ĐÚNG vào ví KOC + đồng bộ Supabase
+    creditEscrowRecipientWallet(
+      contract.kocHandle || contract.kocName,
+      kocPayout,
+      `Nghiệm thu hợp đồng ${contract.contractCode} từ ${contract.clientName} (KOC nhận 80% • Đánh giá ${rating}⭐)`,
+      'escrow_payout'
+    );
+    syncEscrowContractToSupabase({ ...contract, status: 'disbursed' });
+    syncTokenLedgerToSupabase({
+      userId: contract.kocHandle,
+      txType: 'escrow_payout',
+      tokenAmount: kocPayout,
+      tokenBalanceAfter: 0,
+      vndEquivalent: kocPayout,
+      note: `Nghiệm thu & giải ngân 80% hợp đồng ${contract.contractCode} cho KOC ${contract.kocHandle} (${rating}⭐)`
+    });
 
     sendContractChatMessage(
       contractId,
@@ -12850,66 +13500,84 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const adminAdjustUserCoins = (userId: string, amount: number) => {
-    let matchedUser: AdminUserManagementItem | null = null;
+    if (!user.isAdmin && user.email?.toLowerCase() !== 'quocthiencr90@gmail.com') {
+      showToast('⛔ Chỉ Quản Trị Viên mới có quyền cộng/trừ Xu thành viên!');
+      return;
+    }
+    if (!Number.isFinite(amount) || amount === 0) return;
     const cleanKey = (userId || '').trim();
+
+    // Tính toán đồng bộ TRƯỚC setAdminUsers để khắc phục hoàn toàn lỗi React 18 Stale-Closure!
+    const existingIdx = findUserIndexInList(adminUsers, cleanKey);
+    let computedMatchedUser: AdminUserManagementItem | null = null;
+    if (existingIdx >= 0) {
+      const u = adminUsers[existingIdx];
+      const curCross = Number(u.crossFollowCoins) || 0;
+      const curMission = Number(u.missionCoins ?? Math.max(0, (Number(u.coinsBalance) || 0) - curCross));
+      let nextMission = curMission;
+      let nextCross = curCross;
+      if (amount >= 0) {
+        nextMission = curMission + amount;
+      } else {
+        const deduct = Math.abs(amount);
+        const fromMission = Math.min(curMission, deduct);
+        const rem = deduct - fromMission;
+        nextMission = curMission - fromMission;
+        nextCross = Math.max(0, curCross - rem);
+      }
+      const newBalance = nextMission + nextCross;
+      const newGranted = (u.grantedCoinsTotal || 0) + (amount > 0 ? amount : 0);
+      computedMatchedUser = {
+        ...u,
+        coinsBalance: newBalance,
+        missionCoins: nextMission,
+        crossFollowCoins: nextCross,
+        grantedCoinsTotal: newGranted,
+        ...({ avaliveCoins: newBalance })
+      };
+    } else if (cleanKey) {
+      const cleanLower = cleanKey.toLowerCase();
+      const cleanHandle = cleanLower.replace(/^@/, '').split('@')[0];
+      const email = cleanLower.includes('@') ? cleanLower : `${cleanHandle}@gmail.com`;
+      const initBalance = Math.max(0, amount);
+      computedMatchedUser = {
+        id: cleanKey.startsWith('usr_') ? cleanKey : `usr_${email.replace(/[^a-z0-9]/g, '_')}`,
+        name: cleanHandle,
+        handle: cleanHandle,
+        avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(cleanHandle)}&background=010101&color=fff&bold=true`,
+        email,
+        phone: '',
+        tiktokConnected: '',
+        tiktokFollowers: 0,
+        isTikTokVerified: false,
+        rankLevel: 'Đồng',
+        coinsBalance: initBalance,
+        missionCoins: initBalance,
+        crossFollowCoins: 0,
+        tokenBalance: 0,
+        completedTasksCount: 0,
+        createdCampaignsCount: 0,
+        purchasedPackagesCount: 0,
+        escrowLockedAmountVND: '0đ',
+        status: 'active',
+        kycStatus: 'unverified',
+        hasAllPermissions: false,
+        isWhitelisted: false,
+        grantedCoinsTotal: amount > 0 ? amount : 0,
+        joinedDate: 'Vừa xong',
+        orders: [],
+        ...({ avaliveCoins: initBalance })
+      };
+    }
 
     setAdminUsers(prev => {
       const idx = findUserIndexInList(prev, cleanKey);
       const nextList = [...prev];
-
-      if (idx >= 0) {
-        const u = prev[idx];
-        const curCross = Number(u.crossFollowCoins) || 0;
-        const curMission = Number(u.missionCoins ?? Math.max(0, (Number(u.coinsBalance) || 0) - curCross));
-        const nextMission = Math.max(0, curMission + amount);
-        const newBalance = nextMission + curCross;
-        const newGranted = (u.grantedCoinsTotal || 0) + (amount > 0 ? amount : 0);
-        matchedUser = { 
-          ...u, 
-          coinsBalance: newBalance, 
-          missionCoins: nextMission,
-          crossFollowCoins: curCross,
-          tokenBalance: newBalance, 
-          grantedCoinsTotal: newGranted,
-          ...({ avaliveCoins: newBalance })
-        };
-        nextList[idx] = matchedUser;
-      } else if (cleanKey) {
-        const cleanLower = cleanKey.toLowerCase();
-        const cleanHandle = cleanLower.replace(/^@/, '').split('@')[0];
-        const email = cleanLower.includes('@') ? cleanLower : `${cleanHandle}@gmail.com`;
-        const initBalance = Math.max(0, amount);
-        matchedUser = {
-          id: cleanKey.startsWith('usr_') ? cleanKey : `usr_${email.replace(/[^a-z0-9]/g, '_')}`,
-          name: cleanHandle,
-          handle: cleanHandle,
-          avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(cleanHandle)}&background=010101&color=fff&bold=true`,
-          email,
-          phone: '',
-          tiktokConnected: '',
-          tiktokFollowers: 0,
-          isTikTokVerified: false,
-          rankLevel: 'Đồng',
-          coinsBalance: initBalance,
-          missionCoins: initBalance,
-          crossFollowCoins: 0,
-          tokenBalance: initBalance,
-          completedTasksCount: 0,
-          createdCampaignsCount: 0,
-          purchasedPackagesCount: 0,
-          escrowLockedAmountVND: '0đ',
-          status: 'active',
-          kycStatus: 'unverified',
-          hasAllPermissions: false,
-          isWhitelisted: false,
-          grantedCoinsTotal: amount > 0 ? amount : 0,
-          joinedDate: 'Vừa xong',
-          orders: [],
-          ...({ avaliveCoins: initBalance })
-        };
-        nextList.unshift(matchedUser);
+      if (idx >= 0 && computedMatchedUser) {
+        nextList[idx] = computedMatchedUser;
+      } else if (computedMatchedUser) {
+        nextList.unshift(computedMatchedUser);
       }
-
       try {
         if (typeof window !== 'undefined') {
           localStorage.setItem('ava_admin_users', JSON.stringify(nextList));
@@ -12919,12 +13587,22 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return nextList;
     });
 
-    if (isCurrentUser(cleanKey, matchedUser || undefined)) {
+    if (isCurrentUser(cleanKey, computedMatchedUser || undefined)) {
       setUser(prev => {
         const curCross = prev.crossFollowCoins ?? 0;
         const curMission = prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - curCross);
-        const nextMission = Math.max(0, curMission + amount);
-        const newCoins = nextMission + curCross;
+        let nextMission = curMission;
+        let nextCross = curCross;
+        if (amount >= 0) {
+          nextMission = curMission + amount;
+        } else {
+          const deduct = Math.abs(amount);
+          const fromMission = Math.min(curMission, deduct);
+          const rem = deduct - fromMission;
+          nextMission = curMission - fromMission;
+          nextCross = Math.max(0, curCross - rem);
+        }
+        const newCoins = nextMission + nextCross;
         const newGranted = (prev.grantedCoinsTotal || 0) + (amount > 0 ? amount : 0);
         const now = new Date();
         const exactTime = `${now.toLocaleDateString('vi-VN')} ${now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
@@ -12948,8 +13626,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           ...prev,
           avaliveCoins: newCoins,
           missionCoins: nextMission,
-          crossFollowCoins: curCross,
-          tokenBalance: newCoins,
+          crossFollowCoins: nextCross,
           grantedCoinsTotal: newGranted,
           totalEarnedCoins: amount > 0 ? ((prev.totalEarnedCoins || 0) + amount) : (prev.totalEarnedCoins || 0),
           coinsValueVND: `${nextMission.toLocaleString()}đ`,
@@ -12964,19 +13641,19 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         syncUserProfileToSupabase(updated);
         return updated;
       });
-    } else if (matchedUser) {
-      syncUserProfileToSupabase(matchedUser as any);
+    } else if (computedMatchedUser) {
+      syncUserProfileToSupabase(computedMatchedUser as any);
     }
 
     broadcastRealtimeEvent('ADMIN_GRANT_COINS', { 
-      userId: (matchedUser as any)?.id || cleanKey, 
-      email: (matchedUser as any)?.email, 
-      handle: (matchedUser as any)?.handle, 
-      coinsBalance: (matchedUser as any)?.coinsBalance, 
+      userId: computedMatchedUser?.id || cleanKey, 
+      email: computedMatchedUser?.email, 
+      handle: computedMatchedUser?.handle, 
+      coinsBalance: computedMatchedUser?.coinsBalance, 
       amount, 
-      data: matchedUser 
+      data: computedMatchedUser 
     });
-    showToast(`✅ Đã ${amount >= 0 ? 'cộng +' : 'trừ '}${Math.abs(amount).toLocaleString()} Xu cho tài khoản ${(matchedUser as any)?.name || cleanKey}!`);
+    showToast(`✅ Đã ${amount >= 0 ? 'cộng +' : 'trừ '}${Math.abs(amount).toLocaleString()} Xu cho tài khoản ${computedMatchedUser?.name || cleanKey} & đồng bộ Supabase!`);
   };
 
   const adminGrantPackage = (userId: string, packageItem: GrowthServiceItem) => {
@@ -13838,6 +14515,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         isKocEscrowKycHidden,
         toggleKocEscrowKycHidden,
         setKocEscrowKycHidden,
+        isAppMarketplaceHidden,
+        toggleAppMarketplaceHidden,
+        setAppMarketplaceHidden,
+        toggleGrowthServiceVisibility,
+        toggleSoftwareAppVisibility,
         isKocModalOpen,
         openKocModal,
         closeKocModal,

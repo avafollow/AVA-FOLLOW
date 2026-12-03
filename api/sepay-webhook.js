@@ -40,6 +40,21 @@ export default async function handler(req, res) {
   // POST request: SePay gửi dữ liệu biến động số dư chuyển khoản thực tế
   if (req.method === 'POST') {
     try {
+      // Bảo mật Webhook: Xác thực API Key nếu biến môi trường SEPAY_API_KEY / SEPAY_WEBHOOK_SECRET được thiết lập
+      const expectedKey = (process.env.SEPAY_API_KEY || process.env.SEPAY_WEBHOOK_SECRET || '').trim();
+      if (expectedKey) {
+        const authHeader = (req.headers['authorization'] || req.headers['Authorization'] || '').toString().trim();
+        const xApiKey = (req.headers['x-sepay-api-key'] || req.headers['X-SePay-API-Key'] || '').toString().trim();
+        const extractedToken = authHeader
+          .replace(/^Apikey\s+/i, '')
+          .replace(/^Bearer\s+/i, '')
+          .trim();
+        if (extractedToken !== expectedKey && xApiKey !== expectedKey) {
+          console.warn('🚫 [SEPAY WEBHOOK UNAUTHORIZED]: Invalid API key');
+          return res.status(401).json({ success: false, error: 'Unauthorized SePay webhook signature/API key' });
+        }
+      }
+
       const data = req.body || {};
       console.log('🔔 [SEPAY WEBHOOK RECEIVED]:', JSON.stringify(data));
 
@@ -54,7 +69,7 @@ export default async function handler(req, res) {
         referenceCode
       } = data;
 
-      // Kiểm tra loại giao dịch: Chỉ xử lý giao dịch tiền vào ("in")
+      // Kiểm tra loại giao dịch: Chỉ xử lý giao dịch tiền vào ("in") và số tiền dương
       if (transferType && transferType !== 'in') {
         return res.status(200).json({
           success: true,
@@ -62,8 +77,18 @@ export default async function handler(req, res) {
         });
       }
 
-      // Trích xuất mã đơn hàng từ nội dung chuyển khoản
-      const orderMemo = (content || '').toString().toUpperCase().trim();
+      const numericAmount = Number(transferAmount || 0);
+      if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+        return res.status(400).json({
+          success: false,
+          error: 'Invalid transferAmount (must be > 0)'
+        });
+      }
+
+      // Trích xuất mã đơn hàng chuẩn từ nội dung chuyển khoản (tránh trùng substring)
+      const rawMemo = (content || '').toString().toUpperCase().trim();
+      const codeMatch = rawMemo.match(/\b(AVA(?:XU|PKG|APP|ESC|LIVE)[A-Z0-9_-]{3,40})\b/);
+      const orderMemo = (codeMatch ? codeMatch[1] : rawMemo.replace(/[^A-Z0-9_-]/g, '').slice(0, 48)) || `SEPAY_${Date.now()}`;
       let orderType = 'UNKNOWN';
 
       if (orderMemo.includes('AVAXU')) {
@@ -76,21 +101,22 @@ export default async function handler(req, res) {
         orderType = 'ESCROW_DEPOSIT';
       }
 
-      console.log(`✅ [SEPAY TRANSACTION VERIFIED]: ID=${id}, Số tiền=${transferAmount}đ, Nội dung="${orderMemo}", Loại đơn=${orderType}`);
+      console.log(`✅ [SEPAY TRANSACTION VERIFIED]: ID=${id}, Số tiền=${numericAmount}đ, Nội dung="${orderMemo}", Loại đơn=${orderType}`);
 
       const verifiedRecord = {
         id: id || Date.now(),
         orderCode: orderMemo,
         gateway: gateway || 'Techcombank',
         accountNumber: accountNumber || '19035907828017',
-        transferAmount: Number(transferAmount || 0),
+        transferAmount: numericAmount,
         transferType: 'in',
         orderType,
-        content: orderMemo,
+        content: rawMemo,
         referenceCode: referenceCode || `REF_${Date.now()}`,
         transactionDate: transactionDate || new Date().toISOString(),
         verifiedAt: new Date().toISOString(),
-        status: 'PAID'
+        status: 'PAID',
+        redeemed: false
       };
 
       // Lưu trữ xác nhận an toàn vào Supabase Storage (bền vững trên Vercel)

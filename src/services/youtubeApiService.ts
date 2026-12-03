@@ -453,10 +453,12 @@ export async function verifyYouTubeComment(
       const snippetNorm = commentText.trim().toLowerCase().slice(0, 15);
       const authorMatch = comments.find((item: any) => {
         const topSnippet = item.snippet?.topLevelComment?.snippet;
-        const authorName = (topSnippet?.authorDisplayName || '').toLowerCase();
+        const authorName = (topSnippet?.authorDisplayName || '').toLowerCase().replace(/^@/, '');
+        const normAcc = cleanAccount.toLowerCase().replace(/^@/, '');
         const text = (topSnippet?.textOriginal || '').toLowerCase();
-        return (authorName.includes(cleanAccount.toLowerCase()) && text.includes(snippetNorm.slice(0, 6))) ||
-               (snippetNorm.length >= 6 && text.includes(snippetNorm));
+        // Bắt buộc trùng đúng tên/handle kênh YouTube của người làm nhiệm vụ (chặn copy bình luận người lạ)
+        const isAuthorMatched = Boolean(normAcc && (authorName === normAcc || authorName.includes(normAcc)));
+        return isAuthorMatched && (snippetNorm.length < 4 || text.includes(snippetNorm.slice(0, 8)));
       });
 
       if (authorMatch) {

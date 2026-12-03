@@ -163,6 +163,7 @@ function AppContent() {
     closeSepayModal,
     buySoftwareApp,
     purchaseServicePackage,
+    createEscrowBooking,
     isPwaModalOpen,
     closePwaModal,
     isFraudAppealModalOpen,
@@ -186,7 +187,8 @@ function AppContent() {
     isMarqueeBoostModalOpen,
     isMarqueeHistoryModalOpen,
     isGrowthPackagesHidden,
-    isKocEscrowKycHidden
+    isKocEscrowKycHidden,
+    isAppMarketplaceHidden
   } = useTikTokApp();
 
   // Ref tới phần tử nội dung cuộn chính
@@ -243,12 +245,14 @@ function AppContent() {
 
   // Tự động điều hướng về Trang Chủ nếu tab hiện tại đang bị Admin ẩn
   useEffect(() => {
-    if (isGrowthPackagesHidden && (currentScreen === 'marketplace' || currentScreen === 'app_marketplace' || currentScreen === 'analytics')) {
+    if (isGrowthPackagesHidden && (currentScreen === 'marketplace' || currentScreen === 'analytics')) {
+      navigateToScreen('home');
+    } else if (isAppMarketplaceHidden && currentScreen === 'app_marketplace') {
       navigateToScreen('home');
     } else if (isKocEscrowKycHidden && currentScreen === 'booking_escrow') {
       navigateToScreen('home');
     }
-  }, [isGrowthPackagesHidden, isKocEscrowKycHidden, currentScreen, navigateToScreen]);
+  }, [isGrowthPackagesHidden, isAppMarketplaceHidden, isKocEscrowKycHidden, currentScreen, navigateToScreen]);
 
   // Check SePay Payment return query params (?payment=success / ?payment=cancel)
   useEffect(() => {
@@ -262,19 +266,21 @@ function AppContent() {
     }
   }, []);
 
-  const handleDepositSuccess = (amount: number, method: string) => {
-    const amountVND = amount >= 10000 ? amount : amount * 25400;
-    deposit(amountVND, method);
+  const handleDepositSuccess = (amountVND: number, method: string, _referenceId?: string, bonusCoins?: number) => {
+    if (!Number.isFinite(amountVND) || amountVND <= 0) return;
+    deposit(amountVND, method, bonusCoins || 0);
   };
 
   const handleSepaySuccess = (item: SepayCheckoutItem, referenceId: string) => {
     if (item.category === 'topup_xu') {
-      const coinsToAdd = item.xuEquivalent || item.amountVnd;
-      deposit(coinsToAdd, `SePay VietQR 24/7 (Techcombank) - ${referenceId}`);
+      const coinsToAdd = item.amountVnd;
+      const bonusCross = Math.max(0, (item.xuEquivalent || item.amountVnd) - item.amountVnd);
+      deposit(coinsToAdd, `SePay VietQR 24/7 (Techcombank) - ${referenceId}`, bonusCross);
       showToast(`🎉 Nạp thành công +${coinsToAdd.toLocaleString()} Xu qua cổng SePay VietQR (Techcombank)!`);
     } else if (item.category === 'software_app') {
       if (item.metadata?.appId) {
-        buySoftwareApp(item.metadata.appId, 'coins');
+        // Đã thanh toán tiền thật qua SePay -> KHÔNG trừ thêm Xu trong ví người dùng!
+        buySoftwareApp(item.metadata.appId, 'sepay');
       }
       showToast(`🎉 Thanh toán SePay thành công! Đã cấp bản quyền phần mềm "${item.title}".`);
     } else if (item.category === 'growth_package') {
@@ -283,7 +289,27 @@ function AppContent() {
       }
       showToast(`🎉 Thanh toán SePay thành công! Gói "${item.title}" đã kích hoạt vào hàng đợi xử lý.`);
     } else if (item.category === 'escrow_deposit') {
-      showToast(`🛡️ Ký quỹ SePay thành công! Tiền cọc ${item.amountVnd.toLocaleString()}đ đã khóa an toàn vào Smart Vault.`);
+      // Tạo hợp đồng ký quỹ Escrow THẬT ngay sau khi SePay xác nhận tiền cọc (không trừ Xu)
+      const meta = item.metadata || {};
+      createEscrowBooking(
+        {
+          clientName: meta.clientName || user.name || 'Chủ nhãn hàng',
+          clientAvatar: user.avatar,
+          kocName: meta.kocName || 'KOC Đối Tác',
+          kocHandle: meta.kocHandle || '@koc_partner',
+          kocAvatar: meta.kocAvatar || 'https://ui-avatars.com/api/?name=KOC&background=7c3aed&color=fff',
+          title: meta.title || item.title,
+          category: meta.category || 'review_video',
+          totalEscrowAmount: `${item.amountVnd.toLocaleString()}đ`,
+          videoQuantity: Number(meta.videoQuantity) || 1,
+          pricePerVideo: meta.pricePerVideo || `${item.amountVnd.toLocaleString()}đ`,
+          productName: meta.productName || item.title,
+          requirements: meta.requirements || 'Ký quỹ thanh toán qua SePay VietQR',
+          deadlineDays: Number(meta.deadlineDays) || 7
+        },
+        'sepay'
+      );
+      showToast(`🛡️ Ký quỹ SePay thành công! Hợp đồng & tiền cọc ${item.amountVnd.toLocaleString()}đ đã khóa an toàn vào Smart Vault.`);
     }
   };
 
@@ -403,7 +429,7 @@ function AppContent() {
                   {scr === 'business_portal' && (
                     <BusinessPortalScreen darkMode={darkMode} onNavigate={navigateToScreen} />
                   )}
-                  {scr === 'app_marketplace' && !isGrowthPackagesHidden && <AppMarketplaceScreen darkMode={darkMode} />}
+                  {scr === 'app_marketplace' && !isAppMarketplaceHidden && <AppMarketplaceScreen darkMode={darkMode} />}
                   {scr === 'booking_escrow' && !isKocEscrowKycHidden && <BookingEscrowScreen />}
                   {scr === 'tasks' && (
                     <TasksScreen

@@ -180,6 +180,10 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
     toggleGrowthPackagesHidden,
     isKocEscrowKycHidden,
     toggleKocEscrowKycHidden,
+    isAppMarketplaceHidden,
+    toggleAppMarketplaceHidden,
+    toggleGrowthServiceVisibility,
+    toggleSoftwareAppVisibility,
     communityPosts,
     approveCommunityPost,
     rejectCommunityPost,
@@ -430,11 +434,13 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
   const [adminAppTag, setAdminAppTag] = useState('Bán Chạy');
   const [adminAppPriceXu, setAdminAppPriceXu] = useState(500000);
   const [adminAppThumbnail, setAdminAppThumbnail] = useState('https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=600&auto=format&fit=crop&q=80');
+  const [adminAppBannerImage, setAdminAppBannerImage] = useState('https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=1000&auto=format&fit=crop&q=80');
   const [adminAppVersion, setAdminAppVersion] = useState('v3.5 Pro');
   const [adminAppDeveloper, setAdminAppDeveloper] = useState('AVA FOLLOW Dev Labs');
   const [adminAppBadge, setAdminAppBadge] = useState('HOT TOOL');
   const [adminAppDownloadUrl, setAdminAppDownloadUrl] = useState('https://tools.tiktokpro.vn');
   const [adminAppDescription, setAdminAppDescription] = useState('');
+  const [adminAppArticleContent, setAdminAppArticleContent] = useState('');
   const [adminAppHighlights, setAdminAppHighlights] = useState('');
   const [adminAppFeatures, setAdminAppFeatures] = useState('');
   const [adminAppSearch, setAdminAppSearch] = useState('');
@@ -1096,8 +1102,8 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
       {/* ========================================================================= */}
       {activeTab === 'overview' && (
         <div className="space-y-6 animate-in fade-in duration-200">
-          {/* 🎛️ 2 CÔNG TẮC CHIẾN LƯỢC ADMIN: (1) GÓI TĂNG TRƯỞNG & TÀI CHÍNH + (2) KÝ QUỸ KOC ESCROW & KYC */}
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+          {/* 🎛️ 3 CÔNG TẮC CHIẾN LƯỢC ADMIN: (1) GÓI TĂNG TRƯỞNG + (2) KHO APP KIẾM TIỀN + (3) KÝ QUỸ KOC ESCROW & KYC */}
+          <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
             {/* Switch 1: Gói Tăng Trưởng, Nạp/Rút Tiền ATM & Hoa Hồng % */}
             <div className={`p-5 rounded-3xl border-2 shadow-2xl transition-all duration-300 flex flex-col justify-between gap-4 ${
               isGrowthPackagesHidden
@@ -1225,6 +1231,72 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                   <>
                     <EyeOff className="w-4 h-4" />
                     <span>Ẩn Ký Quỹ KOC Escrow &amp; Kết Nối KYC</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {/* Switch 3: Kho App Kiếm Tiền (App Marketplace) */}
+            <div className={`p-5 rounded-3xl border-2 shadow-2xl transition-all duration-300 flex flex-col justify-between gap-4 ${
+              isAppMarketplaceHidden
+                ? 'bg-gradient-to-br from-fuchsia-950/50 via-[#121024] to-[#0D111E] border-fuchsia-500/50'
+                : 'bg-gradient-to-br from-violet-950/50 via-[#0C1726] to-[#0D111E] border-violet-500/50'
+            }`}>
+              <div className="flex items-start gap-3.5 min-w-0">
+                <div className={`w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 shadow-lg ${
+                  isAppMarketplaceHidden
+                    ? 'bg-fuchsia-500/20 border-fuchsia-400/50 text-fuchsia-300'
+                    : 'bg-violet-500/20 border-violet-400/50 text-violet-300'
+                }`}>
+                  {isAppMarketplaceHidden ? <EyeOff className="w-5 h-5" /> : <Cpu className="w-5 h-5" />}
+                </div>
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-sm font-black text-white uppercase font-display tracking-wide">
+                      3. Kho App Kiếm Tiền (Bán Phần Mềm)
+                    </h3>
+                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-black border ${
+                      isAppMarketplaceHidden
+                        ? 'bg-fuchsia-500/20 text-fuchsia-200 border-fuchsia-400/50'
+                        : 'bg-violet-500/20 text-violet-200 border-violet-400/50'
+                    }`}>
+                      {isAppMarketplaceHidden ? '🔒 ĐANG ẨN KHO APP' : `🟢 ĐANG MỞ (${softwareApps.filter(a => !a.isHidden).length}/${softwareApps.length} APP)`}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-300 leading-relaxed">
+                    {isAppMarketplaceHidden
+                      ? 'Đang ẩn hoàn toàn trang Kho App Kiếm Tiền khỏi thanh Menu. Bấm mở để hiển thị ngay bên dưới tab Gói Tăng Trưởng.'
+                      : 'Đang mở bán công khai ngay dưới tab Gói Tăng Trưởng với bố cục hàng ngang (Banner + Bài viết + Thanh toán SePay/Xu/Affiliate).'}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const nextHidden = !isAppMarketplaceHidden;
+                  toggleAppMarketplaceHidden();
+                  showToast(
+                    nextHidden
+                      ? '🔒 Đã ĐÓNG & ẨN toàn bộ Kho App Kiếm Tiền trên hệ thống!'
+                      : '🔓 Đã MỞ BÁN Kho App Kiếm Tiền ngay bên dưới tab Gói Tăng Trưởng!'
+                  );
+                }}
+                className={`w-full px-4 py-3 rounded-2xl font-black text-xs font-mono uppercase tracking-wide flex items-center justify-center gap-2 shadow-xl transition-all cursor-pointer active:scale-95 ${
+                  isAppMarketplaceHidden
+                    ? 'bg-gradient-to-r from-violet-500 via-purple-500 to-fuchsia-500 hover:brightness-110 text-white shadow-violet-500/30'
+                    : 'bg-gradient-to-r from-rose-500 via-pink-500 to-amber-500 hover:brightness-110 text-white shadow-rose-500/30'
+                }`}
+              >
+                {isAppMarketplaceHidden ? (
+                  <>
+                    <Unlock className="w-4 h-4" />
+                    <span>Mở Bán Kho App Kiếm Tiền</span>
+                  </>
+                ) : (
+                  <>
+                    <EyeOff className="w-4 h-4" />
+                    <span>Đóng / Ẩn Kho App Kiếm Tiền</span>
                   </>
                 )}
               </button>
@@ -2646,8 +2718,21 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                       <span>Cấp Gói Này Cho {activeGrantUser?.name}</span>
                     </button>
 
-                    {/* Admin CRUD Action Buttons for this package */}
+                    {/* Admin CRUD Action Buttons for this package (+ Đóng/Mở riêng từng gói) */}
                     <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => toggleGrowthServiceVisibility(pkg.id)}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 cursor-pointer border ${
+                          pkg.isHidden
+                            ? 'bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-300 border-emerald-500/40'
+                            : 'bg-amber-500/15 hover:bg-amber-500/30 text-amber-300 border-amber-500/35'
+                        }`}
+                        title={pkg.isHidden ? 'Mở bán lại riêng gói này' : 'Đóng / Ẩn riêng gói này khỏi trang bán hàng'}
+                      >
+                        {pkg.isHidden ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                        <span>{pkg.isHidden ? 'Mở' : 'Ẩn'}</span>
+                      </button>
                       <button
                         type="button"
                         onClick={() => {
@@ -2854,28 +2939,53 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                 </p>
               </div>
 
-              <button
-                onClick={() => {
-                  setEditingAdminAppId(null);
-                  setAdminAppTitle('');
-                  setAdminAppCategory('ai_script');
-                  setAdminAppTag('Mới Ra Mắt');
-                  setAdminAppPriceXu(500000);
-                  setAdminAppThumbnail('https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=600&auto=format&fit=crop&q=80');
-                  setAdminAppVersion('v1.0 Pro');
-                  setAdminAppDeveloper('AVA FOLLOW Labs');
-                  setAdminAppBadge('NEW');
-                  setAdminAppDownloadUrl('https://tools.tiktokpro.vn');
-                  setAdminAppDescription('Phần mềm hỗ trợ xây kênh và tối ưu video tự động.');
-                  setAdminAppHighlights('Tự động hóa toàn diện\nTăng tốc độ xây kênh x3\nAn toàn tuyệt đối');
-                  setAdminAppFeatures('Hỗ trợ Windows, Mac\nCập nhật trọn đời\nHỗ trợ kỹ thuật 1-1');
-                  setAdminAppModalOpen(true);
-                }}
-                className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 via-indigo-600 to-pink-600 hover:from-purple-500 text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-purple-900/30 shrink-0 active:scale-95 transition-all"
-              >
-                <PlusCircle className="w-4 h-4" />
-                <span>+ Thêm Ứng Dụng Mới</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextHidden = !isAppMarketplaceHidden;
+                    toggleAppMarketplaceHidden();
+                    showToast(
+                      nextHidden
+                        ? '🔒 Đã ĐÓNG & ẨN toàn bộ Kho App Kiếm Tiền khỏi trang người dùng!'
+                        : '🔓 Đã MỞ BÁN Kho App Kiếm Tiền (hiển thị ngay dưới tab Gói Tăng Trưởng)!'
+                    );
+                  }}
+                  className={`px-4 py-2.5 rounded-xl font-black text-xs flex items-center gap-2 shadow-lg transition-all cursor-pointer active:scale-95 border ${
+                    isAppMarketplaceHidden
+                      ? 'bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-300 border-emerald-500/50'
+                      : 'bg-amber-500/20 hover:bg-amber-500/35 text-amber-300 border-amber-500/50'
+                  }`}
+                >
+                  {isAppMarketplaceHidden ? <Unlock className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+                  <span>{isAppMarketplaceHidden ? 'Mở Toàn Bộ Kho App' : 'Đóng / Ẩn Toàn Bộ Kho App'}</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setEditingAdminAppId(null);
+                    setAdminAppTitle('');
+                    setAdminAppCategory('ai_script');
+                    setAdminAppTag('Mới Ra Mắt');
+                    setAdminAppPriceXu(500000);
+                    setAdminAppThumbnail('https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=600&auto=format&fit=crop&q=80');
+                    setAdminAppBannerImage('https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=1000&auto=format&fit=crop&q=80');
+                    setAdminAppVersion('v1.0 Pro');
+                    setAdminAppDeveloper('AVA FOLLOW Labs');
+                    setAdminAppBadge('NEW');
+                    setAdminAppDownloadUrl('https://tools.tiktokpro.vn');
+                    setAdminAppDescription('Phần mềm hỗ trợ xây kênh và tối ưu video tự động.');
+                    setAdminAppArticleContent('Giới thiệu chi tiết phần mềm, quy trình cài đặt, lợi ích vượt trội và chính sách bảo hành bản quyền trọn đời trên AVA FOLLOW.');
+                    setAdminAppHighlights('Tự động hóa toàn diện\nTăng tốc độ xây kênh x3\nAn toàn tuyệt đối');
+                    setAdminAppFeatures('Hỗ trợ Windows, Mac\nCập nhật trọn đời\nHỗ trợ kỹ thuật 1-1');
+                    setAdminAppModalOpen(true);
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 via-indigo-600 to-pink-600 hover:from-purple-500 text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-purple-900/30 shrink-0 active:scale-95 transition-all cursor-pointer"
+                >
+                  <PlusCircle className="w-4 h-4" />
+                  <span>+ Thêm Ứng Dụng Mới</span>
+                </button>
+              </div>
             </div>
 
             {/* Search Filter */}
@@ -2977,7 +3087,21 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                         </td>
 
                         <td className="p-3 text-right">
-                          <div className="flex items-center justify-end gap-2">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => toggleSoftwareAppVisibility(app.id)}
+                              className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold font-mono flex items-center gap-1 transition-colors cursor-pointer border ${
+                                app.isHidden
+                                  ? 'bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 border-emerald-500/40'
+                                  : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-white/15'
+                              }`}
+                              title={app.isHidden ? 'Đang ẩn — bấm để mở bán lại App này' : 'Đang mở bán — bấm để ẩn riêng App này'}
+                            >
+                              {app.isHidden ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                              <span>{app.isHidden ? 'Mở App' : 'Đang Mở'}</span>
+                            </button>
+
                             <button
                               onClick={() => {
                                 setEditingAdminAppId(app.id);
@@ -2986,17 +3110,19 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                                 setAdminAppTag(app.tag);
                                 setAdminAppPriceXu(app.priceXu);
                                 setAdminAppThumbnail(app.thumbnail);
+                                setAdminAppBannerImage(app.bannerImage || app.thumbnail);
                                 setAdminAppVersion(app.version);
                                 setAdminAppDeveloper(app.developer);
                                 setAdminAppBadge(app.badge || 'HOT');
                                 setAdminAppDownloadUrl(app.downloadUrl || 'https://tools.tiktokpro.vn');
                                 setAdminAppDescription(app.description);
+                                setAdminAppArticleContent(app.articleContent || app.description);
                                 setAdminAppHighlights((app.highlights || []).join('\n'));
                                 setAdminAppFeatures((app.features || []).join('\n'));
                                 setAdminAppModalOpen(true);
                               }}
-                              className="p-2 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 transition-colors"
-                              title="Sửa thông tin"
+                              className="p-2 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 transition-colors cursor-pointer"
+                              title="Sửa thông tin, banner & bài viết"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                             </button>
@@ -3007,7 +3133,7 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                                   deleteSoftwareApp(app.id);
                                 }
                               }}
-                              className="p-2 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 transition-colors"
+                              className="p-2 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 transition-colors cursor-pointer"
                               title="Xóa ứng dụng"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -5840,11 +5966,13 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                     tag: adminAppTag,
                     priceXu: Number(adminAppPriceXu),
                     thumbnail: adminAppThumbnail,
+                    bannerImage: adminAppBannerImage || adminAppThumbnail,
                     version: adminAppVersion,
                     developer: adminAppDeveloper,
                     badge: adminAppBadge,
                     downloadUrl: adminAppDownloadUrl,
                     description: adminAppDescription,
+                    articleContent: adminAppArticleContent || adminAppDescription,
                     highlights: highlightsArr.length > 0 ? highlightsArr : ['Tính năng cao cấp'],
                     features: featuresArr.length > 0 ? featuresArr : ['Bản quyền trọn đời']
                   });
@@ -5855,12 +5983,14 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                     tag: adminAppTag,
                     priceXu: Number(adminAppPriceXu),
                     thumbnail: adminAppThumbnail,
+                    bannerImage: adminAppBannerImage || adminAppThumbnail,
                     version: adminAppVersion,
                     developer: adminAppDeveloper,
                     platformCompatibility: ['Windows', 'MacOS', 'Web App'],
                     badge: adminAppBadge,
                     downloadUrl: adminAppDownloadUrl,
                     description: adminAppDescription,
+                    articleContent: adminAppArticleContent || adminAppDescription,
                     highlights: highlightsArr.length > 0 ? highlightsArr : ['Tính năng cao cấp'],
                     features: featuresArr.length > 0 ? featuresArr : ['Bản quyền trọn đời']
                   });
@@ -5997,6 +6127,23 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                 </div>
               </div>
 
+              {/* Banner Ngang Lớn & Bài Viết Giới Thiệu Chi Tiết */}
+              <div className="space-y-1.5">
+                <label className="text-slate-300 font-bold block">URL Ảnh Banner Ngang Lớn (Hiển thị trên Trang Bán App)</label>
+                <input
+                  type="url"
+                  value={adminAppBannerImage}
+                  onChange={(e) => setAdminAppBannerImage(e.target.value)}
+                  placeholder="https://... (Ảnh ngang 16:9 sắc nét)"
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-purple-500 font-mono text-[11px]"
+                />
+                {adminAppBannerImage && (
+                  <div className="mt-1 h-24 w-full max-w-xs rounded-xl overflow-hidden border border-purple-500/30">
+                    <img src={adminAppBannerImage} alt="Banner Preview" className="w-full h-full object-cover" />
+                  </div>
+                )}
+              </div>
+
               {/* Description */}
               <div className="space-y-1.5">
                 <label className="text-slate-300 font-bold block">Mô Tả Giới Thiệu Ngắn Gọn *</label>
@@ -6007,6 +6154,18 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                   onChange={(e) => setAdminAppDescription(e.target.value)}
                   placeholder="Mô tả công dụng và lợi ích chính của ứng dụng..."
                   className="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 text-white placeholder-slate-500 focus:outline-none focus:border-purple-500"
+                />
+              </div>
+
+              {/* Bài Viết Bán Hàng Chi Tiết */}
+              <div className="space-y-1.5">
+                <label className="text-slate-300 font-bold block">Bài Viết Chi Tiết Bán App (Hiển thị trên thẻ hàng ngang & trang đọc chi tiết)</label>
+                <textarea
+                  rows={4}
+                  value={adminAppArticleContent}
+                  onChange={(e) => setAdminAppArticleContent(e.target.value)}
+                  placeholder="Viết bài giới thiệu đầy đủ công dụng, hướng dẫn cài đặt, lợi ích kiếm tiền và chính sách bảo hành bản quyền trọn đời..."
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 text-white placeholder-slate-500 focus:outline-none focus:border-purple-500 font-sans"
                 />
               </div>
 

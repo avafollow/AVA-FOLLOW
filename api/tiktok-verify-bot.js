@@ -7,8 +7,25 @@ import crypto from 'node:crypto';
 
 const BOT_HMAC_SECRET =
   process.env.TIKTOK_BOT_SECRET ||
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
   process.env.VITE_SUPABASE_SERVICE_ROLE_KEY ||
   'ava_sentinel_tiktok_bot_hmac_2026_v1';
+
+// Chống replay cùng 1 token T0 nhiều lần trong cửa sổ 15 phút
+const CONSUMED_TOKENS = new Map();
+function isTokenConsumed(token) {
+  const now = Date.now();
+  if (CONSUMED_TOKENS.size > 5000) {
+    for (const [k, exp] of CONSUMED_TOKENS.entries()) {
+      if (exp <= now) CONSUMED_TOKENS.delete(k);
+    }
+  }
+  const exp = CONSUMED_TOKENS.get(token);
+  return Boolean(exp && exp > now);
+}
+function markTokenConsumed(token) {
+  CONSUMED_TOKENS.set(token, Date.now() + 15 * 60 * 1000);
+}
 
 const DESKTOP_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
@@ -265,6 +282,15 @@ export default async function handler(req, res) {
       });
     }
 
+    // Chống dùng lại 1 token xác thực nhiều lần (Replay Protection)
+    if (isTokenConsumed(snapshotToken)) {
+      return res.status(200).json({
+        verified: false,
+        fraudDetected: true,
+        reason: '🤖 Bot Kiểm Soát: Token xác thực này đã được sử dụng trước đó. Chặn hành vi gian lận lặp lại!'
+      });
+    }
+
     // Kiểm tra tài khoản TikTok của người làm có tồn tại thật trên TikTok không
     const userStats1 = await fetchTikTokAccountStats(snap.userHandle);
     if (!userStats1.exists) {
@@ -278,7 +304,7 @@ export default async function handler(req, res) {
     const action = snap.action;
     const proofHash = `BOT_TT_${action.toUpperCase()}_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
 
-    // 1. KIỂM SOÁT FOLLOW TIKTOK THẬT
+    // 1. KIỂM SOÁT FOLLOW TIKTOK THẬT (SIẾT CHẶT 2 CHIỀU: USER FOLLOWING + TARGET FOLLOWER)
     if (action === 'follow') {
       const targetStats1 = await fetchTikTokAccountStats(snap.targetHandle);
       const userFollowingDelta =
@@ -290,9 +316,12 @@ export default async function handler(req, res) {
           ? targetStats1.followerCount - snap.targetFollower0
           : null;
 
+      // Khi đọc được cả 2 đầu số liệu -> BẮT BUỘC cả người làm tăng Đang Follow VÀ kênh đích tăng Follower (chặn hoàn toàn người lạ follow hộ)
       const isFollowVerified =
-        (userFollowingDelta !== null && userFollowingDelta >= 1) ||
-        (targetFollowerDelta !== null && targetFollowerDelta >= 1);
+        userFollowingDelta !== null && targetFollowerDelta !== null
+          ? userFollowingDelta >= 1 && targetFollowerDelta >= 1
+          : (userFollowingDelta !== null && userFollowingDelta >= 1) ||
+            (targetFollowerDelta !== null && targetFollowerDelta >= 1);
 
       if (!isFollowVerified) {
         return res.status(200).json({
@@ -304,10 +333,11 @@ export default async function handler(req, res) {
         });
       }
 
+      markTokenConsumed(snapshotToken);
       return res.status(200).json({
         verified: true,
         botProofHash: proofHash,
-        reason: `🤖 Bot Kiểm Soát xác thực THẬT: [@${snap.userHandle}] đã Follow [@${snap.targetHandle}] (+${Math.max(userFollowingDelta || 0, targetFollowerDelta || 0)} tăng trưởng thật)!`,
+        reason: `🤖 Bot Kiểm Soát xác thực THẬT 2 CHIỀU: [@${snap.userHandle}] đã Follow [@${snap.targetHandle}] (+${Math.max(userFollowingDelta || 0, targetFollowerDelta || 0)} tăng trưởng thật)!`,
         delta: { userFollowingDelta, targetFollowerDelta }
       });
     }
@@ -337,6 +367,7 @@ export default async function handler(req, res) {
         });
       }
 
+      markTokenConsumed(snapshotToken);
       return res.status(200).json({
         verified: true,
         botProofHash: proofHash,
@@ -352,32 +383,29 @@ export default async function handler(req, res) {
           : 0;
 
       // Bot quét trực tiếp danh sách bình luận mới nhất trên video TikTok!
+      // BẮT BUỘC trùng chính xác tác giả [@userHandle] (chặn copy bình luận người lạ)
       const recentComments = await fetchRecentTikTokComments(videoStats1.videoId || snap.videoId);
       const normUser = snap.userHandle.toLowerCase();
-      const normSnippet = commentText.toLowerCase().slice(0, 16);
 
       const matchedComment = recentComments.find(
-        (c) =>
-          (c.user && c.user === normUser) ||
-          (normSnippet.length >= 6 && c.text.includes(normSnippet))
+        (c) => Boolean(c.user && c.user === normUser)
       );
 
-      if (!matchedComment && commentDelta < 1) {
+      if (!matchedComment) {
         return res.status(200).json({
           verified: false,
           fraudDetected: true,
-          reason: `🤖 Bot Kiểm Soát TikTok quét danh sách bình luận nhưng CHƯA thấy bình luận của [@${snap.userHandle}] (Số Cmt: ${snap.videoComment0} → ${videoStats1.commentCount}). Không cộng Xu!`,
+          reason: `🤖 Bot Kiểm Soát TikTok quét danh sách bình luận nhưng CHƯA thấy bình luận từ đúng tài khoản [@${snap.userHandle}] (Số Cmt: ${snap.videoComment0} → ${videoStats1.commentCount}). Không cộng Xu!`,
           delta: { commentDelta }
         });
       }
 
+      markTokenConsumed(snapshotToken);
       return res.status(200).json({
         verified: true,
         botProofHash: proofHash,
-        reason: matchedComment
-          ? `🤖 Bot Kiểm Soát tìm thấy bình luận thật của [@${snap.userHandle}] trực tiếp trên video TikTok!`
-          : `🤖 Bot Kiểm Soát xác thực video đã tăng +${commentDelta} bình luận thật!`,
-        delta: { commentDelta, matchedComment: Boolean(matchedComment) }
+        reason: `🤖 Bot Kiểm Soát tìm thấy bình luận thật của đúng tài khoản [@${snap.userHandle}] trực tiếp trên video TikTok!`,
+        delta: { commentDelta, matchedComment: true }
       });
     }
 
@@ -396,6 +424,7 @@ export default async function handler(req, res) {
         });
       }
 
+      markTokenConsumed(snapshotToken);
       return res.status(200).json({
         verified: true,
         botProofHash: proofHash,

@@ -76,17 +76,20 @@ export const OrderServiceModal: React.FC<OrderServiceModalProps> = ({
       setVerifyProgress(20);
       setConfirmedRefId('');
 
-      // Ghi nhận sự kiện Affiliate: Thêm vào giỏ hàng / Mở mua gói (đồng bộ Admin + Supabase)
+      // Ghi nhận sự kiện Affiliate: Thêm vào giỏ hàng — gắn đúng mã người giới thiệu thật (referredBy / cookie 30 ngày)
       try {
-        trackAffiliateEvent({
-          type: 'add_to_cart',
-          refCode: affiliateData?.refCode || 'AVA2026',
-          actorName: user?.name || 'Thành viên',
-          actorEmail: user?.email || '',
-          packageTitle: packageItem.title,
-          amountVND: packageItem.priceNum,
-          note: `Đã thêm gói "${packageItem.title}" (${packageItem.priceNum.toLocaleString()}đ) vào giỏ hàng thanh toán`
-        });
+        const sponsorRefCode = (user?.referredBy || '').trim().toUpperCase();
+        if (sponsorRefCode) {
+          trackAffiliateEvent({
+            type: 'add_to_cart',
+            refCode: sponsorRefCode,
+            actorName: user?.name || 'Thành viên',
+            actorEmail: user?.email || '',
+            packageTitle: packageItem.title,
+            amountVND: packageItem.priceNum,
+            note: `Đã thêm gói "${packageItem.title}" (${packageItem.priceNum.toLocaleString()}đ) vào giỏ hàng thanh toán`
+          });
+        }
       } catch {}
 
       // Auto-fill targetUrl matching the package's platform
@@ -157,16 +160,21 @@ export const OrderServiceModal: React.FC<OrderServiceModalProps> = ({
     return true;
   };
 
+  const isCheckingOrderRef = React.useRef<boolean>(false);
+  const hasOrderSucceededRef = React.useRef<boolean>(false);
+
   const checkPaymentStatus = async (showFeedback = false) => {
-    if (isCheckingApi) return;
+    if (isCheckingOrderRef.current || hasOrderSucceededRef.current) return;
+    isCheckingOrderRef.current = true;
     setIsCheckingApi(true);
     setCheckCount(prev => prev + 1);
 
     try {
-      const res = await fetch(`/api/check-payment?orderCode=${orderCode}&amount=${effectivePriceNum}`);
+      const res = await fetch(`/api/check-payment?orderCode=${encodeURIComponent(orderCode)}&amount=${effectivePriceNum}`);
       const data = await res.json();
 
-      if (data && data.verified === true) {
+      if (data && data.verified === true && !hasOrderSucceededRef.current) {
+        hasOrderSucceededRef.current = true;
         if (pollingRef.current) clearInterval(pollingRef.current);
         const refId = data.transaction?.referenceCode || `SEPAY_TCB_${Date.now().toString().slice(-8)}`;
         setConfirmedRefId(refId);
@@ -183,9 +191,12 @@ export const OrderServiceModal: React.FC<OrderServiceModalProps> = ({
 
         const channelTarget = resolveChannelTarget();
 
-        // 1. Kích hoạt gói dịch vụ bằng thanh toán SePay VietQR (tiền SePay thanh toán trực tiếp cho gói)
+        // 1. Kích hoạt gói dịch vụ bằng thanh toán SePay VietQR (chỉ chạy đúng 1 lần duy nhất)
         const ok = purchaseServicePackage(packageToOrder, channelTarget, undefined, 'sepay');
-        if (!ok) return;
+        if (!ok) {
+          hasOrderSucceededRef.current = false;
+          return;
+        }
 
         // 2. Gửi thông báo xác nhận kích hoạt gói
         addNotification({
@@ -199,7 +210,7 @@ export const OrderServiceModal: React.FC<OrderServiceModalProps> = ({
         setStage('success');
         showToast(`🎉 SePay xác nhận thành công! Gói "${packageToOrder.title}" đã bắt đầu chạy.`);
       } else {
-        setCheckErrorMsg('Hệ thống chưa nhận được biến động số dư ghi có từ Techcombank (19035907828017). Vui lòng kiểm tra lại lệnh chuyển khoản.');
+        setCheckErrorMsg(data?.message || 'Hệ thống chưa nhận được biến động số dư ghi có từ Techcombank (19035907828017). Vui lòng kiểm tra lại lệnh chuyển khoản.');
         if (showFeedback) {
           showToast('⏳ Chưa nhận được tiền. Đang tiếp tục kiểm tra...');
         }
@@ -207,6 +218,7 @@ export const OrderServiceModal: React.FC<OrderServiceModalProps> = ({
     } catch (err) {
       setCheckErrorMsg('Đang kiểm tra kết nối với cổng SePay VietQR...');
     } finally {
+      isCheckingOrderRef.current = false;
       setIsCheckingApi(false);
     }
   };

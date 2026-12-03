@@ -33,7 +33,7 @@ import { useTikTokApp } from '../../context/TikTokAppContext';
 interface PaymentModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onDepositSuccess: (amount: number, method: string, referenceId: string) => void;
+  onDepositSuccess: (amount: number, method: string, referenceId: string, bonusCoins?: number) => void;
   onNavigate?: (screen: any) => void;
 }
 
@@ -91,9 +91,15 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   const activeCoins = isCustomAmount 
     ? parsedCustomAmount + Math.round(parsedCustomAmount * 0.05)
     : selectedPackage.totalCoins;
-  const bonusCoins = activeCoins - activeAmountVnd;
+  const bonusCoins = Math.max(0, activeCoins - activeAmountVnd);
 
-  const memoContent = `AVAXU${Math.round(activeAmountVnd / 1000)}K`;
+  // Sinh mã đơn duy nhất theo từng phiên nạp (chống trùng AVAXU500K giữa nhiều người & chống Replay Attack)
+  const orderNonceRef = React.useRef<string>(
+    `${Date.now().toString(36).slice(-4).toUpperCase()}${Math.random().toString(36).slice(2, 5).toUpperCase()}`
+  );
+  const isCheckingRef = React.useRef<boolean>(false);
+  const hasSucceededRef = React.useRef<boolean>(false);
+  const memoContent = `AVAXU${Math.round(activeAmountVnd / 1000)}K${orderNonceRef.current}`;
 
   const sepayQrUrl = generateSepayQrUrl({
     amount: activeAmountVnd,
@@ -112,39 +118,39 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 
   const activeQrUrl = qrProvider === 'sepay' ? sepayQrUrl : vietQrUrl;
 
-  // Hàm kiểm tra giao dịch thực tế từ SePay
+  // Hàm kiểm tra giao dịch thực tế từ SePay (khóa ref chống đối soát trùng 2 lần)
   const checkPaymentStatus = async (showFeedback = false) => {
-    if (isCheckingApi) return;
+    if (isCheckingRef.current || hasSucceededRef.current) return;
+    isCheckingRef.current = true;
     setIsCheckingApi(true);
     setCheckCount(prev => prev + 1);
 
     try {
-      const res = await fetch(`/api/check-payment?orderCode=${memoContent}&amount=${activeAmountVnd}`);
+      const res = await fetch(`/api/check-payment?orderCode=${encodeURIComponent(memoContent)}&amount=${activeAmountVnd}`);
       const data = await res.json();
 
-      if (data && data.verified === true) {
-        // SePay ĐÃ XÁC NHẬN NHẬN ĐƯỢC TIỀN VÀO TECHCOMBANK!
+      if (data && data.verified === true && !hasSucceededRef.current) {
+        hasSucceededRef.current = true;
         if (pollingRef.current) clearInterval(pollingRef.current);
         const refId = data.transaction?.referenceCode || `SEPAY_TCB_${Date.now().toString().slice(-8)}`;
         setConfirmedRefId(refId);
 
-        // 1. Mở khóa Xu vào ví
-        onDepositSuccess(activeCoins, 'SePay VietQR 24/7 (Techcombank)', refId);
+        // 1. Nạp tiền gốc vào Ví Chính, tách riêng Xu khuyến mãi vào Ví Chéo (chặn arbitrage +10% rút tiền mặt!)
+        onDepositSuccess(activeAmountVnd, `SePay VietQR 24/7 (Techcombank) - ${refId}`, refId, bonusCoins);
 
         // 2. Gửi thông báo vinh danh vào chuông thông báo
         addNotification({
           type: 'reward_claimed',
-          title: `🎉 Nạp Thành Công +${activeCoins.toLocaleString()} Xu Qua SePay`,
-          message: `Cổng SePay đã xác nhận biến động số dư Techcombank ${activeAmountVnd.toLocaleString()}đ (Mã: ${refId}). Đã mở khóa +${activeCoins.toLocaleString()} Xu vào ví an toàn!`,
+          title: `🎉 Nạp Thành Công +${activeAmountVnd.toLocaleString()} Xu${bonusCoins > 0 ? ` (+${bonusCoins.toLocaleString()} Xu KM)` : ''}`,
+          message: `Cổng SePay đã xác nhận biến động số dư Techcombank ${activeAmountVnd.toLocaleString()}đ (Mã: ${refId}). Đã mở khóa Xu vào ví an toàn!`,
           rewardCoins: activeCoins
         });
 
         // 3. Mở màn hình vinh danh
         setStage('success');
-        showToast(`🎉 SePay xác nhận thành công! Đã cộng +${activeCoins.toLocaleString()} Xu vào ví.`);
+        showToast(`🎉 SePay xác nhận thành công! Đã cộng +${activeAmountVnd.toLocaleString()} Xu vào ví chính${bonusCoins > 0 ? ` & +${bonusCoins.toLocaleString()} Xu khuyến mãi mua gói` : ''}.`);
       } else {
-        // CHƯA NHẬN ĐƯỢC TIỀN: Giữ nguyên trạng thái chờ, thông báo cho khách hàng
-        setCheckErrorMsg('Hệ thống chưa nhận được biến động số dư ghi có từ Techcombank (19035907828017). Vui lòng kiểm tra lại lệnh chuyển khoản.');
+        setCheckErrorMsg(data?.message || 'Hệ thống chưa nhận được biến động số dư ghi có từ Techcombank (19035907828017). Vui lòng kiểm tra lại lệnh chuyển khoản.');
         if (showFeedback) {
           showToast('⏳ Chưa nhận được tiền. Đang tiếp tục kiểm tra...');
         }
@@ -152,6 +158,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     } catch (err) {
       setCheckErrorMsg('Đang kiểm tra kết nối với cổng SePay VietQR...');
     } finally {
+      isCheckingRef.current = false;
       setIsCheckingApi(false);
     }
   };

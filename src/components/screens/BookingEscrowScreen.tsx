@@ -523,7 +523,7 @@ export const BookingEscrowScreen: React.FC = () => {
             <span>Tổng tiền ký quỹ hiện tại:</span>
             <span className="font-bold font-mono text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20 font-mono-numbers">
               {escrowBookings
-                .filter(b => b.status === 'pending_escrow' || b.status === 'escrow_locked' || b.status === 'demo_submitted')
+                .filter(b => b.status === 'pending_escrow' || b.status === 'escrow_locked' || b.status === 'in_progress' || b.status === 'demo_submitted' || b.status === 'disputed')
                 .reduce((sum, b) => sum + (parseInt(b.totalEscrowAmount.replace(/\D/g, ''), 10) || 0), 0)
                 .toLocaleString()}đ
             </span>

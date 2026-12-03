@@ -328,10 +328,13 @@ export async function verifyFacebookComment(
       const data = await res.json();
       const comments = data.data || [];
       const snippetNorm = commentText.trim().toLowerCase().slice(0, 15);
-      const match = comments.find((c: any) => 
-        (c.from?.name || '').toLowerCase().includes(cleanAccount.toLowerCase()) ||
-        (snippetNorm.length >= 6 && (c.message || '').toLowerCase().includes(snippetNorm))
-      );
+      const match = comments.find((c: any) => {
+        const authorName = (c.from?.name || '').toLowerCase();
+        const normAcc = cleanAccount.toLowerCase().replace(/^@/, '');
+        const msg = (c.message || '').toLowerCase();
+        // Bắt buộc trùng đúng tác giả Facebook của người làm nhiệm vụ (chặn copy bình luận người lạ)
+        return Boolean(normAcc && authorName.includes(normAcc)) && (snippetNorm.length < 4 || msg.includes(snippetNorm.slice(0, 8)));
+      });
 
       if (match) {
         return {

@@ -125,33 +125,39 @@ export const SepayUniversalCheckoutModal: React.FC<SepayUniversalCheckoutModalPr
     return `${mins.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   };
 
-  // Polling check SePay payment status
+  // Polling check SePay payment status (khóa ref chống double-fulfillment khi polling trùng click thủ công)
   const [isCheckingApi, setIsCheckingApi] = useState(false);
   const [checkCount, setCheckCount] = useState(0);
   const [checkErrorMsg, setCheckErrorMsg] = useState('');
   const pollingRef = React.useRef<any>(null);
+  const isCheckingRef = React.useRef<boolean>(false);
+  const hasSucceededRef = React.useRef<boolean>(false);
 
   useEffect(() => {
+    hasSucceededRef.current = false;
+    isCheckingRef.current = false;
     return () => {
       if (pollingRef.current) clearInterval(pollingRef.current);
     };
-  }, []);
+  }, [item?.id]);
 
   const checkPaymentStatus = async (showFeedback = false) => {
-    if (isCheckingApi) return;
+    if (isCheckingRef.current || hasSucceededRef.current) return;
+    isCheckingRef.current = true;
     setIsCheckingApi(true);
     setCheckCount(prev => prev + 1);
 
     try {
-      const res = await fetch(`/api/check-payment?orderCode=${memoCode}&amount=${item.amountVnd}`);
+      const res = await fetch(`/api/check-payment?orderCode=${encodeURIComponent(memoCode)}&amount=${item.amountVnd}`);
       const data = await res.json();
 
-      if (data && data.verified === true) {
+      if (data && data.verified === true && !hasSucceededRef.current) {
+        hasSucceededRef.current = true;
         if (pollingRef.current) clearInterval(pollingRef.current);
         const refId = data.transaction?.referenceCode || `SEPAY_TCB_${Date.now().toString().slice(-8)}`;
         setConfirmedRefId(refId);
 
-        // 1. Phê duyệt giao dịch
+        // 1. Phê duyệt giao dịch (chỉ chạy đúng 1 lần duy nhất)
         onSuccess(item, refId);
 
         // 2. Gửi thông báo đẩy vào chuông thông báo
@@ -159,14 +165,14 @@ export const SepayUniversalCheckoutModal: React.FC<SepayUniversalCheckoutModalPr
           type: 'reward_claimed',
           title: `🎉 SePay Đã Xác Nhận Thanh Toán: ${item.title}`,
           message: `Đã nhận ${item.amountVnd.toLocaleString()}đ qua Techcombank (Ref: ${refId}). Đơn hàng đã được kích hoạt thành công!`,
-          rewardCoins: item.xuEquivalent
+          rewardCoins: item.category === 'topup_xu' ? item.xuEquivalent : 0
         });
 
         // 3. Mở màn hình vinh danh & chúc mừng
         setStage('success');
         showToast(`🎉 SePay xác nhận thành công! Đã kích hoạt đơn hàng.`);
       } else {
-        setCheckErrorMsg('Hệ thống chưa nhận được biến động số dư ghi có từ Techcombank (19035907828017). Vui lòng kiểm tra lại lệnh chuyển khoản.');
+        setCheckErrorMsg(data?.message || 'Hệ thống chưa nhận được biến động số dư ghi có từ Techcombank (19035907828017). Vui lòng kiểm tra lại lệnh chuyển khoản.');
         if (showFeedback) {
           showToast('⏳ Chưa nhận được tiền. Đang tiếp tục kiểm tra...');
         }
@@ -174,6 +180,7 @@ export const SepayUniversalCheckoutModal: React.FC<SepayUniversalCheckoutModalPr
     } catch (err) {
       setCheckErrorMsg('Đang kiểm tra kết nối với cổng SePay VietQR...');
     } finally {
+      isCheckingRef.current = false;
       setIsCheckingApi(false);
     }
   };

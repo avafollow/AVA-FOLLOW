@@ -732,6 +732,7 @@ export interface GrowthServiceItem {
   rating: number;
   reviewCount: number;
   thumbnail: string;
+  isHidden?: boolean;             // Admin bật/tắt ẩn riêng từng gói
 }
 
 export type CampaignType = 
@@ -1078,6 +1079,9 @@ export interface SoftwareAppItem {
   platformCompatibility: string[];
   badge?: string;
   downloadUrl?: string;           // Link tải / trải nghiệm phần mềm
+  bannerImage?: string;           // Ảnh banner ngang lớn trình bày trang bán app
+  articleContent?: string;        // Bài viết giới thiệu chi tiết sản phẩm
+  isHidden?: boolean;             // Admin bật/tắt ẩn riêng từng app
 }
 
 // Đơn hàng mua bản quyền Phần mềm / App

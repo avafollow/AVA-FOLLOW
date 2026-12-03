@@ -186,7 +186,9 @@ export async function syncEscrowContractToSupabase(contract: {
       status: contract.status
     };
 
-    const { error: dbError } = await supabaseAdmin.from('escrow_contracts').insert([payload]);
+    const { error: dbError } = await supabaseAdmin
+      .from('escrow_contracts')
+      .upsert([payload], { onConflict: 'contract_code' });
     if (!dbError) return { success: true };
 
     // Fallback Storage sync
@@ -840,9 +842,42 @@ export async function appendAffiliateEventToSupabaseLedger(
         sponsorAff.eventsLog = [event, ...existingLogs].slice(0, 200);
         if (event.type === 'click') sponsorAff.totalClicks = (sponsorAff.totalClicks || 0) + 1;
         if (event.type === 'visit') sponsorAff.totalVisits = (sponsorAff.totalVisits || 0) + 1;
-        if (event.type === 'signup') sponsorAff.totalSignups = (sponsorAff.totalSignups || 0) + 1;
+        if (event.type === 'signup') {
+          sponsorAff.totalSignups = (sponsorAff.totalSignups || 0) + 1;
+          const actorEmail = (event.actorEmail || event.metadata?.email || '').toLowerCase().trim();
+          const actorName = event.actorName || event.metadata?.name || (actorEmail ? actorEmail.split('@')[0] : 'Thành viên mới');
+          const curRefs = Array.isArray(sponsorAff.referralsList) ? sponsorAff.referralsList : [];
+          if (actorEmail && !curRefs.some((r: any) => (r.email || '').toLowerCase() === actorEmail)) {
+            sponsorAff.referralsList = [
+              {
+                id: `ref_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                name: actorName,
+                handle: actorEmail,
+                email: actorEmail,
+                avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(actorName)}&background=0284C7&color=fff&bold=true`,
+                joinedDate: new Date().toLocaleDateString('vi-VN'),
+                tier: 'Khởi Nghiệp Cấp 1',
+                earnedForYou: 'Chờ làm nhiệm vụ',
+                hasCompletedTask: false,
+                bonusCoins: 0,
+                status: 'pending'
+              },
+              ...curRefs
+            ];
+            sponsorAff.referralPendingCount = (sponsorAff.referralPendingCount || 0) + 1;
+          }
+        }
         if (event.type === 'add_to_cart') sponsorAff.totalCartAdds = (sponsorAff.totalCartAdds || 0) + 1;
-        if (event.type === 'purchase') sponsorAff.totalPurchases = (sponsorAff.totalPurchases || 0) + 1;
+        if (event.type === 'purchase') {
+          sponsorAff.totalPurchases = (sponsorAff.totalPurchases || 0) + 1;
+          const commVnd = Number(event.commissionVND || event.metadata?.commissionVND) || 0;
+          if (commVnd > 0) {
+            const nextAvail = (Number(sponsorAff.availableCommissionVND) || 0) + commVnd;
+            const prevTotalNum = Number(String(sponsorAff.totalCommissionVND || '0').replace(/\D/g, '')) || 0;
+            sponsorAff.availableCommissionVND = nextAvail;
+            sponsorAff.totalCommissionVND = `${(prevTotalNum + commVnd).toLocaleString()}đ`;
+          }
+        }
         sponsorAff.updatedAt = new Date().toISOString();
 
         await supabaseAdmin.storage
@@ -1188,19 +1223,24 @@ export async function creditReferrerCrossFollowBonusOnSupabase(
 ): Promise<void> {
   try {
     const cleanRef = (sponsorRefOrEmail || '').trim();
-    if (!cleanRef) return;
+    if (!cleanRef || bonusCoins <= 0) return;
     const lowerRef = cleanRef.toLowerCase();
+
+    // Ưu tiên tra cứu chính xác từ ref_directory (hỗ trợ cả customRefCode & refAliases)
+    const directoryEmail = lowerRef.includes('@')
+      ? lowerRef
+      : await resolveSponsorEmailFromRefDirectory(cleanRef);
 
     const { data: rows } = await supabaseAdmin
       .from('user_profiles')
       .select('email, avalive_coins, mission_coins, cross_follow_coins')
-      .limit(200);
+      .limit(500);
 
     if (rows && Array.isArray(rows)) {
       const target = rows.find((r: any) => {
         const em = (r.email || '').toLowerCase().trim();
         const prefix = em.split('@')[0];
-        return em === lowerRef || prefix === lowerRef;
+        return (directoryEmail && em === directoryEmail.toLowerCase()) || em === lowerRef || prefix === lowerRef;
       });
       if (target?.email) {
         const curCross = Number(target.cross_follow_coins) || 0;
@@ -1222,6 +1262,7 @@ export async function creditReferrerCrossFollowBonusOnSupabase(
 
 /**
  * 17. CỘNG HOA HỒNG TIẾP THỊ LIÊN KẾT (20% - 35% VNĐ) CHO NGƯỜI BẢO TRỢ TRÊN SUPABASE
+ * Hỗ trợ đầy đủ cả Email, Prefix và Custom Ref Code / Ref Aliases qua ref_directory.json
  */
 export async function creditReferrerAffiliateCommissionOnSupabase(
   sponsorRefOrEmail: string,
@@ -1232,16 +1273,20 @@ export async function creditReferrerAffiliateCommissionOnSupabase(
     if (!cleanRef || commissionVND <= 0) return;
     const lowerRef = cleanRef.toLowerCase();
 
+    const directoryEmail = lowerRef.includes('@')
+      ? lowerRef
+      : await resolveSponsorEmailFromRefDirectory(cleanRef);
+
     const { data: rows } = await supabaseAdmin
       .from('user_profiles')
       .select('email, affiliate_balance_vnd')
-      .limit(200);
+      .limit(500);
 
     if (rows && Array.isArray(rows)) {
       const target = rows.find((r: any) => {
         const em = (r.email || '').toLowerCase().trim();
         const prefix = em.split('@')[0];
-        return em === lowerRef || prefix === lowerRef;
+        return (directoryEmail && em === directoryEmail.toLowerCase()) || em === lowerRef || prefix === lowerRef;
       });
       if (target?.email) {
         const curAff = Number(target.affiliate_balance_vnd) || 0;
@@ -1271,6 +1316,7 @@ export type RealtimeEventType =
   | 'ADMIN_UPDATE_RANK'
   | 'COMMUNITY_POSTS_SYNC'
   | 'SYSTEM_TOGGLES_SYNC'
+  | 'CATALOG_SYNC'
   | 'ADMIN_UPDATE_USER'
   | 'ADMIN_DELETE_USER'
   | 'COMMISSION_SETTINGS_UPDATED'
@@ -1459,11 +1505,12 @@ export async function fetchCommunityPostsFromSupabase(): Promise<{ success: bool
 }
 
 /**
- * Lưu trạng thái công tắc Admin (Ẩn Gói Tăng Trưởng, Ẩn KOC/KYC) lên Supabase để đồng bộ toàn sàn
+ * Lưu trạng thái công tắc Admin (Ẩn Gói Tăng Trưởng, Ẩn Kho App Kiếm Tiền, Ẩn KOC/KYC) lên Supabase
  */
 export async function syncSystemTogglesToSupabase(toggles: {
   isGrowthPackagesHidden: boolean;
   isKocEscrowKycHidden: boolean;
+  isAppMarketplaceHidden?: boolean;
 }): Promise<{ success: boolean }> {
   try {
     await supabaseAdmin.storage
@@ -1482,12 +1529,17 @@ export async function syncSystemTogglesToSupabase(toggles: {
 
 export async function fetchSystemTogglesFromSupabase(): Promise<{
   success: boolean;
-  data?: { isGrowthPackagesHidden?: boolean; isKocEscrowKycHidden?: boolean };
+  data?: {
+    isGrowthPackagesHidden?: boolean;
+    isKocEscrowKycHidden?: boolean;
+    isAppMarketplaceHidden?: boolean;
+  };
 }> {
   try {
     const parsed = await downloadJsonFromSyncBucket<{
       isGrowthPackagesHidden?: boolean;
       isKocEscrowKycHidden?: boolean;
+      isAppMarketplaceHidden?: boolean;
     }>(SYSTEM_TOGGLES_SYNC_PATH);
     if (parsed) {
       return { success: true, data: parsed };
@@ -1495,6 +1547,57 @@ export async function fetchSystemTogglesFromSupabase(): Promise<{
     return { success: false };
   } catch {
     return { success: false };
+  }
+}
+
+const CATALOG_GROWTH_PATH = 'catalog/growth_services.json';
+const CATALOG_APPS_PATH = 'catalog/software_apps.json';
+
+export async function syncGrowthCatalogToSupabase(items: any[]): Promise<{ success: boolean }> {
+  try {
+    await supabaseAdmin.storage
+      .from('ava_data_sync')
+      .upload(CATALOG_GROWTH_PATH, JSON.stringify({ items, updatedAt: new Date().toISOString() }), {
+        contentType: 'application/json',
+        upsert: true
+      });
+    return { success: true };
+  } catch {
+    return { success: false };
+  }
+}
+
+export async function fetchGrowthCatalogFromSupabase(): Promise<{ success: boolean; data: any[] }> {
+  try {
+    const parsed = await downloadJsonFromSyncBucket<{ items?: any[] }>(CATALOG_GROWTH_PATH);
+    if (parsed && Array.isArray(parsed.items)) return { success: true, data: parsed.items };
+    return { success: false, data: [] };
+  } catch {
+    return { success: false, data: [] };
+  }
+}
+
+export async function syncSoftwareAppsCatalogToSupabase(items: any[]): Promise<{ success: boolean }> {
+  try {
+    await supabaseAdmin.storage
+      .from('ava_data_sync')
+      .upload(CATALOG_APPS_PATH, JSON.stringify({ items, updatedAt: new Date().toISOString() }), {
+        contentType: 'application/json',
+        upsert: true
+      });
+    return { success: true };
+  } catch {
+    return { success: false };
+  }
+}
+
+export async function fetchSoftwareAppsCatalogFromSupabase(): Promise<{ success: boolean; data: any[] }> {
+  try {
+    const parsed = await downloadJsonFromSyncBucket<{ items?: any[] }>(CATALOG_APPS_PATH);
+    if (parsed && Array.isArray(parsed.items)) return { success: true, data: parsed.items };
+    return { success: false, data: [] };
+  } catch {
+    return { success: false, data: [] };
   }
 }
 

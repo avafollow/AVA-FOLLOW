@@ -137,7 +137,7 @@ export const LivestreamRunnerModal: React.FC = () => {
   const [claimedCommentReward, setClaimedCommentReward] = useState<boolean>(false);
   const [claimedShareReward, setClaimedShareReward] = useState<boolean>(false);
 
-  const handleLiveFollow = (e: React.MouseEvent) => {
+  const handleLiveFollow = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!activeLiveTask?.channelHandle) return;
 
@@ -153,17 +153,40 @@ export const LivestreamRunnerModal: React.FC = () => {
       setClaimedFollowReward(true);
       return;
     }
+
+    // BẮT BUỘC đối soát xác thực từ nền tảng TRƯỚC khi cộng Xu (chặn tuyệt đối bấm nhận thưởng không làm!)
+    let verified = false;
+    let verifyMsg = '';
+    try {
+      if (taskPlatform === 'youtube') {
+        const res = await verifyYouTubeSubscription(activeLiveTask.channelHandle, undefined, user.youtubeConnected);
+        verified = Boolean(res?.success);
+        verifyMsg = res?.message || '';
+      } else if (taskPlatform === 'facebook') {
+        const res = await verifyFacebookTaskAction('follow', activeLiveTask.targetUrl || activeLiveTask.channelHandle, user.facebookConnected || '');
+        verified = Boolean(res?.success);
+        verifyMsg = res?.message || '';
+      } else {
+        const res = await syncTikTokFollow(activeLiveTask.channelHandle, user.tiktokConnected || user.email || '@user');
+        verified = Boolean(res?.success);
+        verifyMsg = res?.message || '';
+      }
+    } catch {
+      verified = false;
+    }
+
+    if (!verified) {
+      showToast(
+        verifyMsg ||
+          `⚠️ Chưa xác thực được lượt ${actionFollowName} trên ${platformDisplayName}! Hãy mở phòng Live gốc để bấm ${actionFollowName} thật trước khi xác nhận.`
+      );
+      return;
+    }
+
     const reward = claimTaskAction(activeLiveTask.id, 'follow');
     if (reward > 0) {
       setClaimedFollowReward(true);
-      if (taskPlatform === 'youtube') {
-        verifyYouTubeSubscription(activeLiveTask.channelHandle, undefined, user.youtubeConnected);
-      } else if (taskPlatform === 'facebook') {
-        verifyFacebookTaskAction('follow', activeLiveTask.targetUrl || activeLiveTask.channelHandle, user.facebookConnected || '');
-      } else {
-        syncTikTokFollow(activeLiveTask.channelHandle, user.tiktokConnected || user.email || '@user');
-      }
-      showToast(`✅ Đã ${actionFollowName} live ${activeLiveTask.channelHandle}! (+${reward} Xu)`);
+      showToast(`✅ Đã xác thực ${actionFollowName} live ${activeLiveTask.channelHandle}! (+${reward} Xu)`);
     }
   };
 
@@ -451,7 +474,11 @@ export const LivestreamRunnerModal: React.FC = () => {
       if (showCaptcha) {
         setCaptchaSecondsLeft(prev => {
           if (prev <= 1) {
+            // Hết 15s không giải Captcha chống Bot -> Tạm dừng đếm phút & reset bộ đếm phút hiện tại!
             setShowCaptcha(false);
+            setIsPlaying(false);
+            setSecondsInMinute(stepSecondsLength);
+            showToast('⚠️ Bạn chưa xác thực Captcha chống Bot trong 15 giây! Đã tạm dừng tính phút xem Live.');
             return 15;
           }
           return prev - 1;

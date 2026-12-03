@@ -92,33 +92,12 @@ export const EscrowChatModal: React.FC<EscrowChatModalProps> = ({
           </span>
         </div>
 
-        {/* Role Switcher Pill */}
+        {/* Khóa danh tính người gửi theo đúng vai trò thật (chặn giả mạo tin nhắn đối phương trong biên bản pháp lý!) */}
         <div className="px-5 py-2.5 bg-slate-950/60 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="text-slate-400 text-[11px]">Đang gửi tin nhắn dưới vai trò:</span>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setChatSenderRole('client')}
-              className={`px-3 py-1 rounded-xl text-xs font-bold transition-all font-display cursor-pointer ${
-                chatSenderRole === 'client'
-                  ? 'bg-purple-600 text-white shadow-md'
-                  : 'bg-slate-800 text-slate-400 hover:text-white'
-              }`}
-            >
-              Bên Thuê ({contract.clientName})
-            </button>
-            <button
-              type="button"
-              onClick={() => setChatSenderRole('koc')}
-              className={`px-3 py-1 rounded-xl text-xs font-bold transition-all font-display cursor-pointer ${
-                chatSenderRole === 'koc'
-                  ? 'bg-emerald-600 text-white shadow-md'
-                  : 'bg-slate-800 text-slate-400 hover:text-white'
-              }`}
-            >
-              KOC ({contract.kocName})
-            </button>
-          </div>
+          <span className="text-slate-400 text-[11px]">Danh tính niêm phong biên bản:</span>
+          <span className="px-3 py-1 rounded-xl text-xs font-bold bg-purple-600/30 text-purple-200 border border-purple-500/40 font-display">
+            {chatSenderRole === 'koc' ? `KOC (${contract.kocName})` : `Bên Thuê (${contract.clientName})`}
+          </span>
         </div>
 
         {/* Chat Messages Body */}

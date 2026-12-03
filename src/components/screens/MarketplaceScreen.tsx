@@ -52,7 +52,8 @@ export const MarketplaceScreen: React.FC<MarketplaceScreenProps> = ({
     selectedPackageForOrder, 
     closeOrderModal,
     isKocModalOpen,
-    closeKocModal
+    closeKocModal,
+    isKocEscrowKycHidden
   } = useTikTokApp();
 
   const [selectedPlatform, setSelectedPlatform] = useState<'all' | 'tiktok' | 'facebook' | 'youtube'>('all');
@@ -60,14 +61,17 @@ export const MarketplaceScreen: React.FC<MarketplaceScreenProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [priceFilter, setPriceFilter] = useState<'all' | 'under_1m' | '1m_3m' | '3m_7m' | '7m_10m'>('all');
 
+  // Chỉ hiển thị các Gói Tăng Trưởng đang được Admin MỞ BÁN (bỏ qua các gói bị Admin ẩn riêng)
+  const visibleGrowthServices = (growthServices || []).filter(s => s && !s.isHidden);
+
   const PLATFORMS = [
-    { id: 'all', label: 'TẤT CẢ NỀN TẢNG', icon: Globe, count: growthServices.length, color: 'from-amber-500 to-rose-500', desc: 'Đầy đủ giải pháp Viral đa kênh' },
-    { id: 'tiktok', label: 'TIKTOK VIRAL', icon: Music, count: growthServices.filter(s => (s.platform || 'tiktok') === 'tiktok').length, color: 'from-rose-600 to-pink-600', desc: 'Mở Shop, Bật Live, Kéo FYP 2026' },
-    { id: 'facebook', label: 'FACEBOOK PRO', icon: Facebook, count: growthServices.filter(s => s.platform === 'facebook').length, color: 'from-blue-600 to-indigo-600', desc: 'Fanpage Chuẩn SEO, Reels, Seeding' },
-    { id: 'youtube', label: 'YOUTUBE PARTNER', icon: Tv, count: growthServices.filter(s => s.platform === 'youtube').length, color: 'from-red-600 to-rose-700', desc: '1k Sub, 4000h Xem Bật Kiếm Tiền' }
+    { id: 'all', label: 'TẤT CẢ NỀN TẢNG', icon: Globe, count: visibleGrowthServices.length, color: 'from-amber-500 to-rose-500', desc: 'Đầy đủ giải pháp Viral đa kênh' },
+    { id: 'tiktok', label: 'TIKTOK VIRAL', icon: Music, count: visibleGrowthServices.filter(s => (s.platform || 'tiktok') === 'tiktok').length, color: 'from-rose-600 to-pink-600', desc: 'Mở Shop, Bật Live, Kéo FYP 2026' },
+    { id: 'facebook', label: 'FACEBOOK PRO', icon: Facebook, count: visibleGrowthServices.filter(s => s.platform === 'facebook').length, color: 'from-blue-600 to-indigo-600', desc: 'Fanpage Chuẩn SEO, Reels, Seeding' },
+    { id: 'youtube', label: 'YOUTUBE PARTNER', icon: Tv, count: visibleGrowthServices.filter(s => s.platform === 'youtube').length, color: 'from-red-600 to-rose-700', desc: '1k Sub, 4000h Xem Bật Kiếm Tiền' }
   ];
 
-  const platformFiltered = (growthServices || []).filter(srv => {
+  const platformFiltered = visibleGrowthServices.filter(srv => {
     if (selectedPlatform === 'all') return true;
     const plat = srv.platform || 'tiktok';
     return plat === selectedPlatform;
@@ -145,15 +149,17 @@ export const MarketplaceScreen: React.FC<MarketplaceScreenProps> = ({
           </div>
 
           <div className="flex flex-col sm:flex-row md:flex-col gap-2.5 sm:gap-3 shrink-0">
-            <div className="flex items-center gap-2">
-              <button
-                onClick={openKocModal}
-                className="w-full px-4 py-2.5 sm:px-5 sm:py-3 rounded-2xl bg-gradient-to-r from-purple-600 via-pink-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-[11px] sm:text-xs shadow-lg shadow-purple-900/30 flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-transform"
-              >
-                <Award className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                <span>Đăng Ký Làm KOC Nhận Booking</span>
-              </button>
-            </div>
+            {!isKocEscrowKycHidden && (
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={openKocModal}
+                  className="w-full px-4 py-2.5 sm:px-5 sm:py-3 rounded-2xl bg-gradient-to-r from-purple-600 via-pink-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-[11px] sm:text-xs shadow-lg shadow-purple-900/30 flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-transform"
+                >
+                  <Award className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  <span>Đăng Ký Làm KOC Nhận Booking</span>
+                </button>
+              </div>
+            )}
             <div className="text-[10px] sm:text-[11px] text-slate-400 text-center font-mono">
               Số dư ví: <strong className="text-amber-400">{(user?.avaliveCoins || 0).toLocaleString()} Xu</strong>
               <span className="text-slate-500 mx-1">≈</span>

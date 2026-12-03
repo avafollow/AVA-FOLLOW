@@ -13,64 +13,79 @@ export default async function handler(req, res) {
     return res.status(200).end();
   }
 
-  const orderCode = (req.query.orderCode || req.body?.orderCode || '').toString().toUpperCase().trim();
-  const amount = Number(req.query.amount || req.body?.amount || 0);
+  const rawOrderCode = (req.query.orderCode || req.body?.orderCode || '').toString().toUpperCase().trim();
+  const orderCode = rawOrderCode.replace(/[^A-Z0-9_-]/g, '');
+  const expectedAmount = Number(req.query.amount || req.body?.amount || 0);
 
-  if (!orderCode) {
-    return res.status(400).json({ success: false, error: 'Thiếu mã đơn orderCode' });
+  if (!orderCode || orderCode.length < 6) {
+    return res.status(400).json({ success: false, error: 'Thiếu hoặc sai định dạng mã đơn orderCode' });
   }
 
   try {
-    // 1. Kiểm tra trực tiếp trong Supabase Storage xem webhook SePay đã gửi file xác nhận chưa
+    // 1. Chỉ đối soát CHÍNH XÁC mã đơn duy nhất trong Supabase Storage (chặn trùng substring)
+    const filePath = `sepay/orders/${orderCode}.json`;
     const download = await supabaseAdmin.storage
       .from('ava_data_sync')
-      .download(`sepay/orders/${orderCode}.json`);
+      .download(filePath);
 
     if (download.data) {
       const text = await download.data.text();
       const verifiedRecord = JSON.parse(text);
+
+      // 2. Chặn Replay Attack: Mỗi mã giao dịch SePay chỉ được sử dụng 1 lần duy nhất
+      if (verifiedRecord.redeemed === true) {
+        return res.status(200).json({
+          success: true,
+          verified: false,
+          status: 'ALREADY_REDEEMED',
+          orderCode,
+          message: 'Mã giao dịch này đã được ghi nhận và cộng Xu/kích hoạt trước đó. Không thể dùng lại.'
+        });
+      }
+
+      // 3. Kiểm tra khớp số tiền thực nhận >= số tiền đơn hàng yêu cầu
+      const paidAmount = Number(verifiedRecord.transferAmount || 0);
+      if (expectedAmount > 0 && paidAmount < expectedAmount) {
+        return res.status(200).json({
+          success: true,
+          verified: false,
+          status: 'UNDERPAID',
+          orderCode,
+          amount: paidAmount,
+          expectedAmount,
+          message: `Số tiền thực chuyển (${paidAmount.toLocaleString()}đ) chưa đủ mức yêu cầu (${expectedAmount.toLocaleString()}đ).`
+        });
+      }
+
+      // 4. Đánh dấu đã sử dụng (redeemed = true) ngay trên server trước khi trả kết quả
+      const consumedRecord = {
+        ...verifiedRecord,
+        redeemed: true,
+        redeemedAt: new Date().toISOString()
+      };
+      try {
+        await supabaseAdmin.storage
+          .from('ava_data_sync')
+          .upload(filePath, JSON.stringify(consumedRecord), {
+            upsert: true,
+            contentType: 'application/json'
+          });
+      } catch (markErr) {
+        console.warn('⚠️ Không thể cập nhật cờ redeemed:', markErr?.message);
+      }
 
       return res.status(200).json({
         success: true,
         verified: true,
         status: 'PAID',
         orderCode,
-        amount: verifiedRecord.transferAmount || amount,
-        transaction: verifiedRecord,
+        amount: paidAmount || expectedAmount,
+        transaction: consumedRecord,
         message: 'SePay đã xác nhận nhận tiền thành công từ ngân hàng Techcombank!'
       });
     }
 
-    // 2. Nếu chưa tìm thấy file chính xác, tìm trong danh sách các giao dịch SePay gần nhất
-    const { data: fileList } = await supabaseAdmin.storage
-      .from('ava_data_sync')
-      .list('sepay/orders', { limit: 50 });
-
-    if (fileList && fileList.length > 0) {
-      for (const file of fileList) {
-        if (file.name.toUpperCase().includes(orderCode) || orderCode.includes(file.name.replace('.json', '').toUpperCase())) {
-          const matchedDownload = await supabaseAdmin.storage
-            .from('ava_data_sync')
-            .download(`sepay/orders/${file.name}`);
-          
-          if (matchedDownload.data) {
-            const matchedText = await matchedDownload.data.text();
-            const record = JSON.parse(matchedText);
-            return res.status(200).json({
-              success: true,
-              verified: true,
-              status: 'PAID',
-              orderCode,
-              amount: record.transferAmount || amount,
-              transaction: record,
-              message: 'SePay đã xác nhận nhận tiền thành công!'
-            });
-          }
-        }
-      }
-    }
-
-    // 3. Nếu tiền chưa về tài khoản Techcombank: Trả về trạng thái PENDING an toàn tuyệt đối
+    // 5. Nếu tiền chưa về tài khoản Techcombank: Trả về trạng thái PENDING an toàn tuyệt đối
     return res.status(200).json({
       success: true,
       verified: false,

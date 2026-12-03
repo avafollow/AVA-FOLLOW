@@ -240,7 +240,7 @@ export const TasksScreen: React.FC<{
   const currentTierQuota = getCrossFollowQuotaForRank(user.rankLevel);
   const quota = getUserLiveQuota();
 
-  // Execute Cross Follow Action
+  // Execute Cross Follow Action (Bắt buộc mở liên kết thật & đi qua trình thực hiện nhiệm vụ có đối soát)
   const handleExecuteCrossFollow = (item: CrossFollowItem) => {
     const cfPlatform = (
       (item as any).platform ||
@@ -265,33 +265,36 @@ export const TasksScreen: React.FC<{
     }
 
     if (crossFollowUsedCount >= currentTierQuota.dailyLimit) {
-      showToast(`⚠️ KỊCH TRẦN HẠN MỨC: Bạn đã dùng ${currentTierQuota.dailyLimit}/${currentTierQuota.dailyLimit} lượt của Hạng ${user.rankLevel}! Hãy mua thêm hạn mức (+20 lượt = ${currentTierQuota.extraExpansionCostXu.toLocaleString()} Xu) để cày tiếp.`);
+      showToast(`⚠️ KỊCH TRẦN HẠN MỨC: Bạn đã dùng ${currentTierQuota.dailyLimit}/${currentTierQuota.dailyLimit} lượt hôm nay của Hạng ${user.rankLevel}! Hạn mức sẽ tự động mở lại lúc 00:00 giờ Việt Nam.`);
       return;
     }
 
-    setCrossFollowUsedCount(prev => prev + 1);
-    setCrossFollowItems(prev => prev.map(i => i.id === item.id ? { ...i, isCompleted: true, completedByUsersCount: i.completedByUsersCount + 1 } : i));
-
-    if (recordMissionProgress) {
-      recordMissionProgress(item.type, 1);
-    }
-
-    if (claimTaskAction) {
-      claimTaskAction("cross_" + item.id, item.type);
-    }
-
-    showToast(`✓ +${item.rewardXu} Xu! Đã hoàn thành tương tác kênh ${item.channelHandle}. (Còn lại: ${currentTierQuota.dailyLimit - crossFollowUsedCount - 1} lượt hôm nay).`);
+    // Chuyển qua Trình Thực Hiện Nhiệm Vụ thật (có đếm thời gian & đối soát chống gian lận — KHÔNG cộng Xu khống chỉ bằng 1 click!)
+    openRunner({
+      id: `cross_${item.id}`,
+      campaignId: `camp_cross_${item.id}`,
+      title: `Tương tác chéo: ${item.channelName || item.channelHandle}`,
+      type: item.type,
+      platform: cfPlatform,
+      targetUrl: item.targetUrl,
+      channelHandle: item.channelHandle,
+      channelName: item.channelName,
+      channelAvatar: item.channelAvatar,
+      rewardCoins: item.rewardXu,
+      rewardVND: `${item.rewardXu.toLocaleString()}đ`,
+      minWatchSeconds: 15,
+      totalSlots: 1000,
+      completedSlots: item.completedByUsersCount || 0,
+      remainingSlots: 999,
+      status: 'open',
+      instructions: `Mở kênh ${item.channelHandle} trên ${cfPlatform.toUpperCase()}, thực hiện tương tác thật để hệ thống đối soát & cộng +${item.rewardXu} Xu vào Ví Chéo.`,
+      fundingSource: 'free_coins'
+    } as any);
   };
 
-  // Buy more quota
+  // Buy more quota (chặn tăng hạn mức miễn phí không trừ Xu)
   const handleBuyMoreQuota = () => {
-    if ((user.avaliveCoins || 0) < currentTierQuota.extraExpansionCostXu) {
-      showToast(`❌ Số dư không đủ! Bạn cần ${currentTierQuota.extraExpansionCostXu.toLocaleString()} Xu để mua thêm hạn mức.`);
-      openDeposit();
-      return;
-    }
-    setCrossFollowUsedCount(prev => Math.max(0, prev - 20));
-    showToast(`🎉 ĐÃ MUA THÊM +20 LƯỢT TƯƠNG TÁC! Đã triệt tiêu -${currentTierQuota.extraExpansionCostXu.toLocaleString()} Xu vào Quỹ Đốt Token.`);
+    showToast(`ℹ️ Hạn mức tương tác chéo của Hạng ${user.rankLevel} (${currentTierQuota.dailyLimit} lượt/ngày) sẽ tự động làm mới lúc 00:00 giờ Việt Nam. Hoàn thành nhiệm vụ để nâng cấp hạng và tăng hạn mức ngày!`);
   };
 
   // Hàm kiểm tra nhiệm vụ đã hoàn thành toàn bộ yêu cầu chưa (Hỗ trợ Combo & Đa hành động & Tự động ẩn khi đã làm)

@@ -4,6 +4,7 @@
 function decodeHtmlEntities(str) {
   if (!str) return '';
   return str
+    .replace(/&nbsp;/gi, ' ')
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
@@ -11,8 +12,17 @@ function decodeHtmlEntities(str) {
     .replace(/&#39;/g, "'")
     .replace(/&#x27;/g, "'")
     .replace(/&#x2F;/g, '/')
+    .replace(/&#x([0-9a-fA-F]+);/gi, (_, hex) => {
+      const code = parseInt(hex, 16);
+      return Number.isFinite(code) ? (code === 0xa0 ? ' ' : String.fromCodePoint(code)) : '';
+    })
+    .replace(/&#(\d+);/g, (_, dec) => {
+      const code = parseInt(dec, 10);
+      return Number.isFinite(code) ? (code === 160 ? ' ' : String.fromCodePoint(code)) : '';
+    })
     .replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
     .replace(/\\\//g, '/')
+    .replace(/\s+/g, ' ')
     .trim();
 }
 

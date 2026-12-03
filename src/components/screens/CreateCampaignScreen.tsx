@@ -257,6 +257,7 @@ export const CreateCampaignScreen: React.FC<{
   });
 
   const [title, setTitle] = useState('');
+  const titleUserEditedRef = useRef<boolean>(false);
   const userHandle = user.tiktokHandle || user.tiktokConnected || '';
   const [channelHandle, setChannelHandle] = useState(user.tiktokHandle || user.tiktokConnected || '');
   const [channelDisplayName, setChannelDisplayName] = useState(user.tiktokNickname || '');
@@ -290,6 +291,13 @@ export const CreateCampaignScreen: React.FC<{
         }
         if (meta.channelAvatar) {
           setChannelAvatar(meta.channelAvatar);
+        }
+        if ((meta as any).videoTitle && !titleUserEditedRef.current) {
+          const cleanTitle = String((meta as any).videoTitle).trim();
+          // Ignore known generic TikTok live page contamination titles
+          if (cleanTitle && !/NBC'?s\s*The\s*Voice|TikTok\s*-\s*Make Your Day/i.test(cleanTitle)) {
+            setTitle(cleanTitle);
+          }
         }
         if (
           meta.resolvedUrl &&
@@ -355,7 +363,13 @@ export const CreateCampaignScreen: React.FC<{
     
     setTargetUrl(cleanVal);
     setChannelAvatar('');
-    if (!cleanVal) return;
+    if (!titleUserEditedRef.current) {
+      setTitle('');
+    }
+    if (!cleanVal) {
+      resolveMetaReqIdRef.current++;
+      return;
+    }
 
     const lower = cleanVal.toLowerCase();
     if (lower.includes('youtube.com') || lower.includes('youtu.be') || lower.includes('m.youtube.com')) {
@@ -369,7 +383,7 @@ export const CreateCampaignScreen: React.FC<{
         setChannelDisplayName(decoded);
       } else {
         setChannelDisplayName('Đang nhận diện kênh YouTube...');
-        setChannelHandle('Đang tải kênh YouTube...');
+        setChannelHandle('');
       }
       resolveChannelMetadataForUrl(cleanVal);
     } else if (lower.includes('facebook.com') || lower.includes('fb.watch') || lower.includes('fb.com') || lower.includes('fb.gg') || lower.includes('m.facebook.com')) {
@@ -383,7 +397,7 @@ export const CreateCampaignScreen: React.FC<{
         setChannelDisplayName(decoded);
       } else {
         setChannelDisplayName('Đang nhận diện trang Facebook...');
-        setChannelHandle('Đang tải trang Facebook...');
+        setChannelHandle('');
       }
       resolveChannelMetadataForUrl(cleanVal);
     } else if (lower.includes('tiktok.com') || lower.includes('vt.tiktok.com') || lower.includes('vm.tiktok.com') || lower.includes('m.tiktok.com')) {
@@ -398,14 +412,16 @@ export const CreateCampaignScreen: React.FC<{
         setChannelDisplayName(cleanVal);
       } else {
         setChannelDisplayName('Đang nhận diện kênh TikTok...');
+        setChannelHandle('');
       }
       resolveChannelMetadataForUrl(cleanVal);
+      const tiktokReqId = resolveMetaReqIdRef.current;
 
       // Tự động phân giải mọi đường link TikTok (kể cả link chia sẻ di động vt.tiktok.com, vm.tiktok.com, tiktok.com/t/, m.tiktok.com/v/)
       fetch(`/api/tiktok-resolve?url=${encodeURIComponent(cleanVal)}`)
         .then(res => res.json())
         .then(data => {
-          if (!data) return;
+          if (!data || tiktokReqId !== resolveMetaReqIdRef.current) return;
           if (data.resolved && data.resolved !== cleanVal && /vt\.tiktok\.com|vm\.tiktok\.com|tiktok\.com\/t\/|m\.tiktok\.com\/v\//i.test(cleanVal)) {
             setTargetUrl(data.resolved);
           }
@@ -418,7 +434,7 @@ export const CreateCampaignScreen: React.FC<{
           if (data.authorAvatar) {
             setChannelAvatar(data.authorAvatar);
           }
-          if (data.title && !title) {
+          if (data.title && !titleUserEditedRef.current && !/NBC'?s\s*The\s*Voice|TikTok\s*-\s*Make Your Day/i.test(String(data.title))) {
             setTitle(data.title);
           }
           if (data.isLive && !data.videoId) {
@@ -725,6 +741,7 @@ export const CreateCampaignScreen: React.FC<{
       }
       showToast(`🎉 Đã kích hoạt chiến dịch thành công! Chuyển ngay đến ô Lướt Video Kiếm Tiền.`);
       setTitle('');
+      titleUserEditedRef.current = false;
       setIncludeMarqueeBoost(false);
 
       // Tự động chuyển toàn bộ video/livestream hiển thị ngay tại ô Lướt Video Kiếm Tiền
@@ -1304,9 +1321,12 @@ export const CreateCampaignScreen: React.FC<{
             <div className="flex items-center gap-2">
               <div className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping" />
               <span className="text-xs font-mono font-black uppercase text-white tracking-wider flex items-center gap-1.5">
-                {selectedTargets.livestream || targetUrl.includes('/live') 
-                  ? '🔴 XEM TRƯỚC PHIÊN LIVE TIKTOK (ĐỒNG BỘ TRỰC TIẾP)' 
-                  : '🎬 XEM TRƯỚC VIDEO / KÊNH TIKTOK CHIẾN DỊCH THẬT'}
+                {(() => {
+                  const pLabel = campaignPlatform === 'youtube' ? 'YOUTUBE' : campaignPlatform === 'facebook' ? 'FACEBOOK' : 'TIKTOK';
+                  return (selectedTargets.livestream || targetUrl.includes('/live'))
+                    ? `🔴 XEM TRƯỚC PHIÊN LIVE ${pLabel} (ĐỒNG BỘ TRỰC TIẾP)`
+                    : `🎬 XEM TRƯỚC VIDEO / KÊNH ${pLabel} CHIẾN DỊCH THẬT`;
+                })()}
               </span>
             </div>
             <span className="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-mono font-bold border border-emerald-500/30 flex items-center gap-1 shadow-sm">
@@ -1476,7 +1496,10 @@ export const CreateCampaignScreen: React.FC<{
             <input
               type="text"
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                titleUserEditedRef.current = e.target.value.trim().length > 0;
+                setTitle(e.target.value);
+              }}
               placeholder={`Chiến dịch tăng trưởng kênh ${channelHandle}`}
               className="w-full bg-black/50 border border-zinc-800 rounded-xl px-4 py-3 text-white placeholder-zinc-500 focus:outline-none focus:border-rose-500 font-medium"
             />

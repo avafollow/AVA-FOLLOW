@@ -852,7 +852,9 @@ export const LivestreamRunnerModal: React.FC = () => {
           >
             <ShoppingBag className="h-4 w-4 text-black" />
             <div className="text-left leading-tight font-bold">
-              <div className="text-[7px] uppercase tracking-wider text-black/70 font-mono">TikTok Shop</div>
+              <div className="text-[7px] uppercase tracking-wider text-black/70 font-mono">
+                {isYouTube ? 'YouTube Store' : isFacebook ? 'Facebook Shop' : 'TikTok Shop'}
+              </div>
               <div className="text-[9px] font-extrabold">Deal Ghim 🔥</div>
             </div>
           </div>

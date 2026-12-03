@@ -1746,7 +1746,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
               {/* Instruction */}
               <div className="text-xs text-slate-300 font-mono leading-relaxed bg-black/40 rounded-2xl p-3 border border-white/10 space-y-1.5">
                 {pendingVerification.action === 'follow' && (
-                  <div>👤 Bấm <strong className="text-cyan-400">{itemPlatform === 'youtube' ? 'Đăng Ký' : itemPlatform === 'facebook' ? 'Theo Dõi' : 'Follow'}</strong> kênh trên {itemPlatformDisplayName} vừa mở, đợi tối thiểu <strong className="text-amber-300">10s</strong> rồi quay lại bấm <strong className="text-emerald-400">Xác Nhận</strong> (+200 Xu).</div>
+                  <div>👤 Bấm <strong className="text-cyan-400">{itemPlatform === 'youtube' ? 'Đăng Ký' : itemPlatform === 'facebook' ? 'Theo Dõi' : 'Follow'}</strong> kênh trên {itemPlatformDisplayName} vừa mở, đợi tối thiểu <strong className="text-amber-300">45s</strong> rồi quay lại bấm <strong className="text-emerald-400">Xác Nhận</strong> (+200 Xu).</div>
                 )}
                 {pendingVerification.action === 'like' && (
                   <div>❤️ Thả <strong className="text-rose-400">tim / like</strong> vào video trên {itemPlatformDisplayName} vừa mở, đợi tối thiểu <strong className="text-amber-300">30s</strong> rồi quay lại bấm <strong className="text-emerald-400">Xác Nhận</strong> để nhận <strong className="text-neonGold">+100 Xu</strong>.</div>
@@ -2453,6 +2453,12 @@ export const TikTokFeedRunnerModal: React.FC = () => {
 
         {/* QUICK IN-APP TASK INTERACTION DECK (TẬP TRUNG 1 HÀNH ĐỘNG DUY NHẤT THEO LOẠI CHIẾN DỊCH) */}
         <div className="p-2.5 bg-[#080B14] border-t border-white/10 text-xs font-mono shrink-0">
+          {currentItem.id === 'empty_campaign_placeholder' ? (
+            <div className="w-full py-2.5 px-3 rounded-2xl bg-white/5 border border-white/10 text-slate-400 text-center font-bold text-xs">
+              ⏸ Chưa có chiến dịch thật nào đang chạy — Vui lòng tạo hoặc bật chiến dịch mới
+            </div>
+          ) : (
+            <>
           {/* COMBO ĐA MỤC TIÊU: Render cụm nút Follow + Thả Tim + Bình Luận */}
           {(targetCampaignAction === 'combo' || targetCampaignAction === 'multi_target' || (currentItem.title || '').toLowerCase().includes('combo')) && (
             <div className="space-y-1.5">
@@ -2569,6 +2575,8 @@ export const TikTokFeedRunnerModal: React.FC = () => {
               </span>
               <span className="text-neonGold font-bold">+{currentItem.rewardCoins || 200} Xu khi xem đủ</span>
             </div>
+          )}
+            </>
           )}
         </div>
 

@@ -138,6 +138,11 @@ export const UpgradeModal: React.FC<Props> = ({
 
         {/* NỘI DUNG MUA GÓI & THANH TOÁN (TÁCH BIỆT RÕ RÀNG, KHÔNG BỊ CHỒNG CHÉO) */}
         <div className="text-center space-y-3 relative z-10 mb-8 pt-1">
+          {blockedTab && (
+            <div className="max-w-2xl mx-auto mb-3 p-3.5 rounded-2xl bg-gradient-to-r from-rose-950/90 via-purple-950/90 to-amber-950/80 border border-amber-400/60 text-xs sm:text-sm text-amber-100 font-semibold leading-relaxed shadow-lg">
+              🔥 Bạn đã trải nghiệm xong <strong className="text-amber-300">1 lượt miễn phí của {getTabName(blockedTab)}</strong>! Đừng để ý tưởng triệu đô bị gián đoạn — <strong className="text-cyan-300">nâng cấp ngay hôm nay</strong> để mở khóa tạo <strong>KHÔNG GIỚI HẠN 1.000+ App AI, Ảnh 8K &amp; Website 3D</strong>, thanh toán SePay tự động kích hoạt sau 3 giây!
+            </div>
+          )}
           <p className="text-amber-400 font-bold text-xs md:text-sm uppercase tracking-[0.3em]">
             CHỌN GÓI PHÙ HỢP VỚI BẠN
           </p>

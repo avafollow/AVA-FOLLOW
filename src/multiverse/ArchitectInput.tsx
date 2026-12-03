@@ -1075,40 +1075,72 @@ export const ArchitectInput: React.FC<Props> = React.memo(({
 
               <div className="relative z-10 flex-grow bg-transparent p-0 overflow-hidden flex flex-col">
                  {isTabLocked ? (
-                   <div className="h-full flex flex-col items-center justify-center p-6 text-center space-y-6 bg-red-950/20 border border-red-500/20 rounded-2xl m-4 my-auto">
-                     <div className="p-4 rounded-full bg-red-500/10 border border-red-500/30 text-red-400 shadow-[0_0_30px_rgba(239,68,68,0.3)] animate-pulse">
-                       <Lock size={44} />
+                   <div className="h-full flex flex-col items-center justify-center p-6 text-center space-y-5 bg-gradient-to-b from-red-950/35 via-purple-950/30 to-black/60 border border-amber-500/35 rounded-2xl m-4 my-auto">
+                     <div className="p-4 rounded-full bg-amber-500/15 border-2 border-amber-400/50 text-amber-300 shadow-[0_0_30px_rgba(245,158,11,0.35)]">
+                       <Lock size={40} />
                      </div>
-                     <div className="space-y-2 max-w-sm">
-                       <h4 className="text-sm md:text-base font-black text-amber-300 uppercase tracking-wider">
-                         CHÍNH SÁCH BẢO MẬT &amp; GIỚI HẠN DÙNG THỬ
+                     <div className="space-y-2.5 max-w-md">
+                       <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/20 border border-rose-400/40 text-rose-200 text-[10px] font-mono font-black uppercase">
+                         ⚡ ĐÃ HOÀN THÀNH LƯỢT TRẢI NGHIỆM MIỄN PHÍ
+                       </div>
+                       <h4 className="text-base md:text-lg font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-200 to-cyan-300 uppercase tracking-wide">
+                         BẠN ĐÃ THẤY SỨC MẠNH TẠO APP TRONG 30 GIÂY!
                        </h4>
-                       <p className="text-xs text-rose-200/90 leading-relaxed font-semibold">
-                         Chính sách bảo mật: Bạn đã hết lượt tạo miễn phí bạn hãy năng cấp tài khoản để được sử dụng tạo nhiều công cụ hơn, Vui lòng đăng nhập lại tài khoản trước hoặc nâng cấp gói Pro/Siêu VIP Pro!
+                       <p className="text-xs md:text-[13px] text-slate-200 leading-relaxed">
+                         Lượt trải nghiệm miễn phí cho động cơ này đã hết và toàn bộ câu lệnh đã được khóa bảo mật.
+                         <strong className="text-amber-300"> Hãy nâng cấp lên Gói Pro hoặc Siêu VIP Pro ngay hôm nay</strong> để mở khóa <strong className="text-cyan-300">tạo KHÔNG GIỚI HẠN hàng nghìn Siêu App AI, Ảnh 8K &amp; Website 3D bán hàng</strong> — sở hữu trọn đời, kích hoạt tự động trong 3 giây qua SePay!
                        </p>
                      </div>
                      <button
                        onClick={() => onOpenUpgradeModal && onOpenUpgradeModal(activeTab)}
-                       className="px-6 py-3 rounded-xl bg-gradient-to-r from-red-600 via-purple-600 to-cyan-500 text-white font-black text-xs uppercase tracking-widest hover:scale-105 transition-all shadow-[0_0_25px_rgba(168,85,247,0.6)]"
+                       className="px-6 py-3.5 rounded-xl bg-gradient-to-r from-amber-400 via-orange-500 to-fuchsia-600 text-white font-black text-xs md:text-sm uppercase tracking-wider hover:scale-105 active:scale-95 transition-transform shadow-[0_0_25px_rgba(245,158,11,0.5)] cursor-pointer flex items-center gap-2"
                      >
-                       SỞ HỮU NGAY GÓI PRO / SIÊU VIP PRO
+                       <Crown size={16} />
+                       <span>KÍCH HOẠT GÓI PRO / SIÊU VIP PRO NGAY</span>
                      </button>
                    </div>
                  ) : megaPrompt && (appName.trim().length > 0 || selectedItems.length > 0 || userIdea.trim().length > 0) ? (
                    <div 
-                     className="h-full overflow-y-auto custom-scrollbar p-4 md:p-6 space-y-4 font-mono text-xs md:text-sm leading-loose select-none"
+                     className="relative h-full overflow-hidden p-4 md:p-6 font-mono text-xs md:text-sm select-none"
                      style={{ WebkitUserSelect: 'none', WebkitTouchCallout: 'none', userSelect: 'none' }}
                      onContextMenu={(e) => e.preventDefault()}
                      onCopy={(e) => e.preventDefault()}
                      onCut={(e) => e.preventDefault()}
+                     onDragStart={(e) => e.preventDefault()}
                    >
-                      <div className="flex items-center gap-2 text-gray-500 text-[9px] md:text-[10px] uppercase tracking-widest border-b border-white/5 pb-2 mb-4 pointer-events-none"><span>/// DỮ LIỆU ĐẦU RA LÚC {new Date().toLocaleTimeString()}</span></div>
-                      <div className={`${neon.text} drop-shadow-[0_0_2px_rgba(0,0,0,0.8)]`}>
-                         {megaPrompt.split('\n').map((line, i) => (
-                           <div key={i} className="flex gap-4 animate-fadeIn" style={{animationDelay: `${i * 0.05}s`}}><span className="text-gray-700 select-none w-6 text-right shrink-0">{i+1}</span><span className="whitespace-pre-wrap select-none">{line}</span></div>
+                      <div className="flex items-center justify-between text-emerald-400 text-[10px] uppercase tracking-widest border-b border-white/10 pb-2 mb-3 pointer-events-none">
+                        <span>/// LÕI CÂU LỆNH ĐÃ BIÊN DỊCH ({megaPrompt.split('\n').length} DÒNG)</span>
+                        <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/40 font-black">🔒 ĐÃ KHÓA CHỐNG SAO CHÉP</span>
+                      </div>
+
+                      {/* Lớp hiển thị câu lệnh ĐÃ MÃ HÓA MỜ CHỐNG CHỤP MÀN HÌNH & CHỐNG COPY */}
+                      <div className={`${neon.text} blur-[6px] opacity-35 pointer-events-none select-none overflow-hidden max-h-[320px]`}>
+                         {megaPrompt.split('\n').slice(0, 22).map((line, i) => (
+                           <div key={i} className="flex gap-3"><span className="text-gray-700 w-6 text-right shrink-0">{i+1}</span><span className="whitespace-pre-wrap">{line}</span></div>
                          ))}
                       </div>
-                      <div className={`w-2 h-4 ${neon.btn} animate-pulse mt-2 pointer-events-none`}></div>
+
+                      {/* Khiên bảo vệ bắt buộc bấm nút BUILD APP mới sao chép được */}
+                      <div className="absolute inset-0 top-12 flex flex-col items-center justify-center p-5 text-center bg-black/45 backdrop-blur-[2px]">
+                        <div className="max-w-sm p-5 rounded-2xl bg-[#0b071c]/95 border border-cyan-400/40 shadow-[0_0_35px_rgba(6,182,212,0.25)] space-y-3">
+                          <div className="w-11 h-11 rounded-full bg-cyan-500/15 border border-cyan-400/50 text-cyan-300 flex items-center justify-center mx-auto">
+                            <Lock size={22} />
+                          </div>
+                          <h4 className="text-xs md:text-sm font-black text-white uppercase tracking-wider">
+                            CÂU LỆNH ĐỘC QUYỀN ĐÃ ĐƯỢC KHÓA BẢO MẬT
+                          </h4>
+                          <p className="text-[11px] text-slate-300 leading-relaxed font-sans">
+                            Không thể bôi đen hay sao chép thủ công. Hãy bấm nút <strong className="text-amber-300">BUILD APP TỶ ĐÔ</strong> bên trái để hệ thống tự động sao chép câu lệnh chuẩn &amp; mở trình tạo App ngay!
+                          </p>
+                          <button
+                            type="button"
+                            onClick={handleConnectAndBuild}
+                            className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-500 via-purple-600 to-amber-500 text-white font-black text-xs uppercase tracking-wider hover:brightness-110 active:scale-95 transition-all cursor-pointer shadow-lg"
+                          >
+                            🚀 BUILD APP &amp; SAO CHÉP CÂU LỆNH NGAY
+                          </button>
+                        </div>
+                      </div>
                    </div>
                  ) : (
                    <div className="h-full flex flex-col items-center justify-center text-gray-800 space-y-6 md:space-y-8 opacity-50">

@@ -207,7 +207,7 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
   const [userSearchQuery, setUserSearchQuery] = useState('');
   const [userRankFilter, setUserRankFilter] = useState('all');
   const [lockedUserSearchQuery, setLockedUserSearchQuery] = useState('');
-  const [lockedViolationLevelFilter, setLockedViolationLevelFilter] = useState<'all' | '1' | '2' | '3' | '4'>('all');
+  const [lockedViolationLevelFilter, setLockedViolationLevelFilter] = useState<'all' | '1' | '2' | '3' | '4' | '5' | '6'>('all');
   const [inspectedPeriod, setInspectedPeriod] = useState<'day' | 'week' | 'month'>('day');
 
   // Anti-Fraud Sentinel State
@@ -246,7 +246,7 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
       if (lockedViolationLevelFilter !== 'all') {
         const vCount = getViolationCount(u.tiktokConnected || u.email || u.id);
         const lockout = isUserNextTasksLocked(u.tiktokConnected || u.email || u.id);
-        const effectiveLevel = lockout.violationLevel || vCount || (u.status === 'banned' ? 4 : 1);
+        const effectiveLevel = lockout.violationLevel || vCount || (u.status === 'banned' ? 6 : 1);
         return String(effectiveLevel) === lockedViolationLevelFilter;
       }
 
@@ -859,7 +859,7 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                 title: 'Trung Tâm Quản Trị Tài Khoản Bị Khóa & Vi Phạm',
                 description: 'Tập trung toàn bộ danh sách tài khoản bị khóa tạm thời, khóa vĩnh viễn, hoặc vi phạm chính sách. Cho phép mở khóa 1 chạm, bồi hoàn/phạt Xu, nâng VIP, cấp gói dịch vụ và xóa vĩnh viễn.',
                 steps: [
-                  'Xem lý do và cấp độ vi phạm (Cấp 1 -> Cấp 4)',
+                  'Xem lý do và cấp độ vi phạm (Lần 1-2 Cảnh cáo -> Lần 3-6 Chế tài)',
                   'Bấm ⚡ Mở Khóa Ngay để giải phóng tài khoản, phục hồi 100 điểm tín nhiệm',
                   'Cộng / Trừ Xu bồi thường hoặc phạt tài khoản',
                   'Cấp gói tăng trưởng hoặc nâng hạng VIP miễn phí',
@@ -3584,36 +3584,38 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
               </div>
 
               <div className="p-3.5 rounded-2xl bg-black/50 border border-white/5 space-y-1">
-                <span className="text-[10px] font-mono text-slate-400 block">Khóa Cấp 1 (60 Phút)</span>
+                <span className="text-[10px] font-mono text-slate-400 block">Cảnh Cáo (Lần 1 &amp; 2)</span>
                 <div className="text-lg font-black text-amber-400 font-mono">
                   {lockedUsersList.filter((u: AdminUserManagementItem) => {
                     const l = isUserNextTasksLocked(u.tiktokConnected || u.email || u.id);
                     const v = getViolationCount(u.tiktokConnected || u.email || u.id);
-                    return (l.violationLevel === 1 || v === 1) && u.status !== 'banned';
+                    const lvl = l.violationLevel || v;
+                    return (lvl === 1 || lvl === 2) && u.status !== 'banned';
                   }).length} User
                 </div>
-                <span className="text-[10px] text-amber-300 font-mono">Cảnh cáo lần 1</span>
+                <span className="text-[10px] text-amber-300 font-mono">Chỉ cảnh cáo (0 phạt)</span>
               </div>
 
               <div className="p-3.5 rounded-2xl bg-black/50 border border-white/5 space-y-1">
-                <span className="text-[10px] font-mono text-slate-400 block">Khóa Cấp 2 &amp; 3 (24h - 3 Ngày)</span>
+                <span className="text-[10px] font-mono text-slate-400 block">Chế Tài Lần 3 - 5 (60p - 3N)</span>
                 <div className="text-lg font-black text-rose-400 font-mono">
                   {lockedUsersList.filter((u: AdminUserManagementItem) => {
                     const l = isUserNextTasksLocked(u.tiktokConnected || u.email || u.id);
                     const v = getViolationCount(u.tiktokConnected || u.email || u.id);
-                    return (l.violationLevel === 2 || l.violationLevel === 3 || v === 2 || v === 3) && u.status !== 'banned';
+                    const lvl = l.violationLevel || v;
+                    return (lvl >= 3 && lvl <= 5) && u.status !== 'banned';
                   }).length} User
                 </div>
-                <span className="text-[10px] text-rose-300 font-mono">Khóa rút tiền &amp; phạt Xu</span>
+                <span className="text-[10px] text-rose-300 font-mono">Khóa tạm, khóa rút &amp; phạt Xu</span>
               </div>
 
               <div className="p-3.5 rounded-2xl bg-black/50 border border-white/5 space-y-1">
-                <span className="text-[10px] font-mono text-slate-400 block">Khóa Cấp 4 (Vĩnh Viễn)</span>
+                <span className="text-[10px] font-mono text-slate-400 block">Khóa Lần 6 (Vĩnh Viễn)</span>
                 <div className="text-lg font-black text-red-500 font-mono">
                   {lockedUsersList.filter((u: AdminUserManagementItem) => {
                     const l = isUserNextTasksLocked(u.tiktokConnected || u.email || u.id);
                     const v = getViolationCount(u.tiktokConnected || u.email || u.id);
-                    return l.isPermanentBan || v >= 4 || u.status === 'banned';
+                    return l.isPermanentBan || v >= 6 || u.status === 'banned';
                   }).length} User
                 </div>
                 <span className="text-[10px] text-red-400 font-mono">Cấm truy cập vĩnh viễn</span>
@@ -3640,11 +3642,13 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                 onChange={(e) => setLockedViolationLevelFilter(e.target.value as any)}
                 className="bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-red-500"
               >
-                <option value="all">Tất cả mức độ vi phạm</option>
-                <option value="1">⚠️ Cấp 1 (Khóa 60 phút)</option>
-                <option value="2">🚫 Cấp 2 (Khóa 24h &amp; Phạt 10k Xu)</option>
-                <option value="3">🛑 Cấp 3 (Khóa 3 Ngày &amp; Khóa Rút)</option>
-                <option value="4">⛔ Cấp 4 (Khóa Vĩnh Viễn)</option>
+                <option value="all">Tất cả mức độ vi phạm (1 → 6)</option>
+                <option value="1">⚠️ Lần 1/6 (Chỉ cảnh cáo - 0 phạt)</option>
+                <option value="2">🚨 Lần 2/6 (Cảnh cáo cuối - 0 phạt)</option>
+                <option value="3">⚠️ Lần 3/6 (Khóa 60 phút)</option>
+                <option value="4">🚫 Lần 4/6 (Khóa 24h &amp; Phạt 10k Xu)</option>
+                <option value="5">🛑 Lần 5/6 (Khóa 3 Ngày &amp; Khóa Rút)</option>
+                <option value="6">⛔ Lần 6/6 (Khóa Vĩnh Viễn)</option>
               </select>
             </div>
 
@@ -3682,7 +3686,7 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                     const lockout = isUserNextTasksLocked(u.tiktokConnected || u.email || u.id);
                     const trust = getTrustProfile(u.tiktokConnected || u.email || u.id);
                     const violationCount = getViolationCount(u.tiktokConnected || u.email || u.id);
-                    const effectiveLevel = lockout.violationLevel || violationCount || (u.status === 'banned' ? 4 : 1);
+                    const effectiveLevel = lockout.violationLevel || violationCount || (u.status === 'banned' ? 6 : 1);
                     const tier = getPenaltyTierForLevel(effectiveLevel);
 
                     return (
@@ -3700,8 +3704,8 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                             <div>
                               <div className="font-bold text-white text-xs group-hover:text-red-300 flex items-center gap-1.5 flex-wrap">
                                 <span>{u.name}</span>
-                                <span className="text-[9px] px-1.5 py-0.2 rounded bg-red-500/20 text-red-300 border border-red-500/40 font-mono font-bold">
-                                  {u.status === 'banned' ? '⛔ KHÓA VĨNH VIỄN' : '⚠️ BỊ KHÓA'}
+                                <span className={`text-[9px] px-1.5 py-0.2 rounded font-mono font-bold border ${u.status === 'banned' || effectiveLevel >= 6 ? 'bg-red-500/20 text-red-300 border-red-500/40' : tier.isWarningOnly ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-rose-500/20 text-rose-300 border-rose-500/40'}`}>
+                                  {u.status === 'banned' || effectiveLevel >= 6 ? '⛔ KHÓA VĨNH VIỄN (6/6)' : tier.isWarningOnly ? `⚠️ CẢNH CÁO (${effectiveLevel}/6)` : `🚫 BỊ KHÓA (${effectiveLevel}/6)`}
                                 </span>
                               </div>
                               <div className="text-[11px] text-cyan-400 font-mono underline decoration-cyan-500/40">{u.email}</div>

@@ -4899,15 +4899,12 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setTaskLockoutDetails(isUserNextTasksLocked(handle));
   }, [user?.tiktokConnected, user?.id, user?.name]);
 
-  const triggerCascadingLock = (reason: string, durationMinutes: number = 30, anomaly: FraudAnomalyType = 'CASCADING_TASK_LOCKOUT') => {
-    const handle = user?.tiktokConnected || user?.id || user?.name || 'current_user';
-    const res = triggerCascadingTaskLockout(handle, reason, durationMinutes, anomaly);
-    setTaskLockoutDetails(res);
+  const triggerCascadingLock = (reason: string, _durationMinutes: number = 30, anomaly: FraudAnomalyType = 'CASCADING_TASK_LOCKOUT') => {
     triggerImmediateFraudAlert({
-      title: 'CHUỖI NHIỆM VỤ ĐÃ BỊ ĐÓNG BĂNG',
+      title: 'CẢNH BÁO CHỐNG GIAN LẬN NHIỆM VỤ',
       reason,
       anomalyType: anomaly,
-      penaltyPoints: 15
+      penaltyPoints: 20
     });
   };
 
@@ -4924,15 +4921,40 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const userIdentifier = user.tiktokConnected || user.id || user.name || 'current_user';
     const cleanUser = userIdentifier.replace(/^@+/, '');
 
-    // Đóng băng và tính cấp độ vi phạm lũy tiến (Level 1: 60p, Level 2: 24h & phạt 10k Xu, Level 3: 3 ngày & khóa rút tiền & phạt 50k Xu, Level 4: Khóa vĩnh viễn)
+    // Hệ thống 6 lần lũy tiến: Lần 1 & 2 CHỈ CẢNH CÁO (0 phạt, không khóa); Lần 3 (60p); Lần 4 (24h + 10k Xu); Lần 5 (3 ngày + khóa rút + 50k Xu); Lần 6 (Khóa vĩnh viễn)
     const lockoutRes = triggerCascadingTaskLockout(cleanUser, alertData.reason, undefined, (alertData.anomalyType as FraudAnomalyType) || 'CASCADING_TASK_LOCKOUT');
+    const vLevel = lockoutRes.violationLevel || 1;
+    const isWarningOnly = Boolean(lockoutRes.isWarningOnly || vLevel <= 2);
+
+    if (isWarningOnly) {
+      // Lần 1 & Lần 2: CHỈ CẢNH CÁO — KHÔNG khóa nhiệm vụ, KHÔNG trừ điểm uy tín, KHÔNG trừ Xu
+      setTaskLockoutDetails({ isLocked: false });
+      showToast(
+        vLevel === 1
+          ? '⚠️ CẢNH CÁO LẦN 1/6 (CHƯA PHẠT): Vui lòng thao tác đúng nhiệm vụ! Tái phạm sẽ bị phạt rất nặng & khóa vĩnh viễn tài khoản.'
+          : '🚨 CẢNH CÁO CUỐI CÙNG LẦN 2/6 (CHƯA PHẠT): Tái phạm thêm 1 lần nữa Bot sẽ khóa tính năng, phạt Xu nặng và khóa vĩnh viễn tài khoản!'
+      );
+      setFraudAlertModalData({
+        isOpen: true,
+        ...alertData,
+        title: vLevel === 1
+          ? '⚠️ CẢNH CÁO LẦN 1/6 (CHƯA PHẠT — NHẮC NHỞ NGHIÊM TRỌNG)'
+          : '🚨 CẢNH CÁO CUỐI CÙNG LẦN 2/6 (CHƯA PHẠT — TÁI PHẠM SẼ KHÓA)',
+        lockedUntil: undefined,
+        durationMinutes: 0,
+        violationLevel: vLevel,
+        penaltyPoints: 0,
+        isWarningOnly: true
+      });
+      return;
+    }
+
     setTaskLockoutDetails(lockoutRes);
 
-    // Phạt điểm uy tín theo đúng cấp độ vi phạm (Lần 1: 20đ, Lần 2: 40đ, Lần 3: 60đ, Lần 4: 100đ)
-    const vLevel = lockoutRes.violationLevel || 1;
+    // Từ Lần 3 -> Lần 6: Phạt điểm uy tín theo đúng cấp độ (L3: 20đ, L4: 40đ, L5: 60đ, L6: 100đ)
     const tierDefaultPts =
-      vLevel === 1 ? 20 : vLevel === 2 ? 40 : vLevel === 3 ? 60 : 100;
-    const penaltyPts = vLevel >= 2 ? tierDefaultPts : (alertData.penaltyPoints || tierDefaultPts);
+      vLevel === 3 ? 20 : vLevel === 4 ? 40 : vLevel === 5 ? 60 : 100;
+    const penaltyPts = vLevel >= 4 ? tierDefaultPts : (alertData.penaltyPoints || tierDefaultPts);
     applyFraudPenalty(cleanUser, penaltyPts, [alertData.anomalyType || 'IMMEDIATE_FRAUD_ALERT'], alertData.reason);
 
     // Áp dụng phạt trừ Xu + khóa rút tiền + đồng bộ toàn bộ ví con & Admin nếu vi phạm từ cấp độ 2 trở lên

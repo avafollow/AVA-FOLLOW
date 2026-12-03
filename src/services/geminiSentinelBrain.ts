@@ -393,8 +393,12 @@ export class GeminiSentinelBrain {
         isApproved: false,
         confidenceScore: 98.5,
         classification: 'TAB_DEFOCUS_IDLE',
-        reason: `🚫 Phát hiện treo máy và rời tab liên tục (${dwellData.defocusCount} lần). Hệ thống đã kích hoạt chế tài xử lý.`,
-        suggestedAction: lockout.violationLevel === 1 ? 'PENALIZE_TIER_1' : (lockout.violationLevel === 2 ? 'PENALIZE_TIER_2' : 'PENALIZE_TIER_3'),
+        reason: lockout.isWarningOnly
+          ? `⚠️ CẢNH CÁO LẦN ${lockout.violationLevel}/6 (CHƯA PHẠT): Phát hiện rời tab liên tục (${dwellData.defocusCount} lần). Vui lòng làm đúng nhiệm vụ thật — nếu tái phạm sẽ bị phạt rất nặng và khóa vĩnh viễn tài khoản!`
+          : `🚫 VI PHẠM LẦN ${lockout.violationLevel}/6: Phát hiện treo máy và rời tab liên tục (${dwellData.defocusCount} lần). Hệ thống đã kích hoạt chế tài xử lý.`,
+        suggestedAction: lockout.isWarningOnly
+          ? 'WARN_USER'
+          : (lockout.violationLevel === 3 ? 'PENALIZE_TIER_1' : (lockout.violationLevel === 4 ? 'PENALIZE_TIER_2' : 'PENALIZE_TIER_3')),
         appliedTier: lockout.violationLevel,
         lockoutStatus: lockout,
         auditSignature: `AUDIT_FRAUD_DEFOCUS_${cleanUser}_${Date.now()}`

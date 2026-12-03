@@ -383,18 +383,18 @@ export const PolicyGuideModal: React.FC = () => {
                 </p>
               </div>
 
-              {/* BẢNG 4 CẤP ĐỘ CHẾ TÀI LŨY TIẾN */}
+              {/* BẢNG 6 LẦN CẢNH BÁO & CHẾ TÀI LŨY TIẾN */}
               <div className="p-4 rounded-2xl bg-black/60 border border-rose-500/30 space-y-3">
                 <div className="text-xs font-mono font-bold text-white flex items-center gap-1.5 uppercase">
                   <Flame className="w-4 h-4 text-rose-400" />
-                  <span>Bảng Chế Tài Xử Lý Gian Lận 4 Cấp Độ Lũy Tiến</span>
+                  <span>Bảng 6 Lần Cảnh Báo &amp; Chế Tài Xử Lý Gian Lận Lũy Tiến</span>
                 </div>
 
                 <div className="overflow-x-auto rounded-xl border border-white/10">
                   <table className="w-full text-left text-xs">
                     <thead className="bg-white/5 text-slate-400 font-mono uppercase text-[10px]">
                       <tr>
-                        <th className="p-2.5">Cấp Độ</th>
+                        <th className="p-2.5">Lần Vi Phạm</th>
                         <th className="p-2.5">Thời Gian Khóa</th>
                         <th className="p-2.5">Mức Phạt Xu</th>
                         <th className="p-2.5">Trừ Điểm Uy Tín</th>
@@ -402,33 +402,47 @@ export const PolicyGuideModal: React.FC = () => {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/5 text-slate-300 font-mono">
-                      <tr className="hover:bg-white/[0.02]">
-                        <td className="p-2.5 font-bold text-amber-400">⚠️ Lần 1</td>
-                        <td className="p-2.5 text-amber-300">Khóa 60 phút (1 giờ)</td>
-                        <td className="p-2.5 text-slate-400">Thu hồi Xu nhiệm vụ</td>
-                        <td className="p-2.5 text-rose-400">-20 Điểm</td>
-                        <td className="p-2.5 text-slate-400">Cảnh cáo vi phạm</td>
+                      <tr className="hover:bg-white/[0.02] bg-amber-950/15">
+                        <td className="p-2.5 font-bold text-amber-300">⚠️ Lần 1/6 (Cảnh báo)</td>
+                        <td className="p-2.5 text-emerald-300 font-bold">Không khóa</td>
+                        <td className="p-2.5 text-emerald-300 font-bold">0 Xu (Chưa phạt)</td>
+                        <td className="p-2.5 text-emerald-300">0 Điểm</td>
+                        <td className="p-2.5 text-amber-200">Chỉ cảnh cáo nghiêm khắc nhắc làm đúng</td>
+                      </tr>
+                      <tr className="hover:bg-white/[0.02] bg-amber-950/25">
+                        <td className="p-2.5 font-bold text-amber-400">🚨 Lần 2/6 (Cảnh báo cuối)</td>
+                        <td className="p-2.5 text-emerald-300 font-bold">Không khóa</td>
+                        <td className="p-2.5 text-emerald-300 font-bold">0 Xu (Chưa phạt)</td>
+                        <td className="p-2.5 text-emerald-300">0 Điểm</td>
+                        <td className="p-2.5 text-rose-300 font-bold">Cảnh báo cực nặng: Tái phạm sẽ khóa ngay</td>
                       </tr>
                       <tr className="hover:bg-white/[0.02]">
-                        <td className="p-2.5 font-bold text-rose-400">🚫 Lần 2 (Tái phạm)</td>
+                        <td className="p-2.5 font-bold text-orange-400">⚠️ Lần 3/6</td>
+                        <td className="p-2.5 text-orange-300">Khóa 60 phút (1 giờ)</td>
+                        <td className="p-2.5 text-slate-400">Thu hồi Xu nhiệm vụ</td>
+                        <td className="p-2.5 text-rose-400">-20 Điểm</td>
+                        <td className="p-2.5 text-slate-400">Bắt đầu áp dụng chế tài khóa</td>
+                      </tr>
+                      <tr className="hover:bg-white/[0.02]">
+                        <td className="p-2.5 font-bold text-rose-400">🚫 Lần 4/6 (Tái phạm)</td>
                         <td className="p-2.5 text-rose-300">Khóa 24 giờ (1 ngày)</td>
                         <td className="p-2.5 text-rose-400 font-black">Phạt -10.000 Xu</td>
                         <td className="p-2.5 text-rose-400">-40 Điểm</td>
                         <td className="p-2.5 text-slate-400">Khóa tính năng kiếm Xu</td>
                       </tr>
                       <tr className="hover:bg-white/[0.02]">
-                        <td className="p-2.5 font-bold text-red-500">🛑 Lần 3</td>
+                        <td className="p-2.5 font-bold text-red-500">🛑 Lần 5/6</td>
                         <td className="p-2.5 text-red-400">Khóa 3 ngày (72 giờ)</td>
                         <td className="p-2.5 text-rose-400 font-black">Phạt -50.000 Xu</td>
                         <td className="p-2.5 text-rose-400">-60 Điểm</td>
                         <td className="p-2.5 text-red-400 font-bold">KHÓA QUYỀN RÚT TIỀN</td>
                       </tr>
                       <tr className="hover:bg-white/[0.02] bg-red-950/20">
-                        <td className="p-2.5 font-black text-red-400">⛔ Lần 4</td>
+                        <td className="p-2.5 font-black text-red-400">⛔ Lần 6/6</td>
                         <td className="p-2.5 text-red-400 font-black">KHÓA VĨNH VIỄN</td>
                         <td className="p-2.5 text-red-400 font-black">Tịch thu 100% Xu</td>
                         <td className="p-2.5 text-red-400">-100 Điểm</td>
-                        <td className="p-2.5 text-red-400 font-black">Cấm vĩnh viễn + Chuyển hồ sơ</td>
+                        <td className="p-2.5 text-red-400 font-black">Cấm vĩnh viễn + Không thể sử dụng lại</td>
                       </tr>
                     </tbody>
                   </table>

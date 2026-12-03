@@ -524,10 +524,10 @@ export const AVA_60_ANTI_FRAUD_STRATEGIES: AntiFraudStrategyDef[] = [
   {
     id: 38,
     code: 'AF-38-PROGRESSIVE-PENALTY-TIERING',
-    name: 'Thang Chế Tài 4 Cấp Độ Lũy Tiến (60p -> 24h -> 3 Ngày -> Vĩnh Viễn)',
+    name: 'Thang 6 Lần Cảnh Báo & Chế Tài Lũy Tiến (2 Cảnh Báo Không Phạt -> 60p -> 24h -> 3 Ngày -> Vĩnh Viễn)',
     layerCategory: 'Legal',
-    description: 'Hệ thống tự động nâng bậc hình phạt theo số lần tái phạm: Lần 1 (60p), Lần 2 (24h + phạt 10k Xu), Lần 3 (3 ngày + khóa rút tiền), Lần 4 (Khóa vĩnh viễn).',
-    mechanism: 'Răn đe nghiêm minh các hành vi cố tình vi phạm quy chế sàn.',
+    description: 'Hệ thống áp dụng tổng cộng 6 lần: Lần 1 & Lần 2 chỉ CẢNH CÁO NGHIÊM TRỌNG (0 phạt, nhắc nhở thao tác đúng); tái phạm Lần 3 (Khóa 60p), Lần 4 (Khóa 24h + phạt 10k Xu), Lần 5 (Khóa 3 ngày + khóa rút tiền + phạt 50k Xu), Lần 6 (Khóa vĩnh viễn toàn bộ tài khoản).',
+    mechanism: 'Nhắc nhở rõ ràng 2 lần đầu không phạt và răn đe cực nặng nếu cố tình tái phạm.',
     autoAction: 'lock_account',
     efficiencyRate: '100%',
     status: 'enforcing',
@@ -1011,11 +1011,12 @@ export function verifyChallengeNonce(nonce: string, userHandle: string, taskId: 
 
 export interface TaskLockoutStatus {
   isLocked: boolean;
+  isWarningOnly?: boolean; // true cho Lần 1 & Lần 2: chỉ cảnh báo, KHÔNG phạt, KHÔNG khóa
   reason?: string;
   lockedUntil?: string;
   durationMinutes?: number;
   fraudAnomaly?: FraudAnomalyType;
-  violationLevel?: number; // 1 = 60 phút, 2 = 24 giờ, 3 = 3 ngày + khóa rút tiền, 4 = Khóa vĩnh viễn
+  violationLevel?: number; // 1 = Cảnh cáo lần 1 (0 phạt), 2 = Cảnh cáo cuối lần 2 (0 phạt), 3 = Khóa 60p, 4 = Khóa 24h + phạt 10k Xu, 5 = Khóa 3 ngày + khóa rút + phạt 50k Xu, 6 = Khóa vĩnh viễn
   fineCoins?: number; // Xu bị phạt trừ thêm
   isWithdrawLocked?: boolean;
   isPermanentBan?: boolean;
@@ -1026,6 +1027,7 @@ const VIOLATION_COUNT_KEY = (user: string) => `ava_violation_count_${user.replac
 
 export interface ViolationPenaltyTier {
   level: number;
+  isWarningOnly: boolean;
   durationMinutes: number;
   durationLabel: string;
   fineCoins: number;
@@ -1040,50 +1042,80 @@ export function getPenaltyTierForLevel(level: number): ViolationPenaltyTier {
   if (level <= 1) {
     return {
       level: 1,
+      isWarningOnly: true,
+      durationMinutes: 0,
+      durationLabel: 'Chỉ Cảnh Cáo (Không Khóa)',
+      fineCoins: 0,
+      trustScorePenalty: 0,
+      isWithdrawLocked: false,
+      isPermanentBan: false,
+      title: '⚠️ CẢNH CÁO LẦN 1/6 (CHƯA PHẠT): YÊU CẦU LÀM ĐÚNG NHIỆM VỤ',
+      badgeLabel: 'CẢNH CÁO LẦN 1/6 (KHÔNG PHẠT)'
+    };
+  } else if (level === 2) {
+    return {
+      level: 2,
+      isWarningOnly: true,
+      durationMinutes: 0,
+      durationLabel: 'Cảnh Cáo Cuối (Không Khóa)',
+      fineCoins: 0,
+      trustScorePenalty: 0,
+      isWithdrawLocked: false,
+      isPermanentBan: false,
+      title: '🚨 CẢNH CÁO CUỐI CÙNG LẦN 2/6 (CHƯA PHẠT): TÁI PHẠM SẼ BỊ PHẠT RẤT NẶNG & KHÓA TÀI KHOẢN',
+      badgeLabel: 'CẢNH CÁO LẦN 2/6 (CUỐI CÙNG - KHÔNG PHẠT)'
+    };
+  } else if (level === 3) {
+    return {
+      level: 3,
+      isWarningOnly: false,
       durationMinutes: 60,
       durationLabel: '60 Phút (1 Giờ)',
       fineCoins: 0,
       trustScorePenalty: 20,
       isWithdrawLocked: false,
       isPermanentBan: false,
-      title: '⚠️ VI PHẠM LẦN 1: TẠM KHÓA NHIỆM VỤ 60 PHÚT',
-      badgeLabel: 'CẢNH CÁO MỨC 1 (60 PHÚT)'
+      title: '⚠️ VI PHẠM LẦN 3/6: TẠM KHÓA NHIỆM VỤ 60 PHÚT',
+      badgeLabel: 'CHẾ TÀI LẦN 3/6 (KHÓA 60 PHÚT)'
     };
-  } else if (level === 2) {
+  } else if (level === 4) {
     return {
-      level: 2,
+      level: 4,
+      isWarningOnly: false,
       durationMinutes: 1440,
       durationLabel: '24 Giờ (1 Ngày)',
       fineCoins: 10000,
       trustScorePenalty: 40,
       isWithdrawLocked: false,
       isPermanentBan: false,
-      title: '🚫 VI PHẠM LẦN 2 (TÁI PHẠM): KHÓA TÍNH NĂNG 24H & PHẠT 10.000 XU',
-      badgeLabel: 'CHẾ TÀI MỨC 2 (24H - PHẠT 10K XU)'
+      title: '🚫 VI PHẠM LẦN 4/6 (TÁI PHẠM): KHÓA TÍNH NĂNG 24H & PHẠT 10.000 XU',
+      badgeLabel: 'CHẾ TÀI LẦN 4/6 (24H - PHẠT 10K XU)'
     };
-  } else if (level === 3) {
+  } else if (level === 5) {
     return {
-      level: 3,
+      level: 5,
+      isWarningOnly: false,
       durationMinutes: 4320, // 3 ngày
       durationLabel: '3 Ngày (72 Giờ)',
       fineCoins: 50000,
       trustScorePenalty: 60,
       isWithdrawLocked: true,
       isPermanentBan: false,
-      title: '🛑 VI PHẠM LẦN 3: ĐÓNG BĂNG 3 NGÀY, KHÓA RÚT TIỀN & PHẠT 50.000 XU',
-      badgeLabel: 'CHẾ TÀI MỨC 3 (3 NGÀY - KHÓA RÚT TIỀN)'
+      title: '🛑 VI PHẠM LẦN 5/6: ĐÓNG BĂNG 3 NGÀY, KHÓA RÚT TIỀN & PHẠT 50.000 XU',
+      badgeLabel: 'CHẾ TÀI LẦN 5/6 (3 NGÀY - KHÓA RÚT TIỀN)'
     };
   } else {
     return {
-      level: 4,
+      level: 6,
+      isWarningOnly: false,
       durationMinutes: 525600, // 1 năm / vĩnh viễn
       durationLabel: 'Vĩnh Viễn',
       fineCoins: 100000,
       trustScorePenalty: 100,
       isWithdrawLocked: true,
       isPermanentBan: true,
-      title: '⛔ VI PHẠM LẦN 4: KHÓA VĨNH VIỄN TÀI KHOẢN & TỊCH THU SỐ DƯ',
-      badgeLabel: 'CHẾ TÀI MỨC 4 (KHÓA VĨNH VIỄN)'
+      title: '⛔ VI PHẠM LẦN 6/6: KHÓA VĨNH VIỄN TÀI KHOẢN & TỊCH THU SỐ DƯ',
+      badgeLabel: 'CHẾ TÀI LẦN 6/6 (KHÓA VĨNH VIỄN)'
     };
   }
 }
@@ -1142,15 +1174,31 @@ export function triggerCascadingTaskLockout(
   const clean = userHandle.replace(/^@+/, '');
   const violationLevel = incrementViolationCount(clean);
   const tier = getPenaltyTierForLevel(violationLevel);
-  
-  // Áp dụng thời gian theo cấp độ lũy tiến
-  const durationMinutes = explicitDurationMinutes !== undefined 
-    ? explicitDurationMinutes 
+
+  // Lần 1 & Lần 2: CHỈ CẢNH CÁO — KHÔNG khóa, KHÔNG phạt Xu, KHÔNG trừ điểm uy tín
+  if (tier.isWarningOnly) {
+    return {
+      isLocked: false,
+      isWarningOnly: true,
+      reason,
+      durationMinutes: 0,
+      fraudAnomaly: anomaly,
+      violationLevel,
+      fineCoins: 0,
+      isWithdrawLocked: false,
+      isPermanentBan: false
+    };
+  }
+
+  // Từ Lần 3 -> Lần 6: Áp dụng thời gian khóa và chế tài theo cấp độ lũy tiến
+  const durationMinutes = explicitDurationMinutes !== undefined
+    ? explicitDurationMinutes
     : tier.durationMinutes;
 
   const lockedUntil = new Date(Date.now() + durationMinutes * 60 * 1000).toISOString();
   const status: TaskLockoutStatus = {
     isLocked: true,
+    isWarningOnly: false,
     reason,
     lockedUntil,
     durationMinutes,
@@ -1331,13 +1379,24 @@ export function checkFraudProof(proof: ActionProof): FraudCheckResult {
     };
   }
 
-  // Kiểm tra 3: Thoát ra vào lại quá nhanh (<5s ở tab TikTok) -> Tự động kích hoạt KHÓA CHUỖI NHIỆM VỤ TIẾP THEO
+  // Kiểm tra 3: Thoát ra vào lại quá nhanh (<5s ở tab TikTok) -> Kích hoạt hệ thống 6 lần cảnh báo/chế tài
   if (proof.tabTimeSpentMs < 5000) {
     flags.push('TAB_BOUNCE_NO_ACTION');
     fraudScore += 60;
-    const reason = `🚫 Phát hiện vi phạm: Bạn vừa thoát ra và vô lại ngay (${Math.round(proof.tabTimeSpentMs / 1000)}s) mà chưa thực hiện tương tác thật! Nhận 0 Xu và tạm khóa chuỗi nhiệm vụ tiếp theo trong 30 phút.`;
+    const baseReason = `Bạn vừa thoát ra và vô lại ngay (${Math.round(proof.tabTimeSpentMs / 1000)}s) mà chưa thực hiện tương tác thật!`;
+    const lockout = triggerCascadingTaskLockout(proof.userHandle, baseReason, undefined, 'TAB_BOUNCE_NO_ACTION');
+    if (lockout.isWarningOnly) {
+      const warnReason = `⚠️ CẢNH CÁO LẦN ${lockout.violationLevel}/6 (CHƯA PHẠT): ${baseReason} Nhận 0 Xu cho lượt này. Yêu cầu thao tác đúng nhiệm vụ — nếu tái phạm từ lần 3 sẽ bị phạt rất nặng và khóa vĩnh viễn toàn bộ tài khoản!`;
+      return {
+        allowed: false,
+        reason: warnReason,
+        fraudScore,
+        flags,
+        riskSeverity: 'high'
+      };
+    }
+    const reason = `🚫 VI PHẠM LẦN ${lockout.violationLevel}/6: ${baseReason} Nhận 0 Xu và kích hoạt chế tài khóa nhiệm vụ.`;
     applyFraudPenalty(proof.userHandle, fraudScore, flags, reason);
-    triggerCascadingTaskLockout(proof.userHandle, reason, 30, 'TAB_BOUNCE_NO_ACTION');
     return {
       allowed: false,
       reason,
@@ -1375,9 +1434,20 @@ export function checkFraudProof(proof: ActionProof): FraudCheckResult {
     if (!isHumanMobile && !isHumanDesktop && proof.telemetry.isHeadless) {
       flags.push('ZERO_TELEMETRY_CLICK');
       fraudScore += 80;
-      const reason = `🚫 Phát hiện phần mềm giả lập hoặc script tự động click không có cử chỉ người thật! Khóa chuỗi nhiệm vụ 60 phút.`;
+      const baseReason = `Phát hiện phần mềm giả lập hoặc script tự động click không có cử chỉ người thật!`;
+      const lockout = triggerCascadingTaskLockout(proof.userHandle, baseReason, undefined, 'ZERO_TELEMETRY_CLICK');
+      if (lockout.isWarningOnly) {
+        const warnReason = `⚠️ CẢNH CÁO LẦN ${lockout.violationLevel}/6 (CHƯA PHẠT): ${baseReason} Yêu cầu thao tác thật 100% — tái phạm sẽ bị phạt nặng và khóa vĩnh viễn tài khoản!`;
+        return {
+          allowed: false,
+          reason: warnReason,
+          fraudScore,
+          flags,
+          riskSeverity: 'critical'
+        };
+      }
+      const reason = `🚫 VI PHẠM LẦN ${lockout.violationLevel}/6: ${baseReason} Hệ thống đã kích hoạt chế tài xử lý.`;
       applyFraudPenalty(proof.userHandle, fraudScore, flags, reason);
-      triggerCascadingTaskLockout(proof.userHandle, reason, 60, 'ZERO_TELEMETRY_CLICK');
       return {
         allowed: false,
         reason,

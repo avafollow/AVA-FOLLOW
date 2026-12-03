@@ -1878,12 +1878,32 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               }
             });
 
+            const mergeOrdersKeepAll = (a?: ServiceOrder[], b?: ServiceOrder[]): ServiceOrder[] => {
+              const map = new Map<string, ServiceOrder>();
+              [...(a || []), ...(b || [])].forEach(o => {
+                if (o && o.id) {
+                  const prevO = map.get(o.id);
+                  map.set(o.id, prevO ? { ...prevO, ...o } : o);
+                }
+              });
+              return Array.from(map.values());
+            };
+
             if (cloudData && Array.isArray(cloudData.adminUsers)) {
               cloudData.adminUsers.forEach((u: AdminUserManagementItem) => {
                 if (isValidMember(u)) {
                   const key = u.email.toLowerCase().trim();
                   const local = mergedMap.get(key);
                   const cleanTt = cleanHandleVal(u.tiktokConnected) || cleanHandleVal(local?.tiktokConnected);
+                  const mergedOrders = mergeOrdersKeepAll(local?.orders, u.orders);
+                  const mergedDeposit = Math.max(Number(u.depositCoins) || 0, Number(local?.depositCoins) || 0);
+                  const mergedMission = Math.max(Number(u.missionCoins) || 0, Number(local?.missionCoins) || 0);
+                  const mergedCross = Math.max(Number(u.crossFollowCoins) || 0, Number(local?.crossFollowCoins) || 0);
+                  const mergedCoins = Math.max(
+                    mergedDeposit + mergedMission + mergedCross,
+                    Number(u.coinsBalance) || 0,
+                    Number(local?.coinsBalance) || 0
+                  );
                   const mergedItem: AdminUserManagementItem = {
                     ...(local || {}),
                     ...u,
@@ -1891,10 +1911,17 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                     isTikTokVerified: !!cleanTt,
                     handle: cleanHandleVal(u.handle) || cleanTt || key.split('@')[0],
                     avatar: (u.avatar && !u.avatar.includes('unsplash')) ? u.avatar : (local?.avatar && !local.avatar.includes('unsplash') ? local.avatar : `https://ui-avatars.com/api/?name=${encodeURIComponent(u.name)}&background=0284C7&color=fff&bold=true`),
-                    coinsBalance: u.coinsBalance !== undefined ? Number(u.coinsBalance) : (Number(local?.coinsBalance) || 0),
-                    tokenBalance: u.coinsBalance !== undefined ? Number(u.coinsBalance) : (Number(local?.tokenBalance) || 0),
-                    grantedCoinsTotal: u.grantedCoinsTotal !== undefined ? Number(u.grantedCoinsTotal) : (local?.grantedCoinsTotal || 0),
-                    ...({ avaliveCoins: u.coinsBalance !== undefined ? Number(u.coinsBalance) : (Number(local?.coinsBalance) || 0) })
+                    coinsBalance: mergedCoins,
+                    depositCoins: mergedDeposit,
+                    missionCoins: mergedMission,
+                    crossFollowCoins: mergedCross,
+                    tokenBalance: mergedCoins,
+                    orders: mergedOrders,
+                    purchasedPackagesCount: Math.max(mergedOrders.length, Number(u.purchasedPackagesCount) || 0, Number(local?.purchasedPackagesCount) || 0),
+                    grantedCoinsTotal: Math.max(Number(u.grantedCoinsTotal) || 0, Number(local?.grantedCoinsTotal) || 0),
+                    grantedPackagesTotal: Math.max(Number(u.grantedPackagesTotal) || 0, Number(local?.grantedPackagesTotal) || 0, mergedOrders.length),
+                    completedTasksCount: Math.max(Number(u.completedTasksCount) || 0, Number(local?.completedTasksCount) || 0),
+                    ...({ avaliveCoins: mergedCoins })
                   };
                   mergedMap.set(key, mergedItem);
                 }
@@ -1905,8 +1932,23 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               if (isValidMember(p)) {
                 const key = p.email.toLowerCase().trim();
                 const local = mergedMap.get(key);
-                const cloudCoins = p.avalive_coins !== undefined ? Number(p.avalive_coins) : (p.avaliveCoins !== undefined ? Number(p.avaliveCoins) : (p.coinsBalance !== undefined ? Number(p.coinsBalance) : (Number(local?.coinsBalance) || 0)));
-                const grantedCoins = p.grantedCoinsTotal !== undefined ? Number(p.grantedCoinsTotal) : (p.granted_coins_total !== undefined ? Number(p.granted_coins_total) : (local?.grantedCoinsTotal || 0));
+                const pDeposit = Number(p.depositCoins ?? p.deposit_coins ?? 0) || 0;
+                const pMission = Number(p.missionCoins ?? p.mission_coins ?? 0) || 0;
+                const pCross = Number(p.crossFollowCoins ?? p.cross_follow_coins ?? 0) || 0;
+                const mergedDeposit = Math.max(pDeposit, Number(local?.depositCoins) || 0);
+                const mergedMission = Math.max(pMission, Number(local?.missionCoins) || 0);
+                const mergedCross = Math.max(pCross, Number(local?.crossFollowCoins) || 0);
+                const rawCloudCoins = p.avalive_coins !== undefined ? Number(p.avalive_coins) : (p.avaliveCoins !== undefined ? Number(p.avaliveCoins) : (p.coinsBalance !== undefined ? Number(p.coinsBalance) : 0));
+                const cloudCoins = Math.max(
+                  mergedDeposit + mergedMission + mergedCross,
+                  Number(rawCloudCoins) || 0,
+                  Number(local?.coinsBalance) || 0
+                );
+                const grantedCoins = Math.max(
+                  Number(p.grantedCoinsTotal ?? p.granted_coins_total ?? 0) || 0,
+                  Number(local?.grantedCoinsTotal) || 0
+                );
+                const mergedOrders = mergeOrdersKeepAll(local?.orders, Array.isArray(p.myOrders) ? p.myOrders : []);
                 const cleanTt = cleanHandleVal(p.tiktokConnected) || cleanHandleVal(local?.tiktokConnected);
 
                 const userAdminItem: AdminUserManagementItem = {
@@ -1917,29 +1959,29 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   email: p.email || local?.email || key,
                   phone: p.phone || local?.phone || '',
                   tiktokConnected: cleanTt,
-                  tiktokFollowers: p.tiktokFollowers !== undefined ? p.tiktokFollowers : (local?.tiktokFollowers || 0),
+                  tiktokFollowers: Math.max(Number(p.tiktokFollowers) || 0, Number(local?.tiktokFollowers) || 0),
                   isTikTokVerified: !!cleanTt,
                   facebookConnected: p.facebookConnected || local?.facebookConnected || '',
-                  facebookFollowers: p.facebookFollowers !== undefined ? p.facebookFollowers : (local?.facebookFollowers || 0),
+                  facebookFollowers: Math.max(Number(p.facebookFollowers) || 0, Number(local?.facebookFollowers) || 0),
                   youtubeConnected: p.youtubeConnected || local?.youtubeConnected || '',
-                  youtubeSubscribers: p.youtubeSubscribers !== undefined ? p.youtubeSubscribers : (local?.youtubeSubscribers || 0),
+                  youtubeSubscribers: Math.max(Number(p.youtubeSubscribers) || 0, Number(local?.youtubeSubscribers) || 0),
                   rankLevel: p.rankLevel || local?.rankLevel || 'Đồng',
                   coinsBalance: cloudCoins,
-                  depositCoins: p.depositCoins !== undefined ? Number(p.depositCoins) : (p.deposit_coins !== undefined ? Number(p.deposit_coins) : (local?.depositCoins || 0)),
-                  missionCoins: p.missionCoins !== undefined ? Number(p.missionCoins) : (p.mission_coins !== undefined ? Number(p.mission_coins) : (local?.missionCoins || 0)),
-                  crossFollowCoins: p.crossFollowCoins !== undefined ? Number(p.crossFollowCoins) : (p.cross_follow_coins !== undefined ? Number(p.cross_follow_coins) : (local?.crossFollowCoins || 0)),
+                  depositCoins: mergedDeposit,
+                  missionCoins: mergedMission,
+                  crossFollowCoins: mergedCross,
                   tokenBalance: cloudCoins,
-                  completedTasksCount: p.completedTasksCount !== undefined ? p.completedTasksCount : (local?.completedTasksCount || 0),
-                  createdCampaignsCount: local?.createdCampaignsCount || 0,
-                  purchasedPackagesCount: (p.myOrders?.length || local?.orders?.length || local?.purchasedPackagesCount || 0),
-                  orders: Array.isArray(p.myOrders) ? p.myOrders : (local?.orders || []),
+                  completedTasksCount: Math.max(Number(p.completedTasksCount) || 0, Number(local?.completedTasksCount) || 0),
+                  createdCampaignsCount: Math.max(Number(p.createdCampaignsCount) || 0, Number(local?.createdCampaignsCount) || 0),
+                  purchasedPackagesCount: Math.max(mergedOrders.length, Number(local?.purchasedPackagesCount) || 0),
+                  orders: mergedOrders,
                   escrowLockedAmountVND: local?.escrowLockedAmountVND || '0đ',
                   status: p.status || local?.status || 'active',
                   kycStatus: (p.kycStatus || local?.kycStatus || 'unverified') as KycStatus,
                   hasAllPermissions: p.hasAllPermissions !== undefined ? p.hasAllPermissions : local?.hasAllPermissions,
                   isWhitelisted: p.isWhitelisted !== undefined ? p.isWhitelisted : local?.isWhitelisted,
                   grantedCoinsTotal: grantedCoins,
-                  grantedPackagesTotal: p.grantedPackagesTotal !== undefined ? p.grantedPackagesTotal : local?.grantedPackagesTotal,
+                  grantedPackagesTotal: Math.max(Number(p.grantedPackagesTotal) || 0, Number(local?.grantedPackagesTotal) || 0, mergedOrders.length),
                   registrationSource: p.registrationSource || local?.registrationSource || (p.referredBy ? 'link' : 'direct'),
                   referredBy: p.referredBy || local?.referredBy,
                   customRefCode: p.customRefCode || p.custom_ref_code || local?.customRefCode,
@@ -2069,7 +2111,45 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   Number(cloudUser?.mission_coins) || 0,
                   Number(prev.missionCoins) || 0
                 );
-                const totalResolvedCoins = resolvedDeposit + resolvedCross + resolvedMission || highestCoins;
+                const totalResolvedCoins = Math.max(resolvedDeposit + resolvedCross + resolvedMission, highestCoins);
+
+                // BẢO LƯU TUYỆT ĐỐI GÓI ĐÃ MUA / ĐƯỢC ADMIN CẤP & LỊCH SỬ GIAO DỊCH & SỔ CÁI VÍ ĐA NỀN TẢNG
+                const mergedMyOrdersMap = new Map<string, ServiceOrder>();
+                [...(prev.myOrders || []), ...(Array.isArray(cloudUser?.myOrders) ? cloudUser.myOrders : [])].forEach((o: ServiceOrder) => {
+                  if (o && o.id) {
+                    const ex = mergedMyOrdersMap.get(o.id);
+                    mergedMyOrdersMap.set(o.id, ex ? { ...ex, ...o } : o);
+                  }
+                });
+                const mergedMyOrders = Array.from(mergedMyOrdersMap.values());
+
+                const mergedTxMap = new Map<string, TransactionRecord>();
+                [...(prev.transactions || []), ...(Array.isArray(cloudUser?.transactions) ? cloudUser.transactions : [])].forEach((t: TransactionRecord) => {
+                  if (t && t.id && !mergedTxMap.has(t.id)) {
+                    mergedTxMap.set(t.id, t);
+                  }
+                });
+                const mergedTransactions = Array.from(mergedTxMap.values()).slice(0, 120);
+
+                const mergedWallets: Record<string, AccountWalletLedger> = { ...(prev.platformAccountWallets || {}) };
+                if (cloudUser?.platformAccountWallets && typeof cloudUser.platformAccountWallets === 'object') {
+                  Object.entries(cloudUser.platformAccountWallets).forEach(([wKey, wVal]: [string, any]) => {
+                    if (!wVal) return;
+                    const existingW = mergedWallets[wKey];
+                    mergedWallets[wKey] = existingW
+                      ? {
+                          ...existingW,
+                          ...wVal,
+                          depositCoins: Math.max(Number(existingW.depositCoins) || 0, Number(wVal.depositCoins) || 0),
+                          missionCoins: Math.max(Number(existingW.missionCoins) || 0, Number(wVal.missionCoins) || 0),
+                          crossFollowCoins: Math.max(Number(existingW.crossFollowCoins) || 0, Number(wVal.crossFollowCoins) || 0),
+                          totalEarnedCoins: Math.max(Number(existingW.totalEarnedCoins) || 0, Number(wVal.totalEarnedCoins) || 0),
+                          completedTasksCount: Math.max(Number(existingW.completedTasksCount) || 0, Number(wVal.completedTasksCount) || 0),
+                          purchasedPackagesCount: Math.max(Number(existingW.purchasedPackagesCount) || 0, Number(wVal.purchasedPackagesCount) || 0)
+                        }
+                      : wVal;
+                  });
+                }
 
                 return {
                   ...prev,
@@ -2079,9 +2159,16 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   depositCoins: resolvedDeposit,
                   missionCoins: resolvedMission,
                   crossFollowCoins: resolvedCross,
-                  tokenBalance: Number(cloudUser?.tokenBalance ?? prev.tokenBalance ?? 0),
+                  tokenBalance: Math.max(totalResolvedCoins, Number(cloudUser?.tokenBalance ?? prev.tokenBalance ?? 0)),
                   coinsValueVND: `${resolvedMission.toLocaleString()}đ`,
                   grantedCoinsTotal: highestGranted,
+                  grantedPackagesTotal: Math.max(Number(prev.grantedPackagesTotal) || 0, Number(cloudUser?.grantedPackagesTotal) || 0, mergedMyOrders.length),
+                  purchasedPackagesCount: Math.max(Number(prev.purchasedPackagesCount) || 0, Number(cloudUser?.purchasedPackagesCount) || 0, mergedMyOrders.length),
+                  completedTasksCount: Math.max(Number(prev.completedTasksCount) || 0, Number(cloudUser?.completedTasksCount) || 0),
+                  totalEarnedCoins: Math.max(Number(prev.totalEarnedCoins) || 0, Number(cloudUser?.totalEarnedCoins) || 0),
+                  myOrders: mergedMyOrders,
+                  transactions: mergedTransactions,
+                  platformAccountWallets: Object.keys(mergedWallets).length > 0 ? mergedWallets : prev.platformAccountWallets,
                   tiktokConnected: effTt,
                   isTikTokVerified: Boolean(effTt),
                   tiktokNickname: prev.tiktokNickname || cloudUser?.tiktokNickname || effTt.replace(/^@/, ''),
@@ -6953,9 +7040,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (isBrandNewRegistration) {
       markDeviceWelcomeBonusClaimed(targetEmail, clientIp);
     }
+    const curDepositInit = matchedAdminUser?.depositCoins ?? 0;
     const curMissionInit = matchedAdminUser?.missionCoins ?? 0;
     const curCrossInit = matchedAdminUser?.crossFollowCoins ?? (isBrandNewRegistration ? 50000 : 0);
-    const nextCoins = curMissionInit + curCrossInit;
+    const nextCoins = Math.max(curDepositInit + curMissionInit + curCrossInit, Number(matchedAdminUser?.coinsBalance) || 0);
     const nextRank = matchedAdminUser?.rankLevel || (isAdmin ? 'Khởi Nghiệp Cấp 2' : 'Đồng');
     const hasAll = isAdmin || !!matchedAdminUser?.hasAllPermissions;
     const isWhite = isAdmin || !!matchedAdminUser?.isWhitelisted;
@@ -7019,8 +7107,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       isAdmin: isAdmin,
       rankLevel: nextRank,
       avaliveCoins: nextCoins,
+      depositCoins: curDepositInit,
       missionCoins: curMissionInit,
       crossFollowCoins: curCrossInit,
+      tokenBalance: nextCoins,
       coinsValueVND: `${curMissionInit.toLocaleString()}đ`,
       registrationSource: matchedAdminUser?.registrationSource || (effectiveReferredBy ? 'link' : 'direct'),
       referredBy: effectiveReferredBy,
@@ -7314,9 +7404,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       canFollowCrossUnrestricted: isAdmin || !!matchedAdminUser?.canFollowCrossUnrestricted,
       grantedCoinsTotal: matchedAdminUser?.grantedCoinsTotal || 0,
       grantedPackagesTotal: matchedAdminUser?.grantedPackagesTotal || (matchedAdminUser?.orders?.length || 0),
-      avaliveCoins: baseCoins,
+      avaliveCoins: Math.max(baseCoins, (matchedAdminUser?.depositCoins ?? 0) + curMissionEmail + curCrossEmail, Number(matchedAdminUser?.coinsBalance) || 0),
+      depositCoins: matchedAdminUser?.depositCoins ?? 0,
       missionCoins: curMissionEmail,
       crossFollowCoins: curCrossEmail,
+      tokenBalance: Math.max(baseCoins, (matchedAdminUser?.depositCoins ?? 0) + curMissionEmail + curCrossEmail, Number(matchedAdminUser?.coinsBalance) || 0),
       coinsValueVND: `${curMissionEmail.toLocaleString()}đ`,
       registrationSource: matchedAdminUser?.registrationSource || (activeRefSponsor ? 'link' : 'direct'),
       referredBy: matchedAdminUser?.referredBy || activeRefSponsor,
@@ -7330,7 +7422,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     };
 
     const hydratedUser = storedConn?.platformAccountWallets
-      ? loadPlatformAccountIntoUser(updatedUser, updatedUser.activeWalletPlatform || 'tiktok', undefined, storedConn.platformAccountWallets)
+      ? loadPlatformAccountIntoUser(updatedUser, updatedUser.activeWalletPlatform || 'tiktok', undefined, storedConn.platformAccountWallets, true)
       : updatedUser;
 
     setUser(hydratedUser);

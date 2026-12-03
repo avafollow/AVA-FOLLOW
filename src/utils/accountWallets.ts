@@ -67,16 +67,41 @@ export function snapshotActiveWalletIntoMap(
   const map: Record<string, AccountWalletLedger> = { ...(user.platformAccountWallets || {}) };
   const plat: SocialPlatformType = platformOverride || user.activeWalletPlatform || 'tiktok';
   const handle = getActiveHandleForPlatform(user, plat);
-  if (!handle) return map;
+
+  const cross = Math.max(0, user.crossFollowCoins ?? 0);
+  const dep = Math.max(0, user.depositCoins ?? 0);
+  const mis = Math.max(
+    0,
+    user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - cross - dep)
+  );
+
+  // Bảo lưu tuyệt đối ngay cả khi chưa liên kết handle MXH (tránh mất Xu Admin cấp / Xu làm nhiệm vụ khi chuyển tab hoặc tải lại)
+  if (!handle) {
+    if (mis > 0 || dep > 0 || cross > 0) {
+      const fallbackKey = `${plat}:__unconnected__`;
+      const existingFallback = map[fallbackKey] || createZeroWalletLedger(plat, '');
+      map[fallbackKey] = {
+        ...existingFallback,
+        key: fallbackKey,
+        platform: plat,
+        handle: '',
+        missionCoins: Math.max(mis, existingFallback.missionCoins || 0),
+        depositCoins: Math.max(dep, existingFallback.depositCoins || 0),
+        crossFollowCoins: Math.max(cross, existingFallback.crossFollowCoins || 0),
+        dailyTempMissionCoins: Math.max(0, user.dailyTempMissionCoins ?? existingFallback.dailyTempMissionCoins ?? 0),
+        pendingHoldCoins: Math.max(0, user.pendingHoldCoins ?? existingFallback.pendingHoldCoins ?? 0),
+        pendingHoldEntries: user.pendingHoldEntries ?? existingFallback.pendingHoldEntries ?? [],
+        totalEarnedCoins: Math.max(user.totalEarnedCoins || 0, existingFallback.totalEarnedCoins || 0),
+        completedTasksCount: Math.max(user.completedTasksCount || 0, existingFallback.completedTasksCount || 0),
+        purchasedPackagesCount: Math.max(user.purchasedPackagesCount || 0, existingFallback.purchasedPackagesCount || 0),
+        updatedAt: new Date().toISOString()
+      };
+    }
+    return map;
+  }
 
   const key = getAccountWalletKey(plat, handle);
   const existing = map[key] || createZeroWalletLedger(plat, handle);
-  const cross = Math.max(0, user.crossFollowCoins ?? existing.crossFollowCoins ?? 0);
-  const dep = Math.max(0, user.depositCoins ?? existing.depositCoins ?? 0);
-  const mis = Math.max(
-    0,
-    user.missionCoins ?? existing.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - cross - dep)
-  );
 
   map[key] = {
     ...existing,
@@ -89,9 +114,9 @@ export function snapshotActiveWalletIntoMap(
     dailyTempMissionCoins: Math.max(0, user.dailyTempMissionCoins ?? existing.dailyTempMissionCoins ?? 0),
     pendingHoldCoins: Math.max(0, user.pendingHoldCoins ?? existing.pendingHoldCoins ?? 0),
     pendingHoldEntries: user.pendingHoldEntries ?? existing.pendingHoldEntries ?? [],
-    totalEarnedCoins: user.totalEarnedCoins ?? existing.totalEarnedCoins ?? 0,
-    completedTasksCount: user.completedTasksCount ?? existing.completedTasksCount ?? 0,
-    purchasedPackagesCount: user.purchasedPackagesCount ?? existing.purchasedPackagesCount ?? 0,
+    totalEarnedCoins: Math.max(user.totalEarnedCoins ?? 0, existing.totalEarnedCoins ?? 0),
+    completedTasksCount: Math.max(user.completedTasksCount ?? 0, existing.completedTasksCount ?? 0),
+    purchasedPackagesCount: Math.max(user.purchasedPackagesCount ?? 0, existing.purchasedPackagesCount ?? 0),
     updatedAt: new Date().toISOString()
   };
   return map;
@@ -99,13 +124,15 @@ export function snapshotActiveWalletIntoMap(
 
 /**
  * Load an isolated wallet ledger for `(targetPlatform, targetHandle)` into top-level `user` fields.
- * If the target account has never earned/deposited before, returns `0 Xu` across all sub-wallets!
+ * Bảo lưu tuyệt đối Xu nạp / Xu Admin cấp (`depositCoins`), gói đã mua/cấp (`myOrders`),
+ * và không bao giờ xóa Xu khi tải lại / redeploy code!
  */
 export function loadPlatformAccountIntoUser(
   user: UserProfileWallet,
   targetPlatform: SocialPlatformType,
   explicitHandle?: string,
-  sourceMap?: Record<string, AccountWalletLedger>
+  sourceMap?: Record<string, AccountWalletLedger>,
+  preserveHigherBalances: boolean = false
 ): UserProfileWallet {
   const map = sourceMap ? { ...sourceMap } : snapshotActiveWalletIntoMap(user);
   const handle =
@@ -113,46 +140,71 @@ export function loadPlatformAccountIntoUser(
       ? normalizePlatformHandle(targetPlatform, explicitHandle)
       : getActiveHandleForPlatform(user, targetPlatform);
 
+  // Xu nạp & Xu Admin cấp (depositCoins) thuộc cấp tài khoản — LUÔN được bảo lưu, không bao giờ reset về 0 khi đổi tab/nền tảng!
+  const preservedDeposit = Math.max(0, user.depositCoins ?? 0);
+
   if (!handle) {
-    // Platform chưa kết nối -> luôn hiển thị 0 Xu độc lập, không lấy Xu từ nền tảng khác!
+    const fallbackLedger = map[`${targetPlatform}:__unconnected__`];
+    const effDeposit = Math.max(preservedDeposit, fallbackLedger?.depositCoins || 0);
+    const effMission = preserveHigherBalances
+      ? Math.max(0, user.missionCoins ?? 0, fallbackLedger?.missionCoins || 0)
+      : Math.max(0, fallbackLedger?.missionCoins || 0);
+    const effCross = preserveHigherBalances
+      ? Math.max(0, user.crossFollowCoins ?? 0, fallbackLedger?.crossFollowCoins || 0)
+      : Math.max(0, fallbackLedger?.crossFollowCoins || 0);
+    const total = effDeposit + effMission + effCross;
     return {
       ...user,
       activeWalletPlatform: targetPlatform,
       platformAccountWallets: map,
-      missionCoins: 0,
-      depositCoins: 0,
-      crossFollowCoins: 0,
-      dailyTempMissionCoins: 0,
-      pendingHoldCoins: 0,
-      pendingHoldEntries: [],
-      avaliveCoins: 0,
-      tokenBalance: 0,
-      coinsValueVND: '0đ'
+      missionCoins: effMission,
+      depositCoins: effDeposit,
+      crossFollowCoins: effCross,
+      dailyTempMissionCoins: fallbackLedger?.dailyTempMissionCoins || 0,
+      pendingHoldCoins: fallbackLedger?.pendingHoldCoins || 0,
+      pendingHoldEntries: fallbackLedger?.pendingHoldEntries || [],
+      avaliveCoins: total,
+      tokenBalance: total,
+      coinsValueVND: `${effMission.toLocaleString()}đ`
     };
   }
 
   const key = getAccountWalletKey(targetPlatform, handle);
   const ledger = map[key] || createZeroWalletLedger(targetPlatform, handle);
-  map[key] = ledger;
+  const effDeposit = Math.max(preservedDeposit, ledger.depositCoins || 0);
+  const effMission = preserveHigherBalances
+    ? Math.max(ledger.missionCoins || 0, user.missionCoins || 0)
+    : Math.max(0, ledger.missionCoins || 0);
+  const effCross = preserveHigherBalances
+    ? Math.max(ledger.crossFollowCoins || 0, user.crossFollowCoins || 0)
+    : Math.max(0, ledger.crossFollowCoins || 0);
 
-  const total = Math.max(0, ledger.missionCoins + ledger.depositCoins + ledger.crossFollowCoins);
+  map[key] = {
+    ...ledger,
+    depositCoins: effDeposit,
+    missionCoins: effMission,
+    crossFollowCoins: effCross,
+    updatedAt: new Date().toISOString()
+  };
+
+  const total = Math.max(0, effMission + effDeposit + effCross);
 
   return {
     ...user,
     activeWalletPlatform: targetPlatform,
     platformAccountWallets: map,
-    missionCoins: ledger.missionCoins,
-    depositCoins: ledger.depositCoins,
-    crossFollowCoins: ledger.crossFollowCoins,
-    dailyTempMissionCoins: ledger.dailyTempMissionCoins,
-    pendingHoldCoins: ledger.pendingHoldCoins,
-    pendingHoldEntries: ledger.pendingHoldEntries || [],
-    totalEarnedCoins: ledger.totalEarnedCoins || 0,
-    completedTasksCount: ledger.completedTasksCount || 0,
-    purchasedPackagesCount: ledger.purchasedPackagesCount || 0,
+    missionCoins: effMission,
+    depositCoins: effDeposit,
+    crossFollowCoins: effCross,
+    dailyTempMissionCoins: Math.max(ledger.dailyTempMissionCoins || 0, preserveHigherBalances ? (user.dailyTempMissionCoins || 0) : 0),
+    pendingHoldCoins: Math.max(ledger.pendingHoldCoins || 0, preserveHigherBalances ? (user.pendingHoldCoins || 0) : 0),
+    pendingHoldEntries: (ledger.pendingHoldEntries?.length ? ledger.pendingHoldEntries : user.pendingHoldEntries) || [],
+    totalEarnedCoins: Math.max(ledger.totalEarnedCoins || 0, user.totalEarnedCoins || 0),
+    completedTasksCount: Math.max(ledger.completedTasksCount || 0, user.completedTasksCount || 0),
+    purchasedPackagesCount: Math.max(ledger.purchasedPackagesCount || 0, user.purchasedPackagesCount || 0),
     avaliveCoins: total,
     tokenBalance: total,
-    coinsValueVND: `${ledger.missionCoins.toLocaleString()}đ`
+    coinsValueVND: `${effMission.toLocaleString()}đ`
   };
 }
 

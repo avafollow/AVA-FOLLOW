@@ -1033,9 +1033,36 @@ export async function fetchUserProfileFromSupabase(email: string): Promise<{ suc
         }
 
         if (dbData || storageParsed) {
+          // BẢO LƯU TUYỆT ĐỐI DỮ LIỆU XU & GÓI ĐÃ CẤP: lấy giá trị bảo toàn cao nhất giữa Storage JSON và Postgres
+          const maxNum = (...vals: any[]) => Math.max(0, ...vals.map(v => Number(v) || 0));
+          const resolvedDeposit = maxNum(storageParsed?.depositCoins, dbData?.deposit_coins, dbData?.depositCoins);
+          const resolvedMission = maxNum(storageParsed?.missionCoins, dbData?.mission_coins, dbData?.missionCoins);
+          const resolvedCross = maxNum(storageParsed?.crossFollowCoins, dbData?.cross_follow_coins, dbData?.crossFollowCoins);
+          const resolvedTotal = Math.max(
+            resolvedDeposit + resolvedMission + resolvedCross,
+            maxNum(storageParsed?.avaliveCoins, dbData?.avalive_coins, dbData?.avaliveCoins, storageParsed?.coinsBalance)
+          );
+          const resolvedGrantedCoins = maxNum(storageParsed?.grantedCoinsTotal, dbData?.granted_coins_total, dbData?.grantedCoinsTotal);
+          const resolvedOrders = Array.isArray(storageParsed?.myOrders) && storageParsed.myOrders.length > 0
+            ? storageParsed.myOrders
+            : (Array.isArray(dbData?.myOrders) ? dbData.myOrders : []);
+
           const merged = {
-            ...(storageParsed || {}),
             ...(dbData || {}),
+            ...(storageParsed || {}),
+            avaliveCoins: resolvedTotal,
+            avalive_coins: resolvedTotal,
+            depositCoins: resolvedDeposit,
+            deposit_coins: resolvedDeposit,
+            missionCoins: resolvedMission,
+            mission_coins: resolvedMission,
+            crossFollowCoins: resolvedCross,
+            cross_follow_coins: resolvedCross,
+            grantedCoinsTotal: resolvedGrantedCoins,
+            granted_coins_total: resolvedGrantedCoins,
+            grantedPackagesTotal: maxNum(storageParsed?.grantedPackagesTotal, dbData?.grantedPackagesTotal, resolvedOrders.length),
+            myOrders: resolvedOrders,
+            platformAccountWallets: storageParsed?.platformAccountWallets || dbData?.platformAccountWallets,
             tiktokConnected: storageParsed?.tiktokConnected || dbData?.tiktok_connected || dbData?.tiktokConnected || '',
             facebookConnected: storageParsed?.facebookConnected || dbData?.facebook_connected || dbData?.facebookConnected || '',
             youtubeConnected: storageParsed?.youtubeConnected || dbData?.youtube_connected || dbData?.youtubeConnected || '',

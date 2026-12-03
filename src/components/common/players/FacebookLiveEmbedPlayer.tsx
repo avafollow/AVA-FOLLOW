@@ -183,11 +183,11 @@ export const FacebookLiveEmbedPlayer: React.FC<FacebookLiveEmbedPlayerProps> = (
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5 pointer-events-auto">
+        <div className="flex items-center gap-1.5 pointer-events-auto mr-10 sm:mr-11">
           <button
             type="button"
             onClick={handleToggleSound}
-            className={`py-1 px-2.5 rounded-full backdrop-blur-md border transition-transform active:scale-95 cursor-pointer shadow-lg flex items-center gap-1.5 ${
+            className={`py-1 px-2 rounded-full backdrop-blur-md border transition-transform active:scale-95 cursor-pointer shadow-lg flex items-center gap-1 ${
               internalMuted 
                 ? 'bg-rose-500/30 text-rose-300 border-rose-500/50 hover:bg-rose-500/40 animate-pulse' 
                 : 'bg-emerald-500/30 text-emerald-300 border-emerald-500/50 hover:bg-emerald-500/40'
@@ -196,7 +196,7 @@ export const FacebookLiveEmbedPlayer: React.FC<FacebookLiveEmbedPlayerProps> = (
           >
             {internalMuted ? <VolumeX className="w-3.5 h-3.5 text-rose-300" /> : <Volume2 className="w-3.5 h-3.5 text-emerald-300" />}
             <span className="text-[10px] font-mono font-bold">
-              {internalMuted ? 'Bật Tiếng' : 'Âm Thanh Bật'}
+              {internalMuted ? 'Bật Tiếng' : 'Âm Thanh'}
             </span>
           </button>
 
@@ -204,10 +204,10 @@ export const FacebookLiveEmbedPlayer: React.FC<FacebookLiveEmbedPlayerProps> = (
             href={directUrl}
             target="_blank"
             rel="noreferrer"
-            className="px-3 py-1.5 rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-[10px] font-mono font-bold border border-blue-400/40 shadow-lg flex items-center gap-1 cursor-pointer transition-transform active:scale-95 font-display"
+            className="px-2.5 py-1 rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-[10px] font-mono font-bold border border-blue-400/40 shadow-lg flex items-center gap-1 cursor-pointer transition-transform active:scale-95 font-display"
             title="Mở trên Facebook để nghe âm thanh gốc"
           >
-            <span>Mở Facebook</span>
+            <span>Mở FB</span>
             <ExternalLink className="w-3 h-3" />
           </a>
         </div>

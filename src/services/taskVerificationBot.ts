@@ -182,3 +182,55 @@ export async function verifyBotTaskSession(params: {
     };
   }
 }
+
+export interface BotRetentionAuditResult {
+  ok: boolean;
+  breachDetected: boolean;
+  droppedCount?: number;
+  currentFollowingCount?: number | null;
+  expectedMinFollowing?: number;
+  breachedTargets?: string[];
+  reason: string;
+}
+
+export async function auditBotFollowRetention(params: {
+  platform: BotTaskPlatform;
+  userHandle: string;
+  expectedMinFollowing: number;
+  activeFollowTargets?: string[];
+}): Promise<BotRetentionAuditResult> {
+  try {
+    const res = await fetch('/api/task-verify-bot', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: 'audit_retention',
+        platform: params.platform,
+        userHandle: params.userHandle,
+        expectedMinFollowing: params.expectedMinFollowing,
+        activeFollowTargets: params.activeFollowTargets || [],
+        userOAuthToken: resolveUserOAuthToken(params.platform)
+      })
+    });
+    if (!res.ok) {
+      return { ok: false, breachDetected: false, reason: `HTTP ${res.status}` };
+    }
+    const result: BotRetentionAuditResult = await res.json();
+    if (result.breachDetected) {
+      appendBotAuditLog({
+        id: `bot_audit_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        timestamp: new Date().toISOString(),
+        platform: params.platform,
+        action: 'follow',
+        userHandle: params.userHandle,
+        targetUrl: (params.activeFollowTargets || []).join(', '),
+        verified: false,
+        fraudDetected: true,
+        reason: result.reason
+      });
+    }
+    return result;
+  } catch {
+    return { ok: false, breachDetected: false, reason: 'Không kết nối được máy chủ hậu kiểm.' };
+  }
+}

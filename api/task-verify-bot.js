@@ -329,9 +329,27 @@ async function fetchYouTubeSnapshotStats(targetUrlOrHandle, oauthToken) {
         }
       }
     }
+    let ytUserFollowingCount = null;
+    if (oauthToken) {
+      try {
+        const mySubRes = await fetchWithTimeout(
+          `https://www.googleapis.com/youtube/v3/subscriptions?part=id&mine=true&maxResults=1`,
+          { headers: { Authorization: `Bearer ${oauthToken}`, Accept: 'application/json' } },
+          5500
+        );
+        if (mySubRes.ok) {
+          const mySubJson = await mySubRes.json();
+          if (typeof mySubJson?.pageInfo?.totalResults === 'number') {
+            ytUserFollowingCount = Number(mySubJson.pageInfo.totalResults);
+          }
+        }
+      } catch {}
+    }
+
+    return { videoId, channelId: resolvedChannelId, handle, subscriberCount, likeCount, commentCount, ytUserFollowingCount };
   } catch {}
 
-  return { videoId, channelId: resolvedChannelId, handle, subscriberCount, likeCount, commentCount };
+  return { videoId, channelId: resolvedChannelId, handle, subscriberCount, likeCount, commentCount, ytUserFollowingCount: null };
 }
 
 // ────────── FACEBOOK HELPERS ──────────
@@ -474,6 +492,7 @@ export default async function handler(req, res) {
         videoId: ytStats.videoId,
         channelId: ytStats.channelId,
         ytSubscriber0: ytStats.subscriberCount,
+        ytUserFollowing0: ytStats.ytUserFollowingCount,
         ytLike0: ytStats.likeCount,
         ytComment0: ytStats.commentCount
       };
@@ -724,7 +743,16 @@ export default async function handler(req, res) {
           verified: true,
           botProofHash: proofHash,
           reason: `🤖 Bot Kiểm Soát TikTok xác thực THẬT 2 CHIỀU: [@${snap.userHandle}] đã Follow [@${snap.targetHandle}]!`,
-          delta: { userFollowingDelta, targetFollowerDelta }
+          delta: {
+            userFollowingDelta,
+            targetFollowerDelta,
+            userFollowing0: snap.userFollowing0,
+            userFollowing1: userStats1.followingCount,
+            expectedMinFollowing:
+              snap.userFollowing0 !== null && userStats1.followingCount !== null
+                ? Math.max(userStats1.followingCount, snap.userFollowing0 + 1)
+                : null
+          }
         });
       }
 
@@ -1133,6 +1161,126 @@ export default async function handler(req, res) {
       verified: false,
       fraudDetected: true,
       reason: '🤖 Bot Kiểm Soát: Nền tảng hoặc loại nhiệm vụ không hợp lệ.'
+    });
+  }
+
+  // ════════════════════════════════════════════════════════════════════════
+  // MODE 3: AUDIT RETENTION — BOT THƯỢNG THỪA QUÉT TỰ Ý HỦY FOLLOW / UNSUB
+  // ════════════════════════════════════════════════════════════════════════
+  if (mode === 'audit_retention') {
+    const platform = String(body.platform || 'tiktok').toLowerCase();
+    const rawUserHandle = String(body.userHandle || '').trim();
+    const expectedMinFollowing = Number(body.expectedMinFollowing || 0);
+    const userOAuthToken = String(body.userOAuthToken || '').trim();
+    const activeFollowTargets = Array.isArray(body.activeFollowTargets) ? body.activeFollowTargets : [];
+
+    if (!rawUserHandle || isBlacklistedAccount(rawUserHandle)) {
+      return res.status(200).json({ ok: false, breachDetected: false, reason: 'Chưa nối tài khoản để hậu kiểm.' });
+    }
+
+    if (platform === 'tiktok') {
+      const statsNow = await fetchTikTokAccountStats(rawUserHandle);
+      if (statsNow.exists && statsNow.followingCount !== null && expectedMinFollowing > 0 && statsNow.followingCount < expectedMinFollowing) {
+        const droppedCount = expectedMinFollowing - statsNow.followingCount;
+        return res.status(200).json({
+          ok: true,
+          breachDetected: true,
+          droppedCount,
+          currentFollowingCount: statsNow.followingCount,
+          expectedMinFollowing,
+          reason: `🤖 Bot Thượng Thừa phát hiện [@${statsNow.handle}] đã tự ý HỦY FOLLOW (${statsNow.followingCount} < ngưỡng cam kết ${expectedMinFollowing}, tụt -${droppedCount} kênh)! Thu hồi Xu và phạt theo quy chế.`
+        });
+      }
+      return res.status(200).json({
+        ok: true,
+        breachDetected: false,
+        currentFollowingCount: statsNow.followingCount,
+        expectedMinFollowing,
+        reason: statsNow.exists
+          ? `🛡️ Hậu kiểm TikTok [@${statsNow.handle}]: giữ nguyên trạng thái Follow (${statsNow.followingCount ?? '?'} đang follow).`
+          : 'Không truy cập được số Đang Follow công khai lúc này.'
+      });
+    }
+
+    if (platform === 'youtube' && userOAuthToken) {
+      const breachedTargets = [];
+      for (const rawTgt of activeFollowTargets.slice(0, 10)) {
+        const { channelId } = extractYouTubeIds(rawTgt);
+        if (!channelId) continue;
+        try {
+          const checkRes = await fetchWithTimeout(
+            `https://www.googleapis.com/youtube/v3/subscriptions?part=id&mine=true&forChannelId=${encodeURIComponent(channelId)}`,
+            { headers: { Authorization: `Bearer ${userOAuthToken}`, Accept: 'application/json' } },
+            5000
+          );
+          if (checkRes.ok) {
+            const j = await checkRes.json();
+            if (!Array.isArray(j.items) || j.items.length === 0) {
+              breachedTargets.push(String(rawTgt));
+            }
+          }
+        } catch {}
+      }
+      const ytCheck = await fetchYouTubeSnapshotStats('', userOAuthToken);
+      const countDropped =
+        ytCheck.ytUserFollowingCount !== null && expectedMinFollowing > 0 && ytCheck.ytUserFollowingCount < expectedMinFollowing
+          ? expectedMinFollowing - ytCheck.ytUserFollowingCount
+          : 0;
+      if (breachedTargets.length > 0 || countDropped > 0) {
+        return res.status(200).json({
+          ok: true,
+          breachDetected: true,
+          droppedCount: Math.max(breachedTargets.length, countDropped),
+          breachedTargets,
+          currentFollowingCount: ytCheck.ytUserFollowingCount,
+          expectedMinFollowing,
+          reason: `🤖 Bot Thượng Thừa YouTube phát hiện HỦY SUBSCRIBE (${breachedTargets.length ? `Kênh hủy: ${breachedTargets.join(', ')}` : `tụt -${countDropped} kênh`})! Thu hồi Xu & phạt ngay.`
+        });
+      }
+      return res.status(200).json({
+        ok: true,
+        breachDetected: false,
+        currentFollowingCount: ytCheck.ytUserFollowingCount,
+        expectedMinFollowing,
+        reason: '🛡️ Hậu kiểm YouTube OAuth: 100% kênh vẫn đang được Subscribe.'
+      });
+    }
+
+    if (platform === 'facebook' && userOAuthToken) {
+      const breachedTargets = [];
+      for (const rawTgt of activeFollowTargets.slice(0, 10)) {
+        const { targetId } = extractFacebookTarget(rawTgt);
+        if (!targetId) continue;
+        try {
+          const checkRes = await fetchWithTimeout(
+            `https://graph.facebook.com/v19.0/me/likes/${encodeURIComponent(targetId)}?access_token=${encodeURIComponent(userOAuthToken)}`,
+            {},
+            5000
+          );
+          if (checkRes.ok) {
+            const j = await checkRes.json();
+            if (!Array.isArray(j.data) || j.data.length === 0) {
+              breachedTargets.push(String(rawTgt));
+            }
+          }
+        } catch {}
+      }
+      if (breachedTargets.length > 0) {
+        return res.status(200).json({
+          ok: true,
+          breachDetected: true,
+          droppedCount: breachedTargets.length,
+          breachedTargets,
+          reason: `🤖 Bot Thượng Thừa Facebook phát hiện UNLIKE / BỎ THEO DÕI Fanpage: ${breachedTargets.join(', ')}!`
+        });
+      }
+    }
+
+    return res.status(200).json({
+      ok: true,
+      breachDetected: false,
+      expectedMinFollowing,
+      reason: '🛡️ Hậu kiểm hoàn tất: Chưa phát hiện hành vi hủy Follow.'
     });
   }
 

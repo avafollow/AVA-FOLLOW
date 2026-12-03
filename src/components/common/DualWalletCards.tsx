@@ -1,7 +1,8 @@
 import React from 'react';
-import { Coins, ArrowDownRight, ShoppingBag, RefreshCw, Sparkles, Lock, CreditCard } from 'lucide-react';
+import { Coins, ArrowDownRight, ShoppingBag, RefreshCw, Sparkles, Lock, CreditCard, ShieldCheck } from 'lucide-react';
 import { useTikTokApp } from '../../context/TikTokAppContext';
 import { FeatureGuideTooltip } from './FeatureGuideTooltip';
+import { getAllPlatformWalletSummaries } from '../../utils/accountWallets';
 
 interface DualWalletCardsProps {
   onOpenWithdraw?: () => void;
@@ -18,11 +19,16 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
     user,
     openWithdraw,
     openDeposit,
+    openConnect,
+    switchActiveWalletPlatform,
     dailyTempMissionCoins,
     pendingHoldCoins,
     isGrowthPackagesHidden,
     isAppMarketplaceHidden
   } = useTikTokApp();
+
+  const platformSummaries = getAllPlatformWalletSummaries(user);
+  const activeSummary = platformSummaries.find((s) => s.isActive) || platformSummaries[0];
 
   const depositCoins = user.depositCoins ?? 0;
   const crossFollowCoins = user.crossFollowCoins ?? 0;
@@ -37,6 +43,91 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
   const showDepositWallet = !isGrowthPackagesHidden || !isAppMarketplaceHidden || depositCoins > 0;
 
   return (
+    <div className="space-y-3">
+      {/* BỘ CHUYỂN ĐỔI VÍ ĐỘC LẬP THEO NỀN TẢNG & TÀI KHOẢN (KHÔNG CỘNG DỒN) */}
+      <div className="p-3 rounded-2xl bg-[#090E1B]/95 border border-white/10 space-y-2.5 shadow-lg">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-black text-white font-display">
+            <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>CHỌN VÍ ĐỘC LẬP TỪNG NỀN TẢNG &amp; TÀI KHOẢN</span>
+          </div>
+          <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300 text-[10px] font-mono font-bold">
+            🔒 Tách biệt 100% — Không cộng dồn giữa các tài khoản
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          {platformSummaries.map((item) => {
+            const colorStyles =
+              item.platform === 'youtube'
+                ? item.isActive
+                  ? 'border-red-500 bg-red-500/15 text-white shadow-red-500/20'
+                  : 'border-white/10 bg-black/40 text-slate-300 hover:border-red-500/40'
+                : item.platform === 'facebook'
+                  ? item.isActive
+                    ? 'border-blue-500 bg-blue-500/15 text-white shadow-blue-500/20'
+                    : 'border-white/10 bg-black/40 text-slate-300 hover:border-blue-500/40'
+                  : item.isActive
+                    ? 'border-cyan-400 bg-cyan-500/15 text-white shadow-cyan-500/20'
+                    : 'border-white/10 bg-black/40 text-slate-300 hover:border-cyan-500/40';
+
+            return (
+              <button
+                key={item.platform}
+                type="button"
+                onClick={() => switchActiveWalletPlatform(item.platform)}
+                className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer shadow-sm flex items-center justify-between gap-2 ${colorStyles}`}
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 text-[11px] font-black font-display">
+                    <span>{item.platform === 'youtube' ? '▶️' : item.platform === 'facebook' ? '📘' : '🎵'}</span>
+                    <span>{item.label}</span>
+                    {item.isActive && (
+                      <span className="px-1.5 py-0.2 rounded bg-emerald-500/25 text-emerald-300 text-[9px] font-mono">
+                        Đang xem
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[10px] font-mono text-slate-400 truncate mt-0.5">
+                    {item.connected ? item.handle : 'Chưa nối kênh (0 Xu)'}
+                  </div>
+                </div>
+                <div className="text-right shrink-0">
+                  <div className="text-xs font-black font-mono text-amber-300">
+                    {item.totalCoins.toLocaleString()} Xu
+                  </div>
+                  {!item.connected && (
+                    <span
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openConnect(item.platform);
+                      }}
+                      className="text-[9px] font-mono text-cyan-400 underline"
+                    >
+                      Kết nối ngay
+                    </span>
+                  )}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {activeSummary && (
+          <div className="text-[10px] font-mono text-slate-400 flex flex-wrap items-center justify-between gap-2 pt-0.5">
+            <span>
+              Đang hiển thị ví riêng của:{' '}
+              <strong className="text-white">
+                {activeSummary.label} {activeSummary.connected ? `(${activeSummary.handle})` : '(Chưa kết nối tài khoản)'}
+              </strong>
+            </span>
+            {!activeSummary.connected && (
+              <span className="text-amber-300">Tài khoản chưa nối luôn hiển thị 0 Xu độc lập.</span>
+            )}
+          </div>
+        )}
+      </div>
+
     <div className={`grid grid-cols-1 ${showDepositWallet ? 'md:grid-cols-2 2xl:grid-cols-3' : 'md:grid-cols-2'} ${compact ? 'gap-3' : 'gap-4'}`}>
       {/* Ô 1: VÍ XU LÀM NHIỆM VỤ (RÚT ATM MIN 500K + TÁI SỬ DỤNG 1:1 MUA MỌI GÓI/APP/CHIẾN DỊCH) */}
       <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-br from-emerald-950/50 via-[#0C1324] to-[#080B14] border border-emerald-500/40 shadow-xl space-y-3 relative overflow-hidden flex flex-col justify-between">
@@ -289,6 +380,7 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
           </span>
         </div>
       </div>
+    </div>
     </div>
   );
 };

@@ -1095,7 +1095,7 @@ export const HomeScreen: React.FC<{
                   <div className="flex items-center gap-2">
                     <Play className="w-4 h-4 text-cyan-400 fill-cyan-400" />
                     <h3 className="text-sm font-black text-white uppercase tracking-wide font-display">
-                      Chiến Dịch Video TikTok Đang Phát ({displayedVideoItems.length} Video)
+                      Chiến Dịch Video Đang Phát • TikTok · YouTube · Facebook ({displayedVideoItems.length} Video)
                     </h3>
                   </div>
                   <button 
@@ -1163,7 +1163,7 @@ export const HomeScreen: React.FC<{
                   <div className="flex items-center gap-2">
                     <Radio className="w-4 h-4 text-rose-500 animate-pulse" />
                     <h3 className="text-sm font-black text-white uppercase tracking-wide font-display">
-                      Phòng Live TikTok Đang Phát Trực Tiếp ({deduplicatedLiveRooms.length} Phòng)
+                      Phòng Live Đang Phát Trực Tiếp • TikTok · YouTube · Facebook ({deduplicatedLiveRooms.length} Phòng)
                     </h3>
                   </div>
                   <button 

@@ -1146,6 +1146,26 @@ export interface LinkedSocialAccount {
   accountType?: 'personal' | 'fanpage' | 'group' | 'channel';
 }
 
+export type SocialPlatformType = 'tiktok' | 'youtube' | 'facebook';
+
+export interface AccountWalletLedger {
+  key: string;
+  platform: SocialPlatformType;
+  handle: string;
+  missionCoins: number;
+  depositCoins: number;
+  crossFollowCoins: number;
+  dailyTempMissionCoins: number;
+  pendingHoldCoins: number;
+  pendingHoldEntries?: PendingHoldEntry[];
+  totalEarnedCoins?: number;
+  completedTasksCount: number;
+  purchasedPackagesCount?: number;
+  followingBaseline?: number | null;
+  expectedFollowingCount?: number | null;
+  updatedAt?: string;
+}
+
 export interface UserProfileWallet {
   platformId?: string; // ID nền tảng cố định (AVA-XXXXXX) không thể tự đổi
   name: string;
@@ -1187,6 +1207,8 @@ export interface UserProfileWallet {
   tiktokAccounts?: LinkedSocialAccount[];
   facebookAccounts?: LinkedSocialAccount[];
   youtubeAccounts?: LinkedSocialAccount[];
+  activeWalletPlatform?: SocialPlatformType;
+  platformAccountWallets?: Record<string, AccountWalletLedger>;
   bioVerificationCode: string;
   isNewUserBonusClaimed?: boolean;
   withdrawCount?: number; // Số lần đã rút tiền (Lần 1 miễn phí, lần 2 trở đi phí 5% & bắt buộc KYC)

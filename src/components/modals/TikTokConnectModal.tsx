@@ -451,7 +451,7 @@ export const TikTokConnectModal: React.FC = () => {
         </div>
 
         {/* Scrollable Body */}
-        <div className="p-4 sm:p-6 pb-8 space-y-4 overflow-y-auto overscroll-contain relative z-10 flex-1 min-h-0">
+        <div className="p-3.5 sm:p-5 pb-6 space-y-2.5 overflow-y-auto overscroll-contain relative z-10 flex-1 min-h-0">
           {/* Success Banner */}
           {successBanner && (
             <div className="p-3 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center gap-2 animate-in fade-in">
@@ -873,7 +873,7 @@ export const TikTokConnectModal: React.FC = () => {
             <div className="space-y-3.5">
               {/* Option 1: 1-Tap OAuth */}
               <div
-                className={`p-4 rounded-2xl border space-y-3 ${
+                className={`p-3 rounded-2xl border space-y-2 ${
                   activeTab === 'tiktok'
                     ? 'bg-gradient-to-br from-rose-950/50 via-slate-900 to-black border-rose-500/40'
                     : activeTab === 'facebook'
@@ -1021,7 +1021,7 @@ export const TikTokConnectModal: React.FC = () => {
               {/* Option 2: Ultra-Clean 1-Line Link / @username Input */}
               <form
                 onSubmit={handleQuickLinkConnect}
-                className="p-4 rounded-2xl bg-black/50 border border-white/10 space-y-3 mb-4"
+                className="p-3 rounded-2xl bg-black/50 border border-white/10 space-y-2 mb-2"
               >
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="font-bold text-white flex items-center gap-1.5 font-display">

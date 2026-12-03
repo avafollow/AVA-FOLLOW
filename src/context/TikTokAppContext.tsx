@@ -50,8 +50,18 @@ import {
   LivestreamBannerCampaign,
   DailyMissionPackageBundle,
   DailyMissionBundleItem,
-  LinkedSocialAccount
+  LinkedSocialAccount,
+  SocialPlatformType,
+  AccountWalletLedger
 } from '../types';
+import {
+  snapshotActiveWalletIntoMap,
+  loadPlatformAccountIntoUser,
+  getAccountWalletKey,
+  normalizePlatformHandle,
+  createZeroWalletLedger
+} from '../utils/accountWallets';
+import { auditBotFollowRetention } from '../services/taskVerificationBot';
 import { CongratulationData } from '../components/modals/FireworksCongratulationModal';
 import { SepayCheckoutItem } from '../components/modals/SepayUniversalCheckoutModal';
 import {
@@ -633,6 +643,8 @@ interface TikTokAppContextType {
   switchActiveFacebookAccount: (handle: string) => void;
   removeFacebookAccountFromIp: (handle: string) => void;
   removeLinkedSocialAccount: (platform: 'tiktok' | 'facebook' | 'youtube', handle: string) => void;
+  activeWalletPlatform: SocialPlatformType;
+  switchActiveWalletPlatform: (platform: SocialPlatformType) => void;
 
   // Hệ Thống Nhiệm Vụ Sàn & Chuỗi Ngày - Tuần - Tháng (Streak)
   userMissions: UserWeeklyMission[];
@@ -716,6 +728,8 @@ export interface StoredUserConnections {
   youtubeAvatar: string;
   isYoutubeVerified: boolean;
   youtubeAccounts?: LinkedSocialAccount[];
+  activeWalletPlatform?: SocialPlatformType;
+  platformAccountWallets?: Record<string, AccountWalletLedger>;
 }
 
 export function upsertLinkedAccount(
@@ -3109,6 +3123,24 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     } catch {}
   };
 
+  const switchActiveWalletPlatform = (platform: SocialPlatformType) => {
+    const userEmail = (user.email || '').toLowerCase().trim();
+    setUser(prev => {
+      const next = loadPlatformAccountIntoUser(prev, platform);
+      if (userEmail) {
+        saveConnectionsForUser(userEmail, {
+          activeWalletPlatform: platform,
+          platformAccountWallets: next.platformAccountWallets
+        });
+      }
+      try { localStorage.setItem('ava_user_profile', JSON.stringify(next)); } catch {}
+      syncUserProfileToSupabase(next);
+      return next;
+    });
+    const platName = platform === 'youtube' ? 'YouTube' : platform === 'facebook' ? 'Facebook' : 'TikTok';
+    showToast(`💼 Đã chuyển sang Ví Độc Lập ${platName} (Không cộng dồn với nền tảng khác).`);
+  };
+
   const switchActiveTikTokAccount = (handle: string) => {
     const cleanHandle = handle.startsWith('@') ? handle : `@${handle}`;
     const userEmail = (user.email || '').toLowerCase().trim();
@@ -3129,7 +3161,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     } catch {}
 
     setUser(prev => {
-      const next: UserProfileWallet = {
+      const snapMap = snapshotActiveWalletIntoMap(prev);
+      const withHandle: UserProfileWallet = {
         ...prev,
         tiktokConnected: cleanHandle,
         tiktokHandle: cleanHandle,
@@ -3139,6 +3172,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         tiktokAvatar: finalAvatar,
         isTikTokVerified: true
       };
+      const next = loadPlatformAccountIntoUser(withHandle, 'tiktok', cleanHandle, snapMap);
       if (userEmail) {
         saveConnectionsForUser(userEmail, {
           tiktokConnected: cleanHandle,
@@ -3148,14 +3182,16 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           tiktokFollowers: finalFollowers,
           tiktokAvatar: finalAvatar,
           isTikTokVerified: true,
-          tiktokAccounts: prev.tiktokAccounts
+          tiktokAccounts: prev.tiktokAccounts,
+          activeWalletPlatform: 'tiktok',
+          platformAccountWallets: next.platformAccountWallets
         });
       }
       try { localStorage.setItem('ava_user_profile', JSON.stringify(next)); } catch {}
       syncUserProfileToSupabase(next);
       return next;
     });
-    showToast(`⚡ Đã chuyển sang tài khoản TikTok: ${finalNickname} (${cleanHandle})`);
+    showToast(`⚡ Đã chuyển sang tài khoản TikTok: ${finalNickname} (${cleanHandle}) — Ví Xu độc lập`);
   };
 
   const removeAccountFromIp = (handleToRemove: string) => {
@@ -3200,7 +3236,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const finalUrl = matchedAcc?.profileUrl || `https://youtube.com/@${clean}`;
 
     setUser(prev => {
-      const next: UserProfileWallet = {
+      const snapMap = snapshotActiveWalletIntoMap(prev);
+      const withHandle: UserProfileWallet = {
         ...prev,
         youtubeConnected: formattedYt,
         youtubeChannelTitle: finalTitle,
@@ -3209,6 +3246,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         youtubeAvatar: finalAvatar,
         isYoutubeVerified: true
       };
+      const next = loadPlatformAccountIntoUser(withHandle, 'youtube', formattedYt, snapMap);
       if (userEmail) {
         saveConnectionsForUser(userEmail, {
           youtubeConnected: formattedYt,
@@ -3217,7 +3255,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           youtubeSubscribers: finalSubs,
           youtubeAvatar: finalAvatar,
           isYoutubeVerified: true,
-          youtubeAccounts: prev.youtubeAccounts
+          youtubeAccounts: prev.youtubeAccounts,
+          activeWalletPlatform: 'youtube',
+          platformAccountWallets: next.platformAccountWallets
         });
       }
       try {
@@ -3231,7 +3271,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return next;
     });
 
-    showToast(`⚡ Đã chuyển hoạt động sang Kênh YouTube: ${finalTitle}`);
+    showToast(`⚡ Đã chuyển hoạt động sang Kênh YouTube: ${finalTitle} — Ví Xu độc lập`);
   };
 
   const removeYouTubeAccountFromIp = (handleToRemove: string) => {
@@ -3273,7 +3313,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const finalUrl = matchedAcc?.profileUrl || `https://facebook.com/${cleanFb}`;
 
     setUser(prev => {
-      const next: UserProfileWallet = {
+      const snapMap = snapshotActiveWalletIntoMap(prev);
+      const withHandle: UserProfileWallet = {
         ...prev,
         facebookConnected: cleanFb,
         facebookName: finalName,
@@ -3282,6 +3323,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         facebookAvatar: finalAvatar,
         isFacebookVerified: true
       };
+      const next = loadPlatformAccountIntoUser(withHandle, 'facebook', cleanFb, snapMap);
       if (userEmail) {
         saveConnectionsForUser(userEmail, {
           facebookConnected: cleanFb,
@@ -3290,7 +3332,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           facebookFollowers: finalFollowers,
           facebookAvatar: finalAvatar,
           isFacebookVerified: true,
-          facebookAccounts: prev.facebookAccounts
+          facebookAccounts: prev.facebookAccounts,
+          activeWalletPlatform: 'facebook',
+          platformAccountWallets: next.platformAccountWallets
         });
       }
       try {
@@ -3300,7 +3344,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       syncUserProfileToSupabase(next);
       return next;
     });
-    showToast(`⚡ Đã chuyển sang tài khoản Facebook: ${finalName}`);
+    showToast(`⚡ Đã chuyển sang tài khoản Facebook: ${finalName} — Ví Xu độc lập`);
   };
 
   const removeLinkedSocialAccount = (platform: 'tiktok' | 'facebook' | 'youtube', handle: string) => {
@@ -3816,9 +3860,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
         setUser((prev) => {
           const curCross = prev.crossFollowCoins ?? 0;
-          const curMission = prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - curCross);
+          const curDep = prev.depositCoins ?? 0;
+          const curMission = prev.missionCoins ?? 0;
           const nextMission = curMission + releasedCoinsTotal;
-          const nextTotal = nextMission + curCross;
+          const nextTotal = nextMission + curDep + curCross;
           const curPending = prev.pendingHoldCoins ?? pendingHoldCoins;
           const nextPending = Math.max(0, curPending - releasedCoinsTotal);
           const releaseTx: TransactionRecord = {
@@ -3835,14 +3880,18 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             method: 'Tự Động Cuốn Chiếu Sau 7 Ngày',
             status: 'success'
           };
-          const updated: UserProfileWallet = {
+          const withRelease: UserProfileWallet = {
             ...prev,
             missionCoins: nextMission,
+            depositCoins: curDep,
             avaliveCoins: nextTotal,
+            tokenBalance: nextTotal,
             coinsValueVND: `${nextMission.toLocaleString()}đ`,
             pendingHoldCoins: nextPending,
             transactions: [releaseTx, ...(prev.transactions || [])]
           };
+          const syncedMap = snapshotActiveWalletIntoMap(withRelease);
+          const updated: UserProfileWallet = { ...withRelease, platformAccountWallets: syncedMap };
           try {
             localStorage.setItem('ava_user_profile', JSON.stringify(updated));
           } catch {}
@@ -3864,6 +3913,35 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
         showToast(`🔓 Giải ngân cuốn chiếu 7 ngày: +${releasedCoinsTotal.toLocaleString()} Xu đã chuyển về Ví Tổng Nhiệm Vụ!`);
       }
+    }
+
+    // Con Bot Thượng Thừa: Hậu kiểm nền chống tự ý hủy Follow / Unsubscribe (nếu có ledger expectedFollowingCount)
+    const activePlatForAudit = user.activeWalletPlatform || 'tiktok';
+    const activeHandleForAudit =
+      activePlatForAudit === 'youtube' ? user.youtubeConnected : activePlatForAudit === 'facebook' ? user.facebookConnected : user.tiktokConnected;
+    const activeKeyForAudit = getAccountWalletKey(activePlatForAudit, activeHandleForAudit || '');
+    const activeLedger = (user.platformAccountWallets || {})[activeKeyForAudit];
+    const activeFollowTargets = pendingHoldEntries
+      .filter((e) => e.status === 'holding' && e.actionType === 'follow' && e.platform === activePlatForAudit)
+      .map((e) => e.targetUrl || e.channelHandle)
+      .filter(Boolean);
+
+    if (activeHandleForAudit && ((activeLedger?.expectedFollowingCount || 0) > 0 || activeFollowTargets.length > 0)) {
+      auditBotFollowRetention({
+        platform: activePlatForAudit,
+        userHandle: activeHandleForAudit,
+        expectedMinFollowing: activeLedger?.expectedFollowingCount || 0,
+        activeFollowTargets
+      }).then((auditRes) => {
+        if (auditRes.breachDetected) {
+          triggerImmediateFraudAlert({
+            title: '🤖 BOT THƯỢNG THỪA BẮT HỦY FOLLOW',
+            reason: auditRes.reason,
+            anomalyType: 'UNFOLLOW_BREACH_30D',
+            channelHandle: activeHandleForAudit
+          });
+        }
+      }).catch(() => {});
     }
 
     return { releasedCount, clawedBackCount };
@@ -7221,19 +7299,25 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       registrationSource: matchedAdminUser?.registrationSource || (activeRefSponsor ? 'link' : 'direct'),
       referredBy: matchedAdminUser?.referredBy || activeRefSponsor,
       isNewUserBonusClaimed: true,
+      activeWalletPlatform: storedConn?.activeWalletPlatform || (safeEffTiktok ? 'tiktok' : effYt ? 'youtube' : effFb ? 'facebook' : 'tiktok'),
+      platformAccountWallets: storedConn?.platformAccountWallets || undefined,
       myOrders: matchedAdminUser?.orders || [],
       completedTasksCount: matchedAdminUser?.completedTasksCount || 0,
       kycStatus: (matchedAdminUser?.kycStatus || 'unverified') as KycStatus,
       kycData: matchedAdminUser?.kycData
     };
 
-    setUser(updatedUser);
+    const hydratedUser = storedConn?.platformAccountWallets
+      ? loadPlatformAccountIntoUser(updatedUser, updatedUser.activeWalletPlatform || 'tiktok', undefined, storedConn.platformAccountWallets)
+      : updatedUser;
+
+    setUser(hydratedUser);
     setIsAuthenticated(true);
     try {
       localStorage.setItem('tiktok_pro_auth', 'true');
       localStorage.setItem('ava_user_email', cleanEmail);
-      localStorage.setItem('ava_user_profile', JSON.stringify(updatedUser));
-      if (updatedUser.tiktokConnected) localStorage.setItem('ava_tiktok_connected', updatedUser.tiktokConnected);
+      localStorage.setItem('ava_user_profile', JSON.stringify(hydratedUser));
+      if (hydratedUser.tiktokConnected) localStorage.setItem('ava_tiktok_connected', hydratedUser.tiktokConnected);
       else localStorage.removeItem('ava_tiktok_connected');
     } catch {}
 
@@ -7971,9 +8055,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       status: 'success'
     };
 
-    const nextUserAfterPkg: UserProfileWallet = {
+    const withPkg: UserProfileWallet = {
       ...user,
       avaliveCoins: newCoins,
+      tokenBalance: newCoins,
       depositCoins: nextDepositCoins,
       missionCoins: nextMissionCoins,
       crossFollowCoins: nextCrossCoins,
@@ -7986,6 +8071,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       transactions: [newTx, ...user.transactions],
       myOrders: [newOrder, ...(user.myOrders || [])]
     };
+    const pkgWalletMap = snapshotActiveWalletIntoMap(withPkg);
+    const nextUserAfterPkg: UserProfileWallet = { ...withPkg, platformAccountWallets: pkgWalletMap };
+    if (user.email) {
+      saveConnectionsForUser(user.email, { platformAccountWallets: pkgWalletMap });
+    }
 
     setUser(nextUserAfterPkg);
     try {
@@ -8504,26 +8594,38 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const isFirstTaskComp = (user.completedTasksCount || 0) === 0 && !user.firstTaskCompleted;
 
     setUser(prev => {
-      const curCross = prev.crossFollowCoins ?? 0;
-      const curMission = prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - curCross);
+      const targetPlat = (taskPlatform === 'facebook' || taskPlatform === 'youtube') ? taskPlatform : 'tiktok';
+      const switched = loadPlatformAccountIntoUser(prev, targetPlat);
+      const curCross = switched.crossFollowCoins ?? 0;
+      const curDep = switched.depositCoins ?? 0;
+      const curMission = switched.missionCoins ?? 0;
       const nextCross = curCross + (isFreeFundedTask ? totalCoins : 0) + rankUpBonusCoins;
-      const nextTemp = (prev.dailyTempMissionCoins || 0) + (isFreeFundedTask ? 0 : totalCoins);
-      const nextCompleted = (prev.completedTasksCount || 0) + 1;
-      const nextDaily = (prev.dailyTasksCompleted || 0) + 1;
-      const updatedUser: UserProfileWallet = {
-        ...prev,
+      const nextTemp = (switched.dailyTempMissionCoins || 0) + (isFreeFundedTask ? 0 : totalCoins);
+      const nextTotal = curMission + curDep + nextCross;
+      const nextCompleted = (switched.completedTasksCount || 0) + 1;
+      const nextDaily = (switched.dailyTasksCompleted || 0) + 1;
+      const withEarned: UserProfileWallet = {
+        ...switched,
         crossFollowCoins: nextCross,
-        avaliveCoins: curMission + nextCross,
+        depositCoins: curDep,
+        missionCoins: curMission,
+        avaliveCoins: nextTotal,
+        tokenBalance: nextTotal,
         dailyTempMissionCoins: nextTemp,
         dailyTempDateKey: getVietnamDateKey(),
-        totalEarnedCoins: (prev.totalEarnedCoins || 0) + totalCoins + rankUpBonusCoins,
+        totalEarnedCoins: (switched.totalEarnedCoins || 0) + totalCoins + rankUpBonusCoins,
         completedTasksCount: nextCompleted,
         dailyTasksCompleted: nextDaily,
         firstTaskCompleted: true,
         tiktokFollowers: newFollowers,
         rankLevel: newRank,
-        transactions: [newTx, ...prev.transactions]
+        transactions: [newTx, ...switched.transactions]
       };
+      const syncedMap = snapshotActiveWalletIntoMap(withEarned, targetPlat);
+      const updatedUser: UserProfileWallet = { ...withEarned, platformAccountWallets: syncedMap };
+      if (user.email) {
+        saveConnectionsForUser(user.email, { activeWalletPlatform: targetPlat, platformAccountWallets: syncedMap });
+      }
       try { localStorage.setItem('ava_user_profile', JSON.stringify(updatedUser)); } catch {}
       syncUserProfileToSupabase(updatedUser);
       return updatedUser;
@@ -8667,20 +8769,33 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     };
 
     const isFreeLive = live.fundingSource === 'free_coins';
+    const livePlat: SocialPlatformType =
+      live.platform === 'facebook' || live.platform === 'youtube' ? live.platform : 'tiktok';
     setUser(prev => {
-      const curCross = prev.crossFollowCoins ?? 0;
-      const curMission = prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - curCross);
+      const switched = loadPlatformAccountIntoUser(prev, livePlat);
+      const curCross = switched.crossFollowCoins ?? 0;
+      const curDep = switched.depositCoins ?? 0;
+      const curMission = switched.missionCoins ?? 0;
       const nextCross = isFreeLive ? curCross + reward : curCross;
-      const nextTemp = isFreeLive ? (prev.dailyTempMissionCoins || 0) : (prev.dailyTempMissionCoins || 0) + reward;
-      const updated: UserProfileWallet = {
-        ...prev,
+      const nextTotal = curMission + curDep + nextCross;
+      const nextTemp = isFreeLive ? (switched.dailyTempMissionCoins || 0) : (switched.dailyTempMissionCoins || 0) + reward;
+      const withLive: UserProfileWallet = {
+        ...switched,
         crossFollowCoins: nextCross,
-        avaliveCoins: curMission + nextCross,
+        depositCoins: curDep,
+        missionCoins: curMission,
+        avaliveCoins: nextTotal,
+        tokenBalance: nextTotal,
         dailyTempMissionCoins: nextTemp,
         dailyTempDateKey: getVietnamDateKey(),
-        totalEarnedCoins: (prev.totalEarnedCoins || 0) + reward,
-        transactions: [newTx, ...prev.transactions]
+        totalEarnedCoins: (switched.totalEarnedCoins || 0) + reward,
+        transactions: [newTx, ...switched.transactions]
       };
+      const syncedMap = snapshotActiveWalletIntoMap(withLive, livePlat);
+      const updated: UserProfileWallet = { ...withLive, platformAccountWallets: syncedMap };
+      if (user.email) {
+        saveConnectionsForUser(user.email, { activeWalletPlatform: livePlat, platformAccountWallets: syncedMap });
+      }
       try { localStorage.setItem('ava_user_profile', JSON.stringify(updated)); } catch {}
       syncUserProfileToSupabase(updated);
       return updated;
@@ -8982,21 +9097,40 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const isFirstTask = (user.completedTasksCount || 0) === 0 && !user.firstTaskCompleted;
     const nextCompletedTasks = (user.completedTasksCount || 0) + 1;
 
-    const finalBalance = newCoins;
+    // Cô lập ví theo đúng nền tảng làm nhiệm vụ (TikTok vào TikTok, YouTube vào YouTube, Facebook vào Facebook)
+    const targetActPlat: SocialPlatformType =
+      taskPlatform === 'facebook' || taskPlatform === 'youtube' ? taskPlatform : 'tiktok';
+    const switchedUserForAct = loadPlatformAccountIntoUser(user, targetActPlat);
+    const curActCross = switchedUserForAct.crossFollowCoins ?? 0;
+    const curActDep = switchedUserForAct.depositCoins ?? 0;
+    const curActMission = switchedUserForAct.missionCoins ?? 0;
+    const nextActCross = isCrossFollowWallet && isInstantRewardEnabled ? curActCross + finalReward : curActCross;
+    const nextActTemp = !isCrossFollowWallet && isInstantRewardEnabled ? (switchedUserForAct.dailyTempMissionCoins ?? 0) + finalReward : (switchedUserForAct.dailyTempMissionCoins ?? 0);
+    const nextActCoins = curActMission + curActDep + nextActCross;
 
-    const updatedUser: UserProfileWallet = {
-      ...user,
-      avaliveCoins: finalBalance,
-      missionCoins: nextMission,
-      dailyTempMissionCoins: nextTemp,
+    const withAct: UserProfileWallet = {
+      ...switchedUserForAct,
+      avaliveCoins: nextActCoins,
+      tokenBalance: nextActCoins,
+      missionCoins: curActMission,
+      depositCoins: curActDep,
+      dailyTempMissionCoins: nextActTemp,
       dailyTempDateKey: getVietnamDateKey(),
-      crossFollowCoins: nextCross,
-      totalEarnedCoins: isInstantRewardEnabled ? (user.totalEarnedCoins || 0) + finalReward : user.totalEarnedCoins,
-      coinsValueVND: `${nextMission.toLocaleString()}đ`,
-      completedTasksCount: isInstantRewardEnabled ? nextCompletedTasks : (user.completedTasksCount || 0),
-      firstTaskCompleted: isInstantRewardEnabled ? true : user.firstTaskCompleted,
-      transactions: isInstantRewardEnabled ? [newTx, ...user.transactions] : user.transactions
+      crossFollowCoins: nextActCross,
+      totalEarnedCoins: isInstantRewardEnabled ? (switchedUserForAct.totalEarnedCoins || 0) + finalReward : switchedUserForAct.totalEarnedCoins,
+      coinsValueVND: `${curActMission.toLocaleString()}đ`,
+      completedTasksCount: isInstantRewardEnabled ? (switchedUserForAct.completedTasksCount || 0) + 1 : (switchedUserForAct.completedTasksCount || 0),
+      firstTaskCompleted: isInstantRewardEnabled ? true : switchedUserForAct.firstTaskCompleted,
+      transactions: isInstantRewardEnabled ? [{ ...newTx, balanceAfter: nextActCoins }, ...switchedUserForAct.transactions] : switchedUserForAct.transactions
     };
+    const syncedActMap = snapshotActiveWalletIntoMap(withAct, targetActPlat);
+    const updatedUser: UserProfileWallet = {
+      ...withAct,
+      platformAccountWallets: syncedActMap
+    };
+    if (user.email) {
+      saveConnectionsForUser(user.email, { activeWalletPlatform: targetActPlat, platformAccountWallets: syncedActMap });
+    }
 
     // Ghi nhận sổ cái đa nền tảng
     recordMultiPlatformTaskAction({
@@ -10434,12 +10568,34 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     recordPermanentBinding(userEmail, cleanHandle, true, false, user.referredBy);
     lockTikTokGmailBinding(userEmail, cleanHandle, clientIp);
 
-    const curCrossTt = user.crossFollowCoins ?? 0;
-    const curMissionTt = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - curCrossTt);
+    // Ví Độc Lập Tuyệt Đối: Snapshot ví đang mở trước đó; tài khoản mới nối chỉ lấy số dư riêng của nó (0 Xu nếu mới!), KHÔNG cộng dồn từ YouTube/Facebook hay nick khác!
+    const snapMapTt = snapshotActiveWalletIntoMap(user);
+    const hadAnySocialBeforeTt = Boolean(user.tiktokConnected || user.facebookConnected || user.youtubeConnected);
+    const targetTtKey = getAccountWalletKey('tiktok', cleanHandle);
+    const existingTtLedger = snapMapTt[targetTtKey];
+    const carrySignupCrossTt = (!hadAnySocialBeforeTt && !existingTtLedger) ? (user.crossFollowCoins || 0) : 0;
+    const carrySignupMissionTt = (!hadAnySocialBeforeTt && !existingTtLedger) ? (user.missionCoins || 0) : 0;
+    const carrySignupDepTt = (!hadAnySocialBeforeTt && !existingTtLedger) ? (user.depositCoins || 0) : 0;
+    const baseTtLedger = existingTtLedger || createZeroWalletLedger('tiktok', cleanHandle);
+
+    const curCrossTt = existingTtLedger ? baseTtLedger.crossFollowCoins : carrySignupCrossTt;
+    const curMissionTt = existingTtLedger ? baseTtLedger.missionCoins : carrySignupMissionTt;
+    const curDepTt = existingTtLedger ? baseTtLedger.depositCoins : carrySignupDepTt;
     // 50.000 Xu (= 50.000đ) thưởng đăng ký CHỈ cộng vào Ví Xu Follow Chéo (chỉ dùng mua gói kéo follow, KHÔNG cộng vào Ví Nhiệm Vụ rút tiền)
     const nextCrossTt = curCrossTt + addedWelcomeBonus;
     const nextMissionTt = curMissionTt;
-    const nextCoins = nextMissionTt + nextCrossTt;
+    const nextDepTt = curDepTt;
+    const nextCoins = nextMissionTt + nextDepTt + nextCrossTt;
+    snapMapTt[targetTtKey] = {
+      ...baseTtLedger,
+      key: targetTtKey,
+      platform: 'tiktok',
+      handle: normalizePlatformHandle('tiktok', cleanHandle),
+      missionCoins: nextMissionTt,
+      depositCoins: nextDepTt,
+      crossFollowCoins: nextCrossTt,
+      updatedAt: new Date().toISOString()
+    };
     const finalAvatar = avatarUrl || user.tiktokAvatar || getTikTokAvatar(cleanHandle.replace(/^@/, ''));
     const finalProfileUrl = `https://www.tiktok.com/@${cleanHandle.replace(/^@/, '')}`;
 
@@ -10460,7 +10616,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       tiktokFollowers: followers !== undefined ? followers : (user.tiktokFollowers || 0),
       tiktokAvatar: finalAvatar,
       isTikTokVerified: true,
-      tiktokAccounts: nextTtAccounts
+      tiktokAccounts: nextTtAccounts,
+      activeWalletPlatform: 'tiktok',
+      platformAccountWallets: snapMapTt
     });
 
     const updatedUser: UserProfileWallet = {
@@ -10478,9 +10636,16 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       tiktokBio: `Kênh TikTok chính chủ ${cleanHandle} đã xác thực trực tiếp trên AVA FOLLOW.`,
       tiktokLastSyncedAt: new Date().toISOString(),
       isNewUserBonusClaimed: true,
+      activeWalletPlatform: 'tiktok',
+      platformAccountWallets: snapMapTt,
       avaliveCoins: nextCoins,
+      tokenBalance: nextCoins,
       missionCoins: nextMissionTt,
+      depositCoins: nextDepTt,
       crossFollowCoins: nextCrossTt,
+      dailyTempMissionCoins: existingTtLedger ? baseTtLedger.dailyTempMissionCoins : 0,
+      pendingHoldCoins: existingTtLedger ? baseTtLedger.pendingHoldCoins : 0,
+      pendingHoldEntries: existingTtLedger ? (baseTtLedger.pendingHoldEntries || []) : [],
       coinsValueVND: `${nextMissionTt.toLocaleString()}đ`,
       transactions: newTransactions
     };
@@ -10714,11 +10879,33 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       ];
     }
 
-    const curCrossFb = user.crossFollowCoins ?? 0;
-    const curMissionFb = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - curCrossFb);
+    // Ví Độc Lập Tuyệt Đối cho Facebook: chỉ lấy ví riêng của tài khoản Facebook này (0 Xu nếu mới nối lần đầu), KHÔNG cộng dồn từ TikTok/YouTube!
+    const snapMapFb = snapshotActiveWalletIntoMap(user);
+    const hadAnySocialBeforeFb = Boolean(user.tiktokConnected || user.facebookConnected || user.youtubeConnected);
+    const targetFbKey = getAccountWalletKey('facebook', clean);
+    const existingFbLedger = snapMapFb[targetFbKey];
+    const carrySignupCrossFb = (!hadAnySocialBeforeFb && !existingFbLedger) ? (user.crossFollowCoins || 0) : 0;
+    const carrySignupMissionFb = (!hadAnySocialBeforeFb && !existingFbLedger) ? (user.missionCoins || 0) : 0;
+    const carrySignupDepFb = (!hadAnySocialBeforeFb && !existingFbLedger) ? (user.depositCoins || 0) : 0;
+    const baseFbLedger = existingFbLedger || createZeroWalletLedger('facebook', clean);
+
+    const curCrossFb = existingFbLedger ? baseFbLedger.crossFollowCoins : carrySignupCrossFb;
+    const curMissionFb = existingFbLedger ? baseFbLedger.missionCoins : carrySignupMissionFb;
+    const curDepFb = existingFbLedger ? baseFbLedger.depositCoins : carrySignupDepFb;
     const nextCrossFb = curCrossFb + addedFbWelcome;
     const nextMissionFb = curMissionFb;
-    const nextTotalFbCoins = nextMissionFb + nextCrossFb;
+    const nextDepFb = curDepFb;
+    const nextTotalFbCoins = nextMissionFb + nextDepFb + nextCrossFb;
+    snapMapFb[targetFbKey] = {
+      ...baseFbLedger,
+      key: targetFbKey,
+      platform: 'facebook',
+      handle: normalizePlatformHandle('facebook', clean),
+      missionCoins: nextMissionFb,
+      depositCoins: nextDepFb,
+      crossFollowCoins: nextCrossFb,
+      updatedAt: new Date().toISOString()
+    };
 
     const rawExistingFbAv = (user.facebookAvatar && !user.facebookAvatar.includes('googleusercontent.com') && !user.facebookAvatar.includes('ggpht.com')) ? user.facebookAvatar : '';
     const finalFbUrl = urlOrHandle.startsWith('http') ? urlOrHandle : `https://facebook.com/${clean}`;
@@ -10746,7 +10933,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       facebookFollowers: followers !== undefined ? followers : (user.facebookFollowers || 0),
       facebookAvatar: finalFbAvatar,
       isFacebookVerified: true,
-      facebookAccounts: nextFbAccounts
+      facebookAccounts: nextFbAccounts,
+      activeWalletPlatform: 'facebook',
+      platformAccountWallets: snapMapFb
     });
     try { if (userEmail) localStorage.removeItem(`ava_require_reconnect_${userEmail}`); } catch {}
 
@@ -10763,9 +10952,16 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       facebookBio: `Tài khoản Facebook chính chủ fb.com/${clean} đã xác thực trực tiếp trên AVA FOLLOW.`,
       facebookLastSyncedAt: new Date().toISOString(),
       isNewUserBonusClaimed: true,
+      activeWalletPlatform: 'facebook',
+      platformAccountWallets: snapMapFb,
       avaliveCoins: nextTotalFbCoins,
+      tokenBalance: nextTotalFbCoins,
       missionCoins: nextMissionFb,
+      depositCoins: nextDepFb,
       crossFollowCoins: nextCrossFb,
+      dailyTempMissionCoins: existingFbLedger ? baseFbLedger.dailyTempMissionCoins : 0,
+      pendingHoldCoins: existingFbLedger ? baseFbLedger.pendingHoldCoins : 0,
+      pendingHoldEntries: existingFbLedger ? (baseFbLedger.pendingHoldEntries || []) : [],
       coinsValueVND: `${nextMissionFb.toLocaleString()}đ`,
       transactions: nextFbTxs
     };
@@ -11004,11 +11200,33 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       ];
     }
 
-    const curCrossYt = user.crossFollowCoins ?? 0;
-    const curMissionYt = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - curCrossYt);
+    // Ví Độc Lập Tuyệt Đối cho YouTube: chỉ lấy ví riêng của kênh YouTube này (0 Xu nếu mới nối lần đầu), KHÔNG cộng dồn từ TikTok/Facebook!
+    const snapMapYt = snapshotActiveWalletIntoMap(user);
+    const hadAnySocialBeforeYt = Boolean(user.tiktokConnected || user.facebookConnected || user.youtubeConnected);
+    const targetYtKey = getAccountWalletKey('youtube', formattedYt);
+    const existingYtLedger = snapMapYt[targetYtKey];
+    const carrySignupCrossYt = (!hadAnySocialBeforeYt && !existingYtLedger) ? (user.crossFollowCoins || 0) : 0;
+    const carrySignupMissionYt = (!hadAnySocialBeforeYt && !existingYtLedger) ? (user.missionCoins || 0) : 0;
+    const carrySignupDepYt = (!hadAnySocialBeforeYt && !existingYtLedger) ? (user.depositCoins || 0) : 0;
+    const baseYtLedger = existingYtLedger || createZeroWalletLedger('youtube', formattedYt);
+
+    const curCrossYt = existingYtLedger ? baseYtLedger.crossFollowCoins : carrySignupCrossYt;
+    const curMissionYt = existingYtLedger ? baseYtLedger.missionCoins : carrySignupMissionYt;
+    const curDepYt = existingYtLedger ? baseYtLedger.depositCoins : carrySignupDepYt;
     const nextCrossYt = curCrossYt + addedYtWelcome;
     const nextMissionYt = curMissionYt;
-    const nextTotalYtCoins = nextMissionYt + nextCrossYt;
+    const nextDepYt = curDepYt;
+    const nextTotalYtCoins = nextMissionYt + nextDepYt + nextCrossYt;
+    snapMapYt[targetYtKey] = {
+      ...baseYtLedger,
+      key: targetYtKey,
+      platform: 'youtube',
+      handle: normalizePlatformHandle('youtube', formattedYt),
+      missionCoins: nextMissionYt,
+      depositCoins: nextDepYt,
+      crossFollowCoins: nextCrossYt,
+      updatedAt: new Date().toISOString()
+    };
 
     const finalYtTitle = channelTitle?.trim() || (clean || 'Kênh YouTube').replace(/[._]/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
     const finalYtAvatar = avatarUrl || user.youtubeAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(finalYtTitle || clean || 'YT')}&background=FF0000&color=fff&bold=true`;
@@ -11031,7 +11249,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       youtubeSubscribers: finalSubs,
       youtubeAvatar: finalYtAvatar,
       isYoutubeVerified: true,
-      youtubeAccounts: nextYtAccounts
+      youtubeAccounts: nextYtAccounts,
+      activeWalletPlatform: 'youtube',
+      platformAccountWallets: snapMapYt
     });
 
     const updatedUser: UserProfileWallet = {
@@ -11047,9 +11267,16 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       youtubeDescription: `Kênh YouTube chính chủ ${formattedYt} đã xác thực trực tiếp trên AVA FOLLOW.`,
       youtubeLastSyncedAt: new Date().toISOString(),
       isNewUserBonusClaimed: true,
+      activeWalletPlatform: 'youtube',
+      platformAccountWallets: snapMapYt,
       avaliveCoins: nextTotalYtCoins,
+      tokenBalance: nextTotalYtCoins,
       missionCoins: nextMissionYt,
+      depositCoins: nextDepYt,
       crossFollowCoins: nextCrossYt,
+      dailyTempMissionCoins: existingYtLedger ? baseYtLedger.dailyTempMissionCoins : 0,
+      pendingHoldCoins: existingYtLedger ? baseYtLedger.pendingHoldCoins : 0,
+      pendingHoldEntries: existingYtLedger ? (baseYtLedger.pendingHoldEntries || []) : [],
       coinsValueVND: `${nextMissionYt.toLocaleString()}đ`,
       transactions: nextYtTxs
     };
@@ -11237,6 +11464,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
     const cleanBonus = Number.isFinite(bonusCrossCoins) && bonusCrossCoins > 0 ? Math.round(bonusCrossCoins) : 0;
     const totalAddedDepositCoins = Math.round(amountVND) + cleanBonus;
+    const activePlatForDep: SocialPlatformType = user.activeWalletPlatform || 'tiktok';
     const curDeposit = user.depositCoins ?? 0;
     const curCross = user.crossFollowCoins ?? 0;
     const curMission = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - curCross - curDeposit);
@@ -11247,7 +11475,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const newTx: TransactionRecord = {
       id: `tx_dep_${Date.now()}`,
       type: 'deposit',
-      title: `Nạp Ví Xu Nạp (Chỉ Lên Chiến Dịch / Mua Gói / Mua App — Không rút tiền) qua ${method}`,
+      title: `Nạp Ví Xu Nạp [${activePlatForDep.toUpperCase()}] (Chỉ Lên Chiến Dịch / Mua Gói / Mua App — Không rút tiền) qua ${method}`,
       amount: `+${totalAddedDepositCoins.toLocaleString()} Xu Nạp (${Math.round(amountVND).toLocaleString()}đ${cleanBonus > 0 ? ` + ${cleanBonus.toLocaleString()} Xu KM` : ''})`,
       isPositive: true,
       date: 'Vừa xong',
@@ -11255,9 +11483,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       status: 'success'
     };
 
-    const updatedUser: UserProfileWallet = {
+    const withDep: UserProfileWallet = {
       ...user,
+      activeWalletPlatform: activePlatForDep,
       avaliveCoins: newCoins,
+      tokenBalance: newCoins,
       depositCoins: nextDeposit,
       missionCoins: curMission,
       crossFollowCoins: curCross,
@@ -11265,6 +11495,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       fiatVND: `${(parseInt(user.fiatVND.replace(/\D/g, '') || '0') + Math.round(amountVND)).toLocaleString()}đ`,
       transactions: [newTx, ...user.transactions]
     };
+    const depWalletMap = snapshotActiveWalletIntoMap(withDep, activePlatForDep);
+    const updatedUser: UserProfileWallet = { ...withDep, platformAccountWallets: depWalletMap };
+    if (user.email) {
+      saveConnectionsForUser(user.email, { activeWalletPlatform: activePlatForDep, platformAccountWallets: depWalletMap });
+    }
 
     setUser(updatedUser);
     syncUserProfileToSupabase(updatedUser);
@@ -11360,9 +11595,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       status: 'pending'
     };
 
-    const updatedUser: UserProfileWallet = {
+    const withWd: UserProfileWallet = {
       ...user,
       avaliveCoins: newCoins,
+      tokenBalance: newCoins,
       missionCoins: nextMission,
       crossFollowCoins: curCross,
       coinsValueVND: `${nextMission.toLocaleString()}đ`,
@@ -11370,6 +11606,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       withdrawCount: currentWithdrawCount + 1,
       transactions: [newTx, ...user.transactions]
     };
+    const wdWalletMap = snapshotActiveWalletIntoMap(withWd);
+    const updatedUser: UserProfileWallet = { ...withWd, platformAccountWallets: wdWalletMap };
+    if (user.email) {
+      saveConnectionsForUser(user.email, { platformAccountWallets: wdWalletMap });
+    }
 
     setUser(updatedUser);
     syncUserProfileToSupabase(updatedUser);
@@ -12512,6 +12753,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           milestoneBonusCoins: 0,
           totalRewardCoins: liveBreakdown.workerTotalRewardPerEye,
           targetUrl: campaignData.targetUrl,
+          platform: campaignData.platform || (resolvedPlatform === 'direct' ? 'tiktok' : resolvedPlatform),
           status: 'live',
           category: 'TikTok Shop Flash Sale',
           hostFollowers: 'Kênh Chính Chủ',
@@ -12539,9 +12781,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setCampaigns(updatedCampaigns);
 
     setUser(prev => {
-      const updated: UserProfileWallet = {
+      const withCamp: UserProfileWallet = {
         ...prev,
         avaliveCoins: newCoins,
+        tokenBalance: newCoins,
         depositCoins: nextDepositCamp,
         missionCoins: nextMissionCamp,
         crossFollowCoins: nextCrossCamp,
@@ -12549,6 +12792,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         createdCampaignsCount: prev.createdCampaignsCount + 1,
         transactions: [newTx, ...prev.transactions]
       };
+      const campWalletMap = snapshotActiveWalletIntoMap(withCamp);
+      const updated: UserProfileWallet = { ...withCamp, platformAccountWallets: campWalletMap };
+      if (user.email) {
+        saveConnectionsForUser(user.email, { platformAccountWallets: campWalletMap });
+      }
       try { localStorage.setItem('ava_user_profile', JSON.stringify(updated)); } catch {}
       syncUserProfileToSupabase(updated);
       return updated;
@@ -15125,6 +15373,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         switchActiveFacebookAccount,
         removeFacebookAccountFromIp,
         removeLinkedSocialAccount,
+        activeWalletPlatform: user.activeWalletPlatform || 'tiktok',
+        switchActiveWalletPlatform,
         // Hệ Thống Nhiệm Vụ Sàn & Chuỗi Streak (Ngày - Tuần - Tháng)
         isDailyChainCompleted,
         userMissions,

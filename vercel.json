@@ -32,6 +32,30 @@
       "destination": "/api/$1"
     },
     {
+      "source": "/privacy-policy",
+      "destination": "/privacy-policy.html"
+    },
+    {
+      "source": "/privacy-policy.html",
+      "destination": "/privacy-policy.html"
+    },
+    {
+      "source": "/terms-of-service",
+      "destination": "/terms-of-service.html"
+    },
+    {
+      "source": "/terms-of-service.html",
+      "destination": "/terms-of-service.html"
+    },
+    {
+      "source": "/data-deletion",
+      "destination": "/data-deletion.html"
+    },
+    {
+      "source": "/data-deletion.html",
+      "destination": "/data-deletion.html"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

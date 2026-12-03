@@ -1349,10 +1349,40 @@ const LandingPageCore: React.FC = () => {
 
           {/* COPYRIGHT & CERTIFICATIONS STRIP */}
           <div className="pt-6 pb-20 sm:pb-6 border-t border-white/5 flex flex-col sm:flex-row items-center justify-between gap-4 text-[10px] text-slate-500 font-mono">
-            <div>
-              © 2026 AVA FOLLOW Ecosystem. Toàn bộ quyền sở hữu trí tuệ được bảo lưu theo Pháp luật Nước CHXHCN Việt Nam. 100% Người Thật Tương Tác.
+            <div className="space-y-1.5 text-center sm:text-left">
+              <div>
+                © 2026 AVA FOLLOW Ecosystem. Toàn bộ quyền sở hữu trí tuệ được bảo lưu theo Pháp luật Nước CHXHCN Việt Nam. 100% Người Thật Tương Tác.
+              </div>
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3 text-[11px]">
+                <a
+                  href="/privacy-policy.html"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-sky-400 hover:text-sky-300 underline underline-offset-2 transition-colors"
+                >
+                  Privacy Policy (Chính Sách Bảo Mật)
+                </a>
+                <span className="text-slate-600">•</span>
+                <a
+                  href="/terms-of-service.html"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-sky-400 hover:text-sky-300 underline underline-offset-2 transition-colors"
+                >
+                  Terms of Service (Điều Khoản Dịch Vụ)
+                </a>
+                <span className="text-slate-600">•</span>
+                <a
+                  href="/data-deletion.html"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-sky-400 hover:text-sky-300 underline underline-offset-2 transition-colors"
+                >
+                  User Data Deletion (Xóa Dữ Liệu Người Dùng)
+                </a>
+              </div>
             </div>
-            <div className="flex items-center gap-4 flex-wrap">
+            <div className="flex items-center gap-4 flex-wrap justify-center">
               <span className="flex items-center gap-1 text-emerald-400/90">
                 <CheckCircle2 className="w-3 h-3 text-emerald-400" />
                 <span>Mã Hóa SSL/TLS 256-Bit</span>

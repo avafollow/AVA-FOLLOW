@@ -6128,10 +6128,6 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   }, [tokenSupplyConfig]);
 
   const openKycModal = () => {
-    if (isKocEscrowKycHidden) {
-      showToast('🌱 Mục xác minh KYC đang tạm ẩn trong giai đoạn phát triển cộng đồng Tương Tác Chéo.');
-      return;
-    }
     setIsKycModalOpen(true);
   };
   const closeKycModal = () => setIsKycModalOpen(false);

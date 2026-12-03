@@ -516,7 +516,7 @@ function AppContent() {
         {isLuckyWheelOpen && <LuckyWheelModal />}
         {isConnectOpen && <TikTokConnectModal />}
         {isWithdrawOpen && !isGrowthPackagesHidden && <BankWithdrawModal />}
-        {isKycModalOpen && !isKocEscrowKycHidden && <KycVerificationModal isOpen={isKycModalOpen} onClose={closeKycModal} />}
+        {isKycModalOpen && <KycVerificationModal isOpen={isKycModalOpen} onClose={closeKycModal} />}
         {isPolicyOpen && <PolicyGuideModal />}
         {isBookingModalOpen && !isKocEscrowKycHidden && <CreateBookingModal />}
         {isSubmitDemoModalOpen && !isKocEscrowKycHidden && <SubmitDemoModal />}

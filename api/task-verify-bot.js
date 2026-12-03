@@ -370,6 +370,55 @@ function getServerFacebookPageToken() {
   return (process.env.FB_PAGE_ACCESS_TOKEN || process.env.VITE_FACEBOOK_PAGE_ACCESS_TOKEN || '').trim();
 }
 
+async function fetchRecentFacebookWebhookEvents() {
+  const sbUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
+  const sbKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  if (!sbUrl || !sbKey) return [];
+  try {
+    const res = await fetchWithTimeout(
+      `${sbUrl}/storage/v1/object/authenticated/ava-data/settings/fb_webhook_events.json?t=${Date.now()}`,
+      { headers: { Authorization: `Bearer ${sbKey}`, apikey: sbKey } },
+      4500
+    );
+    if (res.ok) {
+      const parsed = await res.json();
+      return Array.isArray(parsed) ? parsed : [];
+    }
+  } catch {}
+  return [];
+}
+
+function matchFacebookWebhookEvent(events, { action, userHandle, targetId, commentText, sinceMs }) {
+  const normUser = String(userHandle || '').toLowerCase().replace(/^@+/, '').trim();
+  const normTarget = String(targetId || '').toLowerCase().trim();
+  const normSnippet = String(commentText || '').toLowerCase().trim().slice(0, 8);
+  return (events || []).find((ev) => {
+    if (!ev || ev.verb === 'remove') return false;
+    const evTime = Number(ev.receivedAt || ev.createdTime || 0);
+    if (sinceMs && evTime < sinceMs - 15000) return false;
+    const senderMatch =
+      normUser &&
+      (String(ev.senderName || '').toLowerCase().includes(normUser) ||
+        String(ev.senderId || '').toLowerCase() === normUser);
+    const targetMatch =
+      !normTarget ||
+      String(ev.pageId || '').toLowerCase().includes(normTarget) ||
+      String(ev.postId || '').toLowerCase().includes(normTarget) ||
+      String(ev.videoId || '').toLowerCase().includes(normTarget);
+    if (!senderMatch || !targetMatch) return false;
+    if (action === 'comment') {
+      return (ev.item === 'comment' || ev.field === 'comments') && (!normSnippet || String(ev.message || '').toLowerCase().includes(normSnippet));
+    }
+    if (action === 'like') {
+      return ev.item === 'reaction' || ev.item === 'like' || Boolean(ev.reactionType);
+    }
+    if (action === 'share') {
+      return ev.item === 'share' || ev.item === 'post' || ev.field === 'feed';
+    }
+    return true;
+  });
+}
+
 async function fetchFacebookGraphStats(targetUrlOrHandle, userToken) {
   const parsed = extractFacebookTarget(targetUrlOrHandle);
   const pageToken = getServerFacebookPageToken();
@@ -1150,10 +1199,29 @@ export default async function handler(req, res) {
         });
       }
 
+      // Đối soát thêm kho sự kiện Meta Webhook thật đã đồng bộ trên Supabase (App 1574154307820968)
+      const fbWebhookEvents = await fetchRecentFacebookWebhookEvents();
+      const matchedWh = matchFacebookWebhookEvent(fbWebhookEvents, {
+        action,
+        userHandle: snap.userHandle,
+        targetId,
+        commentText,
+        sinceMs: Number(snap.t0 || 0)
+      });
+      if (matchedWh) {
+        markTokenConsumed(token);
+        return res.status(200).json({
+          verified: true,
+          verificationTier: 'META_WEBHOOK_VERIFIED',
+          botProofHash: proofHash,
+          reason: `🤖 Bot Meta Webhook xác thực THẬT sự kiện [${matchedWh.field}/${matchedWh.item}] từ [${matchedWh.senderName || snap.userHandle}]!`
+        });
+      }
+
       return res.status(200).json({
         verified: false,
         fraudDetected: false,
-        reason: `🤖 Bot Kiểm Soát Facebook: Chưa có Facebook OAuth Token hợp lệ (user_likes / pages_read_engagement / user_posts) được Meta xác thực cho [${snap.userHandle}]. Hệ thống khóa không cộng Xu để chống gian lận!`
+        reason: `🤖 Bot Kiểm Soát Facebook: Chưa nhận được sự kiện Meta Webhook hoặc Facebook OAuth Token hợp lệ (user_likes / pages_read_engagement / user_posts) cho [${snap.userHandle}]. Hệ thống khóa không cộng Xu để chống gian lận!`
       });
     }
 

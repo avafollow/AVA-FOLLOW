@@ -53,6 +53,7 @@ import { BrandLogo } from '../common/BrandLogo';
 import { SmartMediaThumbnail } from '../common/SmartMediaThumbnail';
 import { DualWalletCards } from '../common/DualWalletCards';
 import { FeatureGuideTooltip } from '../common/FeatureGuideTooltip';
+import { isGenuineTikTokConnection } from '../../utils/scaleEngine';
 import { getTikTokAvatar, getPlatformAvatar, detectPlatform } from '../../data/videoSources';
 import { Copy, Check } from 'lucide-react';
 
@@ -154,7 +155,7 @@ export const HomeScreen: React.FC<{
           </div>
 
           {(() => {
-            const isTtConnected = Boolean(user.tiktokConnected && user.tiktokConnected.trim() && user.tiktokConnected !== '@chưa_kết_nối' && user.tiktokConnected !== 'Chưa kết nối');
+            const isTtConnected = isGenuineTikTokConnection(user);
             const isYtConnected = Boolean(user.youtubeConnected && user.youtubeConnected.trim() && user.youtubeConnected !== 'Chưa kết nối');
             const isFbConnected = Boolean(user.facebookConnected && user.facebookConnected.trim() && user.facebookConnected !== 'Chưa kết nối');
             return (

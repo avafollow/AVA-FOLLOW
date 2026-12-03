@@ -24,6 +24,7 @@ import { useTikTokApp } from '../../context/TikTokAppContext';
 import { LinkedSocialAccount } from '../../types';
 import { getTikTokAvatar, resolveRealMediaChannelMeta } from '../../data/videoSources';
 import { validateRealAccountName } from '../../services/platformProfileSyncService';
+import { isGenuineTikTokConnection } from '../../utils/scaleEngine';
 
 type PlatformTab = 'tiktok' | 'facebook' | 'youtube';
 
@@ -85,11 +86,11 @@ export const TikTokConnectModal: React.FC = () => {
 
   if (!isConnectOpen) return null;
 
-  const isTtConnected = Boolean(user.tiktokConnected && user.tiktokConnected.trim() && user.tiktokConnected !== 'Chưa kết nối' && user.tiktokConnected !== '@chưa_kết_nối');
+  const isTtConnected = isGenuineTikTokConnection(user);
   const isFbConnected = Boolean(user.facebookConnected && user.facebookConnected.trim() && user.facebookConnected !== 'Chưa kết nối');
   const isYtConnected = Boolean(user.youtubeConnected && user.youtubeConnected.trim() && user.youtubeConnected !== 'Chưa kết nối');
 
-  const cleanTikTok = (user.tiktokConnected || '').replace(/^@+/, '');
+  const cleanTikTok = isTtConnected ? (user.tiktokConnected || '').replace(/^@+/, '') : '';
   const currentTikTokUrl = user.tiktokProfileUrl || (cleanTikTok ? `https://www.tiktok.com/@${cleanTikTok}` : 'https://www.tiktok.com');
   const cleanFb = (user.facebookConnected || '').replace(/^(https?:\/\/)?(www\.|m\.)?facebook\.com\//i, '').replace(/\/$/, '');
   const currentFbUrl = user.facebookProfileUrl || (cleanFb ? `https://www.facebook.com/${cleanFb}` : 'https://www.facebook.com');
@@ -333,31 +334,13 @@ export const TikTokConnectModal: React.FC = () => {
       } else if (platform === 'tiktok') {
         if (hasTikTokClientKey) {
           await loginWithTikTokOAuth(undefined, true, isSwitchMode);
-        } else if (cleanTikTok && !isSwitchMode) {
-          await loginWithTikTokOAuth(`@${cleanTikTok}`, false, false);
-          setSuccessBanner(`⚡ Đã kết nối trực tiếp kênh TikTok @${cleanTikTok}!`);
         } else {
-          setIsEditing(true);
-          if (isSwitchMode) {
-            setInputVal('');
-            setShowTikTokQr(true);
-            setTimeout(() => inputRef.current?.focus(), 80);
-            showToast('🔄 Nhập @ID / link kênh TikTok khác hoặc quét mã QR TikTok bên dưới để đổi tài khoản!');
-            return;
-          }
-          // Tự động đọc link TikTok trong bộ nhớ tạm (Clipboard) trên điện thoại / máy tính nếu có
-          try {
-            if (navigator.clipboard?.readText) {
-              const clip = (await navigator.clipboard.readText()).trim();
-              if (/tiktok\.com\/@/i.test(clip) || /^@[a-zA-Z0-9._]{2,}$/.test(clip)) {
-                setInputVal(clip);
-                await connectFromRawValue(clip);
-                return;
-              }
-            }
-          } catch {}
-          inputRef.current?.focus();
-          showToast('⚡ Dán link TikTok hoặc bấm "Dán & Nối Ngay" bên dưới để liên kết tức thì!');
+          // CHƯA ĐẤU NỐI XONG CỔNG TIKTOK OAUTH -> Thông báo trung thực, KHÔNG fake kết nối hay lấy Gmail làm TikTok!
+          setErrorBanner({
+            message:
+              '⚠️ Hiện tại chưa kết nối được tài khoản TikTok (cổng kết nối chính thức với TikTok chưa hoàn tất đấu nối). Khi đấu nối xong, bạn chỉ cần bấm 1 chạm để kết nối kênh TikTok thật!'
+          });
+          showToast('❌ Chưa kết nối được tài khoản TikTok lúc này! Vui lòng sử dụng Facebook hoặc YouTube.');
         }
       }
     } catch (err) {
@@ -914,12 +897,26 @@ export const TikTokConnectModal: React.FC = () => {
                   </span>
                 </div>
 
+                {activeTab === 'tiktok' && !hasTikTokClientKey && (
+                  <div className="p-3 rounded-xl bg-amber-950/50 border border-amber-500/45 text-xs text-amber-200 space-y-1">
+                    <div className="font-black text-amber-300 flex items-center gap-1.5">
+                      <AlertCircle className="w-4 h-4 shrink-0" />
+                      <span>Trạng thái: Chưa kết nối được tài khoản TikTok</span>
+                    </div>
+                    <p className="text-[11px] text-amber-100/90 leading-relaxed">
+                      Cổng đấu nối chính thức với TikTok chưa kích hoạt. Hệ thống tuyệt đối không tạo tài khoản ảo hay lấy dữ liệu từ nền tảng khác thay thế.
+                    </p>
+                  </div>
+                )}
+
                 <p className="text-xs text-slate-300 leading-relaxed">
                   {activeTab === 'tiktok'
-                    ? 'Chọn 1 trong 2 chế độ: Vào thẳng tài khoản TikTok đã đăng nhập sẵn trên máy, hoặc bấm Đổi Tài Khoản để chọn đăng nhập nick TikTok khác.'
+                    ? hasTikTokClientKey
+                      ? 'Chọn tài khoản TikTok trên thiết bị hoặc bấm Đổi TK TikTok Khác để đăng nhập nhanh.'
+                      : 'Khi cổng TikTok OAuth đấu nối hoàn tất, bấm 1 chạm bên dưới để đồng bộ đầy đủ Avatar, Tên, ID và số Follow thật.'
                     : activeTab === 'facebook'
-                      ? 'Chọn 1 trong 2 chế độ: Vào thẳng tài khoản Facebook đang đăng nhập sẵn, hoặc bấm Đổi Tài Khoản để đăng nhập nick Facebook khác.'
-                      : 'Chọn 1 trong 2 chế độ: Vào thẳng kênh YouTube / Gmail đang đăng nhập trên máy, hoặc bấm Đổi Gmail / Kênh Khác để chọn tài khoản Google khác.'}
+                      ? 'Vào thẳng Facebook trên máy hoặc bấm Đổi TK Facebook Khác — hiển thị đầy đủ Avatar, Tên, ID & số Follow thật.'
+                      : 'Chọn tài khoản Gmail / kênh YouTube sẵn có trên thiết bị cực nhanh (không yêu cầu xác minh phức tạp) — hiển thị đầy đủ Avatar, Tên kênh, ID & số Subscribe thật.'}
                 </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">

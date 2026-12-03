@@ -163,6 +163,13 @@ import {
   RealtimeMessage
 } from '../services/supabaseClient';
 import { SecurityLayerDef, CommunityPostItem, CommunityReactionType, CommunityCommentItem } from '../types';
+import {
+  cachedDedupedFetch,
+  coalesceWrite,
+  generateImmutablePlatformId,
+  formatFullDateTimeVN,
+  isGenuineTikTokConnection
+} from '../utils/scaleEngine';
 import { 
   MAX_TIKTOK_ACCOUNTS_PER_IP, 
   MAX_GMAIL_ACCOUNTS_PER_IP,
@@ -583,6 +590,7 @@ interface TikTokAppContextType {
   rejectCommunityPost: (postId: string, note?: string) => void;
   deleteCommunityPost: (postId: string) => void;
   adminVerifyUserAccount: (emailOrId: string, verified?: boolean) => void;
+  updateAvaProfileIdentity: (displayName: string, avatarUrl?: string) => void;
 
   // Mạng Xã Hội Facebook: Bạn bè & Nhắn tin Messenger
   friends: CommunityFriendItem[];
@@ -1673,34 +1681,63 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return () => clearTimeout(t);
   }, [tokenomics]);
 
-  // Master Snapshot Backup Định kỳ lên Supabase (Debounce 20s tránh nghẽn mạng & đứng giao diện)
+  // ĐỒNG BỘ TỐI ƯU 100.000 USER ĐỒNG THỜI:
+  // - Người dùng thường CHỈ đồng bộ hồ sơ cá nhân qua cơ chế gom lệnh (coalesceWrite), tuyệt đối KHÔNG ghi đè Master Snapshot toàn sàn!
+  // - Chỉ Admin mới ghi Master Snapshot khi cần.
   useEffect(() => {
     if (!hasBootedSyncRef.current || !user.email) return;
-    const backupTimer = setTimeout(() => {
-      syncMasterSnapshotToSupabase({
-        user,
-        adminUsers,
-        campaigns,
-        tasks,
-        livestreamTasks,
-        escrowBookings,
-        affiliateData,
-        adminData
-      });
-    }, 20000);
-    return () => clearTimeout(backupTimer);
-  }, [user.avaliveCoins, user.facebookConnected, user.youtubeConnected, user.tiktokConnected, adminUsers.length, campaigns.length, tasks.length]);
+    const isAdminSession =
+      Boolean(user.isAdmin) || user.email.toLowerCase().trim() === 'quocthiencr90@gmail.com';
+    if (isAdminSession) {
+      coalesceWrite(
+        'admin_master_snapshot',
+        () => {
+          syncMasterSnapshotToSupabase({
+            user,
+            adminUsers,
+            campaigns,
+            tasks,
+            livestreamTasks,
+            escrowBookings,
+            affiliateData,
+            adminData
+          });
+        },
+        15000,
+        2000
+      );
+    } else {
+      coalesceWrite(
+        `user_profile_${user.email.toLowerCase()}`,
+        () => {
+          syncUserProfileToSupabase(user);
+        },
+        3000,
+        1500
+      );
+    }
+  }, [user.avaliveCoins, user.facebookConnected, user.youtubeConnected, user.tiktokConnected, user.name, user.avatar, adminUsers.length, campaigns.length, tasks.length]);
 
-  // ĐỒNG BỘ ĐA THIẾT BỊ REAL-TIME TỪ SUPABASE CLOUD (MÁY TÍNH, ĐIỆN THOẠI, TABLET, TẤT CẢ TÀI KHOẢN)
+  // ĐỒNG BỘ ĐA THIẾT BỊ REAL-TIME TỪ SUPABASE CLOUD (CACHE TTL + CHỐNG TRÙNG LẶP REQUEST CHO 100K USER)
   useEffect(() => {
     let isMounted = true;
     const loadCloudData = async () => {
       try {
+        const currentEmail = (
+          user.email ||
+          (typeof window !== 'undefined' ? localStorage.getItem('ava_user_email') || '' : '')
+        )
+          .toLowerCase()
+          .trim();
+        const isAdminSession = Boolean(user.isAdmin) || currentEmail === 'quocthiencr90@gmail.com';
+
         const [cloudRes, allProfilesRes, communityRes, togglesRes] = await Promise.all([
-          fetchMasterSnapshotFromSupabase(),
-          fetchAllProfilesFromSupabase(),
-          fetchCommunityPostsFromSupabase(),
-          fetchSystemTogglesFromSupabase()
+          cachedDedupedFetch('cloud_master_snapshot', () => fetchMasterSnapshotFromSupabase(), 20000),
+          isAdminSession
+            ? cachedDedupedFetch('cloud_all_profiles', () => fetchAllProfilesFromSupabase(), 20000)
+            : Promise.resolve({ success: true, data: [] as any[] }),
+          cachedDedupedFetch('cloud_community_posts', () => fetchCommunityPostsFromSupabase(), 12000),
+          cachedDedupedFetch('cloud_system_toggles', () => fetchSystemTogglesFromSupabase(), 30000)
         ]);
 
         if (isMounted) {
@@ -2582,18 +2619,23 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       user.email?.toLowerCase() === 'quocthiencr90@gmail.com';
 
     const nowIso = new Date().toISOString();
+    const authorPlatformId =
+      user.platformId || generateImmutablePlatformId(user.email || user.id || user.name || 'member');
+    const formattedDateTime = formatFullDateTimeVN(nowIso);
     const newPost: CommunityPostItem = {
       id: `post_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       author: {
         name: user.name || 'Thành viên AVA',
+        platformId: authorPlatformId,
         email: user.email || '',
-        handle: user.tiktokHandle || user.tiktokConnected || (user.email ? `@${user.email.split('@')[0]}` : '@creator'),
+        handle: authorPlatformId,
         role: user.rankLevel || 'Cấp 1 - Tập Sự',
+        rankLevel: user.rankLevel || 'Cấp 1 - Tập Sự',
         avatar: user.avatar,
         verified: isVerifiedAuthor,
         isKycVerified: isVerifiedAuthor
       },
-      time: isVerifiedAuthor ? 'Vừa xong' : 'Chờ Admin duyệt',
+      time: formattedDateTime,
       createdAt: nowIso,
       tag: payload.tag || 'Chia sẻ',
       feeling: payload.feeling || undefined,
@@ -2647,16 +2689,21 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const addCommunityComment = (postId: string, content: string, gifUrl?: string) => {
     const cleanText = (content || '').trim();
     if (!cleanText && !gifUrl) return;
+    const nowIso = new Date().toISOString();
+    const authorPlatformId =
+      user.platformId || generateImmutablePlatformId(user.email || user.id || user.name || 'member');
     const newCmt: CommunityCommentItem = {
       id: `cmt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       authorName: user.name || 'Thành viên AVA',
+      authorPlatformId,
       authorEmail: user.email || '',
-      authorHandle: user.tiktokHandle || user.tiktokConnected || '@member',
+      authorHandle: authorPlatformId,
+      authorRank: user.rankLevel || 'Cấp 1 - Tập Sự',
       authorAvatar: user.avatar,
       content: cleanText,
       gifUrl: gifUrl || undefined,
-      time: 'Vừa xong',
-      createdAt: new Date().toISOString()
+      time: formatFullDateTimeVN(nowIso),
+      createdAt: nowIso
     };
     setCommunityPosts(prev => {
       const next = prev.map(p =>
@@ -2756,6 +2803,58 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         ? `✅ Đã xác minh tài khoản ${emailOrId}! Thành viên này từ giờ được đăng bài công khai ngay lập tức.`
         : `⚠️ Đã hủy xác minh tài khoản ${emailOrId} — bài đăng mới sẽ cần kiểm duyệt.`
     );
+  };
+
+  // Đổi Tên hiển thị & Avatar/Logo trên nền tảng AVA FOLLOW (TUYỆT ĐỐI giữ nguyên ID nền tảng cố định platformId!)
+  const updateAvaProfileIdentity = (displayName: string, avatarUrl?: string) => {
+    const cleanName = (displayName || '').trim();
+    if (!cleanName) {
+      showToast('⚠️ Vui lòng nhập tên hiển thị trên AVA FOLLOW!');
+      return;
+    }
+    const fixedPlatformId =
+      user.platformId || generateImmutablePlatformId(user.email || user.id || cleanName);
+    const nextAvatar = (avatarUrl || '').trim() || user.avatar;
+
+    setUser(prev => {
+      const updated: UserProfileWallet = {
+        ...prev,
+        platformId: prev.platformId || fixedPlatformId,
+        name: cleanName,
+        avatar: nextAvatar
+      };
+      try {
+        localStorage.setItem('ava_user_profile', JSON.stringify(updated));
+      } catch {}
+      syncUserProfileToSupabase(updated);
+      return updated;
+    });
+
+    if (user.email) {
+      const emailLower = user.email.toLowerCase().trim();
+      setAdminUsers(prev => {
+        const nextList = prev.map(u =>
+          u.email?.toLowerCase().trim() === emailLower
+            ? { ...u, platformId: u.platformId || fixedPlatformId, name: cleanName, avatar: nextAvatar }
+            : u
+        );
+        try {
+          localStorage.setItem('ava_admin_users', JSON.stringify(nextList));
+        } catch {}
+        return nextList;
+      });
+
+      setCommunityPosts(prev => {
+        const nextPosts = prev.map(p =>
+          p.author?.email?.toLowerCase().trim() === emailLower || p.author?.platformId === fixedPlatformId
+            ? { ...p, author: { ...p.author, name: cleanName, avatar: nextAvatar, platformId: fixedPlatformId, handle: fixedPlatformId } }
+            : p
+        );
+        persistCommunityPosts(nextPosts);
+        return nextPosts;
+      });
+    }
+    showToast(`✅ Đã cập nhật hồ sơ AVA FOLLOW (${cleanName} • ${fixedPlatformId}) và lưu lên Supabase!`);
   };
 
   const setGrowthPackagesHidden = (hidden: boolean) => {
@@ -5930,7 +6029,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           return;
         }
         if (!customHandle) {
-          showToast('⚡ Vui lòng nhập @ID hoặc dán link kênh TikTok THẬT của bạn để xác minh chính chủ!');
+          showToast('⚠️ Chưa kết nối được tài khoản TikTok — cổng TikTok OAuth đang chờ đấu nối hoàn tất!');
           if (isAuthenticated) {
             setIsConnectOpen(true);
           } else {
@@ -6806,26 +6905,39 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       ? matchedAdminUser.avatar
       : `https://ui-avatars.com/api/?name=${encodeURIComponent(name || cleanEmail.split('@')[0])}&background=0284C7&color=fff&bold=true`;
 
+    const genuineTt = isGenuineTikTokConnection({
+      email: cleanEmail,
+      tiktokConnected: effTiktok,
+      isTikTokVerified: !!effTiktok,
+      tiktokAvatar: effTiktokAvatar
+    });
+    const safeEffTiktok = genuineTt ? effTiktok : '';
+    const safeEffTiktokNick = genuineTt ? effTiktokNick : '';
+    const safeEffTiktokFollowers = genuineTt ? effTiktokFollowers : 0;
+    const safeEffTiktokAvatar = genuineTt ? effTiktokAvatar : '';
+    const fixedPlatformId = matchedAdminUser?.platformId || generateImmutablePlatformId(cleanEmail);
+
     const updatedUser: UserProfileWallet = {
       ...cleanDefault,
       id: matchedAdminUser?.id || `usr_${cleanEmail.replace(/[^a-z0-9]/g, '_')}`,
+      platformId: fixedPlatformId,
       email: cleanEmail,
       name: name || matchedAdminUser?.name || cleanEmail.split('@')[0],
       role: isAdmin ? 'Super Admin • Quản Trị Hệ Thống' : 'Nhà Sáng Tạo AVA FOLLOW',
       isAdmin: isAdmin,
       avatar: cleanUserAvatar,
-      tiktokConnected: effTiktok,
-      tiktokNickname: effTiktokNick,
-      tiktokHandle: effTiktok || `@${cleanEmail.split('@')[0]}`,
-      tiktokProfileUrl: effTiktok ? `https://www.tiktok.com/${effTiktok}` : '',
-      tiktokFollowers: effTiktokFollowers,
-      tiktokAvatar: effTiktokAvatar,
-      isTikTokVerified: !!effTiktok,
-      tiktokAccounts: requireReconnect ? [] : (
+      tiktokConnected: safeEffTiktok,
+      tiktokNickname: safeEffTiktokNick,
+      tiktokHandle: safeEffTiktok,
+      tiktokProfileUrl: safeEffTiktok ? `https://www.tiktok.com/${safeEffTiktok.startsWith('@') ? safeEffTiktok : '@' + safeEffTiktok}` : '',
+      tiktokFollowers: safeEffTiktokFollowers,
+      tiktokAvatar: safeEffTiktokAvatar,
+      isTikTokVerified: genuineTt,
+      tiktokAccounts: requireReconnect || !genuineTt ? [] : (
         storedConn?.tiktokAccounts?.length
           ? storedConn.tiktokAccounts
-          : effTiktok
-            ? [{ handle: effTiktok, displayName: effTiktokNick || effTiktok, avatar: effTiktokAvatar, profileUrl: `https://www.tiktok.com/${effTiktok}`, followers: effTiktokFollowers, linkedAt: new Date().toISOString() }]
+          : safeEffTiktok
+            ? [{ handle: safeEffTiktok, displayName: safeEffTiktokNick || safeEffTiktok, avatar: safeEffTiktokAvatar, profileUrl: `https://www.tiktok.com/${safeEffTiktok}`, followers: safeEffTiktokFollowers, linkedAt: new Date().toISOString() }]
             : []
       ),
       facebookConnected: effFb,
@@ -7018,7 +7130,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               username: name || cleanEmail.split('@')[0],
               email: cleanEmail,
               avatar: updatedUser.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(name || cleanEmail.split('@')[0])}&background=010101&color=fff&bold=true`,
-              tiktokHandle: formattedHandle || `@${cleanEmail.split('@')[0]}`,
+              tiktokHandle: formattedHandle || '',
               joinedDate: 'Vừa xong',
               completedTasksCount: 0,
               hasCompletedTask: false,
@@ -13874,6 +13986,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         adminUpdateUser,
         adminDeleteUser,
         adminVerifyUserAccount,
+        updateAvaProfileIdentity,
         communityPosts,
         createCommunityPost,
         reactCommunityPost,

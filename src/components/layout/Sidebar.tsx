@@ -51,7 +51,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
           { id: 'analytics' as const, label: 'BÁO CÁO & THỐNG KÊ', icon: BarChart3 }
         ]
       : []),
-    { id: 'community', label: 'CỘNG ĐỒNG CREATOR', icon: Users },
+    { id: 'community', label: 'CỘNG ĐỒNG AVA FOLLOW', icon: Users },
     ...(user.email === 'quocthiencr90@gmail.com'
       ? [{ id: 'admin' as const, label: 'QUẢN TRỊ HỆ THỐNG', icon: ShieldCheck, badge: 'ADMIN' }]
       : [])

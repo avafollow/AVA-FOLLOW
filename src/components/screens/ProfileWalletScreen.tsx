@@ -64,6 +64,7 @@ import { getTikTokSyncLogs, TikTokSyncLog } from '../../services/tiktokActionSyn
 import { getMultiPlatformTaskRecords } from '../../services/platformProfileSyncService';
 import { LegalSecurityComplianceView } from '../profile/LegalSecurityComplianceView';
 import { DualWalletCards } from '../common/DualWalletCards';
+import { generateImmutablePlatformId, isGenuineTikTokConnection } from '../../utils/scaleEngine';
 import { DailyTaskReportCard } from '../common/DailyTaskReportCard';
 
 export const ProfileWalletScreen: React.FC<{
@@ -108,9 +109,15 @@ export const ProfileWalletScreen: React.FC<{
     claimDailyBundle,
     isInstantRewardEnabled,
     updateCustomRefCode,
+    updateAvaProfileIdentity,
     isGrowthPackagesHidden,
     isKocEscrowKycHidden
   } = useTikTokApp();
+
+  const userPlatformId = user.platformId || generateImmutablePlatformId(user.email || user.id || user.name);
+  const isTtReallyConnected = isGenuineTikTokConnection(user);
+  const [avaDisplayNameInput, setAvaDisplayNameInput] = useState(user.name || '');
+  const [isEditingAvaName, setIsEditingAvaName] = useState(false);
 
   const [bankName, setBankName] = useState(user.bankInfo?.bankName || 'MB Bank (Ngân Hàng Quân Đội)');
   const [accountNumber, setAccountNumber] = useState(user.bankInfo?.accountNumber || '');
@@ -167,7 +174,9 @@ export const ProfileWalletScreen: React.FC<{
   const [kycBio, setKycBio] = useState('');
   const [kycBioLink, setKycBioLink] = useState('');
   const [kycTiktokUrl, setKycTiktokUrl] = useState(
-    user.tiktokProfileUrl || `https://www.tiktok.com/${(user.tiktokConnected || '@creator').startsWith('@') ? user.tiktokConnected : '@' + user.tiktokConnected}`
+    isTtReallyConnected
+      ? (user.tiktokProfileUrl || `https://www.tiktok.com/${user.tiktokConnected.startsWith('@') ? user.tiktokConnected : '@' + user.tiktokConnected}`)
+      : ''
   );
   const [frontCardPreview, setFrontCardPreview] = useState<string>(user.kycData?.frontIdCardUrl || 'https://images.unsplash.com/photo-1589829545856-d10d557cf95f?w=400&auto=format&fit=crop&q=80');
   const [backCardPreview, setBackCardPreview] = useState<string>(user.kycData?.backIdCardUrl || 'https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?w=400&auto=format&fit=crop&q=80');
@@ -187,8 +196,11 @@ export const ProfileWalletScreen: React.FC<{
     setKycIdNumber(user.citizenId || user.kycData?.idNumber || '');
     setKycDob(user.kycData?.dateOfBirth || '');
     setKycTiktokUrl(
-      user.tiktokProfileUrl || (user.tiktokConnected ? `https://www.tiktok.com/${user.tiktokConnected.startsWith('@') ? user.tiktokConnected : '@' + user.tiktokConnected}` : '')
+      isTtReallyConnected
+        ? (user.tiktokProfileUrl || `https://www.tiktok.com/${user.tiktokConnected.startsWith('@') ? user.tiktokConnected : '@' + user.tiktokConnected}`)
+        : ''
     );
+    setAvaDisplayNameInput(user.name || '');
     setAvatarPreview(user.avatar || '');
     setKycStatus(user.kycStatus === 'verified' ? 'verified' : user.kycStatus === 'pending' ? 'pending' : 'unsubmitted');
     if (user.kycData?.frontIdCardUrl) setFrontCardPreview(user.kycData.frontIdCardUrl);
@@ -353,21 +365,28 @@ export const ProfileWalletScreen: React.FC<{
 
               {/* Master Google Identity & Connected Execution Channels */}
               <div className="space-y-1.5 mt-2">
-                {/* 1. Google Master Account */}
+                {/* 1. ID Nền Tảng AVA FOLLOW (Cố định không thể đổi) + Google Master Account */}
                 <div className="flex items-center gap-2 flex-wrap">
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-indigo-950/60 border border-indigo-400/40 text-[11px] font-mono">
+                    <Lock className="w-3 h-3 text-indigo-300" />
+                    <span className="text-slate-300">ID AVA FOLLOW:</span>
+                    <strong className="text-amber-300">{userPlatformId}</strong>
+                  </div>
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-black/60 border border-white/10 text-[11px] font-mono">
                     <span className="text-rose-400 font-bold">G</span>
-                    <span className="text-slate-400">Tài khoản Google:</span>
+                    <span className="text-slate-400">Gmail:</span>
                     <strong className="text-cyan-300">{user.email || 'Chưa liên kết'}</strong>
-                    <span className="text-[9px] px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 font-bold">✓ ĐÃ XÁC THỰC</span>
+                    {user.email && (
+                      <span className="text-[9px] px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 font-bold">✓ ĐÃ XÁC THỰC</span>
+                    )}
                   </div>
                 </div>
 
-                {/* 2. Social Execution Channels (TikTok, Facebook, YouTube) — Đầy đủ Logo thật, Tên kênh thật, Số Follow/Sub thật */}
+                {/* 2. Social Execution Channels (TikTok, Facebook, YouTube) — Tuyệt đối tách biệt từng nền tảng, KHÔNG dùng dữ liệu nền tảng khác */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
                   {/* TikTok */}
-                  <div className="flex items-center gap-2 p-2 rounded-xl bg-black/60 border border-rose-500/30 text-[11px] font-mono min-w-0">
-                    {user.tiktokConnected ? (
+                  <div className={`flex items-center gap-2 p-2.5 rounded-xl bg-black/60 border text-[11px] font-mono min-w-0 ${isTtReallyConnected ? 'border-rose-500/40' : 'border-white/10'}`}>
+                    {isTtReallyConnected ? (
                       <img
                         src={user.tiktokAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.tiktokNickname || user.tiktokConnected)}&background=010101&color=fff&bold=true`}
                         alt="TikTok"
@@ -375,20 +394,25 @@ export const ProfileWalletScreen: React.FC<{
                         onError={(e) => {
                           (e.currentTarget as HTMLImageElement).src = `https://ui-avatars.com/api/?name=${encodeURIComponent(user.tiktokNickname || 'TT')}&background=010101&color=fff&bold=true`;
                         }}
-                        className="w-8 h-8 rounded-lg object-cover border border-rose-400/50 shrink-0"
+                        className="w-9 h-9 rounded-lg object-cover border border-rose-400/50 shrink-0"
                       />
                     ) : (
-                      <span className="w-8 h-8 rounded-lg bg-black border border-white/15 flex items-center justify-center text-rose-400 font-bold shrink-0">♪</span>
+                      <span className="w-9 h-9 rounded-lg bg-black border border-white/15 flex items-center justify-center text-slate-400 font-bold shrink-0">♪</span>
                     )}
                     <div className="min-w-0 flex-1">
-                      <div className="font-bold text-white truncate">{user.tiktokNickname || user.tiktokConnected || 'Chưa nối TikTok'}</div>
-                      <div className="text-[10px] text-rose-300 truncate">
-                        {user.tiktokConnected ? `${user.tiktokConnected} • ${(user.tiktokFollowers || 0).toLocaleString()} FL` : 'Bấm Kết Nối MXH'}
+                      <div className="font-bold text-white truncate flex items-center gap-1">
+                        <span className="truncate">{isTtReallyConnected ? (user.tiktokNickname || user.tiktokConnected) : 'TikTok'}</span>
+                        {!isTtReallyConnected && <span className="text-[9px] px-1.5 py-0.2 rounded bg-rose-500/20 text-rose-300 shrink-0">Chưa nối</span>}
+                      </div>
+                      <div className={`text-[10px] truncate ${isTtReallyConnected ? 'text-rose-300' : 'text-slate-400'}`}>
+                        {isTtReallyConnected
+                          ? `${user.tiktokConnected} • ${(user.tiktokFollowers || 0).toLocaleString()} Follow`
+                          : 'Chưa kết nối tài khoản TikTok'}
                       </div>
                     </div>
                   </div>
 
-                  {/* Facebook (Luôn ưu tiên ảnh đại diện Facebook thật + slug/ID chuẩn xác như YouTube) */}
+                  {/* Facebook (Avatar FB thật + Tên thật + ID Facebook + Số Follow thật) */}
                   {(() => {
                     const fbNumMatch = (user.facebookProfileUrl || '').match(/facebook\.com\/(\d{6,})(?:\/|\?|#|$)/i) || (user.facebookProfileUrl || '').match(/[?&]id=(\d{6,})/i);
                     const fbSlugRaw = (user.facebookProfileUrl || '').replace(/^https?:\/\/(www\.|m\.|mbasic\.)?facebook\.com\//i, '').replace(/\?.*$/, '').replace(/\/$/, '').trim();
@@ -402,7 +426,7 @@ export const ProfileWalletScreen: React.FC<{
                       ? `fb.com/${fbSlugRaw}`
                       : `fb.com/${user.facebookConnected}`;
                     return (
-                      <div className="flex items-center gap-2 p-2 rounded-xl bg-black/60 border border-blue-500/30 text-[11px] font-mono min-w-0">
+                      <div className={`flex items-center gap-2 p-2.5 rounded-xl bg-black/60 border text-[11px] font-mono min-w-0 ${user.facebookConnected ? 'border-blue-500/40' : 'border-white/10'}`}>
                         {user.facebookConnected ? (
                           <img
                             src={fbAvatarSrc}
@@ -411,23 +435,23 @@ export const ProfileWalletScreen: React.FC<{
                             onError={(e) => {
                               (e.currentTarget as HTMLImageElement).src = `https://ui-avatars.com/api/?name=${encodeURIComponent(user.facebookName || 'FB')}&background=1877F2&color=fff&bold=true`;
                             }}
-                            className="w-8 h-8 rounded-lg object-cover border border-blue-400/50 shrink-0"
+                            className="w-9 h-9 rounded-lg object-cover border border-blue-400/50 shrink-0"
                           />
                         ) : (
-                          <span className="w-8 h-8 rounded-lg bg-[#1877F2] flex items-center justify-center text-white font-bold shrink-0">f</span>
+                          <span className="w-9 h-9 rounded-lg bg-[#1877F2] flex items-center justify-center text-white font-bold shrink-0">f</span>
                         )}
                         <div className="min-w-0 flex-1">
-                          <div className="font-bold text-white truncate">{user.facebookName || user.facebookConnected || 'Chưa nối Facebook'}</div>
-                          <div className="text-[10px] text-blue-300 truncate">
-                            {user.facebookConnected ? `${fbSubText} • ${(user.facebookFollowers || 0).toLocaleString()} FL` : 'Bấm Kết Nối MXH'}
+                          <div className="font-bold text-white truncate">{user.facebookName || user.facebookConnected || 'Facebook'}</div>
+                          <div className={`text-[10px] truncate ${user.facebookConnected ? 'text-blue-300' : 'text-slate-400'}`}>
+                            {user.facebookConnected ? `${fbSubText} • ${(user.facebookFollowers || 0).toLocaleString()} Follow` : 'Chưa kết nối Facebook'}
                           </div>
                         </div>
                       </div>
                     );
                   })()}
 
-                  {/* YouTube */}
-                  <div className="flex items-center gap-2 p-2 rounded-xl bg-black/60 border border-red-500/30 text-[11px] font-mono min-w-0">
+                  {/* YouTube (Avatar kênh YT thật + Tên kênh YT + ID/Handle + Gmail + Số Subscribe thật) */}
+                  <div className={`flex items-center gap-2 p-2.5 rounded-xl bg-black/60 border text-[11px] font-mono min-w-0 ${user.youtubeConnected ? 'border-red-500/40' : 'border-white/10'}`}>
                     {user.youtubeConnected ? (
                       <img
                         src={user.youtubeAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.youtubeChannelTitle || user.youtubeConnected)}&background=FF0000&color=fff&bold=true`}
@@ -436,16 +460,21 @@ export const ProfileWalletScreen: React.FC<{
                         onError={(e) => {
                           (e.currentTarget as HTMLImageElement).src = `https://ui-avatars.com/api/?name=${encodeURIComponent(user.youtubeChannelTitle || 'YT')}&background=FF0000&color=fff&bold=true`;
                         }}
-                        className="w-8 h-8 rounded-lg object-cover border border-red-400/50 shrink-0"
+                        className="w-9 h-9 rounded-lg object-cover border border-red-400/50 shrink-0"
                       />
                     ) : (
-                      <span className="w-8 h-8 rounded-lg bg-red-600 flex items-center justify-center text-white font-bold shrink-0">▶</span>
+                      <span className="w-9 h-9 rounded-lg bg-red-600 flex items-center justify-center text-white font-bold shrink-0">▶</span>
                     )}
                     <div className="min-w-0 flex-1">
-                      <div className="font-bold text-white truncate">{user.youtubeChannelTitle || user.youtubeConnected || 'Chưa nối YouTube'}</div>
-                      <div className="text-[10px] text-red-300 truncate">
-                        {user.youtubeConnected ? `${user.youtubeConnected} • ${(user.youtubeSubscribers || 0).toLocaleString()} Sub` : 'Bấm Kết Nối MXH'}
+                      <div className="font-bold text-white truncate">{user.youtubeChannelTitle || user.youtubeConnected || 'YouTube'}</div>
+                      <div className={`text-[10px] truncate ${user.youtubeConnected ? 'text-red-300' : 'text-slate-400'}`}>
+                        {user.youtubeConnected
+                          ? `${user.youtubeConnected} • ${(user.youtubeSubscribers || 0).toLocaleString()} Subscribe`
+                          : 'Chưa kết nối kênh YouTube'}
                       </div>
+                      {user.youtubeConnected && user.email && (
+                        <div className="text-[9px] text-slate-400 truncate">Gmail: {user.email}</div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -512,11 +541,13 @@ export const ProfileWalletScreen: React.FC<{
           </div>
 
           <div className="p-4 rounded-2xl bg-black/40 border border-white/5 space-y-1">
-            <span className="text-[10px] text-slate-400 font-mono">Kênh TikTok Tăng Trưởng</span>
+            <span className="text-[10px] text-slate-400 font-mono">Kênh MXH Đã Kết Nối</span>
             <div className="text-2xl font-black text-emerald-400 font-mono">
-              {user.tiktokFollowers.toLocaleString()} Follow
+              {((isTtReallyConnected ? 1 : 0) + (user.facebookConnected ? 1 : 0) + (user.youtubeConnected ? 1 : 0))}/3 Nền Tảng
             </div>
-            <p className="text-[10px] text-slate-400 font-mono">Đạt chuẩn đề xuất FYP</p>
+            <p className="text-[10px] text-slate-400 font-mono">
+              {isTtReallyConnected ? `TikTok: ${(user.tiktokFollowers || 0).toLocaleString()} FL` : 'TikTok: Chưa kết nối'}
+            </p>
           </div>
         </div>
 
@@ -821,36 +852,119 @@ export const ProfileWalletScreen: React.FC<{
             </div>
           )}
 
-          {/* Avatar + Cover upload */}
+          {/* Avatar + Tên hiển thị + ID nền tảng cố định AVA FOLLOW */}
           <div className="p-5 rounded-3xl bg-[#0D111E] border border-white/10 space-y-4 shadow-xl">
-            <h3 className="text-sm font-black text-white font-mono uppercase flex items-center gap-2">
-              <User className="w-4 h-4 text-rose-400" /> Ảnh Đại Diện & Hồ Sơ Công Khai
-            </h3>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <h3 className="text-sm font-black text-white font-mono uppercase flex items-center gap-2">
+                <User className="w-4 h-4 text-rose-400" /> Hồ Sơ Định Danh Nền Tảng AVA FOLLOW
+              </h3>
+              <span className="px-2.5 py-1 rounded-full bg-indigo-500/15 border border-indigo-400/35 text-[11px] font-mono font-bold text-amber-300 flex items-center gap-1.5">
+                <Lock className="w-3 h-3 text-indigo-300" />
+                <span>ID Cố Định: {userPlatformId}</span>
+              </span>
+            </div>
             <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5">
-              {/* Avatar */}
+              {/* Avatar / Logo AVA FOLLOW (Đổi thoải mái) */}
               <div className="relative shrink-0">
-                <img src={avatarPreview} alt="" className="w-20 h-20 rounded-2xl object-cover ring-2 ring-rose-500" />
-                <label className="absolute -bottom-1 -right-1 w-7 h-7 bg-rose-600 rounded-full flex items-center justify-center cursor-pointer hover:bg-rose-500 transition-all shadow-md">
+                <img src={avatarPreview} alt={user.name} className="w-20 h-20 rounded-2xl object-cover ring-2 ring-rose-500" />
+                <label
+                  title="Đổi ảnh đại diện / logo trên AVA FOLLOW"
+                  className="absolute -bottom-1 -right-1 w-7 h-7 bg-rose-600 rounded-full flex items-center justify-center cursor-pointer hover:bg-rose-500 transition-all shadow-md"
+                >
                   <Copy className="w-3.5 h-3.5 text-white" />
-                  <input type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} />
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      handleAvatarUpload(e);
+                      const file = e.target.files?.[0];
+                      if (file && file.type.startsWith('image/')) {
+                        const reader = new FileReader();
+                        reader.onload = (ev) => {
+                          if (typeof ev.target?.result === 'string') {
+                            updateAvaProfileIdentity(avaDisplayNameInput || user.name, ev.target.result);
+                          }
+                        };
+                        reader.readAsDataURL(file);
+                      }
+                    }}
+                  />
                 </label>
               </div>
               <div className="space-y-2 flex-1 min-w-0">
-                <div>
-                  <div className="text-xs font-bold text-white">{user.name}</div>
-                  <div className="text-[10px] text-slate-400 font-mono">{user.email || 'Chưa có email Gmail'}</div>
-                  <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                    <span className="text-[10px] text-rose-400 font-mono">{user.tiktokConnected || '@chưa kết nối'}</span>
-                    <a 
-                      href={kycTiktokUrl.startsWith('http') ? kycTiktokUrl : `https://${kycTiktokUrl}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-[10px] text-cyan-400 font-mono underline flex items-center gap-1 hover:text-cyan-300"
-                    >
-                      <ExternalLink className="w-3 h-3" />
-                      <span>{kycTiktokUrl}</span>
-                    </a>
+                <div className="space-y-1">
+                  {isEditingAvaName ? (
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <input
+                        type="text"
+                        value={avaDisplayNameInput}
+                        onChange={(e) => setAvaDisplayNameInput(e.target.value)}
+                        maxLength={40}
+                        placeholder="Nhập tên hiển thị trên AVA FOLLOW..."
+                        className="px-3 py-1.5 rounded-xl bg-black/70 border border-cyan-400/50 text-white text-xs font-bold focus:outline-none min-w-[200px]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          updateAvaProfileIdentity(avaDisplayNameInput, avatarPreview);
+                          setIsEditingAvaName(false);
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer"
+                      >
+                        Lưu Tên
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAvaDisplayNameInput(user.name || '');
+                          setIsEditingAvaName(false);
+                        }}
+                        className="px-2.5 py-1.5 rounded-xl bg-white/10 text-slate-300 text-xs cursor-pointer"
+                      >
+                        Hủy
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-black text-white">{user.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingAvaName(true)}
+                        className="px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/20 text-cyan-300 text-[10px] font-bold cursor-pointer"
+                      >
+                        ✏️ Đổi Tên Hiển Thị
+                      </button>
+                    </div>
+                  )}
+                  <div className="text-[11px] text-slate-400 font-mono">
+                    Gmail: <span className="text-slate-200">{user.email || 'Chưa có email Gmail'}</span> • Cấp bậc: <span className="text-amber-300">{user.rankLevel}</span>
                   </div>
+                  <div className="flex items-center gap-2 mt-1 flex-wrap">
+                    {isTtReallyConnected ? (
+                      <>
+                        <span className="text-[11px] text-rose-400 font-mono font-bold">{user.tiktokConnected}</span>
+                        {kycTiktokUrl && (
+                          <a
+                            href={kycTiktokUrl.startsWith('http') ? kycTiktokUrl : `https://${kycTiktokUrl}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-[10px] text-cyan-400 font-mono underline flex items-center gap-1 hover:text-cyan-300"
+                          >
+                            <ExternalLink className="w-3 h-3" />
+                            <span>{kycTiktokUrl}</span>
+                          </a>
+                        )}
+                      </>
+                    ) : (
+                      <span className="text-[11px] text-amber-300 font-mono">
+                        ⚠️ TikTok: Chưa kết nối (Không hiển thị dữ liệu ảo hay dùng Gmail thay thế)
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[10px] text-slate-400">
+                    Tên hiển thị &amp; ảnh đại diện này được dùng thống nhất khi đăng bài, kết bạn và nhắn tin trên <strong>Cộng đồng AVA FOLLOW</strong>. Mã ID <strong>{userPlatformId}</strong> là cố định.
+                  </p>
                 </div>
                 {kycBioLink && (
                   <a href={kycBioLink.startsWith('http') ? kycBioLink : `https://${kycBioLink}`} target="_blank" rel="noreferrer"

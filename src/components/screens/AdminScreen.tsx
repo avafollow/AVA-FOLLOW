@@ -99,6 +99,7 @@ import {
 } from '../../services/geminiSentinelBrain';
 import { fetchGlobalAffiliateSummaryFromSupabase } from '../../services/supabaseClient';
 import { FraudIncidentLog, AntiFraudStrategyDef } from '../../types';
+import { generateImmutablePlatformId, formatFullDateTimeVN } from '../../utils/scaleEngine';
 
 export interface StaffMember {
   id: string;
@@ -183,11 +184,15 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
     approveCommunityPost,
     rejectCommunityPost,
     deleteCommunityPost,
-    adminVerifyUserAccount
+    adminVerifyUserAccount,
+    friends,
+    chatConversations
   } = useTikTokApp();
 
   const [activeTab, setActiveTab] = useState<'overview' | 'grant_permissions' | 'software_apps' | 'users' | 'locked_users' | 'referrals' | 'kyc' | 'community_moderation' | 'token_ledger' | 'settings' | 'escrow' | 'campaigns' | 'missions' | 'staff_roles' | 'security_7layers' | 'appeals_audit'>('overview');
   const [communityModFilter, setCommunityModFilter] = useState<'pending_approval' | 'all' | 'published' | 'rejected'>('pending_approval');
+  const [communitySearchQuery, setCommunitySearchQuery] = useState<string>('');
+  const [communitySelectedAuthorId, setCommunitySelectedAuthorId] = useState<string | null>(null);
   const [appealsSubTab, setAppealsSubTab] = useState<'pending' | 'all' | 'audit_trail'>('pending');
   const [reviewNoteInput, setReviewNoteInput] = useState<string>('');
   const [selectedAppealForReview, setSelectedAppealForReview] = useState<string | null>(null);
@@ -675,7 +680,9 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
     if (userRankFilter !== 'all' && u.rankLevel !== userRankFilter && getRankTierConfig(u.rankLevel).name !== userRankFilter) return false;
     if (userSearchQuery.trim()) {
       const q = userSearchQuery.toLowerCase();
+      const pid = (u.platformId || generateImmutablePlatformId(u.email || u.id)).toLowerCase();
       return u.name.toLowerCase().includes(q) || 
+             pid.includes(q) ||
              (u.handle || '').toLowerCase().includes(q) || 
              u.email.toLowerCase().includes(q) ||
              (u.tiktokConnected || '').toLowerCase().includes(q) ||
@@ -903,17 +910,17 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
             },
             {
               id: 'community_moderation',
-              label: 'Duyệt Bài Cộng Đồng',
-              subLabel: 'Kiểm Duyệt & Xác Minh TK',
+              label: 'Quản Trị Cộng Đồng',
+              subLabel: 'Thành Viên • Chat • Duyệt Bài',
               icon: MessageSquare,
-              badge: `${(communityPosts || []).filter(p => p.status === 'pending_approval').length} Chờ Duyệt`,
+              badge: `${cleanValidUsers.length} TV • ${(communityPosts || []).filter(p => p.status === 'pending_approval').length} Chờ`,
               border: 'border-blue-500/40',
               activeBg: 'bg-gradient-to-r from-[#1877F2] to-indigo-600 text-white shadow-lg shadow-blue-900/40 ring-2 ring-blue-400',
               iconColor: 'text-blue-400',
               guide: {
-                title: 'Kiểm Duyệt Bài Đăng Cộng Đồng',
-                description: 'Bài viết từ tài khoản chưa xác minh sẽ vào đây chờ Admin duyệt. Bấm Xác Minh TK để thành viên được đăng tự do.',
-                steps: ['Xem nội dung ảnh/video/chữ của bài chờ duyệt', 'Bấm Duyệt, Từ chối hoặc Xóa vĩnh viễn', 'Bấm Xác Minh TK để cấp quyền đăng công khai ngay']
+                title: 'Quản Trị Cộng Đồng AVA FOLLOW',
+                description: 'Quản lý toàn bộ thành viên, nhóm chat, bài đăng Newsfeed và tra cứu nhanh hồ sơ chi tiết theo ID Cố Định (AVA-XXXXXX).',
+                steps: ['Nhập ID cố định AVA-XXXXXX để xem toàn bộ hồ sơ thật của thành viên', 'Duyệt, từ chối hoặc xóa bài viết trên Newsfeed', 'Cấp xác minh KYC, khóa hoặc xóa tài khoản trực tiếp']
               }
             },
             {
@@ -3204,11 +3211,24 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                             </span>
                           </div>
 
-                          <div
-                            onClick={() => setInspectedUser(u)}
-                            className="text-xs text-cyan-400 font-mono truncate cursor-pointer hover:underline"
-                          >
-                            {u.email}
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span
+                              onClick={() => {
+                                const pid = u.platformId || generateImmutablePlatformId(u.email || u.id);
+                                navigator.clipboard?.writeText(pid).catch(() => {});
+                                showToast(`📋 Đã copy ID Cố Định: ${pid}`);
+                              }}
+                              title="ID Cố Định trên AVA FOLLOW (bấm để copy)"
+                              className="px-2 py-0.5 rounded-md bg-blue-500/15 text-blue-300 border border-blue-500/35 text-[10px] font-mono font-black cursor-pointer hover:bg-blue-500/25"
+                            >
+                              ID: {u.platformId || generateImmutablePlatformId(u.email || u.id)}
+                            </span>
+                            <div
+                              onClick={() => setInspectedUser(u)}
+                              className="text-xs text-cyan-400 font-mono truncate cursor-pointer hover:underline"
+                            >
+                              {u.email}
+                            </div>
                           </div>
 
                           <div className="flex items-center gap-2 flex-wrap pt-0.5">
@@ -7128,58 +7148,291 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
       )}
 
       {/* ========================================================================= */}
-      {/* TAB: KIỂM DUYỆT BÀI ĐĂNG CỘNG ĐỒNG & XÁC MINH TÀI KHOẢN (SUPABASE SYNC)   */}
+      {/* TAB: TRUNG TÂM QUẢN TRỊ CỘNG ĐỒNG AVA FOLLOW (ID TRA CỨU • CHAT • BÀI)    */}
       {/* ========================================================================= */}
       {activeTab === 'community_moderation' && (() => {
         const allPosts = communityPosts || [];
         const pendingPosts = allPosts.filter(p => p.status === 'pending_approval');
         const publishedPosts = allPosts.filter(p => p.status === 'published');
         const rejectedPosts = allPosts.filter(p => p.status === 'rejected');
-        const displayedPosts =
+        const totalConversations = Object.keys(chatConversations || {}).length;
+        const totalMessages = Object.values(chatConversations || {}).reduce((acc, msgs) => acc + (msgs?.length || 0), 0);
+        const totalFriends = (friends || []).length;
+
+        const q = communitySearchQuery.trim().toLowerCase();
+        const memberDirectory = cleanValidUsers.map((u) => {
+          const pid = u.platformId || generateImmutablePlatformId(u.email || u.id);
+          const userPostsCount = allPosts.filter(
+            (p) =>
+              (p.author.platformId && p.author.platformId.toUpperCase() === pid.toUpperCase()) ||
+              (p.author.email && u.email && p.author.email.toLowerCase() === u.email.toLowerCase())
+          ).length;
+          return { ...u, resolvedPlatformId: pid, userPostsCount };
+        });
+
+        const matchedMembers = q
+          ? memberDirectory.filter((u) =>
+              u.resolvedPlatformId.toLowerCase().includes(q) ||
+              (u.name || '').toLowerCase().includes(q) ||
+              (u.email || '').toLowerCase().includes(q) ||
+              (u.handle || '').toLowerCase().includes(q)
+            )
+          : memberDirectory.slice(0, 8);
+
+        const basePosts =
           communityModFilter === 'all'
             ? allPosts
             : allPosts.filter(p => p.status === communityModFilter);
 
+        const displayedPosts = basePosts.filter((post) => {
+          const postPid = (post.author.platformId || generateImmutablePlatformId(post.author.email || post.author.handle || post.author.name)).toUpperCase();
+          if (communitySelectedAuthorId && postPid !== communitySelectedAuthorId.toUpperCase()) {
+            return false;
+          }
+          if (!q) return true;
+          return (
+            postPid.toLowerCase().includes(q) ||
+            (post.author.name || '').toLowerCase().includes(q) ||
+            (post.author.email || '').toLowerCase().includes(q) ||
+            (post.content || '').toLowerCase().includes(q)
+          );
+        });
+
         return (
           <div className="space-y-5 animate-in fade-in duration-200">
-            <div className="p-5 rounded-3xl bg-gradient-to-r from-[#1877F2]/20 via-indigo-950/40 to-slate-900 border border-blue-500/35 shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <div className="p-2 rounded-xl bg-[#1877F2]/25 text-blue-300 border border-blue-400/35">
-                    <MessageSquare className="w-5 h-5" />
+            {/* Header & 4 Real-time Governance Metrics */}
+            <div className="p-5 rounded-3xl bg-gradient-to-r from-[#1877F2]/20 via-indigo-950/40 to-slate-900 border border-blue-500/35 shadow-xl space-y-4">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <div className="p-2 rounded-xl bg-[#1877F2]/25 text-blue-300 border border-blue-400/35">
+                      <MessageSquare className="w-5 h-5" />
+                    </div>
+                    <h3 className="text-base font-black text-white font-display">
+                      Trung Tâm Quản Trị Cộng Đồng AVA FOLLOW
+                    </h3>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 text-[10px] font-mono font-bold">
+                      ADMIN ONLY
+                    </span>
                   </div>
-                  <h3 className="text-base font-black text-white font-display">
-                    Trung Tâm Kiểm Duyệt Bài Đăng Cộng Đồng
-                  </h3>
+                  <p className="text-xs text-slate-300">
+                    Quản lý toàn bộ thành viên, nhóm chat, bài đăng Newsfeed và tra cứu đầy đủ hồ sơ thật bằng <strong className="text-blue-300">ID Cố Định (AVA-XXXXXX)</strong>. Người dùng ngoài chỉ thấy thông tin công khai; chỉ Admin xem được chi tiết tài khoản.
+                  </p>
                 </div>
-                <p className="text-xs text-slate-300">
-                  Tài khoản đã xác minh đăng tự do • Tài khoản chưa xác minh chờ Admin duyệt • Mọi dữ liệu lưu vĩnh viễn trên Supabase.
-                </p>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 shrink-0 text-center font-mono">
+                  <div className="px-3.5 py-2 rounded-2xl bg-blue-500/15 border border-blue-500/35">
+                    <div className="text-lg font-black text-blue-300">{cleanValidUsers.length}</div>
+                    <div className="text-[10px] text-blue-200">Thành Viên</div>
+                  </div>
+                  <div className="px-3.5 py-2 rounded-2xl bg-purple-500/15 border border-purple-500/35">
+                    <div className="text-lg font-black text-purple-300">{totalConversations}/{totalFriends}</div>
+                    <div className="text-[10px] text-purple-200">Chat • Bạn ({totalMessages} tin)</div>
+                  </div>
+                  <div className="px-3.5 py-2 rounded-2xl bg-emerald-500/15 border border-emerald-500/35">
+                    <div className="text-lg font-black text-emerald-300">{publishedPosts.length}</div>
+                    <div className="text-[10px] text-emerald-200">Bài Công Khai</div>
+                  </div>
+                  <div className="px-3.5 py-2 rounded-2xl bg-amber-500/15 border border-amber-500/35">
+                    <div className="text-lg font-black text-amber-300">{pendingPosts.length}</div>
+                    <div className="text-[10px] text-amber-200">Bài Chờ Duyệt</div>
+                  </div>
+                </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2 shrink-0 text-center font-mono">
-                <div className="px-3.5 py-2 rounded-2xl bg-amber-500/15 border border-amber-500/35">
-                  <div className="text-lg font-black text-amber-300">{pendingPosts.length}</div>
-                  <div className="text-[10px] text-amber-200">Chờ duyệt</div>
+              {/* Instant Lookup Bar by Platform ID (AVA-XXXXXX), Name, or Email */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-2 border-t border-white/10">
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 text-blue-300 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={communitySearchQuery}
+                    onChange={(e) => setCommunitySearchQuery(e.target.value)}
+                    placeholder="Tra cứu nhanh hồ sơ & bài viết theo ID Cố Định (VD: AVA-482910), Tên hiển thị hoặc Email..."
+                    className="w-full pl-10 pr-9 py-2.5 rounded-2xl bg-black/45 border border-blue-500/35 focus:border-blue-400 text-xs sm:text-sm text-white placeholder-slate-400 outline-none font-mono"
+                  />
+                  {communitySearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setCommunitySearchQuery('')}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
-                <div className="px-3.5 py-2 rounded-2xl bg-emerald-500/15 border border-emerald-500/35">
-                  <div className="text-lg font-black text-emerald-300">{publishedPosts.length}</div>
-                  <div className="text-[10px] text-emerald-200">Đã duyệt</div>
-                </div>
-                <div className="px-3.5 py-2 rounded-2xl bg-rose-500/15 border border-rose-500/35">
-                  <div className="text-lg font-black text-rose-300">{rejectedPosts.length}</div>
-                  <div className="text-[10px] text-rose-200">Từ chối</div>
-                </div>
+                {communitySelectedAuthorId && (
+                  <button
+                    type="button"
+                    onClick={() => setCommunitySelectedAuthorId(null)}
+                    className="px-3.5 py-2.5 rounded-2xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-500/40 text-xs font-bold font-mono flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                  >
+                    Đang lọc ID: {communitySelectedAuthorId} <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             </div>
 
+            {/* Member Dossier Directory (Instant Lookup Result — Full Private Admin View) */}
+            <div className="p-4 sm:p-5 rounded-3xl bg-[#0D111E] border border-white/10 space-y-3.5 shadow-xl">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-sm font-black text-white flex items-center gap-2">
+                    <Users className="w-4 h-4 text-blue-400" />
+                    Hồ Sơ Thành Viên Cộng Đồng {q ? `(Tìm thấy ${matchedMembers.length})` : `(Hiển thị ${matchedMembers.length}/${cleanValidUsers.length} thành viên thật)`}
+                  </h4>
+                  <p className="text-[11px] text-slate-400">
+                    Mỗi thành viên có 1 ID cố định không thể tự đổi. Gõ ID vào ô tra cứu trên để xem toàn bộ thông tin tài khoản, kênh MXH liên kết, số dư Xu và thao tác quản trị ngay.
+                  </p>
+                </div>
+              </div>
+
+              {matchedMembers.length === 0 ? (
+                <div className="p-6 rounded-2xl bg-black/30 border border-white/5 text-center text-xs text-slate-400">
+                  Không tìm thấy thành viên nào khớp với &ldquo;{communitySearchQuery}&rdquo;. Thử nhập mã <span className="text-blue-300 font-mono">AVA-XXXXXX</span>, tên hoặc email.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                  {matchedMembers.slice(0, 20).map((m) => {
+                    const isVerified = m.kycStatus === 'verified' || m.hasAllPermissions;
+                    const rankCfg = getRankTierConfig(m.rankLevel);
+                    const isValidSoc = (v?: string) => {
+                      const s = (v || '').trim();
+                      return Boolean(s && s !== '@chưa_kết_nối' && s !== '@creator' && s !== 'Chưa kết nối' && !s.includes('chưa_kết_nối'));
+                    };
+                    const effCoins = Math.max(Number(m.coinsBalance) || 0, Number((m as any).avaliveCoins) || 0, Number(m.tokenBalance) || 0);
+                    const safeAv = (m.avatar && !m.avatar.includes('unsplash'))
+                      ? m.avatar
+                      : `https://ui-avatars.com/api/?name=${encodeURIComponent(m.name || m.email)}&background=1877F2&color=fff&bold=true`;
+
+                    return (
+                      <div
+                        key={m.id}
+                        className={`p-3.5 rounded-2xl bg-slate-950/75 border transition-all space-y-2.5 ${
+                          communitySelectedAuthorId === m.resolvedPlatformId
+                            ? 'border-blue-400 ring-1 ring-blue-400/50'
+                            : 'border-white/10 hover:border-blue-500/35'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2.5">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <img src={safeAv} alt={m.name} className="w-10 h-10 rounded-xl object-cover ring-2 ring-blue-500/35 shrink-0" />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-bold text-white text-sm truncate">{m.name}</span>
+                                <span className="px-1.5 py-0.5 rounded-md bg-blue-500/20 text-blue-300 border border-blue-500/35 text-[10px] font-mono font-black">
+                                  {m.resolvedPlatformId}
+                                </span>
+                                <span className="px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[10px] font-bold">
+                                  Cấp {rankCfg.tierNumber}
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-cyan-300 font-mono truncate">{m.email}</div>
+                            </div>
+                          </div>
+
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold shrink-0 ${
+                              m.status === 'active'
+                                ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                                : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
+                            }`}
+                          >
+                            {m.status === 'active' ? '● Hoạt động' : '🔒 Bị khóa'}
+                          </span>
+                        </div>
+
+                        {/* Admin-Only Detailed Private Account Metadata */}
+                        <div className="grid grid-cols-3 gap-2 text-[11px] font-mono bg-black/35 p-2 rounded-xl border border-white/5">
+                          <div>
+                            <div className="text-[9px] text-slate-500">SỐ DƯ XU</div>
+                            <div className="font-bold text-amber-300">{effCoins.toLocaleString()} Xu</div>
+                          </div>
+                          <div>
+                            <div className="text-[9px] text-slate-500">XÁC MINH KYC</div>
+                            <div className={`font-bold ${isVerified ? 'text-emerald-300' : 'text-amber-300'}`}>
+                              {isVerified ? '✓ Đã xác minh' : 'Chưa KYC'}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[9px] text-slate-500">BÀI CỘNG ĐỒNG</div>
+                            <div className="font-bold text-blue-300">{m.userPostsCount} bài</div>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
+                          {isValidSoc(m.tiktokConnected) && (
+                            <span className="px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/30">TT: {m.tiktokConnected}</span>
+                          )}
+                          {isValidSoc(m.facebookConnected) && (
+                            <span className="px-2 py-0.5 rounded-md bg-blue-500/15 text-blue-300 border border-blue-500/30">FB: {m.facebookConnected}</span>
+                          )}
+                          {isValidSoc(m.youtubeConnected) && (
+                            <span className="px-2 py-0.5 rounded-md bg-red-500/15 text-red-300 border border-red-500/30">YT: {m.youtubeConnected}</span>
+                          )}
+                          {!isValidSoc(m.tiktokConnected) && !isValidSoc(m.facebookConnected) && !isValidSoc(m.youtubeConnected) && (
+                            <span className="text-slate-500">Chưa liên kết kênh MXH</span>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-white/5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCommunitySelectedAuthorId(
+                                communitySelectedAuthorId === m.resolvedPlatformId ? null : m.resolvedPlatformId
+                              );
+                              setCommunityModFilter('all');
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-blue-500/15 hover:bg-blue-500/30 text-blue-200 border border-blue-500/35 text-[11px] font-bold cursor-pointer"
+                          >
+                            🔍 Xem Bài ({m.userPostsCount})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => adminVerifyUserAccount(m.email || m.id, !isVerified)}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                              isVerified
+                                ? 'bg-amber-500/15 hover:bg-amber-500/30 text-amber-200 border-amber-500/35'
+                                : 'bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-200 border-emerald-500/35'
+                            }`}
+                          >
+                            {isVerified ? 'Bỏ Xác Minh' : '✓ Xác Minh TK'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => adminToggleUserStatus(m.id)}
+                            className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/15 text-slate-200 border border-white/15 text-[11px] font-bold cursor-pointer"
+                          >
+                            {m.status === 'active' ? '🔒 Khóa TK' : '🔓 Mở Khóa'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (window.confirm(`Xóa vĩnh viễn tài khoản ${m.name} (${m.resolvedPlatformId} • ${m.email}) khỏi hệ thống?`)) {
+                                adminDeleteUser(m.id);
+                              }
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border border-rose-500/35 text-[11px] font-bold cursor-pointer"
+                          >
+                            🗑️ Xóa TK
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Post Moderation Filter Pills */}
             <div className="flex flex-wrap items-center gap-2">
               {(
                 [
                   { id: 'pending_approval', label: `⏳ Chờ duyệt (${pendingPosts.length})` },
                   { id: 'published', label: `✅ Đã công khai (${publishedPosts.length})` },
                   { id: 'rejected', label: `❌ Đã từ chối (${rejectedPosts.length})` },
-                  { id: 'all', label: `Tất cả (${allPosts.length})` }
+                  { id: 'all', label: `Tất cả bài (${allPosts.length})` }
                 ] as const
               ).map((f) => (
                 <button
@@ -7197,6 +7450,7 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
               ))}
             </div>
 
+            {/* Community Posts List */}
             {displayedPosts.length === 0 ? (
               <div className="p-10 text-center rounded-3xl bg-[#0D111E] border border-white/10 space-y-2">
                 <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
@@ -7207,109 +7461,125 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
               </div>
             ) : (
               <div className="space-y-3">
-                {displayedPosts.map((post) => (
-                  <div
-                    key={post.id}
-                    className={`p-4 sm:p-5 rounded-3xl bg-[#0D111E] border space-y-3 shadow-lg ${
-                      post.status === 'pending_approval'
-                        ? 'border-amber-500/45'
-                        : post.status === 'rejected'
-                          ? 'border-rose-500/40'
-                          : 'border-white/10'
-                    }`}
-                  >
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <img
-                          src={post.author.avatar}
-                          alt={post.author.name}
-                          className="w-10 h-10 rounded-full object-cover ring-2 ring-white/15 shrink-0"
-                        />
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-bold text-white text-sm">{post.author.name}</span>
-                            {post.author.email && (
-                              <span className="text-xs text-cyan-400 font-mono">{post.author.email}</span>
-                            )}
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
-                                post.author.verified
-                                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                                  : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-                              }`}
-                            >
-                              {post.author.verified ? '✓ TK Đã Xác Minh' : 'Chưa Xác Minh'}
-                            </span>
+                {displayedPosts.map((post) => {
+                  const postPid = post.author.platformId || generateImmutablePlatformId(post.author.email || post.author.handle || post.author.name);
+                  const fullTime = post.createdAt ? formatFullDateTimeVN(post.createdAt) : post.time;
+                  return (
+                    <div
+                      key={post.id}
+                      className={`p-4 sm:p-5 rounded-3xl bg-[#0D111E] border space-y-3 shadow-lg ${
+                        post.status === 'pending_approval'
+                          ? 'border-amber-500/45'
+                          : post.status === 'rejected'
+                            ? 'border-rose-500/40'
+                            : 'border-white/10'
+                      }`}
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <img
+                            src={post.author.avatar}
+                            alt={post.author.name}
+                            className="w-10 h-10 rounded-full object-cover ring-2 ring-white/15 shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-bold text-white text-sm">{post.author.name}</span>
+                              <span
+                                onClick={() => setCommunitySearchQuery(postPid)}
+                                title="Bấm để tra cứu đầy đủ hồ sơ thành viên này"
+                                className="px-2 py-0.5 rounded-md bg-blue-500/20 text-blue-300 border border-blue-500/35 text-[10px] font-mono font-black cursor-pointer hover:bg-blue-500/30"
+                              >
+                                ID: {postPid}
+                              </span>
+                              {post.author.rankLevel && (
+                                <span className="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[10px] font-bold">
+                                  {post.author.rankLevel}
+                                </span>
+                              )}
+                              {post.author.email && (
+                                <span className="text-xs text-cyan-400 font-mono">{post.author.email}</span>
+                              )}
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
+                                  post.author.verified
+                                    ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                                    : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                                }`}
+                              >
+                                {post.author.verified ? '✓ TK Đã Xác Minh' : 'Chưa Xác Minh'}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-slate-400 font-mono">{fullTime}</div>
                           </div>
-                          <div className="text-[11px] text-slate-400 font-mono">{post.time}</div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                          {post.status !== 'published' && (
+                            <button
+                              type="button"
+                              onClick={() => approveCommunityPost(post.id)}
+                              className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer"
+                            >
+                              ✅ Duyệt Đăng
+                            </button>
+                          )}
+                          {post.author.email && !post.author.verified && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                adminVerifyUserAccount(post.author.email!, true);
+                                if (post.status !== 'published') approveCommunityPost(post.id);
+                              }}
+                              className="px-3 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/35 text-cyan-200 border border-cyan-500/40 font-bold text-xs cursor-pointer"
+                            >
+                              ✓ Xác Minh TK &amp; Duyệt
+                            </button>
+                          )}
+                          {post.status !== 'rejected' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const reason = window.prompt('Nhập lý do từ chối (tùy chọn):', 'Nội dung chưa đạt chuẩn cộng đồng');
+                                if (reason !== null) rejectCommunityPost(post.id, reason);
+                              }}
+                              className="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-500/40 font-bold text-xs cursor-pointer"
+                            >
+                              ❌ Từ Chối
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (window.confirm('Xóa vĩnh viễn bài viết này khỏi Cộng Đồng & Supabase?')) {
+                                deleteCommunityPost(post.id);
+                              }
+                            }}
+                            className="px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 border border-rose-500/40 font-bold text-xs cursor-pointer"
+                          >
+                            🗑️ Xóa
+                          </button>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5 flex-wrap shrink-0">
-                        {post.status !== 'published' && (
-                          <button
-                            type="button"
-                            onClick={() => approveCommunityPost(post.id)}
-                            className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer"
-                          >
-                            ✅ Duyệt Đăng
-                          </button>
-                        )}
-                        {post.author.email && !post.author.verified && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              adminVerifyUserAccount(post.author.email!, true);
-                              if (post.status !== 'published') approveCommunityPost(post.id);
-                            }}
-                            className="px-3 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/35 text-cyan-200 border border-cyan-500/40 font-bold text-xs cursor-pointer"
-                          >
-                            ✓ Xác Minh TK &amp; Duyệt
-                          </button>
-                        )}
-                        {post.status !== 'rejected' && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const reason = window.prompt('Nhập lý do từ chối (tùy chọn):', 'Nội dung chưa đạt chuẩn cộng đồng');
-                              if (reason !== null) rejectCommunityPost(post.id, reason);
-                            }}
-                            className="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-500/40 font-bold text-xs cursor-pointer"
-                          >
-                            ❌ Từ Chối
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (window.confirm('Xóa vĩnh viễn bài viết này khỏi Cộng Đồng & Supabase?')) {
-                              deleteCommunityPost(post.id);
-                            }
-                          }}
-                          className="px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 border border-rose-500/40 font-bold text-xs cursor-pointer"
-                        >
-                          🗑️ Xóa
-                        </button>
-                      </div>
+                      {post.content && (
+                        <p className="text-sm text-slate-100 leading-relaxed whitespace-pre-line bg-black/30 p-3.5 rounded-2xl border border-white/5">
+                          {post.content}
+                        </p>
+                      )}
+
+                      {post.image && (
+                        <img src={post.image} alt="Ảnh bài viết" className="max-h-72 rounded-2xl border border-white/10 object-contain" />
+                      )}
+                      {post.video && (
+                        <video src={post.video} controls playsInline className="max-h-72 rounded-2xl border border-white/10" />
+                      )}
+                      {post.gifUrl && (
+                        <img src={post.gifUrl} alt="GIF" className="max-h-48 rounded-2xl border border-white/10 object-contain" />
+                      )}
                     </div>
-
-                    {post.content && (
-                      <p className="text-sm text-slate-100 leading-relaxed whitespace-pre-line bg-black/30 p-3.5 rounded-2xl border border-white/5">
-                        {post.content}
-                      </p>
-                    )}
-
-                    {post.image && (
-                      <img src={post.image} alt="Ảnh bài viết" className="max-h-72 rounded-2xl border border-white/10 object-contain" />
-                    )}
-                    {post.video && (
-                      <video src={post.video} controls playsInline className="max-h-72 rounded-2xl border border-white/10" />
-                    )}
-                    {post.gifUrl && (
-                      <img src={post.gifUrl} alt="GIF" className="max-h-48 rounded-2xl border border-white/10 object-contain" />
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

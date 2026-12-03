@@ -296,18 +296,19 @@ export async function registerUserToSupabase(user: {
 /**
  * 6. KẾT NỐI ĐĂNG NHẬP OAUTH CÁC NỀN TẢNG QUA SUPABASE & DIRECT LOGIN
  */
-export async function signInWithGoogleOAuth(_includeYouTubeScopes = true, selectAccount = false) {
+export async function signInWithGoogleOAuth(_includeYouTubeScopes = false, selectAccount = false) {
   const redirectOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://avafollowpro.vercel.app';
   try {
-    // 1-Tap Google/YouTube OAuth kèm quyền CHỈ ĐỌC youtube.readonly
-    // Mode 1 (selectAccount = false): Vào thẳng Gmail/YouTube đang đăng nhập trên máy
-    // Mode 2 (selectAccount = true): Mở bảng chọn tài khoản Google để đổi sang Gmail / kênh YouTube khác!
+    // CHỈ yêu cầu quyền tiêu chuẩn (openid email profile) — KHÔNG yêu cầu quyền nhạy cảm (youtube.readonly)
+    // để Google KHÔNG hiện cảnh báo đỏ "Google chưa xác minh ứng dụng này"!
+    // Mode 1 (selectAccount = false): Đăng nhập 1-chạm nhanh với Gmail sẵn có trên máy
+    // Mode 2 (selectAccount = true): Mở thẳng bảng chọn tài khoản Google (prompt=select_account) để đổi Gmail / YouTube cực nhanh!
     const res = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
         redirectTo: redirectOrigin,
-        scopes: 'https://www.googleapis.com/auth/youtube.readonly',
-        ...(selectAccount ? { queryParams: { prompt: 'select_account consent' } } : {})
+        scopes: 'openid email profile',
+        queryParams: selectAccount ? { prompt: 'select_account' } : undefined
       }
     });
     return res;

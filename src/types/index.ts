@@ -585,6 +585,7 @@ export interface ServiceOrder {
 // Người Dùng Dành Cho Trang Quản Trị Admin Toàn Diện
 export interface AdminUserManagementItem {
   id: string;
+  platformId?: string; // ID nền tảng cố định (AVA-XXXXXX)
   name: string;
   handle: string;
   avatar: string;
@@ -1141,6 +1142,7 @@ export interface LinkedSocialAccount {
 }
 
 export interface UserProfileWallet {
+  platformId?: string; // ID nền tảng cố định (AVA-XXXXXX) không thể tự đổi
   name: string;
   handle: string;
   avatar: string;
@@ -1648,9 +1650,11 @@ export type CommunityReactionType = 'like' | 'love' | 'fire' | 'wow' | 'haha';
 export interface CommunityCommentItem {
   id: string;
   authorName: string;
+  authorPlatformId?: string;
   authorEmail?: string;
   authorAvatar: string;
   authorHandle: string;
+  authorRank?: string;
   content: string;
   gifUrl?: string;
   time: string;
@@ -1661,9 +1665,11 @@ export interface CommunityPostItem {
   id: string;
   author: {
     name: string;
+    platformId?: string;
     email?: string;
     handle: string;
     role: string;
+    rankLevel?: string;
     avatar: string;
     verified: boolean;
     isKycVerified: boolean;

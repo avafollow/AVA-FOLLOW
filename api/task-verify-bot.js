@@ -117,6 +117,7 @@ async function fetchTikTokAccountStats(handle) {
   if (!h || isBlacklistedAccount(h)) {
     return { exists: false, handle: h, followerCount: null, followingCount: null };
   }
+  // 1. TikTok Live Room Info (nhanh nếu kênh có dữ liệu live room)
   try {
     const res = await fetchWithTimeout(
       `https://www.tiktok.com/api-live/user/room/?aid=1988&sourceType=54&uniqueId=${encodeURIComponent(h)}`,
@@ -127,7 +128,7 @@ async function fetchTikTokAccountStats(handle) {
           Accept: 'application/json, text/plain, */*'
         }
       },
-      6500
+      5500
     );
     if (res.ok) {
       const json = await res.json();
@@ -143,6 +144,57 @@ async function fetchTikTokAccountStats(handle) {
       }
     }
   } catch {}
+
+  // 2. Fallback: TikWM User Info API (hỗ trợ kênh TikTok thường chưa mở Live)
+  try {
+    const twRes = await fetchWithTimeout(
+      `https://www.tikwm.com/api/user/info?unique_id=${encodeURIComponent(h)}`,
+      { headers: { 'User-Agent': DESKTOP_UA } },
+      5500
+    );
+    if (twRes.ok) {
+      const tw = await twRes.json();
+      const user = tw?.data?.user;
+      const stats = tw?.data?.stats;
+      if (tw?.code === 0 && user?.uniqueId) {
+        return {
+          exists: true,
+          handle: user.uniqueId,
+          followerCount: stats && typeof stats.followerCount === 'number' ? Number(stats.followerCount) : null,
+          followingCount: stats && typeof stats.followingCount === 'number' ? Number(stats.followingCount) : null
+        };
+      }
+    }
+  } catch {}
+
+  // 3. Fallback: TikTok Profile HTML __UNIVERSAL_DATA_FOR_REHYDRATION__
+  try {
+    const profRes = await fetchWithTimeout(
+      `https://www.tiktok.com/@${encodeURIComponent(h)}`,
+      {
+        headers: {
+          'User-Agent': DESKTOP_UA,
+          'Accept-Language': 'vi-VN,vi;q=0.9,en;q=0.8'
+        }
+      },
+      5500
+    );
+    if (profRes.ok) {
+      const html = await profRes.text();
+      const uidMatch = html.match(/"uniqueId":"([^"]+)"/i);
+      const flMatch = html.match(/"followerCount":(\d+)/i);
+      const fingMatch = html.match(/"followingCount":(\d+)/i);
+      if (uidMatch && uidMatch[1] && uidMatch[1].toLowerCase() === h.toLowerCase()) {
+        return {
+          exists: true,
+          handle: uidMatch[1],
+          followerCount: flMatch ? Number(flMatch[1]) : null,
+          followingCount: fingMatch ? Number(fingMatch[1]) : null
+        };
+      }
+    }
+  } catch {}
+
   return { exists: false, handle: h, followerCount: null, followingCount: null };
 }
 

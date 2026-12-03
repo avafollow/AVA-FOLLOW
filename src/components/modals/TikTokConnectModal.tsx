@@ -265,12 +265,12 @@ export const TikTokConnectModal: React.FC = () => {
           showToast('❌ Không tìm thấy tài khoản Facebook thật! Hãy bấm Kết Nối 1-Chạm Facebook.');
           return;
         }
-        const finalFb = resolvedName || clean;
+        const finalFbHandle = clean;
         const finalAvatar =
           resolvedAvatar ||
-          `https://ui-avatars.com/api/?name=${encodeURIComponent(finalFb)}&background=1877F2&color=fff&bold=true`;
-        connectFacebook(finalFb, 'personal', resolvedFollowers > 0 ? resolvedFollowers : 0, finalAvatar);
-        setSuccessBanner(`⚡ Đã xác minh & kết nối Facebook thật ${finalFb}${resolvedFollowers > 0 ? ` • ${resolvedFollowers.toLocaleString()} Follower` : ''}!`);
+          `https://ui-avatars.com/api/?name=${encodeURIComponent(resolvedName || finalFbHandle)}&background=1877F2&color=fff&bold=true`;
+        connectFacebook(finalFbHandle, 'personal', resolvedFollowers > 0 ? resolvedFollowers : 0, finalAvatar);
+        setSuccessBanner(`⚡ Đã xác minh & kết nối Facebook thật ${resolvedName || finalFbHandle}${resolvedFollowers > 0 ? ` • ${resolvedFollowers.toLocaleString()} Follower` : ''}!`);
       } else if (activeTab === 'youtube') {
         // KIỂM TRA BẮT BUỘC: Phải có Kênh YouTube THẬT tồn tại mới cho phép kết nối!
         const isConfirmedRealYt =
@@ -451,7 +451,7 @@ export const TikTokConnectModal: React.FC = () => {
         </div>
 
         {/* Scrollable Body */}
-        <div className="p-4 sm:p-6 space-y-4 overflow-y-auto overscroll-contain relative z-10">
+        <div className="p-4 sm:p-6 pb-8 space-y-4 overflow-y-auto overscroll-contain relative z-10 flex-1 min-h-0">
           {/* Success Banner */}
           {successBanner && (
             <div className="p-3 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center gap-2 animate-in fade-in">

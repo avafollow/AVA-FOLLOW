@@ -4850,8 +4850,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const lockoutRes = triggerCascadingTaskLockout(cleanUser, alertData.reason, undefined, (alertData.anomalyType as FraudAnomalyType) || 'CASCADING_TASK_LOCKOUT');
     setTaskLockoutDetails(lockoutRes);
 
-    // Phạt điểm uy tín trực tiếp
-    const penaltyPts = alertData.penaltyPoints || (lockoutRes.violationLevel === 1 ? 20 : (lockoutRes.violationLevel === 2 ? 40 : (lockoutRes.violationLevel === 3 ? 60 : 100)));
+    // Phạt điểm uy tín theo đúng cấp độ vi phạm (Lần 1: 20đ, Lần 2: 40đ, Lần 3: 60đ, Lần 4: 100đ)
+    const vLevel = lockoutRes.violationLevel || 1;
+    const tierDefaultPts =
+      vLevel === 1 ? 20 : vLevel === 2 ? 40 : vLevel === 3 ? 60 : 100;
+    const penaltyPts = vLevel >= 2 ? tierDefaultPts : (alertData.penaltyPoints || tierDefaultPts);
     applyFraudPenalty(cleanUser, penaltyPts, [alertData.anomalyType || 'IMMEDIATE_FRAUD_ALERT'], alertData.reason);
 
     // Áp dụng phạt trừ Xu + khóa rút tiền + đồng bộ toàn bộ ví con & Admin nếu vi phạm từ cấp độ 2 trở lên
@@ -5522,15 +5525,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const isLoggingOutRef = useRef(false);
 
   // Dọn phiên đăng nhập cục bộ trong 0ms — KHÔNG gọi supabase.auth.signOut() để tránh vòng lặp vô hạn SIGNED_OUT!
-  const clearLocalSessionState = (explicitLogout = false) => {
+  // Lưu ý: KHÔNG xóa `ava_connections_${prevEmail}` hay ép reconnect để khi người dùng đăng xuất rồi đăng nhập lại cùng Gmail, các kênh đã liên kết tự động khôi phục 100%!
+  const clearLocalSessionState = (_explicitLogout = false) => {
     try {
-      const prevEmail = (localStorage.getItem('ava_user_email') || user?.email || '').toLowerCase().trim();
       localStorage.setItem('ava_logged_out', 'true');
-      if (explicitLogout && prevEmail) {
-        // Khi người dùng bấm Đăng Xuất thủ công: yêu cầu kết nối lại các kênh khi đăng nhập lại
-        localStorage.removeItem(`ava_connections_${prevEmail}`);
-        localStorage.setItem(`ava_require_reconnect_${prevEmail}`, 'true');
-      }
       [
         'tiktok_pro_auth',
         'ava_user_email',
@@ -7414,7 +7412,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       });
     }
 
-    // Đồng bộ tài khoản và quà chào mừng +50.000 Xu (Ô Thưởng Mua Gói) lên Supabase
+    // Đồng bộ tài khoản và (nếu là suất đầu tiên trên thiết bị) quà chào mừng +50.000 Xu lên Supabase
     registerUserToSupabase({
       email,
       name,
@@ -7422,16 +7420,19 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       referredBy: activeRefSponsor
     });
 
-    syncTokenLedgerToSupabase({
-      userId: email,
-      txType: 'signup_bonus',
-      tokenAmount: 0,
-      tokenBalanceAfter: baseCoins,
-      vndEquivalent: 50000,
-      note: 'Thưởng chào mừng thành viên mới gia nhập AVA FOLLOW (+50.000 Xu vào Ví Thưởng & Tương Tác Chéo — Chỉ lên kèo chéo, không rút tiền)'
-    });
-
-    showToast(`🎉 Xin chào ${name}! Đăng ký thành công, nhận ngay +50.000 Xu vào Ví Thưởng & Tương Tác Chéo và đồng bộ Supabase Cloud.`);
+    if (bonusWelcome > 0) {
+      syncTokenLedgerToSupabase({
+        userId: email,
+        txType: 'signup_bonus',
+        tokenAmount: 0,
+        tokenBalanceAfter: baseCoins,
+        vndEquivalent: 50000,
+        note: 'Thưởng chào mừng thành viên mới gia nhập AVA FOLLOW (+50.000 Xu vào Ví Thưởng & Tương Tác Chéo — Chỉ lên kèo chéo, không rút tiền)'
+      });
+      showToast(`🎉 Xin chào ${name}! Đăng ký thành công, nhận ngay +50.000 Xu vào Ví Thưởng & Tương Tác Chéo và đồng bộ Supabase Cloud.`);
+    } else {
+      showToast(`🎉 Xin chào ${name}! Đăng nhập thành công & đồng bộ Supabase Cloud (suất quà +50.000 Xu tân thủ đã dùng trước đó trên thiết bị này).`);
+    }
   };
 
   const logout = () => {

@@ -2211,7 +2211,17 @@ export function verifyFacebookGmailPair(email: string, facebookHandle: string): 
   boundEmail?: string;
 } {
   const cleanEmail = (email || '').toLowerCase().trim();
-  const cleanFb = (facebookHandle || '').toLowerCase().replace(/^https?:\/\/(www\.)?facebook\.com\//i, '').replace(/^@+/, '').trim();
+  const normalizeFbSlug = (val: string) =>
+    (val || '')
+      .toLowerCase()
+      .replace(/^https?:\/\/(www\.|m\.|mbasic\.)?(facebook\.com|fb\.com)\//i, '')
+      .replace(/^(fb\.com|facebook\.com)\//i, '')
+      .split(/\s+[-|·]\s+/)[0]
+      .replace(/^@+/, '')
+      .split(/[/?#]/)[0]
+      .trim();
+
+  const cleanFb = normalizeFbSlug(facebookHandle);
 
   if (!cleanEmail || !cleanFb) {
     return { valid: false, reason: 'Vui lòng nhập đúng tài khoản Facebook của bạn trên thiết bị.' };
@@ -2222,19 +2232,19 @@ export function verifyFacebookGmailPair(email: string, facebookHandle: string): 
   // 1. KIỂM TRA NẾU GMAIL NÀY ĐÃ TỪNG LIÊN KẾT TÀI KHOẢN FACEBOOK NÀO TRƯỚC ĐÂY (BẢO LƯU 1 GMAIL = 1 FACEBOOK DUY NHẤT)
   const existingPairByEmail = pairs.find(p => p.email.toLowerCase().trim() === cleanEmail);
   if (existingPairByEmail) {
-    const boundHandle = existingPairByEmail.facebookHandle.toLowerCase().replace(/^https?:\/\/(www\.)?facebook\.com\//i, '').replace(/^@+/, '').trim();
+    const boundHandle = normalizeFbSlug(existingPairByEmail.facebookHandle);
     if (boundHandle !== cleanFb && cleanEmail !== 'quocthiencr90@gmail.com') {
       return {
         valid: false,
-        reason: `🔒 CHÍNH SÁCH BẢO LƯU: Gmail "${cleanEmail}" đã được liên kết cố định duy nhất với tài khoản Facebook fb.com/${existingPairByEmail.facebookHandle}. Mỗi Gmail chỉ được kết nối đúng 1 tài khoản Facebook duy nhất và không thể thay đổi. Vui lòng đăng nhập Gmail khác nếu muốn kết nối tài khoản này!`,
-        boundFacebook: existingPairByEmail.facebookHandle,
+        reason: `🔒 CHÍNH SÁCH BẢO LƯU: Gmail "${cleanEmail}" đã được liên kết cố định duy nhất với tài khoản Facebook fb.com/${boundHandle || existingPairByEmail.facebookHandle}. Mỗi Gmail chỉ được kết nối đúng 1 tài khoản Facebook duy nhất và không thể thay đổi. Vui lòng đăng nhập Gmail khác nếu muốn kết nối tài khoản này!`,
+        boundFacebook: boundHandle || existingPairByEmail.facebookHandle,
         boundEmail: existingPairByEmail.email
       };
     }
   }
 
   // 2. KIỂM TRA NẾU TÀI KHOẢN FACEBOOK NÀY ĐÃ ĐƯỢC MỘT GMAIL KHÁC ĐĂNG KÝ
-  const existingPairByFb = pairs.find(p => p.facebookHandle.toLowerCase().replace(/^@+/, '').trim() === cleanFb);
+  const existingPairByFb = pairs.find(p => normalizeFbSlug(p.facebookHandle) === cleanFb);
   if (existingPairByFb) {
     const existingEmail = existingPairByFb.email.toLowerCase().trim();
     if (existingEmail !== cleanEmail && existingEmail !== 'quocthiencr90@gmail.com') {

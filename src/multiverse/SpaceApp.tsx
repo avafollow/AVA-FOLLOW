@@ -11,12 +11,16 @@ import {
   Crown,
   Sparkles,
   ShieldCheck,
+  ShieldAlert,
   Zap,
   Palette,
   Sun,
   LogOut,
-  Home
+  Home,
+  Mail,
+  Youtube
 } from 'lucide-react';
+import { supabaseAdmin } from '../services/supabaseClient';
 
 const MemoArchitectInput = React.memo(ArchitectInput);
 
@@ -26,7 +30,7 @@ export interface SpaceAppProps {
 }
 
 export const SpaceApp: React.FC<SpaceAppProps> = ({ initialTool, onNavigateHome }) => {
-  const { user, logout, adminGrantMultiversePackage, showToast } = useTikTokApp();
+  const { user, logout, adminGrantMultiversePackage, showToast, openConnect, openAuthModal, clientIp } = useTikTokApp();
   const [themeMode, setThemeMode] = useState<'cyan' | 'amber' | 'prism'>(() => {
     try {
       const saved = localStorage.getItem('app_themeMode');
@@ -36,11 +40,21 @@ export const SpaceApp: React.FC<SpaceAppProps> = ({ initialTool, onNavigateHome 
     }
   });
 
-  const currentUserEmail = (user?.email || 'user@gmail.com').trim().toLowerCase();
+  const currentUserEmail = (user?.email || '').trim().toLowerCase();
   const isOwnerAdmin =
     Boolean(user?.isAdmin) ||
     currentUserEmail === 'quocthiencr90@gmail.com' ||
     currentUserEmail === 'quocthiencr@gmail.com';
+
+  // BẮT BUỘC KẾT NỐI TÀI KHOẢN GMAIL HOẶC YOUTUBE MỚI ĐƯỢC SỬ DỤNG APP ĐA VŨ TRỤ
+  const hasGmailConnected = Boolean(currentUserEmail && currentUserEmail.includes('@gmail.com'));
+  const hasYoutubeConnected = Boolean(
+    user?.youtubeConnected &&
+    !user.youtubeConnected.toLowerCase().includes('chưa') &&
+    user.youtubeConnected.trim().length > 1
+  );
+  const hasRequiredGmailOrYoutube = isOwnerAdmin || hasGmailConnected || hasYoutubeConnected;
+  const activeIdentityKey = currentUserEmail || (user?.youtubeConnected || '').trim().toLowerCase();
 
   // Đồng bộ hạng gói VIP Đa Vũ Trụ trực tiếp từ hồ sơ AVA FOLLOW (Admin cấp hoặc SePay tự động mở)
   const resolvedTier: UserTier = useMemo(() => {
@@ -55,6 +69,86 @@ export const SpaceApp: React.FC<SpaceAppProps> = ({ initialTool, onNavigateHome 
   useEffect(() => {
     setUserTier(resolvedTier);
   }, [resolvedTier]);
+
+  // CHỐNG SPAM TẠO MIỄN PHÍ: TỐI ĐA 2 TÀI KHOẢN GMAIL / YOUTUBE TRÊN 1 THIẾT BỊ & 1 ĐỊA CHỈ IP
+  const [ipDeviceGuard, setIpDeviceGuard] = useState<{ allowed: boolean; accounts: string[] }>({
+    allowed: true,
+    accounts: []
+  });
+
+  useEffect(() => {
+    if (isOwnerAdmin || resolvedTier !== 'free' || !hasRequiredGmailOrYoutube || !activeIdentityKey) {
+      setIpDeviceGuard({ allowed: true, accounts: activeIdentityKey ? [activeIdentityKey] : [] });
+      return;
+    }
+
+    const safeIp = (clientIp || 'local_ip').replace(/[^a-zA-Z0-9_.-]/g, '_');
+    const DEVICE_KEY = 'ava_mv_activated_emails_device_v1';
+    const IP_KEY = `ava_mv_activated_emails_ip_${safeIp}_v1`;
+    const CLOUD_PATH = `multiverse_ip_guard/${safeIp}.json`;
+
+    const evaluateAndPersist = (cloudList: string[]) => {
+      let devList: string[] = [];
+      let ipList: string[] = [];
+      try {
+        devList = JSON.parse(localStorage.getItem(DEVICE_KEY) || '[]');
+        ipList = JSON.parse(localStorage.getItem(IP_KEY) || '[]');
+      } catch {}
+
+      const combined = Array.from(
+        new Set(
+          [...devList, ...ipList, ...cloudList]
+            .map((e) => String(e || '').trim().toLowerCase())
+            .filter(Boolean)
+        )
+      );
+
+      if (combined.includes(activeIdentityKey)) {
+        try {
+          localStorage.setItem(DEVICE_KEY, JSON.stringify(combined.slice(0, 2)));
+          localStorage.setItem(IP_KEY, JSON.stringify(combined.slice(0, 2)));
+        } catch {}
+        setIpDeviceGuard({ allowed: true, accounts: combined.slice(0, 2) });
+        return;
+      }
+
+      if (combined.length < 2) {
+        const nextList = [...combined, activeIdentityKey];
+        try {
+          localStorage.setItem(DEVICE_KEY, JSON.stringify(nextList));
+          localStorage.setItem(IP_KEY, JSON.stringify(nextList));
+        } catch {}
+        setIpDeviceGuard({ allowed: true, accounts: nextList });
+        supabaseAdmin.storage
+          .from('ava_data_sync')
+          .upload(CLOUD_PATH, JSON.stringify({ accounts: nextList, updatedAt: new Date().toISOString() }), {
+            contentType: 'application/json',
+            upsert: true
+          })
+          .catch(() => {});
+        return;
+      }
+
+      // ĐÃ VƯỢT QUÁ 2 TÀI KHOẢN GMAIL / YOUTUBE TRÊN CÙNG THIẾT BỊ HOẶC ĐỊA CHỈ IP -> CHẶN SPAM MIỄN PHÍ!
+      setIpDeviceGuard({ allowed: false, accounts: combined.slice(0, 2) });
+    };
+
+    evaluateAndPersist([]);
+
+    // Đối soát thêm sổ IP trên Supabase để chống xóa localStorage lách giới hạn 2 Gmail/IP
+    supabaseAdmin.storage
+      .from('ava_data_sync')
+      .download(CLOUD_PATH)
+      .then(async (res) => {
+        if (res.data) {
+          const parsed = JSON.parse(await res.data.text());
+          if (Array.isArray(parsed?.accounts)) {
+            evaluateAndPersist(parsed.accounts);
+          }
+        }
+      })
+      .catch(() => {});
+  }, [isOwnerAdmin, resolvedTier, hasRequiredGmailOrYoutube, activeIdentityKey, clientIp]);
 
   const [tabUsage, setTabUsage] = useState<{ content: number; image: number; website: number }>(() => {
     try {
@@ -83,8 +177,9 @@ export const SpaceApp: React.FC<SpaceAppProps> = ({ initialTool, onNavigateHome 
   const [blockedTabForModal, setBlockedTabForModal] = useState<'content' | 'image' | 'website' | null>(null);
   const [isAntiCaptureBlur, setIsAntiCaptureBlur] = useState(false);
 
-  // Chống chụp màn hình (PrintScreen / Cmd+Shift+3/4) & chống sao chép câu lệnh trái phép
+  // Chống chụp màn hình (PrintScreen) & chống sao chép câu lệnh trái phép cho tài khoản MIỄN PHÍ
   useEffect(() => {
+    if (userTier === 'super_vip' || userTier === 'pro') return;
     const handleKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
       const isEditable = tag === 'input' || tag === 'textarea';
@@ -105,7 +200,7 @@ export const SpaceApp: React.FC<SpaceAppProps> = ({ initialTool, onNavigateHome 
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showToast]);
+  }, [showToast, userTier]);
 
   const handleOpenUpgradeModal = useCallback((tab?: 'content' | 'image' | 'website') => {
     setBlockedTabForModal(tab || null);
@@ -327,42 +422,96 @@ export const SpaceApp: React.FC<SpaceAppProps> = ({ initialTool, onNavigateHome 
           </div>
         </div>
 
-        {/* --- COMPACT HERO HEADER (HIỂN THỊ FULL NGAY LẬP TỨC, KHÔNG CẦN BẤM THÊM) --- */}
-        <header className="relative z-20 pt-2 md:pt-4 pb-4 md:pb-6 flex flex-col items-center justify-center text-center px-4">
-          <div className="flex items-center gap-2 mb-1">
-            <Crown className="text-purple-400" size={34} strokeWidth={1.75} />
-            <span className="text-[11px] md:text-xs font-bold tracking-[0.45em] text-gray-400 uppercase">KIẾN TRÚC SƯ</span>
+        {/* --- HERO HEADER (+30% TO RÕ, SẮC NÉT, HIỂN THỊ FULL NGAY LẬP TỨC) --- */}
+        <header className="relative z-20 pt-3 md:pt-5 pb-5 md:pb-7 flex flex-col items-center justify-center text-center px-4">
+          <div className="flex items-center gap-2.5 mb-1.5">
+            <Crown className="text-purple-400" size={48} strokeWidth={1.75} />
+            <span className="text-sm md:text-base font-extrabold tracking-[0.45em] text-gray-300 uppercase">KIẾN TRÚC SƯ</span>
           </div>
 
-          <h1 className="text-4xl sm:text-6xl md:text-7xl font-black text-white uppercase tracking-tight leading-none neon-text-3d-billion">
+          <h1 className="text-5xl sm:text-7xl md:text-8xl lg:text-[6.5rem] font-black text-white uppercase tracking-tight leading-none neon-text-3d-billion">
             ĐA VŨ TRỤ
           </h1>
 
-          <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-            <div className="p-[1.5px] rounded-full bg-gradient-to-r from-cyan-500 via-purple-500 to-amber-500 shadow-[0_0_25px_rgba(168,85,247,0.4)]">
-              <div className="px-5 py-1.5 md:px-8 md:py-2 bg-black rounded-full flex items-center gap-2">
-                <Sparkles size={14} className="text-fuchsia-400" />
-                <span className="text-[11px] md:text-base font-black uppercase tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-fuchsia-300 to-amber-300">
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+            <div className="p-[2px] rounded-full bg-gradient-to-r from-cyan-500 via-purple-500 to-amber-500 shadow-[0_0_30px_rgba(168,85,247,0.45)]">
+              <div className="px-6 py-2 md:px-10 md:py-2.5 bg-black rounded-full flex items-center gap-2.5">
+                <Sparkles size={18} className="text-fuchsia-400" />
+                <span className="text-sm md:text-xl font-black uppercase tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-fuchsia-300 to-amber-300">
                   TẠO 1000 APP VÀ WEB 1 CHẠM
                 </span>
               </div>
             </div>
-            {userTier === 'free' && (
+            {userTier === 'free' && hasRequiredGmailOrYoutube && ipDeviceGuard.allowed && (
               <button
                 type="button"
                 onClick={() => handleOpenUpgradeModal()}
-                className="px-3.5 py-1.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-200 text-[10px] md:text-xs font-mono font-bold cursor-pointer transition-colors"
+                className="px-4 py-2 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-200 text-xs font-mono font-bold cursor-pointer transition-colors"
               >
-                🎁 Miễn phí: Content ({Math.max(0, 1 - effectiveTabUsage.content)}/1) • Ảnh ({Math.max(0, 1 - effectiveTabUsage.image)}/1) • Web ({Math.max(0, 1 - effectiveTabUsage.website)}/1)
+                🎁 Miễn phí (1 lượt/loại): Content ({Math.max(0, 1 - effectiveTabUsage.content)}/1) • Ảnh ({Math.max(0, 1 - effectiveTabUsage.image)}/1) • Web ({Math.max(0, 1 - effectiveTabUsage.website)}/1)
               </button>
             )}
           </div>
         </header>
 
-        {/* --- MAIN CONTENT: HIỂN THỊ FULL 3 ĐỘNG CƠ (CONTENT AI, HÌNH ẢNH 8K, WEBSITE 3D) NGAY LẬP TỨC --- */}
+        {/* --- MAIN CONTENT: KIỂM TRA BẮT BUỘC GMAIL/YOUTUBE & GIỚI HẠN 2 GMAIL/IP/THIẾT BỊ --- */}
         <main className="relative z-10 px-2 md:px-4 pb-20 flex flex-col items-center">
           <div className="w-full">
-            {isUpgradeModalOpen ? (
+            {!hasRequiredGmailOrYoutube ? (
+              <div className="max-w-xl mx-auto my-6 p-6 sm:p-8 rounded-3xl bg-[#100a24]/95 border-2 border-amber-400/60 shadow-[0_0_50px_rgba(245,158,11,0.2)] text-center space-y-5">
+                <div className="w-16 h-16 rounded-2xl bg-amber-500/15 border border-amber-400/50 text-amber-300 flex items-center justify-center mx-auto">
+                  <Mail size={32} />
+                </div>
+                <div className="space-y-2">
+                  <h3 className="text-lg sm:text-xl font-black text-white uppercase">
+                    Yêu Cầu Kết Nối Gmail Hoặc YouTube Để Sử Dụng
+                  </h3>
+                  <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                    Để bảo vệ hệ thống chống spam và lưu trữ bản thiết kế App của bạn an toàn, bạn bắt buộc phải đăng nhập bằng <strong className="text-amber-300">tài khoản Gmail</strong> hoặc liên kết <strong className="text-rose-300">kênh YouTube</strong> trước khi sử dụng <strong>App Đa Vũ Trụ</strong>.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => openConnect ? openConnect('youtube') : openAuthModal()}
+                    className="px-6 py-3 rounded-2xl bg-gradient-to-r from-red-600 via-rose-500 to-amber-500 text-white font-black text-xs sm:text-sm uppercase tracking-wider shadow-lg hover:brightness-110 active:scale-95 transition-all cursor-pointer flex items-center gap-2"
+                  >
+                    <Youtube size={18} />
+                    <span>Kết Nối Tài Khoản Gmail / YouTube Ngay</span>
+                  </button>
+                </div>
+                <p className="text-[11px] text-slate-400 font-mono">
+                  * Quy định chống spam: Mỗi thiết bị &amp; mỗi địa chỉ IP chỉ được kích hoạt tối đa 2 tài khoản Gmail/YouTube dùng miễn phí.
+                </p>
+              </div>
+            ) : !ipDeviceGuard.allowed && !isUpgradeModalOpen ? (
+              <div className="max-w-2xl mx-auto my-6 p-6 sm:p-8 rounded-3xl bg-gradient-to-b from-rose-950/85 via-[#130820] to-black/95 border-2 border-rose-500/70 shadow-[0_0_50px_rgba(244,63,94,0.3)] text-center space-y-5">
+                <div className="w-16 h-16 rounded-2xl bg-rose-500/20 border border-rose-400/60 text-rose-300 flex items-center justify-center mx-auto">
+                  <ShieldAlert size={34} />
+                </div>
+                <div className="space-y-2">
+                  <span className="inline-block px-3 py-1 rounded-full bg-rose-500/25 border border-rose-400/50 text-rose-200 text-[10px] font-mono font-black uppercase tracking-wider">
+                    🛡️ CHỐNG SPAM TẠO MIỄN PHÍ — GIỚI HẠN 2 GMAIL / THIẾT BỊ &amp; IP
+                  </span>
+                  <h3 className="text-lg sm:text-2xl font-black text-white uppercase">
+                    Thiết Bị / Địa Chỉ IP Này Đã Kích Hoạt Đủ 2 Tài Khoản Miễn Phí!
+                  </h3>
+                  <p className="text-xs sm:text-sm text-rose-100/90 leading-relaxed">
+                    Mỗi thiết bị và mỗi địa chỉ IP chỉ được kích hoạt tối đa <strong className="text-amber-300">2 tài khoản Gmail / YouTube</strong> để trải nghiệm miễn phí (các tài khoản đã kích hoạt trên máy/IP này: <span className="font-mono text-cyan-300">{ipDeviceGuard.accounts.join(', ')}</span>).
+                    <br />
+                    Để mở khóa tạo <strong className="text-amber-300">KHÔNG GIỚI HẠN</strong> cho tài khoản <span className="font-mono text-white">{activeIdentityKey}</span>, vui lòng kích hoạt <strong>Gói Pro</strong> hoặc <strong>Siêu VIP Pro</strong> ngay!
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleOpenUpgradeModal()}
+                  className="px-7 py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-500 to-fuchsia-600 text-white font-black text-xs sm:text-sm uppercase tracking-wider shadow-xl hover:scale-105 active:scale-95 transition-transform cursor-pointer inline-flex items-center gap-2"
+                >
+                  <Crown size={18} />
+                  <span>XEM CÁC GÓI &amp; KÍCH HOẠT TỰ ĐỘNG SEPAY NGAY</span>
+                </button>
+              </div>
+            ) : isUpgradeModalOpen ? (
               <div className="w-full max-w-6xl mx-auto pt-2 pb-6">
                 <UpgradeModal
                   isOpen={isUpgradeModalOpen}

@@ -770,8 +770,8 @@ export const CommunityScreen: React.FC<{ darkMode: boolean }> = () => {
   return (
     <div className="max-w-6xl mx-auto pb-20 space-y-4">
       {/* 1. TOP BAR: CỘNG ĐỒNG AVA FOLLOW */}
-      <div className="px-4 py-3 rounded-2xl bg-[#111625]/95 border border-white/10 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
+      <div className="px-4 py-3 rounded-2xl bg-[#111625]/95 border border-white/10 shadow-xl flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0 shrink-0">
           <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#FF0050] via-purple-600 to-[#1877F2] flex items-center justify-center text-white shrink-0 shadow-md">
             <Users className="w-4 h-4" />
           </div>

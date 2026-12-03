@@ -7328,10 +7328,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       tokenAmount: 0,
       tokenBalanceAfter: baseCoins,
       vndEquivalent: 50000,
-      note: 'Thưởng chào mừng thành viên mới gia nhập AVA FOLLOW (+50.000 Xu vào Ô Thưởng Mua Gói — Chỉ mua gói, không rút tiền)'
+      note: 'Thưởng chào mừng thành viên mới gia nhập AVA FOLLOW (+50.000 Xu vào Ví Thưởng & Tương Tác Chéo — Chỉ lên kèo chéo, không rút tiền)'
     });
 
-    showToast(`🎉 Xin chào ${name}! Đăng ký thành công, nhận ngay +50.000 Xu vào Ô Thưởng Mua Gói và đồng bộ Supabase Cloud.`);
+    showToast(`🎉 Xin chào ${name}! Đăng ký thành công, nhận ngay +50.000 Xu vào Ví Thưởng & Tương Tác Chéo và đồng bộ Supabase Cloud.`);
   };
 
   const logout = () => {

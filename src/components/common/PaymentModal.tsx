@@ -236,7 +236,14 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         {/* STAGE 1: BẢNG CHỌN GÓI & QUÉT MÃ QR THANH TOÁN */}
         {stage === 'form' && (
           <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
-            
+            {/* Lưu ý bắt buộc: Ví Xu Nạp tách riêng hoàn toàn & không rút lại thành tiền Việt */}
+            <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/40 text-xs text-amber-200 flex items-start gap-2.5">
+              <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <div className="leading-relaxed">
+                <strong className="text-amber-300 uppercase">Quy định Ví Xu Nạp riêng biệt:</strong> Tiền nạp mua Xu được cộng vào <strong>Ví Xu Nạp</strong> (tách riêng 100% với Ví Làm Nhiệm Vụ) — <strong>CHỈ dùng để Lên Chiến Dịch, Mua Gói Tăng Trưởng &amp; Mua App Kiếm Tiền</strong>, <strong>KHÔNG THỂ rút lại thành tiền Việt (VNĐ)</strong>.
+              </div>
+            </div>
+
             {/* Section 1: Gói Nạp Tiền Mua Xu */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">

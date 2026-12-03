@@ -141,10 +141,11 @@ export const OrderServiceModal: React.FC<OrderServiceModalProps> = ({
     effectivePriceNum = Math.max(35000, effectivePriceNum);
   }
 
+  // QUY TẮC TÁCH VÍ TUYỆT ĐỐI: Mua gói bằng Xu CHỈ dùng Ví Xu Nạp (depositCoins) — KHÔNG dùng Ví Xu Làm Nhiệm Vụ!
+  const depositCoins = user?.depositCoins ?? 0;
   const crossFollowCoins = user?.crossFollowCoins ?? 0;
-  const missionCoins = user?.missionCoins ?? Math.max(0, (user?.avaliveCoins || 0) - crossFollowCoins);
-  const totalSpendableCoins = crossFollowCoins + missionCoins;
-  const isCoinsEnough = totalSpendableCoins >= effectivePriceNum;
+  const missionCoins = user?.missionCoins ?? 0;
+  const isCoinsEnough = depositCoins >= effectivePriceNum;
   const affiliateBalanceVND = user?.affiliateBalanceVND ?? (affiliateData?.availableCommissionVND ?? 0);
   const isAffiliateEnough = affiliateBalanceVND >= effectivePriceNum;
 
@@ -615,17 +616,22 @@ export const OrderServiceModal: React.FC<OrderServiceModalProps> = ({
                 <span>Tôi Đã Chuyển Khoản Xong (Kiểm Tra Giao Dịch SePay)</span>
               </button>
 
-              {isCoinsEnough && (
+              {isCoinsEnough ? (
                 <button
                   type="button"
                   onClick={handlePayWithCoins}
-                  className="w-full py-2.5 px-3 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 border border-purple-400/40 text-purple-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                  className="w-full py-2.5 px-3 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/45 text-cyan-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
                 >
                   <Coins className="w-3.5 h-3.5 text-amber-400" />
                   <span>
-                    Trừ Bằng Ví Xu ({effectivePriceNum.toLocaleString()} Xu • Ưu tiên Ví Follow Chéo: {crossFollowCoins.toLocaleString()} Xu)
+                    Trừ Bằng Ví Xu Nạp (-{effectivePriceNum.toLocaleString()} Xu • Ví Xu Nạp hiện có: {depositCoins.toLocaleString()} Xu)
                   </span>
                 </button>
+              ) : (
+                <div className="p-2.5 rounded-xl bg-slate-900/90 border border-white/10 text-[11px] text-slate-300 font-mono text-center">
+                  💳 Ví Xu Nạp hiện có: <strong className="text-cyan-300">{depositCoins.toLocaleString()} Xu</strong> (Cần {effectivePriceNum.toLocaleString()} Xu).{' '}
+                  <span className="text-amber-300">Lưu ý: Ví Xu Làm Nhiệm Vụ ({missionCoins.toLocaleString()} Xu) tách riêng chỉ rút ATM, không dùng mua gói.</span>
+                </div>
               )}
 
               {affiliateBalanceVND > 0 && (

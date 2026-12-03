@@ -157,14 +157,19 @@ export const AppMarketplaceScreen: React.FC<{ darkMode: boolean }> = ({ darkMode
             </div>
           </div>
 
-          {/* User Wallet Summary Box */}
-          <div className="p-5 rounded-2xl bg-black/60 border border-purple-500/40 space-y-2 text-center shrink-0 min-w-[235px]">
-            <span className="text-[10px] text-slate-400 font-mono uppercase tracking-wider block">Số Dư Khả Dụng</span>
-            <div className="text-2xl sm:text-3xl font-black text-amber-400 font-mono">
-              {user.avaliveCoins.toLocaleString()} <span className="text-sm text-amber-300 font-sans">Xu</span>
+          {/* User Wallet Summary Box (Hiển thị đúng Ví Xu Nạp tách riêng với Ví Làm Nhiệm Vụ) */}
+          <div className="p-5 rounded-2xl bg-black/60 border border-cyan-500/45 space-y-2 text-center shrink-0 min-w-[245px]">
+            <span className="text-[10px] text-cyan-300 font-mono uppercase tracking-wider font-bold block">
+              Số Dư Ví Xu Nạp (Mua App &amp; Gói)
+            </span>
+            <div className="text-2xl sm:text-3xl font-black text-cyan-300 font-mono">
+              {(user.depositCoins ?? 0).toLocaleString()} <span className="text-sm text-amber-300 font-sans">Xu Nạp</span>
             </div>
             <p className="text-[11px] text-slate-300 font-mono">
               Hoa hồng Affiliate: <strong className="text-emerald-400">{affBalanceVnd.toLocaleString()}đ</strong>
+            </p>
+            <p className="text-[10px] text-amber-300/90 font-mono">
+              ⚠️ Xu Nạp không rút tiền • Xu Nhiệm Vụ không mua App
             </p>
             <div className="pt-2 border-t border-white/10 flex flex-col gap-1.5">
               <button
@@ -172,7 +177,7 @@ export const AppMarketplaceScreen: React.FC<{ darkMode: boolean }> = ({ darkMode
                 className="w-full py-1.5 px-3 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 text-[11px] font-bold transition-all flex items-center justify-center gap-1 cursor-pointer"
               >
                 <Coins className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Nạp Thêm Xu</span>
+                <span>Nạp Thêm Vào Ví Xu Nạp</span>
               </button>
               <span className="text-[9px] text-slate-400 font-mono">Tỷ giá chuẩn: 1 Xu = 1 VNĐ</span>
             </div>
@@ -647,11 +652,11 @@ export const AppMarketplaceScreen: React.FC<{ darkMode: boolean }> = ({ darkMode
                 }`}
               >
                 <div className="flex items-center gap-3">
-                  <Coins className="w-5 h-5 text-amber-400 shrink-0" />
+                  <Coins className="w-5 h-5 text-cyan-400 shrink-0" />
                   <div>
-                    <div className="text-xs font-black text-white">Thanh Toán Bằng Ví Xu AVA</div>
+                    <div className="text-xs font-black text-white">Thanh Toán Bằng Ví Xu Nạp (Tách Riêng)</div>
                     <div className="text-[11px] text-slate-400">
-                      Số dư hiện tại: <strong className="text-amber-300">{user.avaliveCoins.toLocaleString()} Xu</strong>
+                      Ví Xu Nạp hiện có: <strong className="text-cyan-300">{(user.depositCoins ?? 0).toLocaleString()} Xu</strong> (Không trừ Ví Làm Nhiệm Vụ)
                     </div>
                   </div>
                 </div>

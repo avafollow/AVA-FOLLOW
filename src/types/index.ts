@@ -596,6 +596,7 @@ export interface AdminUserManagementItem {
   isTikTokVerified: boolean;
   rankLevel: MissionRank | string;
   coinsBalance: number;
+  depositCoins?: number;              // Ví Xu Nạp riêng biệt (CHỈ Lên Chiến Dịch • Mua Gói • Mua App — KHÔNG RÚT TIỀN)
   missionCoins?: number;
   crossFollowCoins?: number;
   affiliateBalanceVND?: number;
@@ -1189,8 +1190,9 @@ export interface UserProfileWallet {
   bioVerificationCode: string;
   isNewUserBonusClaimed?: boolean;
   withdrawCount?: number; // Số lần đã rút tiền (Lần 1 miễn phí, lần 2 trở đi phí 5% & bắt buộc KYC)
-  avaliveCoins: number;         // Tổng Xu khả dụng (missionCoins + crossFollowCoins)
-  missionCoins?: number;        // Ví Tổng Nhiệm Vụ (Đã qua 7 ngày bảo chứng — rút tiền mặt từ 500.000đ & mua gói)
+  avaliveCoins: number;         // Tổng Xu hiển thị tham khảo (depositCoins + missionCoins + crossFollowCoins)
+  depositCoins?: number;        // Ví Xu Nạp riêng biệt (CHỈ Lên Chiến Dịch, Mua Gói, Mua App, Ký Quỹ — KHÔNG RÚT TIỀN VIỆT!)
+  missionCoins?: number;        // Ví Tổng Nhiệm Vụ (CHỈ RÚT TIỀN MẶT ATM từ 500.000đ — KHÔNG DÙNG MUA GÓI / MUA APP / LÊN CHIẾN DỊCH!)
   dailyTempMissionCoins?: number; // Ví Tạm Làm Nhiệm Vụ Hôm Nay (Tự reset về 0 lúc 00:00 VN & chuyển sang Ví 7 Ngày)
   dailyTempDateKey?: string;    // Ngày VN (YYYY-MM-DD) của Ví Tạm Hôm Nay
   crossFollowCoins?: number;    // Ô Thưởng Người Mới (+50K), Giới Thiệu (+20K) & Follow Chéo (CHỈ mua gói, KHÔNG rút tiền)

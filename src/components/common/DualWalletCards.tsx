@@ -1,5 +1,5 @@
 import React from 'react';
-import { Coins, ArrowDownRight, ShoppingBag, RefreshCw, Sparkles, Lock } from 'lucide-react';
+import { Coins, ArrowDownRight, ShoppingBag, RefreshCw, Sparkles, Lock, CreditCard } from 'lucide-react';
 import { useTikTokApp } from '../../context/TikTokAppContext';
 import { FeatureGuideTooltip } from './FeatureGuideTooltip';
 
@@ -14,19 +14,31 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
   onNavigateToMarketplace,
   compact = false
 }) => {
-  const { user, openWithdraw, dailyTempMissionCoins, pendingHoldCoins, isGrowthPackagesHidden } = useTikTokApp();
+  const {
+    user,
+    openWithdraw,
+    openDeposit,
+    dailyTempMissionCoins,
+    pendingHoldCoins,
+    isGrowthPackagesHidden,
+    isAppMarketplaceHidden
+  } = useTikTokApp();
 
+  const depositCoins = user.depositCoins ?? 0;
   const crossFollowCoins = user.crossFollowCoins ?? 0;
-  const missionCoins = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - crossFollowCoins);
+  const missionCoins = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - crossFollowCoins - depositCoins);
   const tempTodayCoins = dailyTempMissionCoins ?? user.dailyTempMissionCoins ?? 0;
   const hold7dCoins = pendingHoldCoins ?? user.pendingHoldCoins ?? 0;
-  const MIN_MISSION_WITHDRAW = 500000; // 500.000đ = 500.000 Xu
+  const MIN_MISSION_WITHDRAW = 500000;
   const withdrawProgress = Math.min(100, Math.round((missionCoins / MIN_MISSION_WITHDRAW) * 100));
   const canWithdrawNow = missionCoins >= MIN_MISSION_WITHDRAW;
 
+  // Hiển thị 3 ví rõ ràng khi mở bán Gói/App hoặc khi tài khoản đang có số dư Ví Xu Nạp
+  const showDepositWallet = !isGrowthPackagesHidden || !isAppMarketplaceHidden || depositCoins > 0;
+
   return (
-    <div className={`grid grid-cols-1 md:grid-cols-2 ${compact ? 'gap-3' : 'gap-4'}`}>
-      {/* Ô 1: VÍ XU LÀM NHIỆM VỤ & THƯỞNG (ĐƯỢC RÚT TIỀN MẶT TỪ 500.000đ + MUA GÓI) */}
+    <div className={`grid grid-cols-1 ${showDepositWallet ? 'lg:grid-cols-3' : 'md:grid-cols-2'} ${compact ? 'gap-3' : 'gap-4'}`}>
+      {/* Ô 1: VÍ XU LÀM NHIỆM VỤ (CHỈ RÚT TIỀN MẶT ATM — KHÔNG DÙNG MUA GÓI / MUA APP / LÊN CHIẾN DỊCH) */}
       <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-br from-emerald-950/50 via-[#0C1324] to-[#080B14] border border-emerald-500/40 shadow-xl space-y-3 relative overflow-hidden">
         <div className="absolute -top-10 -right-10 w-36 h-36 bg-emerald-500/15 rounded-full blur-2xl pointer-events-none" />
 
@@ -38,31 +50,25 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">
                 <h4 className="text-xs sm:text-sm font-black text-white font-display uppercase tracking-wide">
-                  {isGrowthPackagesHidden ? 'Ví Tổng Xu Nhiệm Vụ' : 'Ví Tổng Nhiệm Vụ (Rút ATM)'}
+                  {isGrowthPackagesHidden ? '1. Ví Tổng Xu Nhiệm Vụ' : '1. Ví Xu Làm Nhiệm Vụ (Rút ATM)'}
                 </h4>
                 <FeatureGuideTooltip
-                  title={
-                    isGrowthPackagesHidden
-                      ? 'Cơ Chế 3 Tầng Ví Xu Nhiệm Vụ (Chống Hủy Follow 7 Ngày)'
-                      : 'Cơ Chế 3 Tầng Ví Nhiệm Vụ (Chống Hủy Follow Cuốn Chiếu 7 Ngày)'
-                  }
-                  description="Mọi nhiệm vụ làm trong ngày cộng ngay vào Ví Tạm Hôm Nay. Lúc 00:00 đêm giờ VN, Ví Tạm reset về 0 và chuyển trọn lô ngày đó vào Ví Tạm Giữ 7 Ngày Cuốn Chiếu. Đủ đúng 7 ngày (168h) từng ngày sẽ tự động giải ngân về Ví Tổng Nhiệm Vụ!"
+                  title="Ví Xu Làm Nhiệm Vụ (Tách Biệt 100%)"
+                  description="Mọi nhiệm vụ làm trong ngày cộng vào Ví Tạm Hôm Nay -> 00:00 đêm chuyển sang Ví Tạm Giữ 7 Ngày -> Đủ 7 ngày giải ngân về Ví Tổng Nhiệm Vụ. Ví này tách riêng hoàn toàn: CHỈ dùng rút tiền mặt ATM, KHÔNG dùng mua Gói, KHÔNG mua App và KHÔNG lên chiến dịch!"
                   steps={[
-                    '1. Ví Tạm Hôm Nay: Ghi nhận Xu từng nhiệm vụ bạn làm hôm nay để tính chỉ tiêu ngày, nâng cấp & mở Vòng Quay.',
-                    '2. Ví Tạm Giữ 7 Ngày Cuốn Chiếu: Ngày 1 trả vào Ngày 8, Ngày 2 trả vào Ngày 9... Các ngày còn lại giữ đối ứng trừ nếu hủy follow/like.',
-                    isGrowthPackagesHidden
-                      ? '3. Ví Tổng Xu Nhiệm Vụ: Tích lũy Xu chính thức sau đối soát 7 ngày để dùng chạy chiến dịch tăng trưởng kênh.'
-                      : '3. Ví Tổng Nhiệm Vụ: Đủ 500.000 Xu (= 500.000đ) rút ATM định kỳ 10:00 Sáng Thứ Hai hàng tuần.'
+                    '1. Ví Tạm Hôm Nay -> 00:00 VN chốt sang Ví Giữ 7 Ngày Cuốn Chiếu.',
+                    '2. Đủ 7 ngày tự động về Ví Tổng Nhiệm Vụ.',
+                    '3. Ví Xu Làm Nhiệm Vụ CHỈ rút tiền mặt về ngân hàng (tối thiểu 500.000đ) — KHÔNG gộp với Ví Xu Nạp.'
                   ]}
-                  tips="Làm đủ 100% nhiệm vụ ngày để mở khóa Thưởng Gói Ngày & Vòng Quay May Mắn!"
-                  badge="CUỐN CHIẾU 7 NGÀY"
+                  tips="Muốn mua Gói Tăng Trưởng, mua App hoặc lên Chiến Dịch hãy dùng Ví Xu Nạp riêng biệt."
+                  badge="CHỈ RÚT TIỀN MẶT"
                   size="sm"
                 />
               </div>
-              <span className="text-[10px] font-mono text-emerald-300 font-bold">
+              <span className="text-[10px] font-mono text-emerald-300 font-bold block">
                 {isGrowthPackagesHidden
-                  ? '✓ Tích lũy Xu nhiệm vụ thật • Tự động giải ngân sau 7 ngày'
-                  : '✓ Quy đổi rút tiền mặt • Min 500.000đ (500.000 Xu)'}
+                  ? '✓ Tích lũy Xu nhiệm vụ thật • Giải ngân sau 7 ngày'
+                  : '✓ Chỉ rút ATM (Min 500K) • Không mua Gói / App'}
               </span>
             </div>
           </div>
@@ -88,7 +94,7 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
               {isGrowthPackagesHidden ? (
                 <>Trạng thái: <strong className="text-emerald-300">Xu nhiệm vụ đã xác thực 100%</strong></>
               ) : (
-                <>Quy đổi tiền Việt: <strong className="text-white">{missionCoins.toLocaleString()}đ</strong> (1 Xu = 1đ)</>
+                <>Quy đổi rút ATM: <strong className="text-white">{missionCoins.toLocaleString()}đ</strong> (1 Xu = 1đ)</>
               )}
             </div>
           </div>
@@ -98,7 +104,7 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
                 ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'
                 : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
             }`}>
-              {canWithdrawNow ? 'Đủ điều kiện rút ✓' : `${withdrawProgress}% / 500K`}
+              {canWithdrawNow ? 'Đủ rút ATM ✓' : `${withdrawProgress}% / 500K`}
             </span>
           ) : (
             <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
@@ -125,7 +131,6 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
           </div>
         </div>
 
-        {/* Progress Bar (Chỉ hiện tiến độ rút tiền 500K khi Admin mở chế độ Tài Chính) */}
         {!isGrowthPackagesHidden ? (
           <div className="space-y-1 relative z-10">
             <div className="h-2 w-full rounded-full bg-black/50 overflow-hidden border border-white/10">
@@ -135,8 +140,8 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
               />
             </div>
             <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
-              <span>Chỉ tính Xu làm nhiệm vụ thật (Không gồm Xu tặng)</span>
-              <span className="text-emerald-300">Trả 10:00 Sáng Thứ 2</span>
+              <span>Chỉ rút tiền mặt • Không mua Gói/App</span>
+              <span className="text-emerald-300">Trả 10:00 T2</span>
             </div>
           </div>
         ) : (
@@ -146,93 +151,141 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
         )}
       </div>
 
-      {/* Ô 2: VÍ XU FOLLOW CHÉO (CHỈ DÙNG MUA GÓI — KHÔNG QUY ĐỔI RÚT TIỀN) */}
-      <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-br from-purple-950/50 via-[#0E1124] to-[#080B14] border border-purple-500/40 shadow-xl space-y-3 relative overflow-hidden">
-        <div className="absolute -top-10 -right-10 w-36 h-36 bg-purple-500/15 rounded-full blur-2xl pointer-events-none" />
+      {/* Ô 2: VÍ XU NẠP RIÊNG BIỆT (CHỈ LÊN CHIẾN DỊCH • MUA GÓI • MUA APP — KHÔNG THỂ RÚT LẠI TIỀN VIỆT!) */}
+      {showDepositWallet && (
+        <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-br from-cyan-950/55 via-[#0B1528] to-[#080B14] border border-cyan-500/45 shadow-xl space-y-3 relative overflow-hidden flex flex-col justify-between">
+          <div className="absolute -top-10 -right-10 w-36 h-36 bg-cyan-500/15 rounded-full blur-2xl pointer-events-none" />
 
-        <div className="flex items-start justify-between gap-2 relative z-10">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-purple-500/20 border border-purple-400/40 flex items-center justify-center text-purple-300 shrink-0">
-              <RefreshCw className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <h4 className="text-xs sm:text-sm font-black text-white font-display uppercase tracking-wide">
-                  Ô Thưởng Người Mới (+50K) &amp; Giới Thiệu (+20K)
-                </h4>
-                <FeatureGuideTooltip
-                  title={
-                    isGrowthPackagesHidden
-                      ? 'Ô Thưởng Người Mới (+50.000 Xu), Giới Thiệu (+20.000 Xu) & Tương Tác Chéo (Không Rút Tiền)'
-                      : 'Ô Thưởng Người Mới (+50.000 Xu), Giới Thiệu (+20.000 Xu) & Follow Chéo (Chỉ Mua Gói — Không Rút Tiền)'
-                  }
-                  description="Ô này chứa: (1) Quà chào mừng người mới +50.000 Xu (tối đa 1 lần/thiết bị), (2) Thưởng giới thiệu +20.000 Xu/người (cộng sau khi người mới kết nối MXH thật & hoàn thành 1 nhiệm vụ), và (3) Xu đi Follow / Tương tác chéo. Tách riêng 100% với Ô Nhiệm Vụ!"
-                  steps={[
-                    'Toàn bộ 50.000 Xu người mới và 20.000 Xu giới thiệu CHỈ nằm tại ô thưởng này — tuyệt đối KHÔNG rớt vào Ô Nhiệm Vụ và KHÔNG rút thành tiền mặt.',
-                    isGrowthPackagesHidden
-                      ? 'Dùng để tạo chiến dịch Tương Tác Chéo (Follow chéo, Thả tim chéo, Comment, Share, Xem video & Xem Live chéo) kéo kênh của bạn.'
-                      : 'Chỉ được dùng để nâng cấp / mua gói chạy dịch vụ Follow, Thả Tim, Like, View cho kênh của bạn.',
-                    'Người giới thiệu chỉ nhận +20.000 Xu khi người mới kết nối tài khoản MXH thật, hoàn thành 1 nhiệm vụ và không trùng thiết bị/IP.'
-                  ]}
-                  tips={
-                    isGrowthPackagesHidden
-                      ? 'Dùng Xu trong Ví Tương Tác Chéo để tạo chiến dịch Follow chéo, Thả tim chéo & Xem Live chéo cho kênh của bạn!'
-                      : 'Muốn rút tiền mặt (min 500.000đ), hãy tự đi làm Nhiệm Vụ chính thức để tích lũy vào Ví Xu Làm Nhiệm Vụ.'
-                  }
-                  badge={isGrowthPackagesHidden ? 'CHỈ TƯƠNG TÁC CHÉO' : 'CHỈ NÂNG CẤP MUA GÓI'}
-                  size="sm"
-                />
+          <div className="space-y-3 relative z-10">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-10 h-10 rounded-2xl bg-cyan-500/20 border border-cyan-400/45 flex items-center justify-center text-cyan-300 shrink-0">
+                  <CreditCard className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <h4 className="text-xs sm:text-sm font-black text-white font-display uppercase tracking-wide">
+                      2. Ví Xu Nạp (Mua Gói &amp; App)
+                    </h4>
+                    <FeatureGuideTooltip
+                      title="Ví Xu Nạp Riêng Biệt (Không Rút Tiền Việt)"
+                      description="Toàn bộ tiền nạp mua Xu qua SePay VietQR được ghi nhận vào Ví Xu Nạp riêng biệt này. Tiền đã nạp mua Xu KHÔNG THỂ rút lại thành tiền Việt — CHỈ dùng để Lên Chiến Dịch, Mua Gói Tăng Trưởng, Mua App Kiếm Tiền và Ký Quỹ KOC."
+                      steps={[
+                        '1. Nạp Xu qua SePay VietQR 24/7 -> cộng thẳng vào Ví Xu Nạp.',
+                        '2. Mọi lệnh Mua Gói Tăng Trưởng, Mua App Kiếm Tiền & Lên Chiến Dịch trả phí đều dùng Ví Xu Nạp này.',
+                        '3. Tách bạch 100% với Ví Xu Làm Nhiệm Vụ (không thể rút lại thành tiền mặt VNĐ).'
+                      ]}
+                      badge="KHÔNG RÚT TIỀN VIỆT"
+                      size="sm"
+                    />
+                  </div>
+                  <span className="text-[10px] font-mono text-rose-300 font-bold flex items-center gap-1">
+                    <Lock className="w-3 h-3 text-rose-400 shrink-0" />
+                    <span>Không rút lại tiền Việt • Chỉ Mua Gói / App / Chiến Dịch</span>
+                  </span>
+                </div>
               </div>
-              <span className="text-[10px] font-mono text-purple-300 font-bold flex items-center gap-1">
-                <Lock className="w-3 h-3 text-amber-400 shrink-0" />
-                <span>
-                  {isGrowthPackagesHidden
-                    ? 'Dùng tạo chiến dịch Follow / Tim / Live chéo cộng đồng'
-                    : 'Chỉ mua gói Follow / Tim / Like • Không rút tiền'}
-                </span>
+
+              {!isGrowthPackagesHidden && (
+                <button
+                  type="button"
+                  onClick={openDeposit}
+                  className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:brightness-110 text-white font-black text-[11px] font-mono flex items-center gap-1 shadow-md transition-all cursor-pointer shrink-0 active:scale-95"
+                >
+                  <CreditCard className="w-3.5 h-3.5" />
+                  <span>Nạp Xu</span>
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-baseline justify-between gap-2 pt-1">
+              <div>
+                <div className="text-2xl sm:text-3xl font-black text-cyan-300 font-mono font-mono-numbers leading-none">
+                  {depositCoins.toLocaleString()} <span className="text-sm text-sky-300">Xu</span>
+                </div>
+                <div className="text-[11px] text-slate-300 font-mono mt-1">
+                  Công dụng: <strong className="text-cyan-300">Lên Chiến Dịch • Mua Gói • Mua App</strong>
+                </div>
+              </div>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-rose-500/15 text-rose-300 border border-rose-500/35 shrink-0">
+                Không rút tiền
               </span>
             </div>
           </div>
 
-          {onNavigateToMarketplace && !isGrowthPackagesHidden && (
-            <button
-              type="button"
-              onClick={onNavigateToMarketplace}
-              className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-purple-500 to-pink-600 hover:brightness-110 text-white font-black text-[11px] font-mono flex items-center gap-1 shadow-md transition-all cursor-pointer shrink-0 active:scale-95"
-            >
-              <ShoppingBag className="w-3.5 h-3.5" />
-              <span>Mua Gói</span>
-            </button>
-          )}
-        </div>
-
-        <div className="flex items-baseline justify-between gap-2 relative z-10 pt-1">
-          <div>
-            <div className="text-2xl sm:text-3xl font-black text-purple-300 font-mono font-mono-numbers leading-none">
-              {crossFollowCoins.toLocaleString()} <span className="text-sm text-pink-300">Xu</span>
-            </div>
-            <div className="text-[11px] text-slate-300 font-mono mt-1">
-              Trạng thái:{' '}
-              <strong className="text-amber-300">
-                {isGrowthPackagesHidden
-                  ? 'Sẵn sàng tạo chiến dịch Tương Tác Chéo'
-                  : 'Mua được tất cả gói tăng trưởng'}
-              </strong>
-            </div>
+          <div className="p-2.5 rounded-xl bg-black/45 border border-cyan-500/20 text-[10px] text-slate-300 font-mono flex items-center justify-between gap-2 relative z-10">
+            <span className="flex items-center gap-1.5">
+              <ShoppingBag className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <span>Tất cả Mua Gói &amp; Mua App bằng Xu đều trừ từ ví này</span>
+            </span>
           </div>
-          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-purple-500/20 text-purple-200 border border-purple-400/35">
-            {isGrowthPackagesHidden ? 'Ví Tương Tác Chéo' : 'Không rút tiền'}
-          </span>
+        </div>
+      )}
+
+      {/* Ô 3: VÍ XU THƯỞNG (+50K/+20K) & TƯƠNG TÁC CHÉO (CHỈ LÊN KÈO CHÉO — KHÔNG RÚT TIỀN, KHÔNG MUA GÓI/APP) */}
+      <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-br from-purple-950/50 via-[#0E1124] to-[#080B14] border border-purple-500/40 shadow-xl space-y-3 relative overflow-hidden flex flex-col justify-between">
+        <div className="absolute -top-10 -right-10 w-36 h-36 bg-purple-500/15 rounded-full blur-2xl pointer-events-none" />
+
+        <div className="space-y-3 relative z-10">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-10 h-10 rounded-2xl bg-purple-500/20 border border-purple-400/40 flex items-center justify-center text-purple-300 shrink-0">
+                <RefreshCw className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <h4 className="text-xs sm:text-sm font-black text-white font-display uppercase tracking-wide">
+                    {showDepositWallet ? '3. Ví Thưởng & Tương Tác Chéo' : '2. Ví Thưởng (+50K/+20K) & Chéo'}
+                  </h4>
+                  <FeatureGuideTooltip
+                    title="Ví Thưởng Người Mới (+50K), Giới Thiệu (+20K) & Tương Tác Chéo"
+                    description="Chứa Quà chào mừng (+50.000 Xu), Thưởng giới thiệu (+20.000 Xu/người sau khi F1 nối MXH & làm 1 nhiệm vụ) và Xu đi Tương Tác Chéo. Tách riêng 100%: CHỈ dùng lên chiến dịch Tương Tác Chéo cộng đồng — KHÔNG rút tiền mặt và KHÔNG mua Gói/App."
+                    steps={[
+                      'Dùng lên chiến dịch Follow chéo, Thả tim chéo, Xem video & Xem Live chéo cho kênh của bạn.',
+                      'Tách riêng hoàn toàn với Ví Xu Làm Nhiệm Vụ (Rút ATM) và Ví Xu Nạp (Mua Gói & App).'
+                    ]}
+                    badge="CHỈ TƯƠNG TÁC CHÉO"
+                    size="sm"
+                  />
+                </div>
+                <span className="text-[10px] font-mono text-purple-300 font-bold flex items-center gap-1">
+                  <Lock className="w-3 h-3 text-amber-400 shrink-0" />
+                  <span>Chỉ lên kèo chéo cộng đồng • Không rút tiền</span>
+                </span>
+              </div>
+            </div>
+
+            {onNavigateToMarketplace && !isGrowthPackagesHidden && (
+              <button
+                type="button"
+                onClick={onNavigateToMarketplace}
+                className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-purple-500 to-pink-600 hover:brightness-110 text-white font-black text-[11px] font-mono flex items-center gap-1 shadow-md transition-all cursor-pointer shrink-0 active:scale-95"
+              >
+                <ShoppingBag className="w-3.5 h-3.5" />
+                <span>Xem Gói</span>
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-baseline justify-between gap-2 pt-1">
+            <div>
+              <div className="text-2xl sm:text-3xl font-black text-purple-300 font-mono font-mono-numbers leading-none">
+                {crossFollowCoins.toLocaleString()} <span className="text-sm text-pink-300">Xu</span>
+              </div>
+              <div className="text-[11px] text-slate-300 font-mono mt-1">
+                Trạng thái: <strong className="text-amber-300">Sẵn sàng tạo chiến dịch Tương Tác Chéo</strong>
+              </div>
+            </div>
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-purple-500/20 text-purple-200 border border-purple-400/35 shrink-0">
+              Không rút tiền
+            </span>
+          </div>
         </div>
 
         <div className="p-2.5 rounded-xl bg-black/40 border border-white/5 text-[10px] text-slate-300 font-mono flex items-center justify-between gap-2 relative z-10">
           <span className="flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5 text-purple-400 shrink-0" />
-            <span>
-              {isGrowthPackagesHidden
-                ? 'Tự động ưu tiên dùng Xu Tương Tác Chéo khi tạo chiến dịch'
-                : 'Tự động ưu tiên dùng Xu Follow Chéo khi mua gói'}
-            </span>
+            <span>Tự động dùng tạo chiến dịch Follow / Tim / Live chéo</span>
           </span>
         </div>
       </div>

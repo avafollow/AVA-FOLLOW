@@ -160,10 +160,10 @@ export const MarketplaceScreen: React.FC<MarketplaceScreenProps> = ({
                 </button>
               </div>
             )}
-            <div className="text-[10px] sm:text-[11px] text-slate-400 text-center font-mono">
-              Số dư ví: <strong className="text-amber-400">{(user?.avaliveCoins || 0).toLocaleString()} Xu</strong>
-              <span className="text-slate-500 mx-1">≈</span>
-              <strong className="text-emerald-400">{(user?.avaliveCoins || 0).toLocaleString('vi-VN')}đ</strong>
+            <div className="text-[10px] sm:text-[11px] text-slate-300 text-center font-mono">
+              Ví Xu Nạp (Mua Gói): <strong className="text-cyan-300">{(user?.depositCoins ?? 0).toLocaleString()} Xu</strong>
+              <span className="text-slate-500 mx-1">•</span>
+              <span className="text-amber-300">Xu Nhiệm Vụ tách riêng rút ATM</span>
             </div>
           </div>
         </div>

@@ -73,8 +73,9 @@ export const BankWithdrawModal: React.FC = () => {
 
   if (!isWithdrawOpen) return null;
 
+  const depositCoins = user.depositCoins ?? 0;
   const crossFollowCoins = user.crossFollowCoins ?? 0;
-  const missionCoins = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - crossFollowCoins);
+  const missionCoins = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - crossFollowCoins - depositCoins);
   const affiliateBalanceVND = user.affiliateBalanceVND ?? (affiliateData?.availableCommissionVND ?? 0);
 
   const isAffiliateTab = withdrawTab === 'affiliate';
@@ -121,7 +122,7 @@ export const BankWithdrawModal: React.FC = () => {
       alert(
         isAffiliateTab
           ? `Số dư Hoa hồng Affiliate hiện tại (${currentMaxVND.toLocaleString()}đ) chưa đủ!`
-          : `Số dư Ví Xu Làm Nhiệm Vụ (${currentMaxVND.toLocaleString()} Xu) chưa đủ! Lưu ý: Xu Follow Chéo (${crossFollowCoins.toLocaleString()} Xu) chỉ dùng để mua gói, không rút được tiền mặt.`
+          : `Số dư Ví Xu Làm Nhiệm Vụ (${currentMaxVND.toLocaleString()} Xu) chưa đủ! Lưu ý: Ví Xu Nạp (${depositCoins.toLocaleString()} Xu) & Ví Follow Chéo (${crossFollowCoins.toLocaleString()} Xu) là ví riêng chỉ dùng Lên Chiến Dịch / Mua Gói / Mua App và KHÔNG THỂ RÚT thành tiền Việt.`
       );
       return;
     }
@@ -223,6 +224,9 @@ export const BankWithdrawModal: React.FC = () => {
           {/* Số dư nguồn rút */}
           {!isAffiliateTab ? (
             <div className="space-y-2.5">
+              <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/35 text-[11px] text-rose-200 font-mono leading-relaxed">
+                🔒 <strong>Tách Ví Bắt Buộc:</strong> Chỉ rút được từ <strong>Ví Xu Làm Nhiệm Vụ</strong>. Tiền trong <strong>Ví Xu Nạp ({depositCoins.toLocaleString()} Xu)</strong> &amp; <strong>Ví Tương Tác Chéo ({crossFollowCoins.toLocaleString()} Xu)</strong> chỉ dùng Lên Chiến Dịch / Mua Gói / Mua App và <strong>KHÔNG THỂ RÚT lại tiền Việt</strong>.
+              </div>
               <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-950/50 via-slate-900 to-black border border-emerald-500/35 flex items-center justify-between">
                 <div>
                   <div className="text-[11px] text-slate-400 font-mono flex items-center gap-1">

@@ -2018,13 +2018,33 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                 const effYt = prev.youtubeConnected || cloudUser?.youtubeConnected || '';
                 const effYtTitle = prev.youtubeChannelTitle || cloudUser?.youtubeChannelTitle || effYt;
 
+                const resolvedDeposit = Math.max(
+                  Number(cloudUser?.depositCoins) || 0,
+                  Number(cloudUser?.deposit_coins) || 0,
+                  Number(prev.depositCoins) || 0
+                );
+                const resolvedCross = Math.max(
+                  Number(cloudUser?.crossFollowCoins) || 0,
+                  Number(cloudUser?.cross_follow_coins) || 0,
+                  Number(prev.crossFollowCoins) || 0
+                );
+                const resolvedMission = Math.max(
+                  Number(cloudUser?.missionCoins) || 0,
+                  Number(cloudUser?.mission_coins) || 0,
+                  Number(prev.missionCoins) || 0
+                );
+                const totalResolvedCoins = resolvedDeposit + resolvedCross + resolvedMission || highestCoins;
+
                 return {
                   ...prev,
                   ...(cloudUser || {}),
                   email: currentEmail,
-                  avaliveCoins: highestCoins,
-                  tokenBalance: highestCoins,
-                  coinsValueVND: `${highestCoins.toLocaleString()}đ`,
+                  avaliveCoins: totalResolvedCoins,
+                  depositCoins: resolvedDeposit,
+                  missionCoins: resolvedMission,
+                  crossFollowCoins: resolvedCross,
+                  tokenBalance: Number(cloudUser?.tokenBalance ?? prev.tokenBalance ?? 0),
+                  coinsValueVND: `${resolvedMission.toLocaleString()}đ`,
                   grantedCoinsTotal: highestGranted,
                   tiktokConnected: effTt,
                   isTikTokVerified: Boolean(effTt),
@@ -7751,15 +7771,18 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }, 50);
   };
 
-  // Mua gói dịch vụ & Trả gói tự động sang hàng đợi nhiệm vụ (Hỗ trợ: SePay VietQR, Ví Xu [ưu tiên trừ Xu Follow Chéo trước], hoặc Tiền Hoa Hồng Affiliate!)
+  // Mua gói dịch vụ & Trả gói tự động sang hàng đợi nhiệm vụ
+  // QUY TẮC TÁCH VÍ TUYỆT ĐỐI: Mua gói bằng Xu CHỈ ĐƯỢC TRỪ TỪ VÍ XU NẠP (depositCoins) — TUYỆT ĐỐI KHÔNG DÙNG VÍ XU LÀM NHIỆM VỤ (missionCoins)!
   const purchaseServicePackage = (pkg: GrowthServiceItem, targetUrl: string, instructions?: string, paymentMethod: 'coins' | 'sepay' | 'affiliate' = 'coins'): boolean => {
+    const curDepositCoins = user.depositCoins ?? 0;
     const curCrossCoins = user.crossFollowCoins ?? 0;
-    const curMissionCoins = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - curCrossCoins);
-    const totalSpendableCoins = curCrossCoins + curMissionCoins;
+    const curMissionCoins = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - curCrossCoins - curDepositCoins);
     const curAffiliateVND = user.affiliateBalanceVND ?? (affiliateData.availableCommissionVND ?? 0);
 
-    if (paymentMethod === 'coins' && totalSpendableCoins < pkg.priceNum) {
-      showToast('❌ Số dư Xu (Xu Follow Chéo + Xu Nhiệm Vụ) không đủ để kích hoạt gói này!');
+    if (paymentMethod === 'coins' && curDepositCoins < pkg.priceNum) {
+      showToast(
+        `❌ Số dư Ví Xu Nạp (${curDepositCoins.toLocaleString()} Xu) chưa đủ để mua gói (${pkg.priceNum.toLocaleString()} Xu)! Lưu ý: Xu trong Ví Làm Nhiệm Vụ (${curMissionCoins.toLocaleString()} Xu) tách riêng chỉ để rút tiền mặt, KHÔNG dùng mua gói. Vui lòng nạp thêm Xu hoặc thanh toán SePay VietQR!`
+      );
       return false;
     }
 
@@ -7768,28 +7791,20 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return false;
     }
 
-    let nextCrossCoins = curCrossCoins;
-    let nextMissionCoins = curMissionCoins;
+    let nextDepositCoins = curDepositCoins;
+    const nextCrossCoins = curCrossCoins;
+    const nextMissionCoins = curMissionCoins; // TUYỆT ĐỐI KHÔNG CHẠM VÀO VÍ LÀM NHIỆM VỤ!
     let nextAffiliateVND = curAffiliateVND;
-    let usedFreeCrossCoins = 0;
 
     if (paymentMethod === 'coins') {
-      // Ưu tiên trừ từ Ví Xu Follow Chéo (chỉ dùng mua gói) trước -> thiếu mới trừ sang Ví Xu Nhiệm Vụ
-      const fromCross = Math.min(curCrossCoins, pkg.priceNum);
-      const fromMission = pkg.priceNum - fromCross;
-      usedFreeCrossCoins = fromCross;
-      nextCrossCoins = Math.max(0, curCrossCoins - fromCross);
-      nextMissionCoins = Math.max(0, curMissionCoins - fromMission);
-    } else if (paymentMethod === 'sepay') {
-      // Thanh toán trực tiếp SePay cho đơn hàng gói -> KHÔNG cộng ngược tiền vào Ví Xu Nhiệm Vụ rút tiền!
-      nextCrossCoins = curCrossCoins;
-      nextMissionCoins = curMissionCoins;
+      nextDepositCoins = Math.max(0, curDepositCoins - pkg.priceNum);
     } else if (paymentMethod === 'affiliate') {
       nextAffiliateVND = Math.max(0, curAffiliateVND - pkg.priceNum);
     }
 
-    const fundingSource = resolveCampaignFundingSource(paymentMethod, usedFreeCrossCoins);
-    const newCoins = nextCrossCoins + nextMissionCoins;
+    // Gói mua bằng SePay, Ví Xu Nạp (tiền nạp thật) hoặc Hoa Hồng Affiliate đều thuộc nguồn tiền thật ('cash')
+    const fundingSource: 'cash' | 'free_coins' = 'cash';
+    const newCoins = nextDepositCoins + nextCrossCoins + nextMissionCoins;
     const isLive = pkg.category === 'livestream';
     const orderId = `ord_${Date.now()}`;
     const campaignId = `camp_pkg_${Date.now()}`;
@@ -7852,6 +7867,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const nextUserAfterPkg: UserProfileWallet = {
       ...user,
       avaliveCoins: newCoins,
+      depositCoins: nextDepositCoins,
       missionCoins: nextMissionCoins,
       crossFollowCoins: nextCrossCoins,
       affiliateBalanceVND: nextAffiliateVND,
@@ -7870,7 +7886,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     } catch {}
     syncUserProfileToSupabase(nextUserAfterPkg);
 
-    // Đồng bộ ngay đơn hàng & chiến dịch lên Admin + Supabase
+    // Đồng bộ ngay đơn hàng & chiến dịch lên Admin + Supabase (KHÔNG ghi đè tokenBalance = newCoins!)
     setAdminUsers(prev => {
       const idx = prev.findIndex(u => (user.email && u.email.toLowerCase() === user.email.toLowerCase()) || u.id === user.id);
       if (idx < 0) return prev;
@@ -7878,10 +7894,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       copy[idx] = {
         ...copy[idx],
         coinsBalance: newCoins,
+        depositCoins: nextDepositCoins,
         missionCoins: nextMissionCoins,
         crossFollowCoins: nextCrossCoins,
         affiliateBalanceVND: nextAffiliateVND,
-        tokenBalance: newCoins,
         purchasedPackagesCount: (copy[idx].purchasedPackagesCount || 0) + 1,
         orders: [newOrder, ...(copy[idx].orders || [])]
       };
@@ -9617,9 +9633,15 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         status: 'success'
       };
 
+      const curDeposit = prev.depositCoins ?? 0;
+      const curCross = prev.crossFollowCoins ?? 0;
+      const curMission = prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - curCross - curDeposit);
+      const nextDeposit = curDeposit + refundAmount;
       return {
         ...prev,
-        avaliveCoins: (prev.avaliveCoins || 0) + refundAmount,
+        depositCoins: nextDeposit,
+        avaliveCoins: curMission + nextDeposit + curCross,
+        coinsValueVND: `${curMission.toLocaleString()}đ`,
         myOrders: updatedOrders,
         transactions: [newTx, ...(prev.transactions || [])]
       };
@@ -11100,25 +11122,26 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     showToast('Đã ngắt kết nối kênh YouTube.');
   };
 
-  // Deposit (Nạp Xu vào hệ thống - Tách bạch Xu nạp thật vào Ví Chính và Xu khuyến mãi vào Ví Chéo chống arbitrage!)
+  // Deposit (Nạp Xu vào VÍ XU NẠP RIÊNG BIỆT — CHỈ DÙNG LÊN CHIẾN DỊCH, MUA GÓI & MUA APP • KHÔNG THỂ RÚT LẠI TIỀN VIỆT!)
   const deposit = (amountVND: number, method: string, bonusCrossCoins: number = 0) => {
     if (!Number.isFinite(amountVND) || amountVND <= 0) {
       showToast('❌ Số tiền nạp không hợp lệ!');
       return;
     }
     const cleanBonus = Number.isFinite(bonusCrossCoins) && bonusCrossCoins > 0 ? Math.round(bonusCrossCoins) : 0;
-    const addedMissionCoins = Math.round(amountVND);
+    const totalAddedDepositCoins = Math.round(amountVND) + cleanBonus;
+    const curDeposit = user.depositCoins ?? 0;
     const curCross = user.crossFollowCoins ?? 0;
-    const curMission = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - curCross);
-    const nextMission = curMission + addedMissionCoins;
-    const nextCross = curCross + cleanBonus;
-    const newCoins = nextMission + nextCross;
+    const curMission = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - curCross - curDeposit);
+    const nextDeposit = curDeposit + totalAddedDepositCoins;
+    // TUYỆT ĐỐI KHÔNG cộng tiền nạp vào missionCoins (Ví Rút ATM)!
+    const newCoins = curMission + nextDeposit + curCross;
 
     const newTx: TransactionRecord = {
       id: `tx_dep_${Date.now()}`,
       type: 'deposit',
-      title: `Nạp tiền thành công qua ${method} (+${addedMissionCoins.toLocaleString()} Xu${cleanBonus > 0 ? ` • +${cleanBonus.toLocaleString()} Xu khuyến mãi mua gói` : ''})`,
-      amount: `+${addedMissionCoins.toLocaleString()}đ (+${(addedMissionCoins + cleanBonus).toLocaleString()} Xu)`,
+      title: `Nạp Ví Xu Nạp (Chỉ Lên Chiến Dịch / Mua Gói / Mua App — Không rút tiền) qua ${method}`,
+      amount: `+${totalAddedDepositCoins.toLocaleString()} Xu Nạp (${Math.round(amountVND).toLocaleString()}đ${cleanBonus > 0 ? ` + ${cleanBonus.toLocaleString()} Xu KM` : ''})`,
       isPositive: true,
       date: 'Vừa xong',
       method: method,
@@ -11128,10 +11151,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const updatedUser: UserProfileWallet = {
       ...user,
       avaliveCoins: newCoins,
-      missionCoins: nextMission,
-      crossFollowCoins: nextCross,
-      coinsValueVND: `${nextMission.toLocaleString()}đ`,
-      fiatVND: `${(parseInt(user.fiatVND.replace(/\D/g, '') || '0') + addedMissionCoins).toLocaleString()}đ`,
+      depositCoins: nextDeposit,
+      missionCoins: curMission,
+      crossFollowCoins: curCross,
+      coinsValueVND: `${curMission.toLocaleString()}đ`,
+      fiatVND: `${(parseInt(user.fiatVND.replace(/\D/g, '') || '0') + Math.round(amountVND)).toLocaleString()}đ`,
       transactions: [newTx, ...user.transactions]
     };
 
@@ -11143,7 +11167,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
     } catch {}
 
-    // Cập nhật ngay lập tức vào adminUsers (KHÔNG ghi đè tokenBalance = newCoins để chống lạm phát 1.000x!)
+    // Cập nhật ngay lập tức vào adminUsers (đồng bộ riêng ví depositCoins)
     setAdminUsers(prev => {
       const idx = prev.findIndex(u => (user.email && u.email.toLowerCase() === user.email.toLowerCase()) || u.id === user.id);
       if (idx >= 0) {
@@ -11151,8 +11175,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         copy[idx] = {
           ...copy[idx],
           coinsBalance: newCoins,
-          missionCoins: nextMission,
-          crossFollowCoins: nextCross
+          depositCoins: nextDeposit,
+          missionCoins: curMission,
+          crossFollowCoins: curCross
         };
         try {
           if (typeof window !== 'undefined') {
@@ -11164,16 +11189,15 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return prev;
     });
 
-    // Cập nhật vào adminData
     setAdminData(prev => ({
       ...prev,
-      totalRevenueVND: `${(parseInt(prev.totalRevenueVND.replace(/\D/g, '') || '0') + addedMissionCoins).toLocaleString()}đ`
+      totalRevenueVND: `${(parseInt(prev.totalRevenueVND.replace(/\D/g, '') || '0') + Math.round(amountVND)).toLocaleString()}đ`
     }));
 
-    showToast(`💳 Nạp thành công ${addedMissionCoins.toLocaleString()}đ qua ${method}! Số dư đã cập nhật & đồng bộ Supabase.`);
+    showToast(`💳 Nạp thành công +${totalAddedDepositCoins.toLocaleString()} Xu vào VÍ XU NẠP (Chỉ dùng Lên Chiến Dịch, Mua Gói & Mua App — Không rút tiền mặt)!`);
   };
 
-  // Withdraw từ Ví Xu Làm Nhiệm Vụ (MIN 500.000đ = 500.000 Xu • CHỈ lấy từ Ví Xu Nhiệm Vụ, KHÔNG lấy từ Ví Xu Follow Chéo)
+  // Withdraw từ Ví Xu Làm Nhiệm Vụ (CHỈ RÚT TỪ missionCoins • TUYỆT ĐỐI KHÔNG RÚT TỪ Ví Xu Nạp depositCoins hay Ví Follow Chéo!)
   const withdraw = (amountVND: number, bankInfo: BankAccountInfo): boolean => {
     if (!Number.isFinite(amountVND) || amountVND <= 0) {
       showToast('❌ Số tiền rút không hợp lệ!');
@@ -11187,8 +11211,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     const currentWithdrawCount = user.withdrawCount || 0;
     const isFirstWithdraw = currentWithdrawCount === 0;
+    const curDeposit = user.depositCoins ?? 0;
     const curCross = user.crossFollowCoins ?? 0;
-    const curMission = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - curCross);
+    const curMission = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - curCross - curDeposit);
 
     if (!isFirstWithdraw && user.kycStatus !== 'verified') {
       showToast('⚠️ Từ lần rút thứ 2 trở đi, BẮT BUỘC phải cập nhật thông tin hồ sơ KYC đầy đủ mới được rút tiền! Vui lòng hoàn thành KYC.');
@@ -11202,7 +11227,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
 
     if (curMission < amountVND) {
-      showToast(`❌ Số dư Ví Xu Làm Nhiệm Vụ (${curMission.toLocaleString()} Xu) chưa đủ! Lưu ý: Xu Follow Chéo (${curCross.toLocaleString()} Xu) chỉ dùng mua gói, không rút được tiền mặt.`);
+      showToast(
+        `❌ Số dư Ví Xu Làm Nhiệm Vụ (${curMission.toLocaleString()} Xu) chưa đủ để rút ${amountVND.toLocaleString()}đ! Lưu ý: Ví Xu Nạp (${curDeposit.toLocaleString()} Xu) chỉ dùng Lên Chiến Dịch / Mua Gói / Mua App và KHÔNG THỂ RÚT về tiền Việt.`
+      );
       return false;
     }
 
@@ -11211,7 +11238,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const platformFee = Math.round(amountVND * feeRate);
     const netReceivedVND = amountVND - platformFee;
     const nextMission = Math.max(0, curMission - amountVND);
-    const newCoins = nextMission + curCross;
+    const newCoins = nextMission + curDeposit + curCross;
 
     const newTx: TransactionRecord = {
       id: `tx_wd_${Date.now()}`,
@@ -11516,12 +11543,14 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (!app) return null;
 
     const costXu = app.priceXu || (app.tokenPrice ? app.tokenPrice * 1000 : 500000);
+    const curDeposit = user.depositCoins ?? 0;
     const curCross = user.crossFollowCoins ?? 0;
-    const curMission = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - curCross);
+    const curMission = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - curCross - curDeposit);
     const curAffVnd = user.affiliateBalanceVND ?? (affiliateData.availableCommissionVND ?? 0);
 
-    let nextCross = curCross;
-    let nextMission = curMission;
+    let nextDeposit = curDeposit;
+    const nextCross = curCross;
+    const nextMission = curMission; // TUYỆT ĐỐI KHÔNG TRỪ VÍ XU LÀM NHIỆM VỤ!
     let nextAffVnd = curAffVnd;
 
     if (paymentMethod === 'sepay' || paymentMethod === 'vnd') {
@@ -11533,18 +11562,17 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
       nextAffVnd = curAffVnd - costXu;
     } else {
-      if (curCross + curMission < costXu) {
-        showToast(`❌ Số dư Xu không đủ! Bạn cần ${costXu.toLocaleString()} Xu (Hiện có: ${(curCross + curMission).toLocaleString()} Xu).`);
+      // QUY TẮC TÁCH VÍ TUYỆT ĐỐI: Mua App bằng Xu CHỈ ĐƯỢC TRỪ TỪ VÍ XU NẠP (depositCoins)!
+      if (curDeposit < costXu) {
+        showToast(
+          `❌ Số dư Ví Xu Nạp (${curDeposit.toLocaleString()} Xu) chưa đủ để mua App (${costXu.toLocaleString()} Xu)! Lưu ý: Xu trong Ví Làm Nhiệm Vụ (${curMission.toLocaleString()} Xu) chỉ để rút tiền mặt, KHÔNG mua được App. Vui lòng nạp thêm Xu hoặc thanh toán SePay VietQR!`
+        );
         return null;
       }
-      // Ưu tiên trừ Ví Follow Chéo trước, phần còn lại trừ Ví Nhiệm Vụ (đảm bảo avaliveCoins === missionCoins + crossFollowCoins)
-      const fromCross = Math.min(curCross, costXu);
-      const fromMission = costXu - fromCross;
-      nextCross = curCross - fromCross;
-      nextMission = Math.max(0, curMission - fromMission);
+      nextDeposit = Math.max(0, curDeposit - costXu);
     }
 
-    const newCoins = nextMission + nextCross;
+    const newCoins = nextDeposit + nextMission + nextCross;
     const cleanKey = `AVAAPP-${app.category.toUpperCase()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
 
     const newLicense: AppLicensePurchase = {
@@ -11586,6 +11614,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const updatedUser: UserProfileWallet = {
       ...user,
       avaliveCoins: newCoins,
+      depositCoins: nextDeposit,
       missionCoins: nextMission,
       crossFollowCoins: nextCross,
       affiliateBalanceVND: nextAffVnd,
@@ -11612,6 +11641,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           ? {
               ...u,
               coinsBalance: newCoins,
+              depositCoins: nextDeposit,
               missionCoins: nextMission,
               crossFollowCoins: nextCross,
               affiliateBalanceVND: nextAffVnd
@@ -12023,26 +12053,29 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       rawBudget = parseInt(firstChunk.replace(/\D/g, ''), 10) || 0;
     }
 
+    const curDepositCamp = user.depositCoins ?? 0;
     const curCrossCamp = user.crossFollowCoins ?? 0;
-    const curMissionCamp = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - curCrossCamp);
-    const totalCampCoins = curCrossCamp + curMissionCamp;
+    const curMissionCamp = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - curCrossCamp - curDepositCamp);
+    // QUY TẮC TÁCH VÍ TUYỆT ĐỐI: Lên chiến dịch CHỈ dùng Ví Xu Nạp (depositCoins) hoặc Ví Tương Tác Chéo (crossFollowCoins) — TUYỆT ĐỐI KHÔNG TRỪ Ví Xu Làm Nhiệm Vụ (missionCoins)!
+    const totalCampaignSpendable = curDepositCamp + curCrossCamp;
 
-    if (totalCampCoins < rawBudget) {
+    if (totalCampaignSpendable < rawBudget) {
       if (isGrowthPackagesHidden) {
-        showToast(`❌ Số dư Xu không đủ (${totalCampCoins.toLocaleString()} Xu < ${rawBudget.toLocaleString()} Xu). Hãy đi làm nhiệm vụ Tương Tác Chéo hoặc mời bạn bè (+20.000 Xu) để tích thêm Xu!`);
+        showToast(`❌ Số dư Ví Tương Tác Chéo & Ví Xu Nạp (${totalCampaignSpendable.toLocaleString()} Xu) chưa đủ (${rawBudget.toLocaleString()} Xu)! Lưu ý: Xu Làm Nhiệm Vụ tách riêng, không dùng lên chiến dịch.`);
       } else {
-        showToast(`❌ Số dư Xu không đủ (${totalCampCoins.toLocaleString()} Xu < ${rawBudget.toLocaleString()} Xu). Vui lòng nạp thêm Xu để chạy chiến dịch!`);
+        showToast(`❌ Số dư Ví Xu Nạp (${curDepositCamp.toLocaleString()} Xu) & Ví Chéo (${curCrossCamp.toLocaleString()} Xu) chưa đủ để chạy chiến dịch (${rawBudget.toLocaleString()} Xu)! Lưu ý: Xu Làm Nhiệm Vụ chỉ dùng rút tiền mặt, vui lòng nạp thêm vào Ví Xu Nạp.`);
         setIsDepositOpen(true);
       }
       return false;
     }
-    // Ưu tiên trừ Ví Xu Follow Chéo (gồm 50.000 Xu quà tặng & Xu follow chéo) trước -> thiếu mới trừ sang Ví Xu Nhiệm Vụ
+    // Ưu tiên trừ Ví Xu Tương Tác Chéo trước -> phần thiếu trừ Ví Xu Nạp (TUYỆT ĐỐI KHÔNG TRỪ Ví Làm Nhiệm Vụ!)
     const campFromCross = Math.min(curCrossCamp, rawBudget);
-    const campFromMission = rawBudget - campFromCross;
-    const campFundingSource = resolveCampaignFundingSource('coins', campFromCross);
+    const campFromDeposit = rawBudget - campFromCross;
+    const campFundingSource: 'cash' | 'free_coins' = campFromCross > 0 && campFromDeposit === 0 ? 'free_coins' : 'cash';
     const nextCrossCamp = Math.max(0, curCrossCamp - campFromCross);
-    const nextMissionCamp = Math.max(0, curMissionCamp - campFromMission);
-    const newCoins = nextCrossCamp + nextMissionCamp;
+    const nextDepositCamp = Math.max(0, curDepositCamp - campFromDeposit);
+    const nextMissionCamp = curMissionCamp; // GIỮ NGUYÊN 100% VÍ LÀM NHIỆM VỤ!
+    const newCoins = nextDepositCamp + nextCrossCamp + nextMissionCamp;
     let singleNewTask: TikTokTaskItem | null = null;
 
     // Phân bổ chuẩn 30% trả trực tiếp từng lượt (+7% Thưởng 100% Ngày + 3% Vòng Quay = ĐÚNG 40%!)
@@ -12276,6 +12309,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const updated: UserProfileWallet = {
         ...prev,
         avaliveCoins: newCoins,
+        depositCoins: nextDepositCamp,
         missionCoins: nextMissionCamp,
         crossFollowCoins: nextCrossCamp,
         coinsValueVND: `${nextMissionCamp.toLocaleString()}đ`,
@@ -12486,16 +12520,18 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     if (refundCoins > 0) {
       setUser(prev => {
+        const curDeposit = prev.depositCoins ?? 0;
         const curCross = prev.crossFollowCoins ?? 0;
-        const curMission = prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - curCross);
+        const curMission = prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - curCross - curDeposit);
         const isFree = (camp as any).fundingSource === 'free_coins';
+        // Hoàn Xu chiến dịch trả phí về VÍ XU NẠP (depositCoins — KHÔNG hoàn vào Ví Rút ATM missionCoins!)
         const nextCross = isFree ? curCross + refundCoins : curCross;
-        const nextMission = isFree ? curMission : curMission + refundCoins;
-        const newCoins = nextMission + nextCross;
+        const nextDeposit = isFree ? curDeposit : curDeposit + refundCoins;
+        const newCoins = curMission + nextDeposit + nextCross;
         const newTx: TransactionRecord = {
           id: `tx_refund_live_${Date.now()}`,
           type: 'earn',
-          title: `Hoàn Xu phiên Live kết thúc (${completed}/${totalTarget} mắt): +${refundCoins.toLocaleString()} Xu`,
+          title: `Hoàn Xu phiên Live kết thúc (${completed}/${totalTarget} mắt) về ${isFree ? 'Ví Chéo' : 'Ví Xu Nạp'}: +${refundCoins.toLocaleString()} Xu`,
           amount: `+${refundCoins.toLocaleString()} Xu`,
           isPositive: true,
           date: 'Vừa xong',
@@ -12504,9 +12540,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const updated: UserProfileWallet = {
           ...prev,
           avaliveCoins: newCoins,
-          missionCoins: nextMission,
+          depositCoins: nextDeposit,
+          missionCoins: curMission,
           crossFollowCoins: nextCross,
-          coinsValueVND: `${nextMission.toLocaleString()}đ`,
+          coinsValueVND: `${curMission.toLocaleString()}đ`,
           transactions: [newTx, ...prev.transactions]
         };
         try { localStorage.setItem('ava_user_profile', JSON.stringify(updated)); } catch {}
@@ -12622,11 +12659,12 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return false;
     }
 
+    const curDeposit = user.depositCoins ?? 0;
     const curCross = user.crossFollowCoins ?? 0;
-    const curMission = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - curCross);
+    const curMission = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - curCross - curDeposit);
 
-    if (paymentMethod !== 'sepay' && curMission < rawAmount) {
-      showToast(`❌ Số dư Ví Xu Nhiệm Vụ/Nạp (${curMission.toLocaleString()} Xu) không đủ để ký quỹ ${data.totalEscrowAmount}! (Lưu ý: Xu Follow Chéo không dùng ký quỹ rút tiền cho KOC).`);
+    if (paymentMethod !== 'sepay' && curDeposit < rawAmount) {
+      showToast(`❌ Số dư Ví Xu Nạp (${curDeposit.toLocaleString()} Xu) không đủ để ký quỹ ${data.totalEscrowAmount}! Lưu ý: Xu trong Ví Làm Nhiệm Vụ chỉ để rút ATM, vui lòng nạp vào Ví Xu Nạp hoặc thanh toán SePay VietQR.`);
       return false;
     }
 
@@ -12641,12 +12679,12 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       createdAt: formatFullDateTimeVN(new Date())
     };
 
-    const nextMission = paymentMethod === 'sepay' ? curMission : Math.max(0, curMission - rawAmount);
-    const newCoins = nextMission + curCross;
+    const nextDeposit = paymentMethod === 'sepay' ? curDeposit : Math.max(0, curDeposit - rawAmount);
+    const newCoins = curMission + nextDeposit + curCross;
     const newTx: TransactionRecord = {
       id: `tx_esc_${Date.now()}`,
       type: 'escrow_lock',
-      title: `Khóa ký quỹ Escrow hợp đồng ${contractCode} (${data.kocHandle})${paymentMethod === 'sepay' ? ' • SePay VietQR' : ''}`,
+      title: `Khóa ký quỹ Escrow hợp đồng ${contractCode} (${data.kocHandle})${paymentMethod === 'sepay' ? ' • SePay VietQR' : ' • Ví Xu Nạp'}`,
       amount: paymentMethod === 'sepay' ? `${data.totalEscrowAmount} (SePay)` : `-${data.totalEscrowAmount}`,
       isPositive: false,
       date: 'Vừa xong',
@@ -12656,9 +12694,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const updatedUser: UserProfileWallet = {
       ...user,
       avaliveCoins: newCoins,
-      missionCoins: nextMission,
+      depositCoins: nextDeposit,
+      missionCoins: curMission,
       crossFollowCoins: curCross,
-      coinsValueVND: `${nextMission.toLocaleString()}đ`,
+      coinsValueVND: `${curMission.toLocaleString()}đ`,
       transactions: [newTx, ...user.transactions]
     };
 

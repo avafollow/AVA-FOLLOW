@@ -50,6 +50,7 @@ export function createZeroWalletLedger(platform: SocialPlatformType, handle: str
     totalEarnedCoins: 0,
     completedTasksCount: 0,
     purchasedPackagesCount: 0,
+    rankLevel: 'Cấp 1 - Tập Sự',
     followingBaseline: null,
     expectedFollowingCount: null,
     updatedAt: new Date().toISOString()
@@ -94,6 +95,7 @@ export function snapshotActiveWalletIntoMap(
         totalEarnedCoins: Math.max(user.totalEarnedCoins || 0, existingFallback.totalEarnedCoins || 0),
         completedTasksCount: Math.max(user.completedTasksCount || 0, existingFallback.completedTasksCount || 0),
         purchasedPackagesCount: Math.max(user.purchasedPackagesCount || 0, existingFallback.purchasedPackagesCount || 0),
+        rankLevel: user.rankLevel || existingFallback.rankLevel || 'Cấp 1 - Tập Sự',
         updatedAt: new Date().toISOString()
       };
     }
@@ -117,6 +119,7 @@ export function snapshotActiveWalletIntoMap(
     totalEarnedCoins: Math.max(user.totalEarnedCoins ?? 0, existing.totalEarnedCoins ?? 0),
     completedTasksCount: Math.max(user.completedTasksCount ?? 0, existing.completedTasksCount ?? 0),
     purchasedPackagesCount: Math.max(user.purchasedPackagesCount ?? 0, existing.purchasedPackagesCount ?? 0),
+    rankLevel: user.rankLevel || existing.rankLevel || 'Cấp 1 - Tập Sự',
     updatedAt: new Date().toISOString()
   };
   return map;
@@ -124,8 +127,9 @@ export function snapshotActiveWalletIntoMap(
 
 /**
  * Load an isolated wallet ledger for `(targetPlatform, targetHandle)` into top-level `user` fields.
- * Bảo lưu tuyệt đối Xu nạp / Xu Admin cấp (`depositCoins`), gói đã mua/cấp (`myOrders`),
- * và không bao giờ xóa Xu khi tải lại / redeploy code!
+ * MỌI TÀI KHOẢN ĐỀU ĐỘC LẬP 100% (Xu nạp, Xu nhiệm vụ, Xu follow chéo, Cấp bậc, Quyền lợi) —
+ * Khi đổi sang tài khoản khác: bảo lưu nguyên vẹn dữ liệu tài khoản cũ vào `platformAccountWallets[oldKey]`
+ * và nạp ĐÚNG dữ liệu độc lập của tài khoản mới (KHÔNG kế thừa Xu hay cấp bậc từ tài khoản cũ!).
  */
 export function loadPlatformAccountIntoUser(
   user: UserProfileWallet,
@@ -140,12 +144,11 @@ export function loadPlatformAccountIntoUser(
       ? normalizePlatformHandle(targetPlatform, explicitHandle)
       : getActiveHandleForPlatform(user, targetPlatform);
 
-  // Xu nạp & Xu Admin cấp (depositCoins) thuộc cấp tài khoản — LUÔN được bảo lưu, không bao giờ reset về 0 khi đổi tab/nền tảng!
-  const preservedDeposit = Math.max(0, user.depositCoins ?? 0);
-
   if (!handle) {
     const fallbackLedger = map[`${targetPlatform}:__unconnected__`];
-    const effDeposit = Math.max(preservedDeposit, fallbackLedger?.depositCoins || 0);
+    const effDeposit = preserveHigherBalances
+      ? Math.max(0, user.depositCoins ?? 0, fallbackLedger?.depositCoins || 0)
+      : Math.max(0, fallbackLedger?.depositCoins || 0);
     const effMission = preserveHigherBalances
       ? Math.max(0, user.missionCoins ?? 0, fallbackLedger?.missionCoins || 0)
       : Math.max(0, fallbackLedger?.missionCoins || 0);
@@ -163,6 +166,10 @@ export function loadPlatformAccountIntoUser(
       dailyTempMissionCoins: fallbackLedger?.dailyTempMissionCoins || 0,
       pendingHoldCoins: fallbackLedger?.pendingHoldCoins || 0,
       pendingHoldEntries: fallbackLedger?.pendingHoldEntries || [],
+      totalEarnedCoins: fallbackLedger?.totalEarnedCoins || 0,
+      completedTasksCount: fallbackLedger?.completedTasksCount || 0,
+      purchasedPackagesCount: fallbackLedger?.purchasedPackagesCount || 0,
+      rankLevel: fallbackLedger?.rankLevel || (preserveHigherBalances ? user.rankLevel : 'Cấp 1 - Tập Sự'),
       avaliveCoins: total,
       tokenBalance: total,
       coinsValueVND: `${effMission.toLocaleString()}đ`
@@ -171,19 +178,23 @@ export function loadPlatformAccountIntoUser(
 
   const key = getAccountWalletKey(targetPlatform, handle);
   const ledger = map[key] || createZeroWalletLedger(targetPlatform, handle);
-  const effDeposit = Math.max(preservedDeposit, ledger.depositCoins || 0);
+  const effDeposit = preserveHigherBalances
+    ? Math.max(ledger.depositCoins || 0, user.depositCoins || 0)
+    : Math.max(0, ledger.depositCoins || 0);
   const effMission = preserveHigherBalances
     ? Math.max(ledger.missionCoins || 0, user.missionCoins || 0)
     : Math.max(0, ledger.missionCoins || 0);
   const effCross = preserveHigherBalances
     ? Math.max(ledger.crossFollowCoins || 0, user.crossFollowCoins || 0)
     : Math.max(0, ledger.crossFollowCoins || 0);
+  const effRank = ledger.rankLevel || (preserveHigherBalances ? user.rankLevel : 'Cấp 1 - Tập Sự');
 
   map[key] = {
     ...ledger,
     depositCoins: effDeposit,
     missionCoins: effMission,
     crossFollowCoins: effCross,
+    rankLevel: effRank,
     updatedAt: new Date().toISOString()
   };
 
@@ -196,12 +207,23 @@ export function loadPlatformAccountIntoUser(
     missionCoins: effMission,
     depositCoins: effDeposit,
     crossFollowCoins: effCross,
-    dailyTempMissionCoins: Math.max(ledger.dailyTempMissionCoins || 0, preserveHigherBalances ? (user.dailyTempMissionCoins || 0) : 0),
-    pendingHoldCoins: Math.max(ledger.pendingHoldCoins || 0, preserveHigherBalances ? (user.pendingHoldCoins || 0) : 0),
-    pendingHoldEntries: (ledger.pendingHoldEntries?.length ? ledger.pendingHoldEntries : user.pendingHoldEntries) || [],
-    totalEarnedCoins: Math.max(ledger.totalEarnedCoins || 0, user.totalEarnedCoins || 0),
-    completedTasksCount: Math.max(ledger.completedTasksCount || 0, user.completedTasksCount || 0),
-    purchasedPackagesCount: Math.max(ledger.purchasedPackagesCount || 0, user.purchasedPackagesCount || 0),
+    dailyTempMissionCoins: preserveHigherBalances
+      ? Math.max(ledger.dailyTempMissionCoins || 0, user.dailyTempMissionCoins || 0)
+      : (ledger.dailyTempMissionCoins || 0),
+    pendingHoldCoins: preserveHigherBalances
+      ? Math.max(ledger.pendingHoldCoins || 0, user.pendingHoldCoins || 0)
+      : (ledger.pendingHoldCoins || 0),
+    pendingHoldEntries: ledger.pendingHoldEntries || [],
+    totalEarnedCoins: preserveHigherBalances
+      ? Math.max(ledger.totalEarnedCoins || 0, user.totalEarnedCoins || 0)
+      : (ledger.totalEarnedCoins || 0),
+    completedTasksCount: preserveHigherBalances
+      ? Math.max(ledger.completedTasksCount || 0, user.completedTasksCount || 0)
+      : (ledger.completedTasksCount || 0),
+    purchasedPackagesCount: preserveHigherBalances
+      ? Math.max(ledger.purchasedPackagesCount || 0, user.purchasedPackagesCount || 0)
+      : (ledger.purchasedPackagesCount || 0),
+    rankLevel: effRank,
     avaliveCoins: total,
     tokenBalance: total,
     coinsValueVND: `${effMission.toLocaleString()}đ`

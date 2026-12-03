@@ -2093,6 +2093,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             const cloudUser = (userCloud.success && userCloud.data) ? userCloud.data : null;
             if (isMounted) {
               setUser(prev => {
+                // CHỐNG GHI ĐÈ KHI NGƯỜI DÙNG VỪA ĐỔI GMAIL: nếu email hiện tại đã khác email đang fetch -> bỏ qua bản fetch cũ!
+                if (prev.email && prev.email.toLowerCase().trim() !== currentEmail.toLowerCase().trim()) {
+                  return prev;
+                }
                 const highestCoins = Math.max(
                   Number(cloudUser?.avaliveCoins) || 0,
                   Number(cloudUser?.avalive_coins) || 0,
@@ -2177,10 +2181,15 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   });
                 }
 
+                const isSameTt = !prev.tiktokConnected || !cloudUser?.tiktokConnected || prev.tiktokConnected.toLowerCase() === cloudUser.tiktokConnected.toLowerCase();
+                const isSameFb = !prev.facebookConnected || !cloudUser?.facebookConnected || prev.facebookConnected.toLowerCase() === cloudUser.facebookConnected.toLowerCase();
+                const isSameYt = !prev.youtubeConnected || !cloudUser?.youtubeConnected || prev.youtubeConnected.toLowerCase() === cloudUser.youtubeConnected.toLowerCase();
+
                 return {
                   ...prev,
                   ...(cloudUser || {}),
                   email: currentEmail,
+                  activeWalletPlatform: prev.activeWalletPlatform || cloudUser?.activeWalletPlatform || 'tiktok',
                   avaliveCoins: totalResolvedCoins,
                   depositCoins: resolvedDeposit,
                   missionCoins: resolvedMission,
@@ -2198,22 +2207,25 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   tiktokConnected: effTt,
                   isTikTokVerified: Boolean(effTt),
                   tiktokNickname: prev.tiktokNickname || cloudUser?.tiktokNickname || effTt.replace(/^@/, ''),
-                  tiktokAvatar: prev.tiktokAvatar || cloudUser?.tiktokAvatar,
-                  tiktokFollowers: Math.max(prev.tiktokFollowers || 0, cloudUser?.tiktokFollowers || 0),
+                  tiktokAvatar: prev.tiktokAvatar || (isSameTt ? cloudUser?.tiktokAvatar : undefined),
+                  tiktokProfileUrl: prev.tiktokProfileUrl || (isSameTt ? cloudUser?.tiktokProfileUrl : undefined),
+                  tiktokFollowers: isSameTt ? Math.max(prev.tiktokFollowers || 0, cloudUser?.tiktokFollowers || 0) : (prev.tiktokFollowers || 0),
                   tiktokAccounts: mergeMultiAccs(prev.tiktokAccounts, cloudUser?.tiktokAccounts),
                   facebookConnected: effFb,
                   isFacebookVerified: Boolean(effFb),
                   facebookName: prev.facebookName || cloudUser?.facebookName || effFb,
-                  facebookAvatar: prev.facebookAvatar || cloudUser?.facebookAvatar,
-                  facebookFollowers: Math.max(prev.facebookFollowers || 0, cloudUser?.facebookFollowers || 0),
+                  facebookAvatar: prev.facebookAvatar || (isSameFb ? cloudUser?.facebookAvatar : undefined),
+                  facebookProfileUrl: prev.facebookProfileUrl || (isSameFb ? cloudUser?.facebookProfileUrl : undefined),
+                  facebookFollowers: isSameFb ? Math.max(prev.facebookFollowers || 0, cloudUser?.facebookFollowers || 0) : (prev.facebookFollowers || 0),
                   facebookAccounts: mergeMultiAccs(prev.facebookAccounts, cloudUser?.facebookAccounts),
                   youtubeConnected: effYt,
                   isYoutubeVerified: Boolean(effYt),
                   youtubeChannelTitle: effYtTitle,
-                  youtubeAvatar: prev.youtubeAvatar || cloudUser?.youtubeAvatar,
-                  youtubeSubscribers: Math.max(prev.youtubeSubscribers || 0, cloudUser?.youtubeSubscribers || 0),
+                  youtubeAvatar: prev.youtubeAvatar || (isSameYt ? cloudUser?.youtubeAvatar : undefined),
+                  youtubeProfileUrl: prev.youtubeProfileUrl || (isSameYt ? cloudUser?.youtubeProfileUrl : undefined),
+                  youtubeSubscribers: isSameYt ? Math.max(prev.youtubeSubscribers || 0, cloudUser?.youtubeSubscribers || 0) : (prev.youtubeSubscribers || 0),
                   youtubeAccounts: mergeMultiAccs(prev.youtubeAccounts, cloudUser?.youtubeAccounts),
-                  rankLevel: cloudUser?.rankLevel || prev.rankLevel,
+                  rankLevel: prev.rankLevel || cloudUser?.rankLevel,
                   hasAllPermissions: cloudUser?.hasAllPermissions !== undefined ? cloudUser.hasAllPermissions : prev.hasAllPermissions,
                   isWhitelisted: cloudUser?.isWhitelisted !== undefined ? cloudUser.isWhitelisted : prev.isWhitelisted
                 };
@@ -3797,7 +3809,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       a => a.handle.replace(/^@+/, '').toLowerCase() === cleanHandle.replace(/^@+/, '').toLowerCase()
     );
     const matched = adminUsers.find(u => u.tiktokConnected?.toLowerCase() === cleanHandle.toLowerCase());
-    const finalFollowers = matchedAcc?.followers ?? matched?.tiktokFollowers ?? user.tiktokFollowers ?? 0;
+    const finalFollowers = matchedAcc?.followers ?? matched?.tiktokFollowers ?? 0;
     const finalAvatar = matchedAcc?.avatar || matched?.tiktokAvatar || getTikTokAvatar(cleanHandle.replace(/^@/, ''));
     const finalNickname = matchedAcc?.displayName || matched?.tiktokNickname || cleanHandle.replace(/^@+/, '');
     const finalUrl = matchedAcc?.profileUrl || `https://www.tiktok.com/@${cleanHandle.replace(/^@/, '')}`;
@@ -3878,7 +3890,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       a => a.handle.replace(/^@+/, '').toLowerCase() === clean.toLowerCase()
     );
     const matched = adminUsers.find(u => u.youtubeConnected?.toLowerCase() === formattedYt.toLowerCase());
-    const finalSubs = matchedAcc?.followers ?? matched?.youtubeSubscribers ?? user.youtubeSubscribers ?? 0;
+    const finalSubs = matchedAcc?.followers ?? matched?.youtubeSubscribers ?? 0;
     const finalTitle = matchedAcc?.displayName || matched?.youtubeChannelTitle || formattedYt;
     const finalAvatar = matchedAcc?.avatar || matched?.youtubeAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(finalTitle || clean)}&background=FF0000&color=fff&bold=true`;
     const finalUrl = matchedAcc?.profileUrl || `https://youtube.com/@${clean}`;
@@ -3955,7 +3967,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       a => a.handle.replace(/^@+/, '').toLowerCase() === cleanFb.toLowerCase() || a.displayName.toLowerCase() === cleanFb.toLowerCase()
     );
     const matched = adminUsers.find(u => u.facebookConnected?.toLowerCase() === cleanFb.toLowerCase());
-    const finalFollowers = matchedAcc?.followers ?? matched?.facebookFollowers ?? user.facebookFollowers ?? 0;
+    const finalFollowers = matchedAcc?.followers ?? matched?.facebookFollowers ?? 0;
     const finalName = matchedAcc?.displayName || matched?.facebookName || cleanFb;
     const finalAvatar = matchedAcc?.avatar || matched?.facebookAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(finalName)}&background=1877F2&color=fff&bold=true`;
     const finalUrl = matchedAcc?.profileUrl || `https://facebook.com/${cleanFb}`;
@@ -6487,8 +6499,16 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         try {
           localStorage.removeItem('ava_logged_out');
         } catch {}
-      } else if (localStorage.getItem('ava_logged_out') === 'true') {
-        return;
+      } else {
+        if (localStorage.getItem('ava_logged_out') === 'true') {
+          return;
+        }
+        // CHỐNG NHẢY LẠI TÀI KHOẢN CŨ: Nếu người dùng đã chủ động chọn một tài khoản Gmail/MXH đang hoạt động trong localStorage,
+        // KHÔNG để phiên Supabase INITIAL_SESSION cũ ghi đè quay ngược lại tài khoản Gmail/YouTube/Facebook cũ!
+        const existingActiveEmail = (localStorage.getItem('ava_user_email') || '').toLowerCase().trim();
+        if (existingActiveEmail && localStorage.getItem('tiktok_pro_auth') === 'true') {
+          return;
+        }
       }
 
       if (session.provider_token) {
@@ -6503,7 +6523,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       const fbSub = meta.provider_id || meta.sub || session.user.id || '';
       const rawSessionEmail = (session.user.email || meta.email || '').toLowerCase().trim();
-      const primaryEmail = cachedLinkingEmail || rawSessionEmail || (effectivePlatform === 'facebook' ? `fb_${fbSub.slice(0, 12)}@facebook.avafollow.vn` : 'user@avafollow.vn');
+      // Nếu người dùng đang chủ động ĐỔI tài khoản Gmail (google), ưu tiên tuyệt đối rawSessionEmail mới chọn!
+      const primaryEmail =
+        cachedLinkingPlatform === 'google' && rawSessionEmail
+          ? rawSessionEmail
+          : (cachedLinkingEmail || rawSessionEmail || (effectivePlatform === 'facebook' ? `fb_${fbSub.slice(0, 12)}@facebook.avafollow.vn` : 'user@avafollow.vn'));
       const bindEmail = primaryEmail || 'creator@avafollow.vn';
 
       // Đóng AuthModal ngay lập tức và đảm bảo vào thẳng giao diện chính của phần mềm

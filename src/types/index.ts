@@ -1166,6 +1166,7 @@ export interface AccountWalletLedger {
   totalEarnedCoins?: number;
   completedTasksCount: number;
   purchasedPackagesCount?: number;
+  rankLevel?: string;
   followingBaseline?: number | null;
   expectedFollowingCount?: number | null;
   updatedAt?: string;

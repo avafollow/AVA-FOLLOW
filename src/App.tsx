@@ -26,6 +26,7 @@ const TokenomicsScreen = lazy(() => SCREEN_LOADERS.tokenomics().then(m => ({ def
 const BookingEscrowScreen = lazy(() => SCREEN_LOADERS.booking_escrow().then(m => ({ default: m.BookingEscrowScreen })));
 const BusinessPortalScreen = lazy(() => SCREEN_LOADERS.business_portal().then(m => ({ default: m.BusinessPortalScreen })));
 const AppMarketplaceScreen = lazy(() => SCREEN_LOADERS.app_marketplace().then(m => ({ default: m.AppMarketplaceScreen })));
+const AppDaVuTruScreen = lazy(() => SCREEN_LOADERS.app_da_vu_tru().then(m => ({ default: m.AppDaVuTruScreen })));
 const PolicyGuideScreen = lazy(() => SCREEN_LOADERS.policy_guide().then(m => ({ default: m.PolicyGuideScreen })));
 
 // Modals (Lazy-loaded & mounted ONLY when open — eliminates 20+ idle modal re-renders!)
@@ -189,7 +190,10 @@ function AppContent() {
     isMarqueeHistoryModalOpen,
     isGrowthPackagesHidden,
     isKocEscrowKycHidden,
-    isAppMarketplaceHidden
+    isAppMarketplaceHidden,
+    isAppDaVuTruHidden,
+    unlockPremiumAppsForCurrentUser,
+    unlockMultiversePlanForCurrentUser
   } = useTikTokApp();
 
   // Ref tới phần tử nội dung cuộn chính
@@ -257,10 +261,12 @@ function AppContent() {
       navigateToScreen('home');
     } else if (isAppMarketplaceHidden && currentScreen === 'app_marketplace') {
       navigateToScreen('home');
+    } else if (isAppDaVuTruHidden && currentScreen === 'app_da_vu_tru') {
+      navigateToScreen('home');
     } else if (isKocEscrowKycHidden && currentScreen === 'booking_escrow') {
       navigateToScreen('home');
     }
-  }, [isGrowthPackagesHidden, isAppMarketplaceHidden, isKocEscrowKycHidden, currentScreen, navigateToScreen]);
+  }, [isGrowthPackagesHidden, isAppMarketplaceHidden, isAppDaVuTruHidden, isKocEscrowKycHidden, currentScreen, navigateToScreen]);
 
   // Check SePay Payment return query params (?payment=success / ?payment=cancel)
   useEffect(() => {
@@ -286,11 +292,15 @@ function AppContent() {
       deposit(coinsToAdd, `SePay VietQR 24/7 (Techcombank) - ${referenceId}`, bonusCross);
       showToast(`🎉 Nạp thành công +${coinsToAdd.toLocaleString()} Xu qua cổng SePay VietQR (Techcombank)!`);
     } else if (item.category === 'software_app') {
-      if (item.metadata?.appId) {
+      if (Array.isArray(item.metadata?.premiumAppIds) && item.metadata.premiumAppIds.length > 0) {
+        unlockPremiumAppsForCurrentUser(item.metadata.premiumAppIds, item.title, item.amountVnd, `SePay VietQR (${referenceId})`);
+      } else if (item.metadata?.multiversePlanId) {
+        unlockMultiversePlanForCurrentUser(item.metadata.multiversePlanId, item.title, item.amountVnd, `SePay VietQR (${referenceId})`);
+      } else if (item.metadata?.appId) {
         // Đã thanh toán tiền thật qua SePay -> KHÔNG trừ thêm Xu trong ví người dùng!
         buySoftwareApp(item.metadata.appId, 'sepay');
+        showToast(`🎉 Thanh toán SePay thành công! Đã cấp bản quyền phần mềm "${item.title}".`);
       }
-      showToast(`🎉 Thanh toán SePay thành công! Đã cấp bản quyền phần mềm "${item.title}".`);
     } else if (item.category === 'growth_package') {
       if (item.metadata?.pkg) {
         purchaseServicePackage(item.metadata.pkg, item.metadata.targetUrl || '@kenh_tiktok', item.metadata.instructions, 'sepay');
@@ -437,7 +447,8 @@ function AppContent() {
                   {scr === 'business_portal' && (
                     <BusinessPortalScreen darkMode={darkMode} onNavigate={navigateToScreen} />
                   )}
-                  {scr === 'app_marketplace' && !isAppMarketplaceHidden && <AppMarketplaceScreen darkMode={darkMode} />}
+                  {scr === 'app_marketplace' && !isAppMarketplaceHidden && <AppMarketplaceScreen darkMode={darkMode} onNavigate={navigateToScreen} />}
+                  {scr === 'app_da_vu_tru' && !isAppDaVuTruHidden && <AppDaVuTruScreen darkMode={darkMode} onNavigate={navigateToScreen} />}
                   {scr === 'booking_escrow' && !isKocEscrowKycHidden && <BookingEscrowScreen />}
                   {scr === 'tasks' && (
                     <TasksScreen
@@ -565,7 +576,7 @@ function AppContent() {
         )}
 
         {/* SePay Universal Checkout Modal */}
-        {isSepayModalOpen && !isGrowthPackagesHidden && (
+        {isSepayModalOpen && (!isGrowthPackagesHidden || sepayCheckoutItem?.category === 'software_app') && (
           <SepayUniversalCheckoutModal
             isOpen={isSepayModalOpen}
             item={sepayCheckoutItem}

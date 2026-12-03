@@ -1541,6 +1541,8 @@ export async function syncSystemTogglesToSupabase(toggles: {
   isGrowthPackagesHidden: boolean;
   isKocEscrowKycHidden: boolean;
   isAppMarketplaceHidden?: boolean;
+  isAppDaVuTruHidden?: boolean;
+  hiddenPremiumAppIds?: string[];
 }): Promise<{ success: boolean }> {
   try {
     await supabaseAdmin.storage
@@ -1563,6 +1565,8 @@ export async function fetchSystemTogglesFromSupabase(): Promise<{
     isGrowthPackagesHidden?: boolean;
     isKocEscrowKycHidden?: boolean;
     isAppMarketplaceHidden?: boolean;
+    isAppDaVuTruHidden?: boolean;
+    hiddenPremiumAppIds?: string[];
   };
 }> {
   try {
@@ -1570,6 +1574,8 @@ export async function fetchSystemTogglesFromSupabase(): Promise<{
       isGrowthPackagesHidden?: boolean;
       isKocEscrowKycHidden?: boolean;
       isAppMarketplaceHidden?: boolean;
+      isAppDaVuTruHidden?: boolean;
+      hiddenPremiumAppIds?: string[];
     }>(SYSTEM_TOGGLES_SYNC_PATH);
     if (parsed) {
       return { success: true, data: parsed };

@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { ScreenId } from '../../types';
 import { useTikTokApp } from '../../context/TikTokAppContext';
+import { MARKETPLACE_APPS } from '../../data/appMarketplaceData';
 import { preloadScreen } from '../../utils/screenPreloader';
 
 interface MobileNavProps {
@@ -34,11 +35,11 @@ export const MobileNav: React.FC<MobileNavProps> = ({
   currentScreen,
   onSelectScreen
 }) => {
-  const { tasks, growthServices, softwareApps, openFeedRunner, openPwaModal, logout, user, isGrowthPackagesHidden, isKocEscrowKycHidden, isAppMarketplaceHidden } = useTikTokApp();
+  const { tasks, growthServices, openFeedRunner, openPwaModal, logout, user, isGrowthPackagesHidden, isKocEscrowKycHidden, isAppMarketplaceHidden, isAppDaVuTruHidden, hiddenPremiumAppIds } = useTikTokApp();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const openTasksCount = tasks.filter(t => t.status === 'open').length;
   const visibleGrowthCount = growthServices.filter(g => !g.isHidden).length;
-  const visibleAppsCount = softwareApps.filter(a => !a.isHidden).length;
+  const visibleAppsCount = MARKETPLACE_APPS.filter(a => !hiddenPremiumAppIds.includes(a.id)).length;
 
   const allScreens: { id: ScreenId; label: string; icon: React.ElementType; badge?: string; desc: string; color: string }[] = [
     { id: 'home', label: 'Trang Chủ', icon: Home, desc: 'Tổng quan bảng điều khiển', color: 'from-blue-500/20 to-indigo-500/20 text-blue-400 border-blue-500/30' },
@@ -52,7 +53,10 @@ export const MobileNav: React.FC<MobileNavProps> = ({
       { id: 'marketplace' as ScreenId, label: 'Gói Tăng Trưởng', icon: ShoppingBag, badge: `${visibleGrowthCount} GÓI`, desc: 'Follow, View, Like, Cmt, Share, Live (TT/FB/YT)', color: 'from-amber-500/20 to-rose-500/20 text-amber-300 border-amber-500/40' }
     ] : []),
     ...(!isAppMarketplaceHidden ? [
-      { id: 'app_marketplace' as ScreenId, label: 'Kho App Kiếm Tiền', icon: Cpu, badge: `${visibleAppsCount} APP`, desc: 'Phần mềm bản quyền, bài viết chi tiết & thanh toán tự động', color: 'from-violet-500/20 to-purple-500/20 text-violet-300 border-violet-500/30' }
+      { id: 'app_marketplace' as ScreenId, label: 'Kho App Kiếm Tiền', icon: Cpu, badge: `${visibleAppsCount} APP`, desc: 'Kho Siêu App Cao Cấp AI 1 Chạm, video demo & thanh toán tự động', color: 'from-violet-500/20 to-purple-500/20 text-violet-300 border-violet-500/30' }
+    ] : []),
+    ...(!isAppDaVuTruHidden ? [
+      { id: 'app_da_vu_tru' as ScreenId, label: 'App Đa Vũ Trụ', icon: Sparkles, badge: 'AI 1 CHẠM', desc: 'Hệ sinh thái 3 công cụ AI 1 Chạm: Content, Ảnh & Tạo Website', color: 'from-cyan-500/20 to-fuchsia-500/20 text-cyan-300 border-cyan-500/30' }
     ] : []),
     ...(!isGrowthPackagesHidden ? [
       { id: 'analytics' as ScreenId, label: 'Báo Cáo Thu Nhập', icon: BarChart3, desc: 'Thống kê Xu, số dư và biểu đồ tăng trưởng', color: 'from-indigo-500/20 to-cyan-500/20 text-indigo-300 border-indigo-500/30' }

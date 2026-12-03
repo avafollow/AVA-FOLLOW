@@ -10,10 +10,12 @@ import {
   Building2,
   Video,
   ShoppingBag,
-  Cpu
+  Cpu,
+  Sparkles
 } from 'lucide-react';
 import { ScreenId } from '../../types';
 import { useTikTokApp } from '../../context/TikTokAppContext';
+import { MARKETPLACE_APPS } from '../../data/appMarketplaceData';
 import { preloadScreen } from '../../utils/screenPreloader';
 
 interface SidebarProps {
@@ -35,10 +37,10 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
   onSelectScreen,
   darkMode
 }) => {
-  const { user, tasks, growthServices, softwareApps, openFeedRunner, isGrowthPackagesHidden, isKocEscrowKycHidden, isAppMarketplaceHidden } = useTikTokApp();
+  const { user, tasks, growthServices, openFeedRunner, isGrowthPackagesHidden, isKocEscrowKycHidden, isAppMarketplaceHidden, isAppDaVuTruHidden, hiddenPremiumAppIds } = useTikTokApp();
   const openTasksCount = tasks.filter(t => t.status === 'open').length;
   const visibleGrowthCount = growthServices.filter(g => !g.isHidden).length;
-  const visibleAppsCount = softwareApps.filter(a => !a.isHidden).length;
+  const visibleAppsCount = MARKETPLACE_APPS.filter(a => !hiddenPremiumAppIds.includes(a.id)).length;
 
   const navItems: NavItem[] = [
     { id: 'home', label: 'TRANG CHỦ', icon: Home },
@@ -56,6 +58,11 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
     ...(!isAppMarketplaceHidden
       ? [
           { id: 'app_marketplace' as const, label: 'KHO APP KIẾM TIỀN', icon: Cpu, badge: `${visibleAppsCount} APP` }
+        ]
+      : []),
+    ...(!isAppDaVuTruHidden
+      ? [
+          { id: 'app_da_vu_tru' as const, label: 'APP ĐA VŨ TRỤ', icon: Sparkles, badge: 'AI 1 CHẠM' }
         ]
       : []),
     ...(!isGrowthPackagesHidden

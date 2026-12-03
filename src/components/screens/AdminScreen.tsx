@@ -65,6 +65,8 @@ import {
   History
 } from 'lucide-react';
 import { useTikTokApp } from '../../context/TikTokAppContext';
+import { MARKETPLACE_APPS } from '../../data/appMarketplaceData';
+import { AdminPremiumAppsManager } from '../admin/AdminPremiumAppsManager';
 import { AdminUserManagementItem, GrowthServiceItem, SoftwareAppItem, ServiceOrder } from '../../types';
 import { FeatureGuideTooltip } from '../common/FeatureGuideTooltip';
 import { BrandLogo } from '../common/BrandLogo';
@@ -183,6 +185,9 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
     toggleKocEscrowKycHidden,
     isAppMarketplaceHidden,
     toggleAppMarketplaceHidden,
+    isAppDaVuTruHidden,
+    toggleAppDaVuTruHidden,
+    hiddenPremiumAppIds,
     toggleGrowthServiceVisibility,
     toggleSoftwareAppVisibility,
     communityPosts,
@@ -1243,13 +1248,13 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                         ? 'bg-fuchsia-500/20 text-fuchsia-200 border-fuchsia-400/50'
                         : 'bg-violet-500/20 text-violet-200 border-violet-400/50'
                     }`}>
-                      {isAppMarketplaceHidden ? '🔒 ĐANG ẨN KHO APP' : `🟢 ĐANG MỞ (${softwareApps.filter(a => !a.isHidden).length}/${softwareApps.length} APP)`}
+                      {isAppMarketplaceHidden ? '🔒 ĐANG ẨN KHO APP' : `🟢 ĐANG MỞ (${MARKETPLACE_APPS.filter(a => !hiddenPremiumAppIds.includes(a.id)).length}/${MARKETPLACE_APPS.length} APP)`}
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-300 leading-relaxed">
                     {isAppMarketplaceHidden
-                      ? 'Đang ẩn hoàn toàn trang Kho App Kiếm Tiền khỏi thanh Menu. Bấm mở để hiển thị ngay bên dưới tab Gói Tăng Trưởng.'
-                      : 'Đang mở bán công khai ngay dưới tab Gói Tăng Trưởng với bố cục hàng ngang (Banner + Bài viết + Thanh toán SePay/Xu/Affiliate).'}
+                      ? 'Đang ẩn hoàn toàn trang Kho App Kiếm Tiền (App Cao Cấp) khỏi thanh Menu. Bấm mở để hiển thị ngay bên dưới tab Gói Tăng Trưởng.'
+                      : 'Đang mở bán công khai toàn bộ Kho App Cao Cấp AI 1 Chạm ngay bên dưới tab Gói Tăng Trưởng.'}
                   </p>
                 </div>
               </div>
@@ -1261,8 +1266,8 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                   toggleAppMarketplaceHidden();
                   showToast(
                     nextHidden
-                      ? '🔒 Đã ĐÓNG & ẨN toàn bộ Kho App Kiếm Tiền trên hệ thống!'
-                      : '🔓 Đã MỞ BÁN Kho App Kiếm Tiền ngay bên dưới tab Gói Tăng Trưởng!'
+                      ? '🔒 Đã ĐÓNG & ẨN toàn bộ Kho App Kiếm Tiền (App Cao Cấp)!'
+                      : '🔓 Đã MỞ BÁN Kho App Kiếm Tiền (App Cao Cấp) ngay bên dưới tab Gói Tăng Trưởng!'
                   );
                 }}
                 className={`w-full px-4 py-3 rounded-2xl font-black text-xs font-mono uppercase tracking-wide flex items-center justify-center gap-2 shadow-xl transition-all cursor-pointer active:scale-95 ${
@@ -1280,6 +1285,72 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                   <>
                     <EyeOff className="w-4 h-4" />
                     <span>Đóng / Ẩn Kho App Kiếm Tiền</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {/* Switch 4: Siêu App Đa Vũ Trụ (AI 1 Chạm) */}
+            <div className={`p-5 rounded-3xl border-2 shadow-2xl transition-all duration-300 flex flex-col justify-between gap-4 ${
+              isAppDaVuTruHidden
+                ? 'bg-gradient-to-br from-slate-900/80 via-[#111424] to-[#0D111E] border-rose-500/50'
+                : 'bg-gradient-to-br from-cyan-950/50 via-[#0C1726] to-[#0D111E] border-cyan-400/50'
+            }`}>
+              <div className="flex items-start gap-3.5 min-w-0">
+                <div className={`w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 shadow-lg ${
+                  isAppDaVuTruHidden
+                    ? 'bg-rose-500/20 border-rose-400/50 text-rose-300'
+                    : 'bg-cyan-500/20 border-cyan-400/50 text-cyan-300'
+                }`}>
+                  {isAppDaVuTruHidden ? <EyeOff className="w-5 h-5" /> : <Sparkles className="w-5 h-5" />}
+                </div>
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-sm font-black text-white uppercase font-display tracking-wide">
+                      4. App Đa Vũ Trụ (AI 1 Chạm)
+                    </h3>
+                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-black border ${
+                      isAppDaVuTruHidden
+                        ? 'bg-rose-500/20 text-rose-200 border-rose-400/50'
+                        : 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50'
+                    }`}>
+                      {isAppDaVuTruHidden ? '🔒 ĐANG ẨN ĐA VŨ TRỤ' : '🟢 ĐANG MỞ (3 CÔNG CỤ AI)'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-300 leading-relaxed">
+                    {isAppDaVuTruHidden
+                      ? 'Đang ẩn tab App Đa Vũ Trụ khỏi thanh Menu người dùng. Bấm mở để hiển thị ngay bên dưới tab Kho App Kiếm Tiền.'
+                      : 'Đang mở công khai ngay dưới tab Kho App Kiếm Tiền (App Content 1 Chạm, App Ảnh 1 Chạm, Tạo Trang Web 1 Chạm & Bảng giá VIP).'}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const nextHidden = !isAppDaVuTruHidden;
+                  toggleAppDaVuTruHidden();
+                  showToast(
+                    nextHidden
+                      ? '🔒 Đã ĐÓNG & ẨN tab App Đa Vũ Trụ trên toàn hệ thống!'
+                      : '🔓 Đã MỞ tab App Đa Vũ Trụ ngay bên dưới tab Kho App Kiếm Tiền!'
+                  );
+                }}
+                className={`w-full px-4 py-3 rounded-2xl font-black text-xs font-mono uppercase tracking-wide flex items-center justify-center gap-2 shadow-xl transition-all cursor-pointer active:scale-95 ${
+                  isAppDaVuTruHidden
+                    ? 'bg-gradient-to-r from-cyan-500 via-blue-500 to-fuchsia-500 hover:brightness-110 text-white shadow-cyan-500/30'
+                    : 'bg-gradient-to-r from-rose-500 via-pink-500 to-amber-500 hover:brightness-110 text-white shadow-rose-500/30'
+                }`}
+              >
+                {isAppDaVuTruHidden ? (
+                  <>
+                    <Unlock className="w-4 h-4" />
+                    <span>Mở Tab App Đa Vũ Trụ</span>
+                  </>
+                ) : (
+                  <>
+                    <EyeOff className="w-4 h-4" />
+                    <span>Đóng / Ẩn App Đa Vũ Trụ</span>
                   </>
                 )}
               </button>
@@ -1897,6 +1968,8 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
       {/* ========================================================================= */}
       {activeTab === 'grant_permissions' && (
         <div className="space-y-6 animate-in fade-in duration-200">
+          {/* Cấp Quyền App Cao Cấp & App Đa Vũ Trụ (Đồng Bộ Thiện Vua App) */}
+          <AdminPremiumAppsManager />
           
           {/* Header */}
           <div className="p-6 rounded-3xl bg-[#0D111E] border border-white/10 space-y-4 shadow-xl">
@@ -2896,6 +2969,8 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
       {/* ========================================================================= */}
       {activeTab === 'software_apps' && (
         <div className="space-y-6 animate-in fade-in duration-200">
+          {/* Quản Trị & Cấp Quyền Toàn Bộ Kho App Cao Cấp (20+ App) + App Đa Vũ Trụ */}
+          <AdminPremiumAppsManager />
           <div className="p-6 rounded-3xl bg-[#0D111E] border border-white/10 space-y-4 shadow-xl">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>

@@ -6,7 +6,8 @@ export type ScreenId =
   | 'booking_escrow'    // 04 - Sàn Ký Quỹ Booking KOC Trung Gian 3 Bên
   | 'marketplace'       // 05 - Dịch vụ Booking & Xây kênh trọn gói (24 Gói)
   | 'business_portal'   // 06 - Cổng Dành Cho Doanh Nghiệp & Người Đã Mua Gói (Business Client Hub)
-  | 'app_marketplace'   // 07 - Chợ Ứng Dụng & Phần Mềm Xây Kênh TikTok (App Marketplace)
+  | 'app_marketplace'   // 07 - Kho App Kiếm Tiền (App Cao Cấp)
+  | 'app_da_vu_tru'     // 07b - Siêu App Đa Vũ Trụ AI 1 Chạm
   | 'affiliate'         // 08 - Trang Tiếp thị liên kết (Affiliate Hub)
   | 'community'         // 09 - Cộng đồng Xây kênh & Chia sẻ mẹo TikTok
   | 'profile_wallet'    // 10 - Hồ sơ người dùng & Ví Token
@@ -612,6 +613,10 @@ export interface AdminUserManagementItem {
   isWhitelisted?: boolean;           // Tài khoản đặc cách VIP từ Admin
   grantedCoinsTotal?: number;        // Tổng số Xu đã được Admin cấp riêng
   grantedPackagesTotal?: number;     // Tổng số gói dịch vụ Admin đã cấp riêng
+  purchasedPremiumAppIds?: string[]; // Danh sách ID App Cao Cấp đã mua hoặc Admin cấp quyền
+  multiverseVipTier?: 'free' | 'pro' | 'super_vip'; // Gói App Đa Vũ Trụ (Miễn phí / Pro / Siêu VIP Pro)
+  multiversePackageName?: string;    // Tên gói App Đa Vũ Trụ đang sở hữu
+  multiverseUnlockedTools?: Array<'APP_CONTENT' | 'APP_IMAGE' | 'APP_WEB'>; // 3 công cụ AI 1 chạm được mở khóa
   grantedByAdminAt?: string;         // Thời điểm Admin cấp quyền
   canRunAnyCampaign?: boolean;       // Quyền tạo và chạy bất kỳ chiến dịch nào
   canFollowCrossUnrestricted?: boolean; // Quyền lướt follow chéo không giới hạn
@@ -1243,6 +1248,10 @@ export interface UserProfileWallet {
   isWhitelisted?: boolean;           // Tài khoản đặc cách VIP từ Admin
   grantedCoinsTotal?: number;        // Tổng số Xu đã được Admin cấp riêng
   grantedPackagesTotal?: number;     // Tổng số gói dịch vụ Admin đã cấp riêng
+  purchasedPremiumAppIds?: string[]; // Danh sách ID App Cao Cấp đã mua hoặc Admin cấp quyền
+  multiverseVipTier?: 'free' | 'pro' | 'super_vip'; // Gói App Đa Vũ Trụ (Miễn phí / Pro / Siêu VIP Pro)
+  multiversePackageName?: string;    // Tên gói App Đa Vũ Trụ đang sở hữu
+  multiverseUnlockedTools?: Array<'APP_CONTENT' | 'APP_IMAGE' | 'APP_WEB'>; // 3 công cụ AI 1 chạm được mở khóa
   grantedByAdminAt?: string;         // Thời điểm Admin cấp quyền
   canRunAnyCampaign?: boolean;       // Quyền tạo và chạy bất kỳ chiến dịch nào
   canFollowCrossUnrestricted?: boolean; // Quyền lướt follow chéo không giới hạn

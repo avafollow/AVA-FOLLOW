@@ -15,6 +15,7 @@ export const SCREEN_LOADERS = {
   booking_escrow: () => import('../components/screens/BookingEscrowScreen'),
   business_portal: () => import('../components/screens/BusinessPortalScreen'),
   app_marketplace: () => import('../components/screens/AppMarketplaceScreen'),
+  app_da_vu_tru: () => import('../components/screens/AppDaVuTruScreen'),
   policy_guide: () => import('../components/screens/PolicyGuideScreen')
 } as const;
 

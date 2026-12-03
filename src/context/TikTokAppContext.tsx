@@ -54,6 +54,8 @@ import {
   SocialPlatformType,
   AccountWalletLedger
 } from '../types';
+import { MARKETPLACE_APPS } from '../data/appMarketplaceData';
+import { MULTIVERSE_PRICING_PLANS, type MultiversePricingPlan } from '../data/multiversePricingPlans';
 import {
   snapshotActiveWalletIntoMap,
   loadPlatformAccountIntoUser,
@@ -272,10 +274,26 @@ interface TikTokAppContextType {
   toggleKocEscrowKycHidden: () => void;
   setKocEscrowKycHidden: (hidden: boolean) => void;
 
-  // Admin Master Switch: Ẩn / Mở toàn bộ Kho App Kiếm Tiền (App Marketplace)
+  // Admin Master Switch: Ẩn / Mở toàn bộ Kho App Kiếm Tiền (App Cao Cấp)
   isAppMarketplaceHidden: boolean;
   toggleAppMarketplaceHidden: () => void;
   setAppMarketplaceHidden: (hidden: boolean) => void;
+
+  // Admin Master Switch: Ẩn / Mở toàn bộ App Đa Vũ Trụ
+  isAppDaVuTruHidden: boolean;
+  toggleAppDaVuTruHidden: () => void;
+  setAppDaVuTruHidden: (hidden: boolean) => void;
+
+  // Quản lý Ẩn/Hiện từng App Cao Cấp & Giá Gói App Đa Vũ Trụ + Cấp Quyền Admin
+  hiddenPremiumAppIds: string[];
+  togglePremiumAppHidden: (appId: string) => void;
+  multiversePricingPlans: MultiversePricingPlan[];
+  updateMultiversePricingPlan: (planId: string, updates: Partial<MultiversePricingPlan>) => void;
+  adminGrantMultiversePackage: (targetEmail: string, tier: 'free' | 'pro' | 'super_vip') => void;
+  adminGrantPremiumApp: (targetEmail: string, appId: string | 'ALL') => void;
+  adminRevokePremiumApp: (targetEmail: string, appId: string) => void;
+  unlockPremiumAppsForCurrentUser: (appIds: string[], orderTitle: string, amountVND: number, paymentMethod?: string) => void;
+  unlockMultiversePlanForCurrentUser: (planId: string, orderTitle: string, amountVND: number, paymentMethod?: string) => void;
 
   // Admin Đóng / Mở riêng lẻ từng Gói Tăng Trưởng & từng App Kiếm Tiền
   toggleGrowthServiceVisibility: (pkgId: string) => void;
@@ -1843,6 +1861,14 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               setIsAppMarketplaceHiddenState(togglesRes.data.isAppMarketplaceHidden);
               try { localStorage.setItem(APP_MARKETPLACE_HIDDEN_KEY, togglesRes.data.isAppMarketplaceHidden ? 'true' : 'false'); } catch {}
             }
+            if (typeof togglesRes.data.isAppDaVuTruHidden === 'boolean') {
+              setIsAppDaVuTruHiddenState(togglesRes.data.isAppDaVuTruHidden);
+              try { localStorage.setItem(APP_DA_VU_TRU_HIDDEN_KEY, togglesRes.data.isAppDaVuTruHidden ? 'true' : 'false'); } catch {}
+            }
+            if (Array.isArray(togglesRes.data.hiddenPremiumAppIds)) {
+              setHiddenPremiumAppIds(togglesRes.data.hiddenPremiumAppIds);
+              try { localStorage.setItem(HIDDEN_PREMIUM_APPS_KEY, JSON.stringify(togglesRes.data.hiddenPremiumAppIds)); } catch {}
+            }
           }
 
           const cloudData = cloudRes.success && cloudRes.data ? cloudRes.data : null;
@@ -2424,6 +2450,14 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           setIsAppMarketplaceHiddenState(msg.payload.isAppMarketplaceHidden);
           try { localStorage.setItem(APP_MARKETPLACE_HIDDEN_KEY, msg.payload.isAppMarketplaceHidden ? 'true' : 'false'); } catch {}
         }
+        if (typeof msg.payload?.isAppDaVuTruHidden === 'boolean') {
+          setIsAppDaVuTruHiddenState(msg.payload.isAppDaVuTruHidden);
+          try { localStorage.setItem(APP_DA_VU_TRU_HIDDEN_KEY, msg.payload.isAppDaVuTruHidden ? 'true' : 'false'); } catch {}
+        }
+        if (Array.isArray(msg.payload?.hiddenPremiumAppIds)) {
+          setHiddenPremiumAppIds(msg.payload.hiddenPremiumAppIds);
+          try { localStorage.setItem(HIDDEN_PREMIUM_APPS_KEY, JSON.stringify(msg.payload.hiddenPremiumAppIds)); } catch {}
+        }
       } else if (msg.type === 'CATALOG_SYNC') {
         if (Array.isArray(msg.payload?.growthServices)) {
           setGrowthServices(msg.payload.growthServices);
@@ -2797,17 +2831,56 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   });
 
-  // Admin Master Switch 3: Ẩn / Mở toàn bộ Kho App Kiếm Tiền (App Marketplace, mặc định: ẨN)
+  // Admin Master Switch 3: Ẩn / Mở toàn bộ Kho App Kiếm Tiền (App Cao Cấp, mặc định: MỞ để sử dụng ngay)
   const APP_MARKETPLACE_HIDDEN_KEY = 'ava_hide_app_marketplace_v1';
   const [isAppMarketplaceHidden, setIsAppMarketplaceHiddenState] = useState<boolean>(() => {
     try {
-      if (typeof window === 'undefined') return true;
+      if (typeof window === 'undefined') return false;
       const saved = localStorage.getItem(APP_MARKETPLACE_HIDDEN_KEY);
-      if (saved === null) return true;
+      if (saved === null) return false;
       return saved === 'true';
     } catch {
-      return true;
+      return false;
     }
+  });
+
+  // Admin Master Switch 4: Ẩn / Mở toàn bộ App Đa Vũ Trụ (mặc định: MỞ, Admin có nút Bật/Tắt riêng)
+  const APP_DA_VU_TRU_HIDDEN_KEY = 'ava_hide_app_da_vu_tru_v1';
+  const [isAppDaVuTruHidden, setIsAppDaVuTruHiddenState] = useState<boolean>(() => {
+    try {
+      if (typeof window === 'undefined') return false;
+      const saved = localStorage.getItem(APP_DA_VU_TRU_HIDDEN_KEY);
+      if (saved === null) return false;
+      return saved === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  // Danh sách ID App Cao Cấp bị Admin ẩn riêng lẻ
+  const HIDDEN_PREMIUM_APPS_KEY = 'ava_hidden_premium_apps_v1';
+  const [hiddenPremiumAppIds, setHiddenPremiumAppIds] = useState<string[]>(() => {
+    try {
+      if (typeof window === 'undefined') return [];
+      const saved = localStorage.getItem(HIDDEN_PREMIUM_APPS_KEY);
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  // Bảng giá gói App Đa Vũ Trụ (Admin có thể chỉnh giá & đồng bộ)
+  const MULTIVERSE_PLANS_KEY = 'ava_multiverse_pricing_plans_v1';
+  const [multiversePricingPlans, setMultiversePricingPlans] = useState<MultiversePricingPlan[]>(() => {
+    try {
+      if (typeof window === 'undefined') return MULTIVERSE_PRICING_PLANS;
+      const saved = localStorage.getItem(MULTIVERSE_PLANS_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {}
+    return MULTIVERSE_PRICING_PLANS;
   });
 
   // ============================================================================
@@ -3156,17 +3229,499 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     syncSystemTogglesToSupabase({
       isGrowthPackagesHidden,
       isKocEscrowKycHidden,
-      isAppMarketplaceHidden: hidden
+      isAppMarketplaceHidden: hidden,
+      isAppDaVuTruHidden,
+      hiddenPremiumAppIds
     }).catch(() => {});
     broadcastRealtimeEvent('SYSTEM_TOGGLES_SYNC', {
       isGrowthPackagesHidden,
       isKocEscrowKycHidden,
-      isAppMarketplaceHidden: hidden
+      isAppMarketplaceHidden: hidden,
+      isAppDaVuTruHidden,
+      hiddenPremiumAppIds
     });
   };
 
   const toggleAppMarketplaceHidden = () => {
     setAppMarketplaceHidden(!isAppMarketplaceHidden);
+  };
+
+  const setAppDaVuTruHidden = (hidden: boolean) => {
+    setIsAppDaVuTruHiddenState(hidden);
+    try {
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(APP_DA_VU_TRU_HIDDEN_KEY, hidden ? 'true' : 'false');
+      }
+    } catch {}
+    syncSystemTogglesToSupabase({
+      isGrowthPackagesHidden,
+      isKocEscrowKycHidden,
+      isAppMarketplaceHidden,
+      isAppDaVuTruHidden: hidden,
+      hiddenPremiumAppIds
+    }).catch(() => {});
+    broadcastRealtimeEvent('SYSTEM_TOGGLES_SYNC', {
+      isGrowthPackagesHidden,
+      isKocEscrowKycHidden,
+      isAppMarketplaceHidden,
+      isAppDaVuTruHidden: hidden,
+      hiddenPremiumAppIds
+    });
+  };
+
+  const toggleAppDaVuTruHidden = () => {
+    setAppDaVuTruHidden(!isAppDaVuTruHidden);
+  };
+
+  const togglePremiumAppHidden = (appId: string) => {
+    setHiddenPremiumAppIds(prev => {
+      const next = prev.includes(appId) ? prev.filter(id => id !== appId) : [...prev, appId];
+      try { localStorage.setItem(HIDDEN_PREMIUM_APPS_KEY, JSON.stringify(next)); } catch {}
+      syncSystemTogglesToSupabase({
+        isGrowthPackagesHidden,
+        isKocEscrowKycHidden,
+        isAppMarketplaceHidden,
+        isAppDaVuTruHidden,
+        hiddenPremiumAppIds: next
+      }).catch(() => {});
+      broadcastRealtimeEvent('SYSTEM_TOGGLES_SYNC', {
+        isGrowthPackagesHidden,
+        isKocEscrowKycHidden,
+        isAppMarketplaceHidden,
+        isAppDaVuTruHidden,
+        hiddenPremiumAppIds: next
+      });
+      return next;
+    });
+  };
+
+  const updateMultiversePricingPlan = (planId: string, updates: Partial<MultiversePricingPlan>) => {
+    setMultiversePricingPlans(prev => {
+      const updated = prev.map(plan => {
+        if (plan.id !== planId) return plan;
+        const newPrice = updates.price !== undefined ? updates.price : plan.price;
+        const newOrig = updates.originalPrice !== undefined ? updates.originalPrice : plan.originalPrice;
+        return {
+          ...plan,
+          ...updates,
+          price: newPrice,
+          originalPrice: newOrig,
+          formattedPrice: newPrice > 0 ? `${newPrice.toLocaleString('vi-VN')}đ` : 'Miễn phí',
+          formattedOriginalPrice: newOrig > 0 ? `${newOrig.toLocaleString('vi-VN')}đ` : '',
+          discountPercentage: newOrig > 0 ? Math.round(((newOrig - newPrice) / newOrig) * 100) : 0
+        };
+      });
+      try { localStorage.setItem(MULTIVERSE_PLANS_KEY, JSON.stringify(updated)); } catch {}
+      return updated;
+    });
+    showToast('✅ Đã cập nhật giá gói App Đa Vũ Trụ thành công!');
+  };
+
+  // ============================================================================
+  // ADMIN CẤP QUYỀN & MỞ KHÓA APP CAO CẤP + APP ĐA VŨ TRỤ (ĐỒNG BỘ 100% SUPABASE)
+  // ============================================================================
+  const adminGrantMultiversePackage = (targetEmail: string, tier: 'free' | 'pro' | 'super_vip') => {
+    const cleanEmail = (targetEmail || '').trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      showToast('⚠️ Vui lòng nhập địa chỉ Gmail hợp lệ của khách hàng!');
+      return;
+    }
+
+    const pkgName =
+      tier === 'super_vip'
+        ? 'GÓI SIÊU VIP PRO (App Đa Vũ Trụ + Toàn Bộ App Cao Cấp)'
+        : tier === 'pro'
+        ? 'GÓI PRO (App Content AI & AI Art Đa Vũ Trụ)'
+        : 'Gói Miễn Phí';
+
+    const unlockedTools: Array<'APP_CONTENT' | 'APP_IMAGE' | 'APP_WEB'> =
+      tier === 'super_vip'
+        ? ['APP_CONTENT', 'APP_IMAGE', 'APP_WEB']
+        : tier === 'pro'
+        ? ['APP_CONTENT', 'APP_IMAGE']
+        : [];
+
+    const allPremiumIds = MARKETPLACE_APPS.map(a => a.id);
+    const amountVND = tier === 'super_vip' ? 16900000 : tier === 'pro' ? 12900000 : 0;
+    const now = new Date();
+    const exactTime = `${now.toLocaleDateString('vi-VN')} ${now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`;
+    const grantOrder: ServiceOrder | null = tier !== 'free' ? {
+      id: `ORD_MV_${Date.now()}`,
+      packageId: `multiverse_${tier}`,
+      packageTitle: pkgName,
+      category: 'Gói App Đa Vũ Trụ',
+      price: `${amountVND.toLocaleString('vi-VN')}đ`,
+      targetUrl: cleanEmail,
+      targetQuantity: 1,
+      completedQuantity: 1,
+      status: 'completed',
+      createdAt: exactTime,
+      isAdminGrant: true,
+      fundingSource: 'cash'
+    } : null;
+
+    setAdminUsers(prev => {
+      const idx = prev.findIndex(u => u.email?.toLowerCase().trim() === cleanEmail);
+      const nextList = [...prev];
+      if (idx >= 0) {
+        const cur = prev[idx];
+        const nextApps = tier === 'super_vip'
+          ? Array.from(new Set([...(cur.purchasedPremiumAppIds || []), ...allPremiumIds]))
+          : (cur.purchasedPremiumAppIds || []);
+        const nextOrders = grantOrder ? [grantOrder, ...(cur.orders || [])] : (cur.orders || []);
+        nextList[idx] = {
+          ...cur,
+          multiverseVipTier: tier,
+          multiversePackageName: pkgName,
+          multiverseUnlockedTools: unlockedTools,
+          purchasedPremiumAppIds: nextApps,
+          orders: nextOrders,
+          purchasedPackagesCount: Math.max(nextOrders.length, cur.purchasedPackagesCount || 0),
+          grantedPackagesTotal: Math.max(nextOrders.length, (cur.grantedPackagesTotal || 0) + (grantOrder ? 1 : 0)),
+          grantedByAdminAt: exactTime
+        };
+      } else {
+        const newAdminUser: AdminUserManagementItem = {
+          id: `usr_${cleanEmail.replace(/[^a-z0-9]/g, '_')}`,
+          name: cleanEmail.split('@')[0],
+          handle: `@${cleanEmail.split('@')[0]}`,
+          avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(cleanEmail.split('@')[0])}&background=7C3AED&color=fff&bold=true`,
+          email: cleanEmail,
+          phone: '',
+          tiktokConnected: '',
+          tiktokFollowers: 0,
+          isTikTokVerified: false,
+          rankLevel: tier === 'super_vip' ? 'Kim Cương' : tier === 'pro' ? 'Vàng' : 'Đồng',
+          coinsBalance: 0,
+          depositCoins: 0,
+          missionCoins: 0,
+          crossFollowCoins: 0,
+          tokenBalance: 0,
+          completedTasksCount: 0,
+          createdCampaignsCount: 0,
+          purchasedPackagesCount: grantOrder ? 1 : 0,
+          orders: grantOrder ? [grantOrder] : [],
+          escrowLockedAmountVND: '0đ',
+          status: 'active',
+          kycStatus: 'unverified',
+          joinedDate: exactTime,
+          multiverseVipTier: tier,
+          multiversePackageName: pkgName,
+          multiverseUnlockedTools: unlockedTools,
+          purchasedPremiumAppIds: tier === 'super_vip' ? allPremiumIds : [],
+          grantedPackagesTotal: grantOrder ? 1 : 0,
+          grantedByAdminAt: exactTime
+        };
+        nextList.unshift(newAdminUser);
+      }
+      try { localStorage.setItem('ava_admin_users', JSON.stringify(nextList)); } catch {}
+      syncMasterSnapshotToSupabase({ adminUsers: nextList });
+      return nextList;
+    });
+
+    // Cập nhật ngay cho user hiện tại nếu trùng email
+    if (user.email?.toLowerCase().trim() === cleanEmail) {
+      setUser(prev => {
+        const nextApps = tier === 'super_vip'
+          ? Array.from(new Set([...(prev.purchasedPremiumAppIds || []), ...allPremiumIds]))
+          : (prev.purchasedPremiumAppIds || []);
+        const nextOrders = grantOrder ? [grantOrder, ...(prev.myOrders || [])] : (prev.myOrders || []);
+        const updated: UserProfileWallet = {
+          ...prev,
+          multiverseVipTier: tier,
+          multiversePackageName: pkgName,
+          multiverseUnlockedTools: unlockedTools,
+          purchasedPremiumAppIds: nextApps,
+          myOrders: nextOrders,
+          purchasedPackagesCount: Math.max(nextOrders.length, prev.purchasedPackagesCount || 0),
+          grantedPackagesTotal: Math.max(nextOrders.length, (prev.grantedPackagesTotal || 0) + (grantOrder ? 1 : 0)),
+          grantedByAdminAt: exactTime
+        };
+        try { localStorage.setItem('ava_user_profile', JSON.stringify(updated)); } catch {}
+        syncUserProfileToSupabase(updated);
+        return updated;
+      });
+    } else {
+      // Đồng bộ thẳng hồ sơ người dùng đích lên Supabase
+      fetchUserProfileFromSupabase(cleanEmail).then(res => {
+        const base = res.success && res.data ? res.data : { email: cleanEmail, name: cleanEmail.split('@')[0] };
+        const nextApps = tier === 'super_vip'
+          ? Array.from(new Set([...(base.purchasedPremiumAppIds || []), ...allPremiumIds]))
+          : (base.purchasedPremiumAppIds || []);
+        const nextOrders = grantOrder ? [grantOrder, ...(base.myOrders || [])] : (base.myOrders || []);
+        syncUserProfileToSupabase({
+          ...base,
+          email: cleanEmail,
+          multiverseVipTier: tier,
+          multiversePackageName: pkgName,
+          multiverseUnlockedTools: unlockedTools,
+          purchasedPremiumAppIds: nextApps,
+          myOrders: nextOrders
+        });
+      }).catch(() => {});
+    }
+
+    broadcastRealtimeEvent('FORCE_FULL_SYNC', { timestamp: Date.now(), targetEmail: cleanEmail });
+    showToast(`✅ Đã cấp ${pkgName} cho ${cleanEmail} & đồng bộ toàn hệ thống!`);
+  };
+
+  const adminGrantPremiumApp = (targetEmail: string, appId: string | 'ALL') => {
+    const cleanEmail = (targetEmail || '').trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      showToast('⚠️ Vui lòng nhập địa chỉ Gmail hợp lệ của khách hàng!');
+      return;
+    }
+
+    const appIdsToGrant = appId === 'ALL' ? MARKETPLACE_APPS.map(a => a.id) : [appId];
+    const targetApp = appId === 'ALL' ? null : MARKETPLACE_APPS.find(a => a.id === appId);
+    const title = appId === 'ALL'
+      ? `Toàn Bộ ${MARKETPLACE_APPS.length} Siêu App Cao Cấp AI`
+      : `Siêu App Cao Cấp: ${targetApp?.name || appId}`;
+    const amountVND = appId === 'ALL' ? 16900000 : (targetApp?.price || 990000);
+    const now = new Date();
+    const exactTime = `${now.toLocaleDateString('vi-VN')} ${now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`;
+    const grantOrder: ServiceOrder = {
+      id: `ORD_APP_${Date.now()}`,
+      packageId: appId,
+      packageTitle: title,
+      category: 'App Cao Cấp',
+      price: `${amountVND.toLocaleString('vi-VN')}đ`,
+      targetUrl: cleanEmail,
+      targetQuantity: appIdsToGrant.length,
+      completedQuantity: appIdsToGrant.length,
+      status: 'completed',
+      createdAt: exactTime,
+      isAdminGrant: true,
+      fundingSource: 'cash'
+    };
+
+    setAdminUsers(prev => {
+      const idx = prev.findIndex(u => u.email?.toLowerCase().trim() === cleanEmail);
+      const nextList = [...prev];
+      if (idx >= 0) {
+        const cur = prev[idx];
+        const nextApps = Array.from(new Set([...(cur.purchasedPremiumAppIds || []), ...appIdsToGrant]));
+        const nextOrders = [grantOrder, ...(cur.orders || [])];
+        nextList[idx] = {
+          ...cur,
+          purchasedPremiumAppIds: nextApps,
+          orders: nextOrders,
+          purchasedPackagesCount: Math.max(nextOrders.length, cur.purchasedPackagesCount || 0),
+          grantedPackagesTotal: Math.max(nextOrders.length, (cur.grantedPackagesTotal || 0) + 1),
+          grantedByAdminAt: exactTime
+        };
+      } else {
+        nextList.unshift({
+          id: `usr_${cleanEmail.replace(/[^a-z0-9]/g, '_')}`,
+          name: cleanEmail.split('@')[0],
+          handle: `@${cleanEmail.split('@')[0]}`,
+          avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(cleanEmail.split('@')[0])}&background=0284C7&color=fff&bold=true`,
+          email: cleanEmail,
+          phone: '',
+          tiktokConnected: '',
+          tiktokFollowers: 0,
+          isTikTokVerified: false,
+          rankLevel: 'Đồng',
+          coinsBalance: 0,
+          depositCoins: 0,
+          missionCoins: 0,
+          crossFollowCoins: 0,
+          tokenBalance: 0,
+          completedTasksCount: 0,
+          createdCampaignsCount: 0,
+          purchasedPackagesCount: 1,
+          orders: [grantOrder],
+          escrowLockedAmountVND: '0đ',
+          status: 'active',
+          kycStatus: 'unverified',
+          joinedDate: exactTime,
+          purchasedPremiumAppIds: appIdsToGrant,
+          grantedPackagesTotal: 1,
+          grantedByAdminAt: exactTime
+        });
+      }
+      try { localStorage.setItem('ava_admin_users', JSON.stringify(nextList)); } catch {}
+      syncMasterSnapshotToSupabase({ adminUsers: nextList });
+      return nextList;
+    });
+
+    if (user.email?.toLowerCase().trim() === cleanEmail) {
+      setUser(prev => {
+        const nextApps = Array.from(new Set([...(prev.purchasedPremiumAppIds || []), ...appIdsToGrant]));
+        const nextOrders = [grantOrder, ...(prev.myOrders || [])];
+        const updated: UserProfileWallet = {
+          ...prev,
+          purchasedPremiumAppIds: nextApps,
+          myOrders: nextOrders,
+          purchasedPackagesCount: Math.max(nextOrders.length, prev.purchasedPackagesCount || 0),
+          grantedPackagesTotal: Math.max(nextOrders.length, (prev.grantedPackagesTotal || 0) + 1),
+          grantedByAdminAt: exactTime
+        };
+        try { localStorage.setItem('ava_user_profile', JSON.stringify(updated)); } catch {}
+        syncUserProfileToSupabase(updated);
+        return updated;
+      });
+    } else {
+      fetchUserProfileFromSupabase(cleanEmail).then(res => {
+        const base = res.success && res.data ? res.data : { email: cleanEmail, name: cleanEmail.split('@')[0] };
+        const nextApps = Array.from(new Set([...(base.purchasedPremiumAppIds || []), ...appIdsToGrant]));
+        const nextOrders = [grantOrder, ...(base.myOrders || [])];
+        syncUserProfileToSupabase({
+          ...base,
+          email: cleanEmail,
+          purchasedPremiumAppIds: nextApps,
+          myOrders: nextOrders
+        });
+      }).catch(() => {});
+    }
+
+    broadcastRealtimeEvent('FORCE_FULL_SYNC', { timestamp: Date.now(), targetEmail: cleanEmail });
+    showToast(`✅ Đã mở khóa ${title} cho ${cleanEmail}!`);
+  };
+
+  const adminRevokePremiumApp = (targetEmail: string, appId: string) => {
+    const cleanEmail = (targetEmail || '').trim().toLowerCase();
+    if (!cleanEmail) return;
+    setAdminUsers(prev => {
+      const nextList = prev.map(u => {
+        if (u.email?.toLowerCase().trim() !== cleanEmail) return u;
+        return {
+          ...u,
+          purchasedPremiumAppIds: (u.purchasedPremiumAppIds || []).filter(id => id !== appId)
+        };
+      });
+      try { localStorage.setItem('ava_admin_users', JSON.stringify(nextList)); } catch {}
+      syncMasterSnapshotToSupabase({ adminUsers: nextList });
+      return nextList;
+    });
+    if (user.email?.toLowerCase().trim() === cleanEmail) {
+      setUser(prev => {
+        const updated = {
+          ...prev,
+          purchasedPremiumAppIds: (prev.purchasedPremiumAppIds || []).filter(id => id !== appId)
+        };
+        try { localStorage.setItem('ava_user_profile', JSON.stringify(updated)); } catch {}
+        syncUserProfileToSupabase(updated);
+        return updated;
+      });
+    }
+    showToast(`🔒 Đã thu hồi quyền App ${appId} của ${cleanEmail}`);
+  };
+
+  const unlockPremiumAppsForCurrentUser = (appIds: string[], orderTitle: string, amountVND: number, paymentMethod = 'VietQR SePay Tự Động') => {
+    const now = new Date();
+    const exactTime = `${now.toLocaleDateString('vi-VN')} ${now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`;
+    const newOrder: ServiceOrder = {
+      id: `ORD_APP_${Date.now()}`,
+      packageId: appIds.join(','),
+      packageTitle: orderTitle,
+      category: 'App Cao Cấp',
+      price: `${amountVND.toLocaleString('vi-VN')}đ`,
+      targetUrl: user.email || paymentMethod,
+      targetQuantity: appIds.length,
+      completedQuantity: appIds.length,
+      status: 'completed',
+      createdAt: exactTime,
+      fundingSource: 'cash'
+    };
+
+    setUser(prev => {
+      const nextApps = Array.from(new Set([...(prev.purchasedPremiumAppIds || []), ...appIds]));
+      const nextOrders = [newOrder, ...(prev.myOrders || [])];
+      const updated: UserProfileWallet = {
+        ...prev,
+        purchasedPremiumAppIds: nextApps,
+        myOrders: nextOrders,
+        purchasedPackagesCount: Math.max(nextOrders.length, prev.purchasedPackagesCount || 0)
+      };
+      try { localStorage.setItem('ava_user_profile', JSON.stringify(updated)); } catch {}
+      syncUserProfileToSupabase(updated);
+      return updated;
+    });
+
+    if (user.email) {
+      const cleanEmail = user.email.toLowerCase().trim();
+      setAdminUsers(prev => {
+        const nextList = prev.map(u => {
+          if (u.email?.toLowerCase().trim() !== cleanEmail) return u;
+          const nextApps = Array.from(new Set([...(u.purchasedPremiumAppIds || []), ...appIds]));
+          const nextOrders = [newOrder, ...(u.orders || [])];
+          return {
+            ...u,
+            purchasedPremiumAppIds: nextApps,
+            orders: nextOrders,
+            purchasedPackagesCount: Math.max(nextOrders.length, u.purchasedPackagesCount || 0)
+          };
+        });
+        try { localStorage.setItem('ava_admin_users', JSON.stringify(nextList)); } catch {}
+        syncMasterSnapshotToSupabase({ adminUsers: nextList });
+        return nextList;
+      });
+    }
+    showToast(`🎉 Đã mở khóa thành công: ${orderTitle}!`);
+  };
+
+  const unlockMultiversePlanForCurrentUser = (planId: string, orderTitle: string, amountVND: number, paymentMethod = 'VietQR SePay Tự Động') => {
+    const tier: 'pro' | 'super_vip' = planId === 'freelance-ultimate' ? 'super_vip' : 'pro';
+    const unlockedTools: Array<'APP_CONTENT' | 'APP_IMAGE' | 'APP_WEB'> =
+      tier === 'super_vip' ? ['APP_CONTENT', 'APP_IMAGE', 'APP_WEB'] : ['APP_CONTENT', 'APP_IMAGE'];
+    const allPremiumIds = tier === 'super_vip' ? MARKETPLACE_APPS.map(a => a.id) : [];
+    const now = new Date();
+    const exactTime = `${now.toLocaleDateString('vi-VN')} ${now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`;
+    const newOrder: ServiceOrder = {
+      id: `ORD_MV_${Date.now()}`,
+      packageId: planId,
+      packageTitle: orderTitle,
+      category: 'Gói App Đa Vũ Trụ',
+      price: `${amountVND.toLocaleString('vi-VN')}đ`,
+      targetUrl: user.email || paymentMethod,
+      targetQuantity: 1,
+      completedQuantity: 1,
+      status: 'completed',
+      createdAt: exactTime,
+      fundingSource: 'cash'
+    };
+
+    setUser(prev => {
+      const nextApps = Array.from(new Set([...(prev.purchasedPremiumAppIds || []), ...allPremiumIds]));
+      const nextOrders = [newOrder, ...(prev.myOrders || [])];
+      const updated: UserProfileWallet = {
+        ...prev,
+        multiverseVipTier: tier,
+        multiversePackageName: orderTitle,
+        multiverseUnlockedTools: unlockedTools,
+        purchasedPremiumAppIds: nextApps,
+        myOrders: nextOrders,
+        purchasedPackagesCount: Math.max(nextOrders.length, prev.purchasedPackagesCount || 0)
+      };
+      try { localStorage.setItem('ava_user_profile', JSON.stringify(updated)); } catch {}
+      syncUserProfileToSupabase(updated);
+      return updated;
+    });
+
+    if (user.email) {
+      const cleanEmail = user.email.toLowerCase().trim();
+      setAdminUsers(prev => {
+        const nextList = prev.map(u => {
+          if (u.email?.toLowerCase().trim() !== cleanEmail) return u;
+          const nextApps = Array.from(new Set([...(u.purchasedPremiumAppIds || []), ...allPremiumIds]));
+          const nextOrders = [newOrder, ...(u.orders || [])];
+          return {
+            ...u,
+            multiverseVipTier: tier,
+            multiversePackageName: orderTitle,
+            multiverseUnlockedTools: unlockedTools,
+            purchasedPremiumAppIds: nextApps,
+            orders: nextOrders,
+            purchasedPackagesCount: Math.max(nextOrders.length, u.purchasedPackagesCount || 0)
+          };
+        });
+        try { localStorage.setItem('ava_admin_users', JSON.stringify(nextList)); } catch {}
+        syncMasterSnapshotToSupabase({ adminUsers: nextList });
+        return nextList;
+      });
+    }
+    showToast(`👑 Kích hoạt thành công ${orderTitle}! Toàn bộ quyền lợi đã được mở khóa.`);
   };
 
   // Đồng bộ trạng thái Ẩn / Mở Gói Tăng Trưởng, Kho App & Ký Quỹ KOC/KYC giữa các tab trình duyệt theo thời gian thực
@@ -3181,6 +3736,12 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
       if (e.key === APP_MARKETPLACE_HIDDEN_KEY && e.newValue !== null) {
         setIsAppMarketplaceHiddenState(e.newValue === 'true');
+      }
+      if (e.key === APP_DA_VU_TRU_HIDDEN_KEY && e.newValue !== null) {
+        setIsAppDaVuTruHiddenState(e.newValue === 'true');
+      }
+      if (e.key === HIDDEN_PREMIUM_APPS_KEY && e.newValue !== null) {
+        try { setHiddenPremiumAppIds(JSON.parse(e.newValue)); } catch {}
       }
     };
     window.addEventListener('storage', onStorageSync);
@@ -15258,6 +15819,18 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         isAppMarketplaceHidden,
         toggleAppMarketplaceHidden,
         setAppMarketplaceHidden,
+        isAppDaVuTruHidden,
+        toggleAppDaVuTruHidden,
+        setAppDaVuTruHidden,
+        hiddenPremiumAppIds,
+        togglePremiumAppHidden,
+        multiversePricingPlans,
+        updateMultiversePricingPlan,
+        adminGrantMultiversePackage,
+        adminGrantPremiumApp,
+        adminRevokePremiumApp,
+        unlockPremiumAppsForCurrentUser,
+        unlockMultiversePlanForCurrentUser,
         toggleGrowthServiceVisibility,
         toggleSoftwareAppVisibility,
         isKocModalOpen,

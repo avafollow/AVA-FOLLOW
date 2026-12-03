@@ -161,6 +161,8 @@ import {
   fetchGrowthCatalogFromSupabase,
   syncSoftwareAppsCatalogToSupabase,
   fetchSoftwareAppsCatalogFromSupabase,
+  syncWithdrawalsToSupabase,
+  fetchWithdrawalsFromSupabase,
   broadcastRealtimeEvent,
   subscribeToRealtimeEvents,
   initSupabaseRealtimeListener,
@@ -446,6 +448,9 @@ interface TikTokAppContextType {
   disconnectYoutube: () => void;
   deposit: (amountVND: number, method: string, bonusCrossCoins?: number) => void;
   withdraw: (amountVND: number, bankInfo: BankAccountInfo) => boolean;
+  withdrawRequests: any[];
+  approveWithdrawal: (id: string) => void;
+  rejectWithdrawal: (id: string, reason?: string) => void;
   saveBankInfo: (bankInfo: BankAccountInfo) => void;
   createCampaign: (campaign: {
     title: string;
@@ -1147,6 +1152,17 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return [];
   });
 
+  const [withdrawRequests, setWithdrawRequests] = useState<any[]>(() => {
+    try {
+      const saved = typeof window !== 'undefined' ? localStorage.getItem('ava_admin_withdrawals') : null;
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed.filter((w: any) => w && w.id && !w.id.startsWith('wd_req_10'));
+      }
+    } catch {}
+    return [];
+  });
+
   const [adminUsers, setAdminUsers] = useState<AdminUserManagementItem[]>(() => {
     try {
       const saved = typeof window !== 'undefined' ? localStorage.getItem('ava_admin_users') : null;
@@ -1760,7 +1776,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           .trim();
         const isAdminSession = Boolean(user.isAdmin) || currentEmail === 'quocthiencr90@gmail.com';
 
-        const [cloudRes, allProfilesRes, communityRes, togglesRes, growthCatRes, appsCatRes] = await Promise.all([
+        const [cloudRes, allProfilesRes, communityRes, togglesRes, growthCatRes, appsCatRes, withdrawalsRes] = await Promise.all([
           cachedDedupedFetch('cloud_master_snapshot', () => fetchMasterSnapshotFromSupabase(), 20000),
           isAdminSession
             ? cachedDedupedFetch('cloud_all_profiles', () => fetchAllProfilesFromSupabase(), 20000)
@@ -1768,10 +1784,15 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           cachedDedupedFetch('cloud_community_posts', () => fetchCommunityPostsFromSupabase(), 12000),
           cachedDedupedFetch('cloud_system_toggles', () => fetchSystemTogglesFromSupabase(), 30000),
           cachedDedupedFetch('cloud_growth_catalog', () => fetchGrowthCatalogFromSupabase(), 30000),
-          cachedDedupedFetch('cloud_apps_catalog', () => fetchSoftwareAppsCatalogFromSupabase(), 30000)
+          cachedDedupedFetch('cloud_apps_catalog', () => fetchSoftwareAppsCatalogFromSupabase(), 30000),
+          cachedDedupedFetch('cloud_withdrawals', () => fetchWithdrawalsFromSupabase(), 20000)
         ]);
 
         if (isMounted) {
+          if (withdrawalsRes.success && Array.isArray(withdrawalsRes.data)) {
+            setWithdrawRequests(withdrawalsRes.data);
+            try { localStorage.setItem('ava_admin_withdrawals', JSON.stringify(withdrawalsRes.data)); } catch {}
+          }
           if (growthCatRes.success && Array.isArray(growthCatRes.data) && growthCatRes.data.length > 0) {
             setGrowthServices(growthCatRes.data);
             try { localStorage.setItem('ava_growth_packages', JSON.stringify(growthCatRes.data)); } catch {}
@@ -1890,6 +1911,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   youtubeSubscribers: p.youtubeSubscribers !== undefined ? p.youtubeSubscribers : (local?.youtubeSubscribers || 0),
                   rankLevel: p.rankLevel || local?.rankLevel || 'Đồng',
                   coinsBalance: cloudCoins,
+                  depositCoins: p.depositCoins !== undefined ? Number(p.depositCoins) : (p.deposit_coins !== undefined ? Number(p.deposit_coins) : (local?.depositCoins || 0)),
                   missionCoins: p.missionCoins !== undefined ? Number(p.missionCoins) : (p.mission_coins !== undefined ? Number(p.mission_coins) : (local?.missionCoins || 0)),
                   crossFollowCoins: p.crossFollowCoins !== undefined ? Number(p.crossFollowCoins) : (p.cross_follow_coins !== undefined ? Number(p.cross_follow_coins) : (local?.crossFollowCoins || 0)),
                   tokenBalance: cloudCoins,
@@ -2309,6 +2331,24 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         if (Array.isArray(msg.payload?.softwareApps)) {
           setSoftwareApps(msg.payload.softwareApps);
           try { localStorage.setItem('tiktok_software_apps_catalog', JSON.stringify(msg.payload.softwareApps)); } catch {}
+        }
+      } else if (msg.type === 'WITHDRAWALS_SYNC') {
+        if (Array.isArray(msg.payload?.withdrawRequests)) {
+          setWithdrawRequests(msg.payload.withdrawRequests);
+          try { localStorage.setItem('ava_admin_withdrawals', JSON.stringify(msg.payload.withdrawRequests)); } catch {}
+        }
+      } else if (msg.type === 'CAMPAIGNS_TASKS_SYNC') {
+        if (Array.isArray(msg.payload?.campaigns)) {
+          setCampaigns(msg.payload.campaigns);
+          try { localStorage.setItem('ava_campaigns', JSON.stringify(msg.payload.campaigns)); } catch {}
+        }
+        if (Array.isArray(msg.payload?.tasks)) {
+          setTasks(msg.payload.tasks);
+          try { localStorage.setItem('ava_tasks', JSON.stringify(msg.payload.tasks)); } catch {}
+        }
+        if (Array.isArray(msg.payload?.livestreamTasks)) {
+          setLivestreamTasks(msg.payload.livestreamTasks);
+          try { localStorage.setItem('ava_livestream_tasks', JSON.stringify(msg.payload.livestreamTasks)); } catch {}
         }
       } else if (msg.type === 'COMMISSION_SETTINGS_UPDATED') {
         if (msg.payload?.settings) {
@@ -6968,12 +7008,16 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const loginWithEmail = (email: string, name: string, handle?: string) => {
+    const cleanEmail = email.toLowerCase().trim();
+    if (cleanEmail === 'quocthiencr90@gmail.com' || cleanEmail === 'thienvuaapp@gmail.com') {
+      showToast('⛔ Tài khoản Quản Trị Viên bắt buộc phải xác thực qua Google OAuth chính chủ!');
+      return;
+    }
     try {
       localStorage.removeItem('ava_logged_out');
     } catch {}
-    const cleanEmail = email.toLowerCase().trim();
     const formattedHandle = handle ? (handle.startsWith('@') ? handle : `@${handle}`) : '';
-    const isAdmin = cleanEmail === 'quocthiencr90@gmail.com';
+    const isAdmin = false;
     // Chỉ ghi nhận người giới thiệu thật từ cookie 30 ngày (tuyệt đối không gán ép mã mặc định khi khách đăng ký trực tiếp)
     const activeRefSponsor = getReferralCookie() || '';
 
@@ -11303,7 +11347,33 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return prev;
     });
 
-    showToast(`💸 Lệnh rút ${amountVND.toLocaleString()}đ (Thực nhận +${netReceivedVND.toLocaleString()}đ) đã tiếp nhận! Giải ngân lúc 10:00 Sáng Thứ Hai hàng tuần.`);
+    const wdReq = {
+      id: `wd_${Date.now()}`,
+      txId: newTx.id,
+      walletSource: 'mission',
+      userId: user.id || user.email,
+      userEmail: user.email || '',
+      userName: user.name || 'Thành viên',
+      userHandle: user.tiktokConnected || user.facebookConnected || user.youtubeConnected || user.handle || user.email,
+      bankName: bankInfo.bankName,
+      accountNumber: bankInfo.accountNumber,
+      accountHolder: bankInfo.accountHolder,
+      amountVND,
+      feePlatform: platformFee,
+      netPayoutVND: netReceivedVND,
+      kycVerified: user.kycStatus === 'verified',
+      status: 'pending',
+      requestDate: new Date().toLocaleString('vi-VN')
+    };
+    setWithdrawRequests(prev => {
+      const next = [wdReq, ...prev];
+      try { localStorage.setItem('ava_admin_withdrawals', JSON.stringify(next)); } catch {}
+      syncWithdrawalsToSupabase(next).catch(() => {});
+      broadcastRealtimeEvent('WITHDRAWALS_SYNC', { withdrawRequests: next });
+      return next;
+    });
+
+    showToast(`💸 Lệnh rút ${amountVND.toLocaleString()}đ (Thực nhận +${netReceivedVND.toLocaleString()}đ) đã tiếp nhận & đồng bộ lên Admin! Giải ngân lúc 10:00 Sáng Thứ Hai hàng tuần.`);
     return true;
   };
 
@@ -11388,8 +11458,103 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return nextList;
     });
 
-    showToast(`💰 Đã tạo lệnh rút ${amountVND.toLocaleString()}đ Hoa hồng Affiliate! Sẽ được chuyển vào 10:00 Sáng Thứ Hai hàng tuần.`);
+    const wdAffReq = {
+      id: `wd_aff_${Date.now()}`,
+      txId: newTx.id,
+      walletSource: 'affiliate',
+      userId: user.id || user.email,
+      userEmail: user.email || '',
+      userName: user.name || 'Thành viên Affiliate',
+      userHandle: user.tiktokConnected || user.handle || user.email,
+      bankName: bankInfo.bankName,
+      accountNumber: bankInfo.accountNumber,
+      accountHolder: bankInfo.accountHolder,
+      amountVND,
+      feePlatform: 0,
+      netPayoutVND: amountVND,
+      kycVerified: user.kycStatus === 'verified',
+      status: 'pending',
+      requestDate: new Date().toLocaleString('vi-VN')
+    };
+    setWithdrawRequests(prev => {
+      const next = [wdAffReq, ...prev];
+      try { localStorage.setItem('ava_admin_withdrawals', JSON.stringify(next)); } catch {}
+      syncWithdrawalsToSupabase(next).catch(() => {});
+      broadcastRealtimeEvent('WITHDRAWALS_SYNC', { withdrawRequests: next });
+      return next;
+    });
+
+    showToast(`💰 Đã tạo lệnh rút ${amountVND.toLocaleString()}đ Hoa hồng Affiliate & đồng bộ lên Admin! Sẽ được chuyển vào 10:00 Sáng Thứ Hai hàng tuần.`);
     return true;
+  };
+
+  const approveWithdrawal = (id: string) => {
+    const target = withdrawRequests.find(w => w.id === id);
+    if (!target) return;
+    setWithdrawRequests(prev => {
+      const next = prev.map(w => w.id === id ? { ...w, status: 'approved', reviewedAt: new Date().toLocaleString('vi-VN') } : w);
+      try { localStorage.setItem('ava_admin_withdrawals', JSON.stringify(next)); } catch {}
+      syncWithdrawalsToSupabase(next).catch(() => {});
+      broadcastRealtimeEvent('WITHDRAWALS_SYNC', { withdrawRequests: next });
+      return next;
+    });
+    if (target.txId && isCurrentUser(target.userId || target.userEmail)) {
+      setUser(prev => {
+        const updated = {
+          ...prev,
+          transactions: prev.transactions.map(t => t.id === target.txId ? { ...t, status: 'success' as const } : t)
+        };
+        try { localStorage.setItem('ava_user_profile', JSON.stringify(updated)); } catch {}
+        syncUserProfileToSupabase(updated);
+        return updated;
+      });
+    }
+    showToast('✅ Đã duyệt lệnh rút tiền và đồng bộ trạng thái về thành viên + Supabase!');
+  };
+
+  const rejectWithdrawal = (id: string, reason = 'Thông tin chưa hợp lệ hoặc cần đối soát lại') => {
+    const target = withdrawRequests.find(w => w.id === id);
+    if (!target || target.status !== 'pending') return;
+
+    setWithdrawRequests(prev => {
+      const next = prev.map(w => w.id === id ? { ...w, status: 'rejected', rejectionReason: reason, reviewedAt: new Date().toLocaleString('vi-VN') } : w);
+      try { localStorage.setItem('ava_admin_withdrawals', JSON.stringify(next)); } catch {}
+      syncWithdrawalsToSupabase(next).catch(() => {});
+      broadcastRealtimeEvent('WITHDRAWALS_SYNC', { withdrawRequests: next });
+      return next;
+    });
+
+    const refundAmt = Number(target.amountVND || 0);
+    if (refundAmt > 0) {
+      if (target.walletSource === 'affiliate') {
+        if (isCurrentUser(target.userId || target.userEmail)) {
+          setUser(prev => {
+            const nextAff = (prev.affiliateBalanceVND || 0) + refundAmt;
+            const refundTx: TransactionRecord = {
+              id: `tx_wd_ref_${Date.now()}`,
+              type: 'earn',
+              title: `Hoàn lại Hoa hồng Affiliate do lệnh rút bị từ chối (${reason})`,
+              amount: `+${refundAmt.toLocaleString()}đ`,
+              isPositive: true,
+              date: 'Vừa xong',
+              status: 'success'
+            };
+            const updated = {
+              ...prev,
+              affiliateBalanceVND: nextAff,
+              transactions: [refundTx, ...prev.transactions.map(t => t.id === target.txId ? { ...t, status: 'rejected' as const } : t)]
+            };
+            try { localStorage.setItem('ava_user_profile', JSON.stringify(updated)); } catch {}
+            syncUserProfileToSupabase(updated);
+            return updated;
+          });
+        }
+      } else {
+        // Hoàn lại Ví Xu Làm Nhiệm Vụ cho đúng tài khoản
+        adminAdjustUserCoins(target.userEmail || target.userId, refundAmt);
+      }
+    }
+    showToast('❌ Đã từ chối lệnh rút tiền và hoàn Xu/tiền về đúng ví thành viên!');
   };
 
   // ============================================================================
@@ -12350,6 +12515,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }));
 
     syncCampaignsToSupabase(updatedCampaigns);
+    syncTasksToSupabase(tasks, livestreamTasks);
+    broadcastRealtimeEvent('CAMPAIGNS_TASKS_SYNC', { campaigns: updatedCampaigns });
 
     showToast(`✅ Chiến dịch "${campaignData.title}" đã kích hoạt thành công và đưa vào hệ thống phân phối đến khi đạt 100%!`);
     return true;
@@ -12478,30 +12645,68 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const approveCampaign = (campaignId: string) => {
-    setCampaigns(prev => prev.map(c => c.id === campaignId ? { ...c, status: 'running' } : c));
+    const nextCamps = campaigns.map(c => c.id === campaignId ? { ...c, status: 'running' as const } : c);
+    const nextTasks = tasks.map(t => t.id.includes(campaignId) ? { ...t, status: 'open' as const } : t);
+    const nextLives = livestreamTasks.map(l => l.id.includes(campaignId) ? { ...l, status: 'live' as const } : l);
+    setCampaigns(nextCamps);
+    setTasks(nextTasks);
+    setLivestreamTasks(nextLives);
+    try {
+      localStorage.setItem('ava_campaigns', JSON.stringify(nextCamps));
+      localStorage.setItem('ava_tasks', JSON.stringify(nextTasks));
+      localStorage.setItem('ava_livestream_tasks', JSON.stringify(nextLives));
+    } catch {}
+    syncCampaignsToSupabase(nextCamps);
+    syncTasksToSupabase(nextTasks, nextLives);
+    broadcastRealtimeEvent('CAMPAIGNS_TASKS_SYNC', { campaigns: nextCamps, tasks: nextTasks, livestreamTasks: nextLives });
     setAdminData(prev => ({
       ...prev,
       campaignsQueue: prev.campaignsQueue.map(q => q.id === campaignId ? { ...q, status: 'Đang chạy' } : q),
       pendingApprovalsCount: Math.max(0, prev.pendingApprovalsCount - 1)
     }));
-    showToast(`✅ Đã phê duyệt và kích hoạt chiến dịch ${campaignId}!`);
+    showToast(`✅ Đã phê duyệt / kích hoạt chạy lại chiến dịch & đồng bộ toàn sàn!`);
   };
 
   const rejectCampaign = (campaignId: string) => {
-    setCampaigns(prev => prev.map(c => c.id === campaignId ? { ...c, status: 'paused' } : c));
+    const nextCamps = campaigns.map(c => c.id === campaignId ? { ...c, status: 'paused' as const } : c);
+    const nextTasks = tasks.map(t => t.id.includes(campaignId) ? { ...t, status: 'completed' as const } : t);
+    const nextLives = livestreamTasks.map(l => l.id.includes(campaignId) ? { ...l, status: 'ended' as const } : l);
+    setCampaigns(nextCamps);
+    setTasks(nextTasks);
+    setLivestreamTasks(nextLives);
+    try {
+      localStorage.setItem('ava_campaigns', JSON.stringify(nextCamps));
+      localStorage.setItem('ava_tasks', JSON.stringify(nextTasks));
+      localStorage.setItem('ava_livestream_tasks', JSON.stringify(nextLives));
+    } catch {}
+    syncCampaignsToSupabase(nextCamps);
+    syncTasksToSupabase(nextTasks, nextLives);
+    broadcastRealtimeEvent('CAMPAIGNS_TASKS_SYNC', { campaigns: nextCamps, tasks: nextTasks, livestreamTasks: nextLives });
     setAdminData(prev => ({
       ...prev,
       campaignsQueue: prev.campaignsQueue.map(q => q.id === campaignId ? { ...q, status: 'Hoàn thành' } : q),
       pendingApprovalsCount: Math.max(0, prev.pendingApprovalsCount - 1)
     }));
-    showToast(`Đã tạm dừng / từ chối chiến dịch ${campaignId}.`);
+    showToast(`⏸️ Đã tạm dừng chiến dịch & ẩn khỏi bảng nhiệm vụ người dùng!`);
   };
 
   const deleteCampaign = (campaignId: string) => {
-    setCampaigns(prev => prev.filter(c => c.id !== campaignId));
-    setTasks(prev => prev.filter(t => !t.id.includes(campaignId)));
-    setLivestreamTasks(prev => prev.filter(l => !l.id.includes(campaignId)));
-    showToast(`🗑️ Đã xóa vĩnh viễn chiến dịch ${campaignId} theo lệnh Admin!`);
+    const nextCamps = campaigns.filter(c => c.id !== campaignId);
+    const nextTasks = tasks.filter(t => !t.id.includes(campaignId));
+    const nextLives = livestreamTasks.filter(l => !l.id.includes(campaignId));
+    setCampaigns(nextCamps);
+    setTasks(nextTasks);
+    setLivestreamTasks(nextLives);
+    try {
+      localStorage.setItem('ava_campaigns', JSON.stringify(nextCamps));
+      localStorage.setItem('ava_tasks', JSON.stringify(nextTasks));
+      localStorage.setItem('ava_livestream_tasks', JSON.stringify(nextLives));
+    } catch {}
+    syncCampaignsToSupabase(nextCamps);
+    syncTasksToSupabase(nextTasks, nextLives);
+    syncMasterSnapshotToSupabase({ campaigns: nextCamps, tasks: nextTasks, livestreamTasks: nextLives });
+    broadcastRealtimeEvent('CAMPAIGNS_TASKS_SYNC', { campaigns: nextCamps, tasks: nextTasks, livestreamTasks: nextLives });
+    showToast(`🗑️ Đã xóa vĩnh viễn chiến dịch ${campaignId} & đồng bộ lên Supabase theo lệnh Admin!`);
   };
 
   // Hệ Thống Tự Động Hoàn Xu Cho Chiến Dịch Livestream Kết Thúc Sớm Hoặc Hủy
@@ -14680,6 +14885,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         disconnectYoutube,
         deposit,
         withdraw,
+        withdrawRequests,
+        approveWithdrawal,
+        rejectWithdrawal,
         saveBankInfo,
         createCampaign,
         unlockCampaignAnalytics,

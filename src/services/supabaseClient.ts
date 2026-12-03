@@ -1318,6 +1318,8 @@ export type RealtimeEventType =
   | 'COMMUNITY_POSTS_SYNC'
   | 'SYSTEM_TOGGLES_SYNC'
   | 'CATALOG_SYNC'
+  | 'WITHDRAWALS_SYNC'
+  | 'CAMPAIGNS_TASKS_SYNC'
   | 'ADMIN_UPDATE_USER'
   | 'ADMIN_DELETE_USER'
   | 'COMMISSION_SETTINGS_UPDATED'
@@ -1596,6 +1598,32 @@ export async function fetchSoftwareAppsCatalogFromSupabase(): Promise<{ success:
   try {
     const parsed = await downloadJsonFromSyncBucket<{ items?: any[] }>(CATALOG_APPS_PATH);
     if (parsed && Array.isArray(parsed.items)) return { success: true, data: parsed.items };
+    return { success: false, data: [] };
+  } catch {
+    return { success: false, data: [] };
+  }
+}
+
+const WITHDRAWALS_SYNC_PATH = 'settings/withdrawals.json';
+
+export async function syncWithdrawalsToSupabase(withdrawals: any[]): Promise<{ success: boolean }> {
+  try {
+    await supabaseAdmin.storage
+      .from('ava_data_sync')
+      .upload(WITHDRAWALS_SYNC_PATH, JSON.stringify({ withdrawals, updatedAt: new Date().toISOString() }), {
+        contentType: 'application/json',
+        upsert: true
+      });
+    return { success: true };
+  } catch {
+    return { success: false };
+  }
+}
+
+export async function fetchWithdrawalsFromSupabase(): Promise<{ success: boolean; data: any[] }> {
+  try {
+    const parsed = await downloadJsonFromSyncBucket<{ withdrawals?: any[] }>(WITHDRAWALS_SYNC_PATH);
+    if (parsed && Array.isArray(parsed.withdrawals)) return { success: true, data: parsed.withdrawals };
     return { success: false, data: [] };
   } catch {
     return { success: false, data: [] };

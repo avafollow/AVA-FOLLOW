@@ -98,6 +98,7 @@ import {
   isGeminiAiConnected 
 } from '../../services/geminiSentinelBrain';
 import { fetchGlobalAffiliateSummaryFromSupabase } from '../../services/supabaseClient';
+import { getBotAuditLogs } from '../../services/taskVerificationBot';
 import { FraudIncidentLog, AntiFraudStrategyDef } from '../../types';
 import { generateImmutablePlatformId, formatFullDateTimeVN } from '../../utils/scaleEngine';
 
@@ -190,7 +191,10 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
     deleteCommunityPost,
     adminVerifyUserAccount,
     friends,
-    chatConversations
+    chatConversations,
+    withdrawRequests,
+    approveWithdrawal,
+    rejectWithdrawal
   } = useTikTokApp();
 
   const [activeTab, setActiveTab] = useState<'overview' | 'grant_permissions' | 'software_apps' | 'users' | 'locked_users' | 'referrals' | 'kyc' | 'community_moderation' | 'token_ledger' | 'settings' | 'escrow' | 'campaigns' | 'missions' | 'staff_roles' | 'security_7layers' | 'appeals_audit'>('overview');
@@ -599,29 +603,8 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
   const [geminiTestResult, setGeminiTestResult] = useState<{ success: boolean; message: string; latencyMs?: number } | null>(null);
   const [geminiConnectedStatus, setGeminiConnectedStatus] = useState<boolean>(() => isGeminiAiConnected());
 
-  // Admin Pending Withdrawal Requests Queue (100% Realtime từ lệnh rút thật của người dùng)
-  const [adminWithdrawals, setAdminWithdrawals] = useState<any[]>(() => {
-    try {
-      const saved = typeof window !== 'undefined' ? localStorage.getItem('ava_admin_withdrawals') : null;
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          return parsed.filter((w: any) => w && w.id && !w.id.startsWith('wd_req_10'));
-        }
-      }
-    } catch {}
-    return [];
-  });
-
-  const handleApproveWithdrawal = (id: string) => {
-    setAdminWithdrawals(prev => prev.map(w => w.id === id ? { ...w, status: 'approved' } : w));
-    showToast('✅ Đã duyệt lệnh rút tiền và xếp lịch giải ngân vào 10:00 Sáng Thứ Hai!');
-  };
-
-  const handleRejectWithdrawal = (id: string) => {
-    setAdminWithdrawals(prev => prev.map(w => w.id === id ? { ...w, status: 'rejected' } : w));
-    showToast('❌ Đã từ chối lệnh rút tiền và hoàn Xu về ví thành viên.');
-  };
+  // Hàng đợi xét duyệt rút tiền được đồng bộ 2 chiều từ TikTokAppContext & Supabase (withdrawRequests / approveWithdrawal / rejectWithdrawal)
+  const adminWithdrawals = withdrawRequests || [];
 
   const matchedInputUser = inputAccountGmail.trim()
     ? adminUsers.find(u => {
@@ -797,7 +780,7 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
             </h3>
           </div>
           <span className="text-[10px] text-slate-400 font-mono">
-            13 Phân Hệ Quản Trị Toàn Quyền Master
+            16 Phân Hệ Quản Trị Toàn Quyền Master
           </span>
         </div>
 
@@ -4859,14 +4842,14 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                           ) : (
                             <div className="flex items-center justify-center gap-1.5">
                               <button
-                                onClick={() => handleApproveWithdrawal(req.id)}
-                                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold transition-all shadow-sm"
+                                onClick={() => approveWithdrawal(req.id)}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold transition-all shadow-sm cursor-pointer"
                               >
                                 Duyệt
                               </button>
                               <button
-                                onClick={() => handleRejectWithdrawal(req.id)}
-                                className="px-2 py-1 rounded-lg bg-rose-600/40 hover:bg-rose-600 text-rose-200 hover:text-white text-[10px] font-bold transition-all"
+                                onClick={() => rejectWithdrawal(req.id)}
+                                className="px-2 py-1 rounded-lg bg-rose-600/40 hover:bg-rose-600 text-rose-200 hover:text-white text-[10px] font-bold transition-all cursor-pointer"
                               >
                                 Từ Chối
                               </button>
@@ -5477,11 +5460,34 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                   {campaigns.map((item) => (
                     <tr key={item.id} className="hover:bg-white/[0.02] transition-colors">
                       <td className="p-3">
-                        <div className="font-bold text-white">{item.title || item.channelHandle}</div>
-                        <div className="text-[11px] text-slate-400 font-mono">{item.channelHandle}</div>
+                        <div className="flex items-center gap-1.5">
+                          <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase ${
+                            item.platform === 'youtube' ? 'bg-red-500/20 text-red-300' :
+                            item.platform === 'facebook' ? 'bg-blue-500/20 text-blue-300' :
+                            'bg-rose-500/20 text-rose-300'
+                          }`}>
+                            {item.platform || 'tiktok'}
+                          </span>
+                          <div className="font-bold text-white">{item.title || item.channelHandle}</div>
+                        </div>
+                        <div className="text-[11px] text-slate-400 font-mono flex items-center gap-2 mt-0.5">
+                          <span>{item.channelHandle}</span>
+                          {item.targetUrl && (
+                            <a
+                              href={item.targetUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-cyan-400 hover:underline truncate max-w-[180px]"
+                            >
+                              {item.targetUrl}
+                            </a>
+                          )}
+                        </div>
                       </td>
                       <td className="p-3 text-purple-300 font-mono font-bold uppercase">{item.type}</td>
-                      <td className="p-3 font-mono font-bold text-cyan-400">{item.targetQuantity?.toLocaleString() || 0}</td>
+                      <td className="p-3 font-mono font-bold text-cyan-400">
+                        {(item.completedQuantity || 0).toLocaleString()} / {item.targetQuantity?.toLocaleString() || 0}
+                      </td>
                       <td className="p-3 font-mono font-bold text-amber-400">{item.budgetTotal || '0 Xu'}</td>
                       <td className="p-3">
                         <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
@@ -5491,20 +5497,40 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                             ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
                             : 'bg-white/10 text-slate-400'
                         }`}>
-                          {item.status === 'running' ? 'Đang chạy' : item.status === 'paused' ? 'Tạm dừng' : 'Chờ duyệt'}
+                          {item.status === 'running' ? 'Đang chạy' : item.status === 'paused' ? 'Tạm dừng' : item.status === 'completed' ? 'Hoàn thành' : 'Chờ duyệt'}
                         </span>
                       </td>
                       <td className="p-3 text-right">
-                        <button
-                          onClick={() => {
-                            if (confirm(`Bạn có chắc muốn xóa chiến dịch "${item.title || item.channelHandle}"?`)) {
-                              deleteCampaign(item.id);
-                            }
-                          }}
-                          className="px-2.5 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white font-bold text-[11px] transition-colors cursor-pointer"
-                        >
-                          Xóa
-                        </button>
+                        <div className="flex items-center justify-end gap-1.5">
+                          {item.status !== 'running' ? (
+                            <button
+                              type="button"
+                              onClick={() => approveCampaign(item.id)}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600/25 hover:bg-emerald-600 text-emerald-300 hover:text-white font-bold text-[11px] transition-colors cursor-pointer"
+                            >
+                              Chạy Lại
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => rejectCampaign(item.id)}
+                              className="px-2.5 py-1 rounded-lg bg-amber-600/25 hover:bg-amber-600 text-amber-300 hover:text-white font-bold text-[11px] transition-colors cursor-pointer"
+                            >
+                              Tạm Dừng
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (confirm(`Bạn có chắc muốn xóa chiến dịch "${item.title || item.channelHandle}"?`)) {
+                                deleteCampaign(item.id);
+                              }
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white font-bold text-[11px] transition-colors cursor-pointer"
+                          >
+                            Xóa
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -8079,6 +8105,74 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                     ))}
                   </tbody>
                 </table>
+              </div>
+
+              {/* Live Unified Task Verification Bot Audit Log */}
+              <div className="pt-4 border-t border-white/10 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h4 className="text-sm font-black text-white flex items-center gap-2">
+                      <Zap className="w-4 h-4 text-amber-400" />
+                      Nhật Ký Con Bot Kiểm Soát Nhiệm Vụ Đa Nền Tảng (TikTok • YouTube • Facebook • Live)
+                    </h4>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Ghi nhận mọi phiên đối soát T0→T1, chữ ký HMAC, lỗi bỏ tab/treo máy AFK và chặn cộng Xu gian lận
+                    </p>
+                  </div>
+                  <span className="px-3 py-1 rounded-full text-xs font-mono font-bold bg-amber-500/10 text-amber-300 border border-amber-500/30">
+                    {getBotAuditLogs().length} Lượt Kiểm Soát
+                  </span>
+                </div>
+
+                {getBotAuditLogs().length === 0 ? (
+                  <div className="p-5 rounded-2xl bg-black/30 border border-white/5 text-center text-xs text-slate-500 font-mono">
+                    Chưa có lượt đối soát Bot nào trên thiết bị này. Khi người dùng làm nhiệm vụ Follow/Tim/Comment/Share/Watch/Live, Bot sẽ ghi log tại đây.
+                  </div>
+                ) : (
+                  <div className="max-h-72 overflow-y-auto space-y-2 pr-1 font-mono text-xs">
+                    {getBotAuditLogs().slice(0, 50).map((log) => (
+                      <div
+                        key={log.id}
+                        className={`p-3 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                          log.verified
+                            ? 'bg-emerald-950/20 border-emerald-500/30'
+                            : 'bg-rose-950/20 border-rose-500/35'
+                        }`}
+                      >
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                              log.platform === 'youtube' ? 'bg-red-500/25 text-red-300' :
+                              log.platform === 'facebook' ? 'bg-blue-500/25 text-blue-300' :
+                              'bg-rose-500/25 text-rose-300'
+                            }`}>
+                              {log.platform}
+                            </span>
+                            <span className="px-2 py-0.5 rounded bg-white/10 text-white text-[10px] font-bold uppercase">
+                              {log.action}
+                            </span>
+                            <span className="text-cyan-300 font-bold truncate">{log.userHandle}</span>
+                            <span className="text-[10px] text-slate-500">
+                              {new Date(log.timestamp).toLocaleString('vi-VN')}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-300 leading-snug">{log.reason}</p>
+                        </div>
+                        <div className="shrink-0">
+                          {log.verified ? (
+                            <span className="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold">
+                              ✓ HỢP LỆ ({log.botProofHash?.slice(0, 12)})
+                            </span>
+                          ) : (
+                            <span className="px-2.5 py-1 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[10px] font-bold">
+                              ⛔ CHẶN CỘNG XU {log.fraudDetected ? '(GIAN LẬN)' : ''}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}

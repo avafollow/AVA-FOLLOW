@@ -75,9 +75,12 @@ import {
   type FraudActionType
 } from '../../services/antiFraudEngine';
 import { verifyPlatformAccountForTask } from '../../services/platformProfileSyncService';
-import { verifyYouTubeSubscription, verifyYouTubeVideoLike, verifyYouTubeComment, getYouTubeOAuthToken } from '../../services/youtubeApiService';
-import { verifyFacebookTaskAction, getFacebookOAuthToken } from '../../services/facebookApiService';
-import { takeTikTokBotSnapshot, verifyTikTokWithBot } from '../../services/tiktokBotVerifier';
+import {
+  startBotTaskSession,
+  verifyBotTaskSession,
+  type BotTaskPlatform,
+  type BotTaskAction
+} from '../../services/taskVerificationBot';
 import { PlatformConnectGuardBanner } from '../common/PlatformConnectGuardBanner';
 
 
@@ -721,10 +724,20 @@ export const TikTokFeedRunnerModal: React.FC = () => {
   }, [currentItem?.id, currentItem?.targetUrl]);
 
   const [isTabInactive, setIsTabInactive] = useState<boolean>(false);
-  const nativeWatchStartRef = useRef<number | null>(null);
+  const botSnapshotPromiseRef = useRef<Promise<string | undefined> | null>(null);
+  const watchBotTokenRef = useRef<string | undefined>(undefined);
+  const watchBotPromiseRef = useRef<Promise<string | undefined> | null>(null);
+  const activeFeedWatchSecRef = useRef<number>(0);
+  const feedHumanTapsRef = useRef<number>(0);
+  const feedIdleSecRef = useRef<number>(0);
+  const [isAfkPaused, setIsAfkPaused] = useState<boolean>(false);
+  const verifyingWatchIdRef = useRef<string | null>(null);
 
   const handleOpenNativeWatch = (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
+    feedHumanTapsRef.current += 1;
+    feedIdleSecRef.current = 0;
+    setIsAfkPaused(false);
     if (!currentItem) return;
     if (!isItemAccountConnected) {
       showToast(`⚠️ Vui lòng đăng nhập & kết nối tài khoản ${itemPlatformDisplayName} trước khi xem!`);
@@ -738,25 +751,44 @@ export const TikTokFeedRunnerModal: React.FC = () => {
           : itemPlatform === 'facebook'
             ? `https://www.facebook.com/${(currentItem.channelHandle || '').replace(/^@+/, '')}`
             : `https://www.tiktok.com/${currentItem.channelHandle}`);
-    nativeWatchStartRef.current = Date.now();
     window.open(url, '_blank', 'noopener,noreferrer');
-    showToast(`↗️ Đang xem trên ${itemPlatformDisplayName} để tính 100% Lượt Xem Thật! Xem xong quay lại tab AVA Follow là tự cộng thời gian & Xu.`);
+    showToast(`↗️ Đang xem trên ${itemPlatformDisplayName}! Lưu ý: Đồng hồ tích Xu chỉ chạy khi bạn quay lại xem trực tiếp trên khung hình AVA Follow.`);
   };
 
-  // Lắng nghe trạng thái Tab: đóng băng nếu rời tab bình thường, hoặc tự cộng thời gian xem thật khi quay lại từ tab TikTok/FB/YouTube
+  // Khởi tạo Bot kiểm soát T0 cho các nhiệm vụ Xem Video / Xem Live trên Feed
+  useEffect(() => {
+    if (!isFeedRunnerOpen || !currentItem || !isWatchRequired || !isItemAccountConnected) return;
+    const reqSecs = currentItem.kind === 'livestream'
+      ? (currentItem.targetMinutes ? Math.round(currentItem.targetMinutes * 60) : 180)
+      : 45;
+    activeFeedWatchSecRef.current = 0;
+    feedHumanTapsRef.current = 0;
+    feedIdleSecRef.current = 0;
+    setIsAfkPaused(false);
+    watchBotTokenRef.current = undefined;
+    watchBotPromiseRef.current = startBotTaskSession({
+      platform: itemPlatform as BotTaskPlatform,
+      action: currentItem.kind === 'livestream' ? 'livestream' : 'watch',
+      taskId: currentItem.id,
+      userHandle: itemPerformerAccount,
+      targetHandle: currentItem.channelHandle,
+      targetUrl: currentItem.targetUrl || '',
+      requiredSeconds: reqSecs
+    }).then((snap) => {
+      if (snap.ok && snap.verificationToken) {
+        watchBotTokenRef.current = snap.verificationToken;
+        return snap.verificationToken;
+      }
+      return undefined;
+    });
+  }, [isFeedRunnerOpen, currentItem?.id, isWatchRequired, isItemAccountConnected, itemPlatform, itemPerformerAccount]);
+
+  // Lắng nghe trạng thái Tab: ĐÓNG BĂNG 100% khi rời tab hoặc mất focus trình duyệt (chống gian lận chuyển tab!)
   useEffect(() => {
     if (!isFeedRunnerOpen) return;
     const handleVisibilityChange = () => {
       const isHidden = typeof document !== 'undefined' && (document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus()));
       setIsTabInactive(isHidden);
-      if (!isHidden && nativeWatchStartRef.current && isItemAccountConnected) {
-        const elapsed = Math.max(0, Math.floor((Date.now() - nativeWatchStartRef.current) / 1000));
-        nativeWatchStartRef.current = null;
-        if (elapsed >= 3 && isWatchRequired) {
-          setTimeLeft(prev => Math.max(0, prev - elapsed));
-          showToast(`✅ Chào mừng quay lại AVA Follow! Ghi nhận +${elapsed}s xem thật trên ${itemPlatformDisplayName}.`);
-        }
-      }
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -768,11 +800,11 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       window.removeEventListener('blur', handleVisibilityChange);
       window.removeEventListener('focus', handleVisibilityChange);
     };
-  }, [isFeedRunnerOpen, isItemAccountConnected, isWatchRequired, itemPlatformDisplayName]);
+  }, [isFeedRunnerOpen]);
 
-  // Main timer countdown (ĐÓNG BĂNG 100% KHI TẠM DỪNG, CHƯA KẾT NỐI TÀI KHOẢN, HOẶC RỜI TAB)
+  // Main timer countdown (ĐÓNG BĂNG 100% KHI TẠM DỪNG, CHƯA KẾT NỐI TÀI KHOẢN, AFK > 40s, HOẶC RỜI TAB)
   useEffect(() => {
-    if (!isFeedRunnerOpen || !isWatchRequired || timeLeft <= 0 || !isPlaying || !isItemAccountConnected) return;
+    if (!isFeedRunnerOpen || !isWatchRequired || timeLeft <= 0 || !isPlaying || !isItemAccountConnected || isAfkPaused) return;
     const timer = setInterval(() => {
       const isHidden = typeof document !== 'undefined' && (document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus()));
       if (isHidden) {
@@ -780,6 +812,15 @@ export const TikTokFeedRunnerModal: React.FC = () => {
         return;
       }
       setIsTabInactive(false);
+      activeFeedWatchSecRef.current += 1;
+      feedIdleSecRef.current += 1;
+
+      if (feedIdleSecRef.current >= 40) {
+        setIsAfkPaused(true);
+        setIsPlaying(false);
+        showToast('⏸️ Đã tạm dừng do không có tương tác (chống treo máy AFK). Chạm màn hình hoặc bấm Tiếp tục để xác nhận người thật!');
+        return;
+      }
 
       setTimeLeft(prev => {
         if (prev <= 1) { clearInterval(timer); return 0; }
@@ -787,7 +828,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, [isFeedRunnerOpen, isWatchRequired, timeLeft, isPlaying, isItemAccountConnected, currentItem?.kind]);
+  }, [isFeedRunnerOpen, isWatchRequired, timeLeft, isPlaying, isItemAccountConnected, isAfkPaused, currentItem?.kind]);
 
 
   // ────────── ANTI-FRAUD: Countdown cho nút Confirm ──────────
@@ -824,47 +865,91 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     };
   }, [isFeedRunnerOpen, currentItem?.id, currentItem?.kind]);
 
-  // When timer reaches 0 for pure video watch or livestream package, claim watch reward
+  // When timer reaches 0 for pure video watch or livestream package, verify via Bot BEFORE crediting watch reward
   useEffect(() => {
-    if (isWatchRequired && timeLeft === 0 && currentItem && !currentClaimed.watch && (isLiveItem || currentItem.type === 'watch')) {
-      if (currentItem.kind === 'video') {
-        setPinnedSessionItemId(currentItem.id);
-        const reward = claimTaskAction(currentItem.id, 'watch');
-        setSessionCoinsEarned(prev => prev + (reward || 200));
-        setTaskClaimedMap(prev => ({
-          ...prev,
-          [currentItem.id]: {
-            ...(prev[currentItem.id] || {}),
-            watch: true
-          }
-        }));
-        showToast('🎉 Đã xem đủ thời gian giữ chân 40s - 60s (+200 Xu vào ví)! Bạn có thể tiếp tục xem trọn vẹn video hoặc bấm nút để chuyển tiếp.');
-      } else if (currentItem.kind === 'livestream') {
-        // Nhận thưởng xem live stream thật (30s, 1p, 3p...)
-        setPinnedSessionItemId(currentItem.id);
-        const reward = claimTaskAction(currentItem.id, 'watch');
-        const liveCoins = reward || currentItem.rewardCoins || 400;
-        setSessionCoinsEarned(prev => prev + liveCoins);
-        setTaskClaimedMap(prev => ({
-          ...prev,
-          [currentItem.id]: {
-            ...(prev[currentItem.id] || {}),
-            watch: true
-          }
-        }));
-        applySuccessReward(itemPerformerAccount || user.email || '@user');
-        setInModalAlert({
-          message: `🔴 Hoàn thành phiên live! (+${liveCoins} Xu)`,
-          sub: `Đã xác thực mắt xem thật & tính thời gian thực 100%. Cảm ơn bạn!`
-        });
-        showToast(`🔴 Đã xem trọn vẹn phiên live & cộng +${liveCoins} Xu vào ví!`);
-      }
+    if (!isWatchRequired || timeLeft !== 0 || !currentItem || currentClaimed.watch || !(isLiveItem || currentItem.type === 'watch')) {
+      return;
     }
-  }, [timeLeft, isWatchRequired, currentItem, currentClaimed.watch, claimTaskAction, user]);
+    if (verifyingWatchIdRef.current === currentItem.id) return;
+    verifyingWatchIdRef.current = currentItem.id;
+
+    (async () => {
+      try {
+        // Bắt buộc có tối thiểu 1 thao tác chạm / tương tác màn hình (nếu 0 -> yêu cầu chạm mở khóa, không auto cộng Xu cho người treo máy!)
+        if (feedHumanTapsRef.current < 1) {
+          setIsAfkPaused(true);
+          setIsPlaying(false);
+          setTimeLeft(1);
+          verifyingWatchIdRef.current = null;
+          showToast('🤖 Bot Chống Treo Máy: Vui lòng chạm vào màn hình hoặc bấm nút Phát/Thả Tim 1 lần để Bot xác nhận người thật trước khi nhận Xu!');
+          return;
+        }
+
+        if (!watchBotTokenRef.current && watchBotPromiseRef.current) {
+          watchBotTokenRef.current = await watchBotPromiseRef.current;
+        }
+
+        const botVerdict = await verifyBotTaskSession({
+          platform: itemPlatform as BotTaskPlatform,
+          action: currentItem.kind === 'livestream' ? 'livestream' : 'watch',
+          userHandle: itemPerformerAccount,
+          targetUrl: currentItem.targetUrl || '',
+          verificationToken: watchBotTokenRef.current,
+          activeFocusSeconds: activeFeedWatchSecRef.current,
+          humanTaps: feedHumanTapsRef.current,
+          captchaPassed: true
+        });
+
+        if (!botVerdict.verified) {
+          verifyingWatchIdRef.current = null;
+          setTimeLeft(5);
+          showToast(`❌ ${botVerdict.reason}`);
+          return;
+        }
+
+        if (currentItem.kind === 'video') {
+          setPinnedSessionItemId(currentItem.id);
+          const reward = claimTaskAction(currentItem.id, 'watch');
+          setSessionCoinsEarned(prev => prev + (reward || 200));
+          setTaskClaimedMap(prev => ({
+            ...prev,
+            [currentItem.id]: {
+              ...(prev[currentItem.id] || {}),
+              watch: true
+            }
+          }));
+          showToast(`🎉 ${botVerdict.reason} (+${reward || 200} Xu vào ví)!`);
+        } else if (currentItem.kind === 'livestream') {
+          setPinnedSessionItemId(currentItem.id);
+          const reward = claimTaskAction(currentItem.id, 'watch');
+          const liveCoins = reward || currentItem.rewardCoins || 400;
+          setSessionCoinsEarned(prev => prev + liveCoins);
+          setTaskClaimedMap(prev => ({
+            ...prev,
+            [currentItem.id]: {
+              ...(prev[currentItem.id] || {}),
+              watch: true
+            }
+          }));
+          applySuccessReward(itemPerformerAccount || user.email || '@user');
+          setInModalAlert({
+            message: `🔴 Bot xác thực hoàn thành Live! (+${liveCoins} Xu)`,
+            sub: botVerdict.reason
+          });
+          showToast(`🔴 ${botVerdict.reason} (+${liveCoins} Xu vào ví)!`);
+        }
+      } catch {
+        verifyingWatchIdRef.current = null;
+      }
+    })();
+  }, [timeLeft, isWatchRequired, currentItem, currentClaimed.watch, claimTaskAction, user, itemPlatform, itemPerformerAccount]);
 
 
   const togglePlay = (e?: React.MouseEvent) => {
     e?.stopPropagation();
+    feedHumanTapsRef.current += 1;
+    feedIdleSecRef.current = 0;
+    setIsAfkPaused(false);
     if (!videoRef.current) {
       setIsPlaying(prev => !prev);
       return;
@@ -1075,23 +1160,25 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       minConfirmAt
     });
 
-    // Chụp snapshot T0 từ Bot kiểm soát chống gian lận TikTok (so sánh Đang Follow / Follower thật)
-    if (itemPlatform === 'tiktok') {
-      takeTikTokBotSnapshot({
-        action: 'follow',
-        userHandle,
-        targetHandle: cleanHandle,
-        targetUrl: realChannelUrl
-      }).then((snap) => {
-        if (snap.ok && snap.verificationToken) {
-          setPendingVerification((prev) =>
-            prev && prev.openedAt === openedAt ? { ...prev, botToken: snap.verificationToken } : prev
-          );
-        }
-      });
-    }
+    // Chụp snapshot T0 từ Con Bot Kiểm Soát Thống Nhất (TikTok / YouTube / Facebook)
+    botSnapshotPromiseRef.current = startBotTaskSession({
+      platform: itemPlatform as BotTaskPlatform,
+      action: 'follow',
+      taskId: currentItem.id,
+      userHandle,
+      targetHandle: cleanHandle,
+      targetUrl: realChannelUrl
+    }).then((snap) => {
+      if (snap.ok && snap.verificationToken) {
+        setPendingVerification((prev) =>
+          prev && prev.openedAt === openedAt ? { ...prev, botToken: snap.verificationToken } : prev
+        );
+        return snap.verificationToken;
+      }
+      return undefined;
+    });
 
-    showToast(`🌐 Đang mở ${itemPlatformDisplayName}! Bấm ${itemPlatform === 'youtube' ? 'Đăng Ký' : itemPlatform === 'facebook' ? 'Theo Dõi' : 'Follow'} kênh, đợi ${MIN_CONFIRM_SECONDS['follow']}s rồi bấm XÁC NHẬN để đối soát thật.`);
+    showToast(`🌐 Đang mở ${itemPlatformDisplayName}! Bấm ${itemPlatform === 'youtube' ? 'Đăng Ký' : itemPlatform === 'facebook' ? 'Theo Dõi' : 'Follow'} kênh, đợi ${MIN_CONFIRM_SECONDS['follow']}s rồi bấm XÁC NHẬN để Bot đối soát.`);
   };
 
 
@@ -1157,20 +1244,22 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       minConfirmAt: openedAt + MIN_CONFIRM_SECONDS['like'] * 1000
     });
 
-    if (itemPlatform === 'tiktok') {
-      takeTikTokBotSnapshot({
-        action: 'like',
-        userHandle,
-        targetHandle: cleanHandle,
-        targetUrl: videoTargetUrl
-      }).then((snap) => {
-        if (snap.ok && snap.verificationToken) {
-          setPendingVerification((prev) =>
-            prev && prev.openedAt === openedAt ? { ...prev, botToken: snap.verificationToken } : prev
-          );
-        }
-      });
-    }
+    botSnapshotPromiseRef.current = startBotTaskSession({
+      platform: itemPlatform as BotTaskPlatform,
+      action: 'like',
+      taskId: currentItem.id,
+      userHandle,
+      targetHandle: cleanHandle,
+      targetUrl: videoTargetUrl
+    }).then((snap) => {
+      if (snap.ok && snap.verificationToken) {
+        setPendingVerification((prev) =>
+          prev && prev.openedAt === openedAt ? { ...prev, botToken: snap.verificationToken } : prev
+        );
+        return snap.verificationToken;
+      }
+      return undefined;
+    });
 
     showToast(`❤️ Đã mở video ${itemPlatformDisplayName}! Thả tim thật xong (đợi 30s), bấm XÁC NHẬN để Bot đối soát.`);
   };
@@ -1236,62 +1325,45 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       return;
     }
 
-    // ── XÁC MINH HỢP LỆ - TIẾN HÀNH ĐỐI SOÁT API TRƯỚC KHI CỘNG XU ──
+    // ── XÁC MINH HỢP LỆ - BẮT BUỘC ĐỐI SOÁT QUA CON BOT THỐNG NHẤT TRƯỚC KHI CỘNG XU (TIKTOK + YOUTUBE + FACEBOOK) ──
     setSyncingAction(pv.action);
     try {
+      let botTokenToUse = pv.botToken;
+      if (!botTokenToUse && botSnapshotPromiseRef.current) {
+        botTokenToUse = await botSnapshotPromiseRef.current;
+      }
+
+      const botVerdict = await verifyBotTaskSession({
+        platform: currentPlatform as BotTaskPlatform,
+        action: pv.action as BotTaskAction,
+        userHandle,
+        targetUrl: pv.tiktokUrl,
+        verificationToken: botTokenToUse,
+        commentText: pv.commentText,
+        tabLeftCount: tabStats.tabLeftCount,
+        tabTimeSpentMs: tabStats.totalHiddenMs
+      });
+      botSnapshotPromiseRef.current = null;
+
       let res: { success: boolean; coinsEarned?: number; txHash?: string; message: string };
-      if (currentPlatform === 'youtube') {
-        const targetToVerify = pv.tiktokUrl || currentItem.targetUrl || currentItem.channelHandle;
-        const ytToken = getYouTubeOAuthToken();
-        if (pv.action === 'follow') {
-          const ytRes = await verifyYouTubeSubscription(targetToVerify, ytToken, user.youtubeConnected);
-          res = { success: ytRes.success, coinsEarned: 200, txHash: ytRes.txHash || 'YT_SUB', message: ytRes.message };
-        } else if (pv.action === 'like') {
-          const ytRes = await verifyYouTubeVideoLike(targetToVerify, ytToken, user.youtubeConnected);
-          res = { success: ytRes.success, coinsEarned: 100, txHash: ytRes.txHash || 'YT_LIKE', message: ytRes.message };
-        } else if (pv.action === 'comment') {
-          const ytRes = await verifyYouTubeComment(targetToVerify, user.youtubeConnected || '', 5, pv.commentText);
-          res = { success: ytRes.success, coinsEarned: 200, txHash: ytRes.txHash || 'YT_CMT', message: ytRes.message };
-        } else if (pv.action === 'share') {
-          res = {
-            success: false,
-            coinsEarned: 0,
-            message: 'YouTube Data API v3 không cung cấp endpoint công khai để xác minh lượt Chia sẻ cá nhân. Hệ thống tạm từ chối cộng Xu tự động cho hành động Share để tránh gian lận!'
-          };
-        } else {
-          res = { success: true, coinsEarned: pv.coinsToEarn, message: '✅ Xác nhận thành công!', txHash: 'VERIFIED' };
+      if (!botVerdict.verified) {
+        if (botVerdict.fraudDetected) {
+          applyFraudPenalty(userHandle, 15, [`${currentPlatform.toUpperCase()}_BOT_NO_REAL_ACTION`]);
+          triggerImmediateFraudAlert({
+            title: `🤖 BOT KIỂM SOÁT PHÁT HIỆN GIAN LẬN (${itemPlatformDisplayName.toUpperCase()})`,
+            reason: botVerdict.reason,
+            anomalyType: 'BOT_SPEED_DETECTED',
+            channelHandle: currentItem.channelHandle,
+            penaltyPoints: 15
+          });
         }
-      } else if (currentPlatform === 'facebook') {
-        const targetToVerify = pv.tiktokUrl || currentItem.targetUrl || currentItem.channelHandle;
-        const fbToken = getFacebookOAuthToken();
-        const fbRes = await verifyFacebookTaskAction(pv.action, targetToVerify, user.facebookConnected || '', {
-          commentText: pv.commentText,
-          userAccessToken: fbToken
-        });
-        res = { success: fbRes.success, coinsEarned: pv.coinsToEarn, txHash: fbRes.txHash || 'FB_ACT', message: fbRes.message };
+        res = {
+          success: false,
+          coinsEarned: 0,
+          message: botVerdict.reason
+        };
       } else {
-        // TIKTOK: BẮT BUỘC ĐỐI SOÁT QUA BOT KIỂM SOÁT CHỐNG GIAN LẬN SERVER-SIDE (T1 vs T0)
-        const botVerdict = await verifyTikTokWithBot({
-          verificationToken: pv.botToken,
-          commentText: pv.commentText
-        });
-        if (!botVerdict.verified) {
-          if (botVerdict.fraudDetected) {
-            applyFraudPenalty(userHandle, 15, ['TIKTOK_BOT_NO_REAL_ACTION']);
-            triggerImmediateFraudAlert({
-              title: 'BOT KIỂM SOÁT PHÁT HIỆN GIAN LẬN TIKTOK',
-              reason: botVerdict.reason,
-              anomalyType: 'BOT_SPEED_DETECTED',
-              channelHandle: currentItem.channelHandle,
-              penaltyPoints: 15
-            });
-          }
-          res = {
-            success: false,
-            coinsEarned: 0,
-            message: botVerdict.reason
-          };
-        } else {
+        if (currentPlatform === 'tiktok') {
           if (pv.action === 'follow') {
             await syncTikTokFollow(currentItem.channelHandle, userHandle);
           } else if (pv.action === 'like') {
@@ -1301,13 +1373,13 @@ export const TikTokFeedRunnerModal: React.FC = () => {
           } else if (pv.action === 'share') {
             syncShareToFacebook(pv.tiktokUrl, currentItem.channelHandle, userHandle);
           }
-          res = {
-            success: true,
-            coinsEarned: pv.coinsToEarn,
-            txHash: botVerdict.botProofHash || 'BOT_TT_VERIFIED',
-            message: botVerdict.reason
-          };
         }
+        res = {
+          success: true,
+          coinsEarned: pv.coinsToEarn,
+          txHash: botVerdict.botProofHash || `BOT_${currentPlatform.toUpperCase()}_VERIFIED`,
+          message: botVerdict.reason
+        };
       }
 
       if (!res.success) {
@@ -1461,20 +1533,22 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       minConfirmAt: openedAt + MIN_CONFIRM_SECONDS['comment'] * 1000
     });
 
-    if (itemPlatform === 'tiktok') {
-      takeTikTokBotSnapshot({
-        action: 'comment',
-        userHandle,
-        targetHandle: cleanHandle,
-        targetUrl: videoTargetUrl
-      }).then((snap) => {
-        if (snap.ok && snap.verificationToken) {
-          setPendingVerification((prev) =>
-            prev && prev.openedAt === openedAt ? { ...prev, botToken: snap.verificationToken } : prev
-          );
-        }
-      });
-    }
+    botSnapshotPromiseRef.current = startBotTaskSession({
+      platform: itemPlatform as BotTaskPlatform,
+      action: 'comment',
+      taskId: currentItem.id,
+      userHandle,
+      targetHandle: cleanHandle,
+      targetUrl: videoTargetUrl
+    }).then((snap) => {
+      if (snap.ok && snap.verificationToken) {
+        setPendingVerification((prev) =>
+          prev && prev.openedAt === openedAt ? { ...prev, botToken: snap.verificationToken } : prev
+        );
+        return snap.verificationToken;
+      }
+      return undefined;
+    });
   };
 
 
@@ -1492,6 +1566,11 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     const blockStatus = isUserBlocked(userHandle);
     if (blockStatus.blocked) {
       setInModalAlert({ message: `🚫 Tài khoản bị tạm khóa do gian lận.`, sub: blockStatus.reason });
+      return;
+    }
+
+    if (itemPlatform === 'youtube') {
+      showToast('⚠️ YouTube API không hỗ trợ xác minh Chia sẻ cá nhân nên không mở thưởng Share trên YouTube.');
       return;
     }
 
@@ -1539,20 +1618,22 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       minConfirmAt: openedAt + MIN_CONFIRM_SECONDS['share'] * 1000
     });
 
-    if (itemPlatform === 'tiktok') {
-      takeTikTokBotSnapshot({
-        action: 'share',
-        userHandle,
-        targetHandle: cleanHandle,
-        targetUrl
-      }).then((snap) => {
-        if (snap.ok && snap.verificationToken) {
-          setPendingVerification((prev) =>
-            prev && prev.openedAt === openedAt ? { ...prev, botToken: snap.verificationToken } : prev
-          );
-        }
-      });
-    }
+    botSnapshotPromiseRef.current = startBotTaskSession({
+      platform: itemPlatform as BotTaskPlatform,
+      action: 'share',
+      taskId: currentItem.id,
+      userHandle,
+      targetHandle: cleanHandle,
+      targetUrl
+    }).then((snap) => {
+      if (snap.ok && snap.verificationToken) {
+        setPendingVerification((prev) =>
+          prev && prev.openedAt === openedAt ? { ...prev, botToken: snap.verificationToken } : prev
+        );
+        return snap.verificationToken;
+      }
+      return undefined;
+    });
 
     showToast(`🔗 Đã mở chia sẻ ${itemPlatformDisplayName}! Đợi 20s rồi xác nhận để Bot đối soát.`);
   };

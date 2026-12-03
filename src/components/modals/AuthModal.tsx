@@ -123,6 +123,11 @@ export const AuthModal: React.FC = () => {
         setInputError('Địa chỉ Email không đúng định dạng (VD: tenban@gmail.com).');
         return;
       }
+      const lowerEmail = trimmed.toLowerCase();
+      if (lowerEmail === 'quocthiencr90@gmail.com' || lowerEmail === 'thienvuaapp@gmail.com') {
+        setInputError('⛔ Tài khoản Quản Trị Viên bắt buộc phải đăng nhập bằng nút Google OAuth chính chủ để bảo mật!');
+        return;
+      }
       setInputError('');
       setLoadingPlatform('email');
       const displayName = quickDisplayName.trim() || trimmed.split('@')[0];

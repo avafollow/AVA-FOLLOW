@@ -283,7 +283,7 @@ export default async function handler(req, res) {
     }
 
     // Chống dùng lại 1 token xác thực nhiều lần (Replay Protection)
-    if (isTokenConsumed(snapshotToken)) {
+    if (isTokenConsumed(token)) {
       return res.status(200).json({
         verified: false,
         fraudDetected: true,
@@ -333,7 +333,7 @@ export default async function handler(req, res) {
         });
       }
 
-      markTokenConsumed(snapshotToken);
+      markTokenConsumed(token);
       return res.status(200).json({
         verified: true,
         botProofHash: proofHash,
@@ -367,7 +367,7 @@ export default async function handler(req, res) {
         });
       }
 
-      markTokenConsumed(snapshotToken);
+      markTokenConsumed(token);
       return res.status(200).json({
         verified: true,
         botProofHash: proofHash,
@@ -400,7 +400,7 @@ export default async function handler(req, res) {
         });
       }
 
-      markTokenConsumed(snapshotToken);
+      markTokenConsumed(token);
       return res.status(200).json({
         verified: true,
         botProofHash: proofHash,
@@ -424,7 +424,7 @@ export default async function handler(req, res) {
         });
       }
 
-      markTokenConsumed(snapshotToken);
+      markTokenConsumed(token);
       return res.status(200).json({
         verified: true,
         botProofHash: proofHash,

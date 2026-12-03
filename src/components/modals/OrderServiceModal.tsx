@@ -58,6 +58,8 @@ export const OrderServiceModal: React.FC<OrderServiceModalProps> = ({
   const [checkCount, setCheckCount] = useState(0);
   const [checkErrorMsg, setCheckErrorMsg] = useState('');
   const pollingRef = React.useRef<any>(null);
+  const isCheckingOrderRef = React.useRef<boolean>(false);
+  const hasOrderSucceededRef = React.useRef<boolean>(false);
 
   useEffect(() => {
     return () => {
@@ -65,9 +67,19 @@ export const OrderServiceModal: React.FC<OrderServiceModalProps> = ({
     };
   }, []);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   useEffect(() => {
     if (packageItem && isOpen) {
+      isCheckingOrderRef.current = false;
+      hasOrderSucceededRef.current = false;
       const randomSuffix = Math.floor(10000 + Math.random() * 90000);
       setOrderCode(`AVAPKG${randomSuffix}`);
       setQrLoaded(false);
@@ -161,9 +173,6 @@ export const OrderServiceModal: React.FC<OrderServiceModalProps> = ({
     setError('');
     return true;
   };
-
-  const isCheckingOrderRef = React.useRef<boolean>(false);
-  const hasOrderSucceededRef = React.useRef<boolean>(false);
 
   const checkPaymentStatus = async (showFeedback = false) => {
     if (isCheckingOrderRef.current || hasOrderSucceededRef.current) return;

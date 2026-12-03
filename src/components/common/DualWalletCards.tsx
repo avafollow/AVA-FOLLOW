@@ -37,20 +37,20 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
   const showDepositWallet = !isGrowthPackagesHidden || !isAppMarketplaceHidden || depositCoins > 0;
 
   return (
-    <div className={`grid grid-cols-1 ${showDepositWallet ? 'lg:grid-cols-3' : 'md:grid-cols-2'} ${compact ? 'gap-3' : 'gap-4'}`}>
-      {/* Ô 1: VÍ XU LÀM NHIỆM VỤ (CHỈ RÚT TIỀN MẶT ATM — KHÔNG DÙNG MUA GÓI / MUA APP / LÊN CHIẾN DỊCH) */}
-      <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-br from-emerald-950/50 via-[#0C1324] to-[#080B14] border border-emerald-500/40 shadow-xl space-y-3 relative overflow-hidden">
+    <div className={`grid grid-cols-1 ${showDepositWallet ? 'md:grid-cols-2 2xl:grid-cols-3' : 'md:grid-cols-2'} ${compact ? 'gap-3' : 'gap-4'}`}>
+      {/* Ô 1: VÍ XU LÀM NHIỆM VỤ (RÚT ATM MIN 500K + TÁI SỬ DỤNG 1:1 MUA MỌI GÓI/APP/CHIẾN DỊCH) */}
+      <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-br from-emerald-950/50 via-[#0C1324] to-[#080B14] border border-emerald-500/40 shadow-xl space-y-3 relative overflow-hidden flex flex-col justify-between">
         <div className="absolute -top-10 -right-10 w-36 h-36 bg-emerald-500/15 rounded-full blur-2xl pointer-events-none" />
 
-        <div className="flex items-start justify-between gap-2 relative z-10">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex flex-wrap items-start justify-between gap-2.5 relative z-10">
+          <div className="flex items-start gap-2.5 min-w-[180px] flex-1">
             <div className="w-10 h-10 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-400 shrink-0">
               <Coins className="w-5 h-5" />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 flex-wrap">
-                <h4 className="text-xs sm:text-sm font-black text-white font-display uppercase tracking-wide">
-                  {isGrowthPackagesHidden ? '1. Ví Tổng Xu Nhiệm Vụ' : '1. Ví Xu Làm Nhiệm Vụ (Rút ATM)'}
+                <h4 className="text-xs sm:text-sm font-black text-white font-display uppercase tracking-wide leading-snug">
+                  {isGrowthPackagesHidden ? '1. Ví Tổng Xu Nhiệm Vụ' : '1. Ví Xu Làm Nhiệm Vụ'}
                 </h4>
                 <FeatureGuideTooltip
                   title="Ví Xu Làm Nhiệm Vụ (Rút ATM & Tái Sử Dụng 1:1)"
@@ -157,14 +157,14 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
           <div className="absolute -top-10 -right-10 w-36 h-36 bg-cyan-500/15 rounded-full blur-2xl pointer-events-none" />
 
           <div className="space-y-3 relative z-10">
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex flex-wrap items-start justify-between gap-2.5">
+              <div className="flex items-start gap-2.5 min-w-[180px] flex-1">
                 <div className="w-10 h-10 rounded-2xl bg-cyan-500/20 border border-cyan-400/45 flex items-center justify-center text-cyan-300 shrink-0">
                   <CreditCard className="w-5 h-5" />
                 </div>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <h4 className="text-xs sm:text-sm font-black text-white font-display uppercase tracking-wide">
+                    <h4 className="text-xs sm:text-sm font-black text-white font-display uppercase tracking-wide leading-snug">
                       2. Ví Xu Nạp (Mua Gói &amp; App)
                     </h4>
                     <FeatureGuideTooltip
@@ -216,25 +216,25 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
           <div className="p-2.5 rounded-xl bg-black/45 border border-cyan-500/20 text-[10px] text-slate-300 font-mono flex items-center justify-between gap-2 relative z-10">
             <span className="flex items-center gap-1.5">
               <ShoppingBag className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-              <span>Tất cả Mua Gói &amp; Mua App bằng Xu đều trừ từ ví này</span>
+              <span>Ưu tiên trừ Ví Xu Nạp trước • Thiếu tự động bù từ Ví Xu Nhiệm Vụ (1:1)</span>
             </span>
           </div>
         </div>
       )}
 
       {/* Ô 3: VÍ XU THƯỞNG (+50K/+20K) & TƯƠNG TÁC CHÉO (CHỈ LÊN KÈO CHÉO — KHÔNG RÚT TIỀN, KHÔNG MUA GÓI/APP) */}
-      <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-br from-purple-950/50 via-[#0E1124] to-[#080B14] border border-purple-500/40 shadow-xl space-y-3 relative overflow-hidden flex flex-col justify-between">
+      <div className={`p-4 sm:p-5 rounded-3xl bg-gradient-to-br from-purple-950/50 via-[#0E1124] to-[#080B14] border border-purple-500/40 shadow-xl space-y-3 relative overflow-hidden flex flex-col justify-between ${showDepositWallet ? 'md:col-span-2 2xl:col-span-1' : ''}`}>
         <div className="absolute -top-10 -right-10 w-36 h-36 bg-purple-500/15 rounded-full blur-2xl pointer-events-none" />
 
         <div className="space-y-3 relative z-10">
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex flex-wrap items-start justify-between gap-2.5">
+            <div className="flex items-start gap-2.5 min-w-[180px] flex-1">
               <div className="w-10 h-10 rounded-2xl bg-purple-500/20 border border-purple-400/40 flex items-center justify-center text-purple-300 shrink-0">
                 <RefreshCw className="w-5 h-5" />
               </div>
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <h4 className="text-xs sm:text-sm font-black text-white font-display uppercase tracking-wide">
+                  <h4 className="text-xs sm:text-sm font-black text-white font-display uppercase tracking-wide leading-snug">
                     {showDepositWallet ? '3. Ví Thưởng & Tương Tác Chéo' : '2. Ví Thưởng (+50K/+20K) & Chéo'}
                   </h4>
                   <FeatureGuideTooltip

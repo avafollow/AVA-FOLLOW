@@ -612,8 +612,13 @@ export const CreateCampaignScreen: React.FC<{
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
+    if (!targetUrl.trim()) {
+      showToast('⚠️ Vui lòng dán đường link kênh hoặc video cần tăng tương tác trước khi khởi chạy!');
+      return;
+    }
+
     if (activeTargetsList.length === 0) {
-      alert('Vui lòng chọn ít nhất 1 mục tiêu chiến dịch!');
+      showToast('⚠️ Vui lòng chọn ít nhất 1 mục tiêu chiến dịch!');
       return;
     }
 
@@ -878,12 +883,14 @@ export const CreateCampaignScreen: React.FC<{
           </div>
           <div>
             <div className="text-zinc-400 text-[11px] font-medium">Số dư Xu khả dụng để chạy chiến dịch:</div>
-            <div className="text-base font-black text-white font-mono flex items-center gap-2">
+            <div className="text-base font-black text-white font-mono flex items-center gap-2 flex-wrap">
               <span className="text-neonGold">{(user.avaliveCoins || 0).toLocaleString()} Xu</span>
               {!isGrowthPackagesHidden && (
                 <>
-                  <span className="text-zinc-400 font-normal text-xs">≈</span>
-                  <span className="text-emerald-400 font-bold">{(user.avaliveCoins || 0).toLocaleString('vi-VN')}đ</span>
+                  <span className="text-zinc-400 font-normal text-xs">•</span>
+                  <span className="text-emerald-400 font-bold text-xs">
+                    Quy đổi rút ATM: {(user.missionCoins ?? 0).toLocaleString('vi-VN')}đ
+                  </span>
                 </>
               )}
             </div>
@@ -940,7 +947,7 @@ export const CreateCampaignScreen: React.FC<{
 
       {/* Main Campaign Form */}
       {activeMainTab === 'standard' && (
-      <form onSubmit={handleSubmit} className="p-5 sm:p-7 rounded-3xl bg-[#0D111E] border border-white/10 space-y-5 text-xs shadow-2xl">
+      <form onSubmit={handleSubmit} noValidate className="p-5 sm:p-7 rounded-3xl bg-[#0D111E] border border-white/10 space-y-5 text-xs shadow-2xl">
         
         {/* 0. NỀN TẢNG CHIẾN DỊCH (TIKTOK / FACEBOOK / YOUTUBE) */}
         <div className="space-y-2.5">

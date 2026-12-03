@@ -55,6 +55,7 @@ const LivestreamBannerPopup = lazy(() => import('./components/common/LivestreamB
 const RecentUserJoinNotification = lazy(() => import('./components/common/RecentUserJoinNotification').then(m => ({ default: m.RecentUserJoinNotification })));
 import { ZaloCommunityFloatingButton } from './components/common/ZaloCommunityFloatingButton';
 import { AntiFraudMarqueeTicker } from './components/common/AntiFraudMarqueeTicker';
+import { VietnameseLegalPolicyModal } from './components/modals/VietnameseLegalPolicyModal';
 const OnboardingTourGuide = lazy(() => import('./components/common/OnboardingTourGuide').then(m => ({ default: m.OnboardingTourGuide })));
 
 import { CheckCircle2, ArrowLeft } from 'lucide-react';
@@ -193,6 +194,13 @@ function AppContent() {
 
   // Ref tới phần tử nội dung cuộn chính
   const mainContentRef = React.useRef<HTMLElement>(null);
+  const [isDashboardLegalModalOpen, setIsDashboardLegalModalOpen] = useState(false);
+
+  useEffect(() => {
+    const handleOpenLegal = () => setIsDashboardLegalModalOpen(true);
+    window.addEventListener('ava:open-legal-policy', handleOpenLegal);
+    return () => window.removeEventListener('ava:open-legal-policy', handleOpenLegal);
+  }, []);
 
   // Xử lý cuộn chuột mượt mà tại BẤT KỲ VỊ TRÍ NÀO trên màn hình máy tính (Header, Sidebar, Lề, Nền, Khung viền, Landing Page)
   useEffect(() => {
@@ -480,7 +488,7 @@ function AppContent() {
       </div>
 
       {/* THANH CHỮ CẢNH BÁO BẢO MẬT & CHẾ TÀI PHÁP CHẾ (CHỈ HIỂN THỊ DESKTOP ĐỂ KHÔNG CHE MOBILE) */}
-      <AntiFraudMarqueeTicker className="hidden md:block" onOpenLegalModal={() => navigateToScreen('profile_wallet')} />
+      <AntiFraudMarqueeTicker className="hidden md:block" onOpenLegalModal={() => setIsDashboardLegalModalOpen(true)} />
 
       {/* Mobile Bottom Navigation Bar (Phone First) */}
       <MobileNav
@@ -576,6 +584,12 @@ function AppContent() {
 
       {/* Bottom-Right Floating Zalo Community Button */}
       <ZaloCommunityFloatingButton />
+
+      {/* Toàn văn 9 Chính Sách Pháp Lý (Mở trực tiếp từ bất kỳ trang nào trong Dashboard) */}
+      <VietnameseLegalPolicyModal
+        isOpen={isDashboardLegalModalOpen}
+        onClose={() => setIsDashboardLegalModalOpen(false)}
+      />
     </div>
   );
 }

@@ -128,6 +128,7 @@ export const AuthModal: React.FC = () => {
       const displayName = quickDisplayName.trim() || trimmed.split('@')[0];
       loginWithEmail(trimmed, displayName);
       setLoadingPlatform(null);
+      closeAuthModal();
       return;
     }
     setInputError('');

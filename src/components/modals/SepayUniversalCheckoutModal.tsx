@@ -60,6 +60,31 @@ export const SepayUniversalCheckoutModal: React.FC<SepayUniversalCheckoutModalPr
   const [verifyProgress, setVerifyProgress] = useState<number>(25);
   const [confirmedRefId, setConfirmedRefId] = useState<string>('');
 
+  // Polling check SePay payment status (khai báo toàn bộ hooks TRƯỚC early return để tránh React error #310)
+  const [isCheckingApi, setIsCheckingApi] = useState(false);
+  const [checkCount, setCheckCount] = useState(0);
+  const [checkErrorMsg, setCheckErrorMsg] = useState('');
+  const pollingRef = React.useRef<any>(null);
+  const isCheckingRef = React.useRef<boolean>(false);
+  const hasSucceededRef = React.useRef<boolean>(false);
+
+  useEffect(() => {
+    hasSucceededRef.current = false;
+    isCheckingRef.current = false;
+    return () => {
+      if (pollingRef.current) clearInterval(pollingRef.current);
+    };
+  }, [item?.id, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   useEffect(() => {
     if (isOpen && item) {
       const prefix = item.category === 'topup_xu' ? 'AVAXU'
@@ -124,22 +149,6 @@ export const SepayUniversalCheckoutModal: React.FC<SepayUniversalCheckoutModalPr
     const s = secs % 60;
     return `${mins.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   };
-
-  // Polling check SePay payment status (khóa ref chống double-fulfillment khi polling trùng click thủ công)
-  const [isCheckingApi, setIsCheckingApi] = useState(false);
-  const [checkCount, setCheckCount] = useState(0);
-  const [checkErrorMsg, setCheckErrorMsg] = useState('');
-  const pollingRef = React.useRef<any>(null);
-  const isCheckingRef = React.useRef<boolean>(false);
-  const hasSucceededRef = React.useRef<boolean>(false);
-
-  useEffect(() => {
-    hasSucceededRef.current = false;
-    isCheckingRef.current = false;
-    return () => {
-      if (pollingRef.current) clearInterval(pollingRef.current);
-    };
-  }, [item?.id]);
 
   const checkPaymentStatus = async (showFeedback = false) => {
     if (isCheckingRef.current || hasSucceededRef.current) return;

@@ -159,10 +159,16 @@ const CommunityPostCard: React.FC<PostCardProps> = React.memo(({
             title={`Xem hồ sơ ${post.author.name} (${authorPlatformId})`}
           >
             <img
-              src={post.author.avatar}
+              src={post.author.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(post.author.name || 'AVA')}&background=1877F2&color=fff&bold=true`}
               alt={post.author.name}
               loading="lazy"
-              className="w-11 h-11 rounded-full object-cover ring-2 ring-[#2E89FF]/40 group-hover:ring-[#2E89FF] transition-all"
+              onError={(e) => {
+                const img = e.currentTarget;
+                if (img.dataset.fallbackApplied) return;
+                img.dataset.fallbackApplied = '1';
+                img.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(post.author.name || 'AVA')}&background=1877F2&color=fff&bold=true`;
+              }}
+              className="w-11 h-11 rounded-full object-cover bg-indigo-900/60 ring-2 ring-[#2E89FF]/40 group-hover:ring-[#2E89FF] transition-all"
             />
           </button>
           <div className="min-w-0 space-y-0.5">
@@ -771,7 +777,7 @@ export const CommunityScreen: React.FC<{ darkMode: boolean }> = () => {
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <h1 className="text-sm sm:text-base font-black text-white font-display truncate">
+              <h1 className="text-sm sm:text-base font-black text-white font-display whitespace-nowrap">
                 Cộng đồng AVA FOLLOW
               </h1>
               <FeatureGuideTooltip

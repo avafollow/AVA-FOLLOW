@@ -652,7 +652,11 @@ export const ProfileWalletScreen: React.FC<{
         </div>
 
         <button
-          onClick={() => setActiveProfileTab('legal_compliance')}
+          type="button"
+          onClick={() => {
+            setActiveProfileTab('legal_compliance');
+            window.dispatchEvent(new CustomEvent('ava:open-legal-policy'));
+          }}
           className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-mono font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition-all cursor-pointer shrink-0 active:scale-95"
         >
           <Scale className="w-3.5 h-3.5" />

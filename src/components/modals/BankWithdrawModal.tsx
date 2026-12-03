@@ -71,6 +71,15 @@ export const BankWithdrawModal: React.FC = () => {
     }
   }, [isWithdrawOpen, user.bankInfo, user.name]);
 
+  useEffect(() => {
+    if (!isWithdrawOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeWithdraw();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isWithdrawOpen, closeWithdraw]);
+
   if (!isWithdrawOpen) return null;
 
   const depositCoins = user.depositCoins ?? 0;

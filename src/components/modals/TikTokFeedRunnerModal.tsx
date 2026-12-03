@@ -1845,7 +1845,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
               🔴 Live ({countLive})
             </button>
             <span className="ml-auto px-2 py-0.5 rounded-full bg-black/50 text-slate-400 text-[9px] shrink-0">
-              {currentIndex + 1}/{combinedFeed.length}
+              {combinedFeed.length > 0 ? currentIndex + 1 : 0}/{combinedFeed.length}
             </span>
           </div>
 

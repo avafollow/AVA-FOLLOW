@@ -33,15 +33,15 @@ import { useTikTokApp } from '../../context/TikTokAppContext';
 import { TutorialVideo } from '../common/TutorialVideo';
 import { Futuristic3DStyles, HorizontalElectricCircuitRail, NeonCircuitConnector } from '../common/NeonCircuitEffects';
 import type { MultiversePricingPlan } from '../../data/multiversePricingPlans';
+import { SpaceApp } from '../../multiverse/SpaceApp';
 
 export const AppDaVuTruScreen: React.FC<{ darkMode?: boolean; onNavigate?: (screen: any) => void }> = ({ onNavigate }) => {
   const {
     multiversePricingPlans: pricingPlans,
-    openSepayModal,
-    user,
-    showToast
+    openSepayModal
   } = useTikTokApp();
   const navigateToScreen = (scr: any) => { if (onNavigate) onNavigate(scr); };
+  const [activeSpaceTool, setActiveSpaceTool] = useState<'APP_CONTENT' | 'APP_IMAGE' | 'APP_WEB' | null>(null);
 
   const [countdownTo22h, setCountdownTo22h] = useState({ hours: 2, minutes: 45, seconds: 18 });
 
@@ -84,32 +84,12 @@ export const AppDaVuTruScreen: React.FC<{ darkMode?: boolean; onNavigate?: (scre
     });
   };
 
+  // Bấm vào "TẠO APP 1 CHẠM" hoặc bất kỳ công cụ AI nào -> Mở thẳng toàn bộ ứng dụng KIẾN TRÚC SƯ ĐA VŨ TRỤ nội bộ (KHÔNG nhảy sang web ngoài!)
   const openAITool = (toolType: 'APP_CONTENT' | 'APP_IMAGE' | 'APP_WEB') => {
-    const isUnlocked =
-      Boolean(user?.isAdmin) ||
-      user?.multiverseVipTier === 'super_vip' ||
-      (user?.multiverseVipTier === 'pro' && toolType !== 'APP_WEB') ||
-      Boolean(user?.multiverseUnlockedTools?.includes(toolType));
-
-    const toolLabel =
-      toolType === 'APP_CONTENT'
-        ? 'App Content 1 Chạm'
-        : toolType === 'APP_IMAGE'
-        ? 'App Ảnh & AI Art 1 Chạm'
-        : 'Tạo Trang Web 1 Chạm';
-
-    if (isUnlocked) {
-      showToast(`🚀 Đang mở ${toolLabel} (Quyền ${user?.isAdmin ? 'Admin' : user?.multiverseVipTier?.toUpperCase()})!`);
-      const mappedTab = toolType === 'APP_CONTENT' ? 'content' : toolType === 'APP_IMAGE' ? 'image' : 'website';
-      window.open(`https://thienvuaapp.vercel.app/?tool=${mappedTab}`, '_blank', 'noopener,noreferrer');
-      return;
-    }
-
-    showToast(`⚡ Bạn đang ở Gói Miễn Phí — Hãy chọn Gói Pro / Siêu VIP Pro bên dưới hoặc liên hệ Admin để mở khóa ${toolLabel}!`);
-    const pricingEl = document.getElementById('pricing');
-    if (pricingEl) {
-      pricingEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+    const mappedTab = toolType === 'APP_CONTENT' ? 'content' : toolType === 'APP_IMAGE' ? 'image' : 'website';
+    try { localStorage.setItem('app_input_activeTab', mappedTab); } catch {}
+    setActiveSpaceTool(toolType);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   // Video State for Demo Video Player
@@ -323,6 +303,18 @@ export const AppDaVuTruScreen: React.FC<{ darkMode?: boolean; onNavigate?: (scre
       a: 'Bạn sẽ được hỗ trợ kỹ thuật trọn đời từ đội ngũ của Thiện Vua App. Đặc biệt với các gói Pro & VIP, bạn còn được tham gia nhóm kín và được Founder Nguyễn Quốc Thiện trực tiếp giải đáp, tặng phiên Zoom 1-kèm-1 trị giá $1.000.'
     }
   ];
+
+  if (activeSpaceTool) {
+    return (
+      <SpaceApp
+        initialTool={activeSpaceTool}
+        onNavigateHome={() => {
+          setActiveSpaceTool(null);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#070B18] text-slate-100 font-sans selection:bg-amber-500 selection:text-slate-950 pb-24 text-left relative overflow-hidden">

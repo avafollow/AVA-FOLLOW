@@ -33,7 +33,7 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
   const depositCoins = user.depositCoins ?? 0;
   const crossFollowCoins = user.crossFollowCoins ?? 0;
   const missionCoins = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - crossFollowCoins - depositCoins);
-  const tempTodayCoins = dailyTempMissionCoins ?? user.dailyTempMissionCoins ?? 0;
+  const tempTodayCoins = user.dailyTempMissionCoins ?? 0;
   const hold7dCoins = pendingHoldCoins ?? user.pendingHoldCoins ?? 0;
   const MIN_MISSION_WITHDRAW = 500000;
   const withdrawProgress = Math.min(100, Math.round((missionCoins / MIN_MISSION_WITHDRAW) * 100));
@@ -218,21 +218,21 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
           )}
         </div>
 
-        {/* 2 Ô phụ hiển thị minh bạch: Ví Tạm Hôm Nay & Ví Tạm Giữ 7 Ngày Cuốn Chiếu */}
+        {/* 2 Ô phụ hiển thị minh bạch: Ví Tạm Hôm Nay & Ví Tạm Giữ 7 Ngày Cuốn Chiếu — ĐỘC LẬP THEO TỪNG VÍ NỀN TẢNG */}
         <div className="grid grid-cols-2 gap-2 relative z-10 text-[10px] font-mono">
           <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30">
-            <div className="text-amber-300 font-bold">⏳ Ví Tạm Hôm Nay</div>
+            <div className="text-amber-300 font-bold">⏳ Ví Tạm Hôm Nay ({activeSummary?.label || 'TikTok'})</div>
             <div className="text-sm font-black text-white mt-0.5">
               +{tempTodayCoins.toLocaleString()} Xu
             </div>
-            <div className="text-[9px] text-slate-400">00:00 VN chuyển Ví 7 Ngày</div>
+            <div className="text-[9px] text-slate-400">00:00 VN chuyển Ví 7 Ngày {activeSummary?.label || ''}</div>
           </div>
           <div className="p-2.5 rounded-xl bg-blue-500/10 border border-blue-500/30">
-            <div className="text-blue-300 font-bold">🛡️ Ví Giữ 7 Ngày</div>
+            <div className="text-blue-300 font-bold">🛡️ Ví Giữ 7 Ngày ({activeSummary?.label || 'TikTok'})</div>
             <div className="text-sm font-black text-white mt-0.5">
               {hold7dCoins.toLocaleString()} Xu
             </div>
-            <div className="text-[9px] text-slate-400">Trả cuốn chiếu về Ví Tổng</div>
+            <div className="text-[9px] text-slate-400">Giữ riêng cho ví {activeSummary?.label || ''} này</div>
           </div>
         </div>
 

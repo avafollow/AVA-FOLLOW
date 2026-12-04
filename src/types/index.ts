@@ -96,6 +96,8 @@ export interface PendingHoldEntry {
   unlockAt: string; // +7 ngày (168 giờ)
   status: 'holding' | 'released' | 'clawed_back';
   clawbackReason?: string;
+  accountHandle?: string; // Tài khoản MXH thực hiện nhiệm vụ
+  walletKey?: string; // Khóa ví độc lập `${platform}:${handle}` để tách biệt Ví Tạm Giữ 7 Ngày theo từng nền tảng & tài khoản
 }
 
 // Sổ cái ghi nhận nhiệm vụ đa nền tảng thời gian thực (TikTok, Facebook, YouTube)

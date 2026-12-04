@@ -520,32 +520,66 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </div>
 
-          {/* User Profile Pill & Dropdown Menu */}
+          {/* User Profile Pill & Dropdown Menu — ĐỒNG BỘ 100% VỚI TÀI KHOẢN NỀN TẢNG ĐANG CHỌN */}
+          {(() => {
+            const activePlat = user.activeWalletPlatform || 'tiktok';
+            const syncedAvatar =
+              activePlat === 'youtube' && user.youtubeConnected
+                ? (user.youtubeAvatar || user.avatar)
+                : activePlat === 'facebook' && user.facebookConnected
+                  ? (user.facebookAvatar || user.avatar)
+                  : activePlat === 'tiktok' && user.tiktokConnected
+                    ? (user.tiktokAvatar || user.avatar)
+                    : user.avatar;
+            const syncedName =
+              activePlat === 'youtube' && user.youtubeConnected
+                ? (user.youtubeChannelTitle || user.youtubeConnected)
+                : activePlat === 'facebook' && user.facebookConnected
+                  ? (user.facebookName || user.facebookConnected)
+                  : activePlat === 'tiktok' && user.tiktokConnected
+                    ? (user.tiktokNickname || user.tiktokConnected)
+                    : (user.name || user.handle);
+            const syncedSub =
+              activePlat === 'youtube' && user.youtubeConnected
+                ? `${user.youtubeConnected} • YouTube`
+                : activePlat === 'facebook' && user.facebookConnected
+                  ? `${user.facebookConnected} • Facebook`
+                  : activePlat === 'tiktok' && user.tiktokConnected
+                    ? `${user.tiktokConnected} • TikTok`
+                    : (user.email || 'user@gmail.com');
+            const isActiveVerified =
+              activePlat === 'youtube'
+                ? Boolean(user.youtubeConnected)
+                : activePlat === 'facebook'
+                  ? Boolean(user.facebookConnected)
+                  : Boolean(user.tiktokConnected);
+            return (
           <div ref={profileMenuRef} className="relative">
             <button 
               onClick={() => setIsProfileMenuOpen(!isProfileMenuOpen)}
               className="cursor-pointer flex items-center gap-2 pl-1 sm:pl-2 py-1 pr-1.5 rounded-2xl hover:bg-white/5 border border-transparent hover:border-white/10 transition-all"
-              title="Menu tài khoản Google"
+              title="Menu tài khoản đang đồng bộ"
             >
               <div className="relative">
                 <img
-                  src={user.avatar}
-                  alt=""
+                  src={syncedAvatar}
+                  alt={syncedName}
+                  referrerPolicy="no-referrer"
                   className="h-8 w-8 rounded-full object-cover ring-2 ring-rose-500"
                 />
-                {user.isTikTokVerified && (
+                {isActiveVerified && (
                   <CheckCircle2 className="absolute -bottom-1 -right-1 h-3.5 w-3.5 text-cyan-400 bg-black rounded-full" />
                 )}
               </div>
               <div className="hidden md:flex flex-col text-left">
-                <div className="text-xs font-black text-white leading-tight flex items-center gap-1 max-w-[120px] truncate">
-                  {user.name || user.handle}
+                <div className="text-xs font-black text-white leading-tight flex items-center gap-1 max-w-[135px] truncate">
+                  <span className="truncate">{syncedName}</span>
                   {user.email === 'quocthiencr90@gmail.com' && (
-                    <span className="px-1 py-0.2 text-[8px] font-mono font-black bg-rose-500 text-white rounded">ADMIN</span>
+                    <span className="px-1 py-0.2 text-[8px] font-mono font-black bg-rose-500 text-white rounded shrink-0">ADMIN</span>
                   )}
                 </div>
-                <div className="text-[10px] text-slate-400 font-mono leading-tight max-w-[120px] truncate">
-                  {user.email || 'user@gmail.com'}
+                <div className="text-[10px] text-slate-400 font-mono leading-tight max-w-[135px] truncate">
+                  {syncedSub}
                 </div>
               </div>
               <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${isProfileMenuOpen ? 'rotate-180 text-rose-400' : ''}`} />
@@ -731,6 +765,8 @@ export const Header: React.FC<HeaderProps> = ({
             </>
           )}
           </div>
+            );
+          })()}
         </div>
       </div>
 

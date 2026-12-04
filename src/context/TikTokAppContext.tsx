@@ -60,6 +60,7 @@ import {
   snapshotActiveWalletIntoMap,
   loadPlatformAccountIntoUser,
   getAccountWalletKey,
+  getActiveHandleForPlatform,
   normalizePlatformHandle,
   createZeroWalletLedger
 } from '../utils/accountWallets';
@@ -4370,13 +4371,30 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return [];
   });
 
-  const pendingHoldCoins = React.useMemo(
+  const activeHoldPlatform: SocialPlatformType = user.activeWalletPlatform || 'tiktok';
+  const activeHoldHandle = getActiveHandleForPlatform(user, activeHoldPlatform);
+  const activeHoldWalletKey = getAccountWalletKey(activeHoldPlatform, activeHoldHandle);
+
+  // LỌC NGHIÊM NGẶT VÍ TẠM GIỮ 7 NGÀY THEO ĐÚNG NỀN TẢNG & TÀI KHOẢN ĐANG HOẠT ĐỘNG (TikTok riêng, YouTube riêng, Facebook riêng!)
+  const activePendingHoldEntries = React.useMemo(
     () =>
-      pendingHoldEntries
-        .filter((e) => e.status === 'holding')
-        .reduce((sum, e) => sum + (e.coinsHeld || 0) + (e.giftCoinsHeld || 0), 0),
-    [pendingHoldEntries]
+      pendingHoldEntries.filter((e) => {
+        if (e.platform !== activeHoldPlatform) return false;
+        if (e.walletKey && activeHoldHandle) {
+          return e.walletKey === activeHoldWalletKey;
+        }
+        return true;
+      }),
+    [pendingHoldEntries, activeHoldPlatform, activeHoldHandle, activeHoldWalletKey]
   );
+
+  const pendingHoldCoins = React.useMemo(() => {
+    const entriesSum = activePendingHoldEntries
+      .filter((e) => e.status === 'holding')
+      .reduce((sum, e) => sum + (e.coinsHeld || 0) + (e.giftCoinsHeld || 0), 0);
+    const ledgerHold = user.platformAccountWallets?.[activeHoldWalletKey]?.pendingHoldCoins ?? 0;
+    return Math.max(entriesSum, ledgerHold);
+  }, [activePendingHoldEntries, user.platformAccountWallets, activeHoldWalletKey]);
 
   useEffect(() => {
     try {
@@ -4398,6 +4416,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   }) => {
     if ((params.coinsHeld || 0) <= 0 && (params.giftCoinsHeld || 0) <= 0) return;
     const nowMs = Date.now();
+    const performerHandle = getActiveHandleForPlatform(user, params.platform);
+    const targetWalletKey = getAccountWalletKey(params.platform, performerHandle);
+    const totalHeldDelta = (params.coinsHeld || 0) + (params.giftCoinsHeld || 0);
     const entry: PendingHoldEntry = {
       id: `hold_${nowMs}_${Math.random().toString(36).slice(2, 7)}`,
       taskId: params.taskId,
@@ -4410,9 +4431,36 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       giftCoinsHeld: params.giftCoinsHeld || 0,
       earnedAt: new Date(nowMs).toISOString(),
       unlockAt: new Date(nowMs + SEVEN_DAYS_MS).toISOString(),
-      status: 'holding'
+      status: 'holding',
+      accountHandle: performerHandle,
+      walletKey: targetWalletKey
     };
     setPendingHoldEntries((prev) => [entry, ...prev].slice(0, 500));
+
+    // CỘNG THẲNG VÀO SỔ CÁI VÍ TẠM GIỮ 7 NGÀY ĐỘC LẬP CỦA ĐÚNG NỀN TẢNG & TÀI KHOẢN ĐÓ!
+    setUser((prev) => {
+      const wallets = { ...(prev.platformAccountWallets || {}) };
+      const existingLedger = wallets[targetWalletKey] || createZeroWalletLedger(params.platform, performerHandle);
+      const nextLedgerHold = (existingLedger.pendingHoldCoins || 0) + totalHeldDelta;
+      const nextLedgerEntries = [entry, ...(existingLedger.pendingHoldEntries || [])].slice(0, 200);
+      wallets[targetWalletKey] = {
+        ...existingLedger,
+        key: targetWalletKey,
+        platform: params.platform,
+        handle: performerHandle,
+        pendingHoldCoins: nextLedgerHold,
+        pendingHoldEntries: nextLedgerEntries,
+        updatedAt: new Date(nowMs).toISOString()
+      };
+      const isCurrentActive = (prev.activeWalletPlatform || 'tiktok') === params.platform;
+      const nextUser: UserProfileWallet = {
+        ...prev,
+        platformAccountWallets: wallets,
+        ...(isCurrentActive ? { pendingHoldCoins: nextLedgerHold, pendingHoldEntries: nextLedgerEntries } : {})
+      };
+      try { localStorage.setItem('ava_user_profile', JSON.stringify(nextUser)); } catch {}
+      return nextUser;
+    });
   };
 
   const revokeCanceledTaskAction = (
@@ -6596,9 +6644,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       const fbSub = meta.provider_id || meta.sub || session.user.id || '';
       const rawSessionEmail = (session.user.email || meta.email || '').toLowerCase().trim();
-      // Nếu người dùng đang chủ động ĐỔI tài khoản Gmail (google), ưu tiên tuyệt đối rawSessionEmail mới chọn!
+      // ĐỒNG BỘ TUYỆT ĐỐI THEO ĐÚNG GMAIL NGƯỜI DÙNG VỪA CHỌN:
+      // Nếu chọn Gmail khác khi đăng nhập Google hoặc YouTube -> chuyển hẳn sang đúng tài khoản Gmail đó (KHÔNG trộn kênh của Gmail B vào Gmail A!)
       const primaryEmail =
-        cachedLinkingPlatform === 'google' && rawSessionEmail
+        (cachedLinkingPlatform === 'google' || effectivePlatform === 'youtube') && rawSessionEmail
           ? rawSessionEmail
           : (cachedLinkingEmail || rawSessionEmail || (effectivePlatform === 'facebook' ? `fb_${fbSub.slice(0, 12)}@facebook.avafollow.vn` : 'user@avafollow.vn'));
       const bindEmail = primaryEmail || 'creator@avafollow.vn';
@@ -16208,7 +16257,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         claimDailyBundle,
         // Ví Tạm Hôm Nay -> Ví Tạm Giữ 7 Ngày Cuốn Chiếu -> Ví Tổng Nhiệm Vụ & Két Đối Chứng Solvency
         dailyTempMissionCoins: user.dailyTempMissionCoins ?? 0,
-        pendingHoldEntries,
+        pendingHoldEntries: activePendingHoldEntries,
         pendingHoldCoins,
         solvencyReport,
         paidCashSurgeActive,

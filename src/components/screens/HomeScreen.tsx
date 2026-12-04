@@ -196,10 +196,7 @@ export const HomeScreen: React.FC<{
                       : 'TikTok'}
                   </span>
                   {isTtConnected && (
-                    <span className="px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-mono font-bold shrink-0">✓ Đã nối</span>
-                  )}
-                  {(user.tiktokAccounts?.length || 0) > 1 && (
-                    <span className="px-1.5 py-0.2 rounded-full bg-cyan-500/20 text-cyan-200 text-[9px] font-mono font-bold shrink-0">{user.tiktokAccounts!.length} TK</span>
+                    <span className="px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-mono font-bold shrink-0">✓ Đang dùng</span>
                   )}
                 </div>
                 <div className={`text-[10px] font-mono truncate ${
@@ -248,10 +245,7 @@ export const HomeScreen: React.FC<{
                       : 'YouTube'}
                   </span>
                   {isYtConnected && (
-                    <span className="px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-mono font-bold shrink-0">✓ Đã nối</span>
-                  )}
-                  {(user.youtubeAccounts?.length || 0) > 1 && (
-                    <span className="px-1.5 py-0.2 rounded-full bg-cyan-500/20 text-cyan-200 text-[9px] font-mono font-bold shrink-0">{user.youtubeAccounts!.length} TK</span>
+                    <span className="px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-mono font-bold shrink-0">✓ Đang dùng</span>
                   )}
                 </div>
                 <div className={`text-[10px] font-mono truncate ${
@@ -309,10 +303,7 @@ export const HomeScreen: React.FC<{
                       : 'Facebook'}
                   </span>
                   {isFbConnected && (
-                    <span className="px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-mono font-bold shrink-0">✓ Đã nối</span>
-                  )}
-                  {(user.facebookAccounts?.length || 0) > 1 && (
-                    <span className="px-1.5 py-0.2 rounded-full bg-cyan-500/20 text-cyan-200 text-[9px] font-mono font-bold shrink-0">{user.facebookAccounts!.length} TK</span>
+                    <span className="px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-mono font-bold shrink-0">✓ Đang dùng</span>
                   )}
                 </div>
                 <div className={`text-[10px] font-mono truncate ${

@@ -656,55 +656,104 @@ export async function syncUserProfileToSupabase(userProfile: any) {
 }
 
 /**
- * 8. ĐỒNG BỘ TOÀN BỘ CHIẾN DỊCH THẬT LÊN SUPABASE
+ * 8. ĐỒNG BỘ TOÀN BỘ CHIẾN DỊCH THẬT LÊN SUPABASE (PHỦ TOÀN CỘNG ĐỒNG)
  */
+const CAMPAIGNS_SYNC_PATH = 'campaigns/all_campaigns.json';
+const TASKS_SYNC_PATH = 'tasks/all_tasks.json';
+
 export async function syncCampaignsToSupabase(campaigns: any[]) {
   try {
     if (!Array.isArray(campaigns)) return { success: false };
 
-    // Lưu vào bảng campaigns
-    if (campaigns.length > 0) {
-      const dbPayload = campaigns.map(c => ({
-        id: c.id,
-        title: c.title,
-        type: c.type,
-        channel_handle: c.channelHandle,
-        target_url: c.targetUrl,
-        target_quantity: c.targetQuantity,
-        completed_quantity: c.completedQuantity || 0,
-        budget_total: c.budgetTotal,
-        price_per_action: c.pricePerAction,
-        instructions: c.instructions,
-        status: c.status,
-        is_boosted: c.isBoosted || false,
-        created_at: c.createdAt,
-        updated_at: new Date().toISOString()
-      }));
-
-      const { error: dbError } = await supabaseAdmin
-        .from('campaigns')
-        .upsert(dbPayload, { onConflict: 'id' });
-
-      if (!dbError) return { success: true };
-    }
-
-    // Fallback lưu snapshot toàn bộ chiến dịch lên Storage (compact JSON)
+    // Luôn lưu full JSON lên Storage để giữ đầy đủ platform, multiTargets, avatar, channelName, creator... cho MỌI tài khoản tải về
     await supabaseAdmin.storage
       .from('ava_data_sync')
-      .upload('campaigns/all_campaigns.json', JSON.stringify(campaigns), {
-        contentType: 'application/json',
-        upsert: true
-      });
+      .upload(
+        CAMPAIGNS_SYNC_PATH,
+        JSON.stringify({ campaigns, updatedAt: new Date().toISOString() }),
+        {
+          contentType: 'application/json',
+          upsert: true
+        }
+      );
 
-    return { success: true, fallback: true };
+    // Đồng bộ song song vào bảng SQL campaigns nếu có
+    if (campaigns.length > 0) {
+      try {
+        const dbPayload = campaigns.map(c => ({
+          id: c.id,
+          title: c.title,
+          type: c.type,
+          channel_handle: c.channelHandle,
+          target_url: c.targetUrl,
+          target_quantity: c.targetQuantity,
+          completed_quantity: c.completedQuantity || 0,
+          budget_total: c.budgetTotal,
+          price_per_action: c.pricePerAction,
+          instructions: c.instructions,
+          status: c.status,
+          is_boosted: c.isBoosted || false,
+          created_at: c.createdAt,
+          updated_at: new Date().toISOString()
+        }));
+
+        await supabaseAdmin
+          .from('campaigns')
+          .upsert(dbPayload, { onConflict: 'id' });
+      } catch {}
+    }
+
+    return { success: true };
   } catch (err: any) {
     console.warn('Lưu chiến dịch lên Supabase:', err.message);
     return { success: false, error: err.message };
   }
 }
 
+export async function fetchCampaignsFromSupabase(): Promise<{ success: boolean; data: any[] }> {
+  return withFetchTimeout(
+    (async () => {
+      try {
+        const parsed = await downloadJsonFromSyncBucket<any>(CAMPAIGNS_SYNC_PATH);
+        if (parsed) {
+          const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed.campaigns) ? parsed.campaigns : null;
+          if (list) return { success: true, data: list };
+        }
+        const { data, error } = await supabaseAdmin
+          .from('campaigns')
+          .select('*')
+          .order('updated_at', { ascending: false })
+          .limit(200);
+        if (!error && Array.isArray(data)) {
+          const mapped = data.map((r: any) => ({
+            id: r.id,
+            title: r.title,
+            type: r.type,
+            channelHandle: r.channel_handle,
+            targetUrl: r.target_url,
+            targetQuantity: Number(r.target_quantity) || 10,
+            completedQuantity: Number(r.completed_quantity) || 0,
+            budgetTotal: r.budget_total || '',
+            pricePerAction: r.price_per_action || '',
+            instructions: r.instructions || '',
+            status: r.status || 'running',
+            isBoosted: Boolean(r.is_boosted),
+            createdAt: r.created_at || 'Vừa xong'
+          }));
+          return { success: true, data: mapped };
+        }
+        return { success: false, data: [] };
+      } catch {
+        return { success: false, data: [] };
+      }
+    })(),
+    4000,
+    { success: false, data: [] }
+  );
+}
+
 /**
- * 9. ĐỒNG BỘ TOÀN BỘ NHIỆM VỤ LÊN SUPABASE
+ * 9. ĐỒNG BỘ & TẢI TOÀN BỘ NHIỆM VỤ CỘNG ĐỒNG LÊN/TỪ SUPABASE
  */
 export async function syncTasksToSupabase(tasks: any[], livestreamTasks: any[]) {
   try {
@@ -716,7 +765,7 @@ export async function syncTasksToSupabase(tasks: any[], livestreamTasks: any[]) 
 
     await supabaseAdmin.storage
       .from('ava_data_sync')
-      .upload('tasks/all_tasks.json', JSON.stringify(payload), {
+      .upload(TASKS_SYNC_PATH, JSON.stringify(payload), {
         contentType: 'application/json',
         upsert: true
       });
@@ -726,6 +775,32 @@ export async function syncTasksToSupabase(tasks: any[], livestreamTasks: any[]) 
     console.warn('Lưu danh sách nhiệm vụ lên Supabase:', err.message);
     return { success: false, error: err.message };
   }
+}
+
+export async function fetchTasksFromSupabase(): Promise<{
+  success: boolean;
+  tasks: any[];
+  livestreamTasks: any[];
+}> {
+  return withFetchTimeout(
+    (async () => {
+      try {
+        const parsed = await downloadJsonFromSyncBucket<{ tasks?: any[]; livestreamTasks?: any[] }>(TASKS_SYNC_PATH);
+        if (parsed && (Array.isArray(parsed.tasks) || Array.isArray(parsed.livestreamTasks))) {
+          return {
+            success: true,
+            tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
+            livestreamTasks: Array.isArray(parsed.livestreamTasks) ? parsed.livestreamTasks : []
+          };
+        }
+        return { success: false, tasks: [], livestreamTasks: [] };
+      } catch {
+        return { success: false, tasks: [], livestreamTasks: [] };
+      }
+    })(),
+    4000,
+    { success: false, tasks: [], livestreamTasks: [] }
+  );
 }
 
 /**

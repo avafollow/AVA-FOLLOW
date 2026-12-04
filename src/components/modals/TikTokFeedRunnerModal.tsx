@@ -174,8 +174,14 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     platform?: 'tiktok' | 'youtube' | 'facebook';
     botToken?: string;              // Mã đối soát HMAC T0 của Bot chống gian lận TikTok
   } | null>(null);
-  // Countdown cho nút Confirm
+  // Countdown cho nút Confirm & Bot Live Tab Telemetry
   const [confirmCountdown, setConfirmCountdown] = useState<number>(0);
+  const [pendingElapsedSec, setPendingElapsedSec] = useState<number>(0);
+  const [liveTabStats, setLiveTabStats] = useState<{ totalHiddenMs: number; tabLeftCount: number }>({
+    totalHiddenMs: 0,
+    tabLeftCount: 0
+  });
+  const [evidenceProofImage, setEvidenceProofImage] = useState<string | null>(null);
   // Tab visibility tracking - theo dõi user có rời tab không
   const tabTrackerRef = useRef<TabVisibilityTracker>(new TabVisibilityTracker());
   // Live watch heartbeat - chỉ tính giờ khi tab đang active
@@ -786,30 +792,29 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     });
   }, [isFeedRunnerOpen, currentItem?.id, isWatchRequired, isItemAccountConnected, itemPlatform, itemPerformerAccount]);
 
-  // Lắng nghe trạng thái Tab: ĐÓNG BĂNG 100% khi rời tab hoặc mất focus trình duyệt (chống gian lận chuyển tab!)
+  // Lắng nghe trạng thái Tab: ĐÓNG BĂNG khi thực sự ẩn tab/ứng dụng (document.hidden)
+  // KHÔNG đóng băng oan khi người dùng click tương tác trực tiếp bên trong iframe nhúng trên màn hình!
   useEffect(() => {
     if (!isFeedRunnerOpen) return;
     const handleVisibilityChange = () => {
-      const isHidden = typeof document !== 'undefined' && (document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus()));
+      const isHidden = typeof document !== 'undefined' && document.hidden;
       setIsTabInactive(isHidden);
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('blur', handleVisibilityChange);
     window.addEventListener('focus', handleVisibilityChange);
 
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.removeEventListener('blur', handleVisibilityChange);
       window.removeEventListener('focus', handleVisibilityChange);
     };
   }, [isFeedRunnerOpen]);
 
-  // Main timer countdown (ĐÓNG BĂNG 100% KHI TẠM DỪNG, CHƯA KẾT NỐI TÀI KHOẢN, AFK > 40s, HOẶC RỜI TAB)
+  // Main timer countdown (ĐÓNG BĂNG khi TẠM DỪNG, CHƯA KẾT NỐI TÀI KHOẢN, AFK > 40s, HOẶC RỜI TAB)
   useEffect(() => {
     if (!isFeedRunnerOpen || !isWatchRequired || timeLeft <= 0 || !isPlaying || !isItemAccountConnected || isAfkPaused) return;
     const timer = setInterval(() => {
-      const isHidden = typeof document !== 'undefined' && (document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus()));
+      const isHidden = typeof document !== 'undefined' && document.hidden;
       if (isHidden) {
         setIsTabInactive(true);
         return;
@@ -834,16 +839,26 @@ export const TikTokFeedRunnerModal: React.FC = () => {
   }, [isFeedRunnerOpen, isWatchRequired, timeLeft, isPlaying, isItemAccountConnected, isAfkPaused, currentItem?.kind]);
 
 
-  // ────────── ANTI-FRAUD: Countdown cho nút Confirm ──────────
-  // Cập nhật mỗi giây khi đang chờ xác minh
+  // ────────── ANTI-FRAUD: Countdown & Telemetry cho nút Confirm ──────────
+  // Cập nhật liên tục theo Wall-Clock thực để không bao giờ đứng đồng hồ khi chuyển sang app/tab TikTok/YT/FB
   useEffect(() => {
-    if (!pendingVerification) { setConfirmCountdown(0); return; }
+    if (!pendingVerification) {
+      setConfirmCountdown(0);
+      setPendingElapsedSec(0);
+      setLiveTabStats({ totalHiddenMs: 0, tabLeftCount: 0 });
+      setEvidenceProofImage(null);
+      return;
+    }
     const tick = () => {
-      const remaining = pendingVerification.minConfirmAt - Date.now();
+      const now = Date.now();
+      const remaining = pendingVerification.minConfirmAt - now;
       setConfirmCountdown(Math.max(0, remaining));
+      setPendingElapsedSec(Math.max(0, Math.floor((now - pendingVerification.openedAt) / 1000)));
+      const stats = tabTrackerRef.current.getStats();
+      setLiveTabStats({ totalHiddenMs: stats.totalHiddenMs, tabLeftCount: stats.tabLeftCount });
     };
     tick();
-    const id = setInterval(tick, 500);
+    const id = setInterval(tick, 400);
     return () => clearInterval(id);
   }, [pendingVerification]);
 
@@ -1281,7 +1296,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       return undefined;
     });
 
-    showToast(`❤️ Đã mở video ${itemPlatformDisplayName}! Thả tim thật xong (đợi 30s), bấm XÁC NHẬN để Bot đối soát.`);
+    showToast(`❤️ Đã mở video ${itemPlatformDisplayName}! Thả tim/Like thật xong (đợi ${MIN_CONFIRM_SECONDS['like']}s), bấm XÁC NHẬN để Bot đối soát.`);
   };
 
 
@@ -1291,7 +1306,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
   const handleConfirmVerification = async () => {
     if (!pendingVerification) return;
     if (confirmCountdown > 0) {
-      showToast(`⏳ Chờ thêm ${formatCountdown(confirmCountdown)} nữa mới được xác nhận!`);
+      showToast(`⏳ Đồng hồ Bot đang chạy: chờ thêm ${formatCountdown(confirmCountdown)} nữa rồi bấm Xác Nhận!`);
       return;
     }
 
@@ -1303,8 +1318,8 @@ export const TikTokFeedRunnerModal: React.FC = () => {
         ? (user.facebookConnected || '@user')
         : (user.tiktokConnected || user.email || '@user');
 
-    // ── LẤY BẰNG CHỨNG TỪ TAB TRACKER ──
-    const tabStats = tabTrackerRef.current.stop();
+    // ── LẤY BẰNG CHỨNG TỪ TAB TRACKER (dùng getStats() để giữ tracking nếu user cần mở lại thêm giây) ──
+    const tabStats = tabTrackerRef.current.getStats();
     const proof = {
       action: pv.action as FraudActionType,
       taskId: pv.itemId,
@@ -1323,24 +1338,23 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     const fraudCheck = checkFraudProof(proof);
 
     if (!fraudCheck.allowed) {
-      // Gian lận phát hiện → từ chối, trừ điểm tin cậy & hiển thị cảnh báo ngay lập tức
-      if (fraudCheck.flags.length > 0 && !fraudCheck.waitMoreMs) {
+      // Chỉ nổ cảnh báo gian lận khi thật sự phát hiện bounce quay lại tức thì < 3.5s
+      if (fraudCheck.flags.includes('TAB_BOUNCE_NO_ACTION')) {
         triggerImmediateFraudAlert({
-          title: 'CẢNH BÁO PHÁT HIỆN GIAN LẬN',
-          reason: fraudCheck.reason || 'Hệ thống phát hiện bạn vừa chuyển tab hoặc không thực hiện thao tác tương tác thực tế.',
+          title: '🤖 BOT PHÁT HIỆN THOÁT RA QUAY LẠI TỨC THÌ',
+          reason: fraudCheck.reason || 'Bạn vừa mở tab và quay lại quá nhanh trước khi thực hiện thao tác thật.',
           anomalyType: 'TAB_SWITCH_BOUNCE',
           channelHandle: currentItem.channelHandle,
           penaltyPoints: fraudCheck.fraudScore || 15
         });
       }
       setInModalAlert({
-        message: `Chưa hoàn thành, vui lòng kiểm tra và làm lại: ${fraudCheck.reason}`,
+        message: fraudCheck.reason,
         sub: fraudCheck.waitMoreMs
-          ? `🔒 Nút xác nhận sẽ mở sau: ${formatCountdown(fraudCheck.waitMoreMs)}`
-          : `⚠️ Điểm tin cậy bị trừ. Hãy thực hiện thao tác thật trên ứng dụng ${itemPlatformDisplayName}.`
+          ? `⏳ Cần thêm ${formatCountdown(fraudCheck.waitMoreMs)} thao tác trên ${itemPlatformDisplayName}`
+          : `💡 Bấm "↗️ Mở lại ${itemPlatformDisplayName}" ở bên dưới để hoàn tất rồi bấm Xác Nhận.`
       });
-      showToast(`❌ Chưa hoàn thành, vui lòng kiểm tra và làm lại!`);
-      // Không đóng banner - để user có thể thử lại sau
+      showToast(fraudCheck.reason);
       return;
     }
 
@@ -1362,7 +1376,8 @@ export const TikTokFeedRunnerModal: React.FC = () => {
         shareDestination: pv.action === 'share' ? 'facebook' : undefined,
         facebookHandle: user.facebookConnected || '',
         tabLeftCount: tabStats.tabLeftCount,
-        tabTimeSpentMs: tabStats.totalHiddenMs
+        tabTimeSpentMs: tabStats.totalHiddenMs,
+        evidenceProofImage: evidenceProofImage || undefined
       });
       botSnapshotPromiseRef.current = null;
 
@@ -1404,13 +1419,15 @@ export const TikTokFeedRunnerModal: React.FC = () => {
 
       if (!res.success) {
         setInModalAlert({
-          message: `❌ ${res.message.includes('Chưa') || res.message.includes('Không') ? res.message : `Chưa hoàn thành, vui lòng kiểm tra và làm lại: ${res.message}`}`,
-          sub: `Hệ thống đối soát chưa nhận được xác nhận từ ${itemPlatformDisplayName} cho tài khoản [${userHandle}]. Chưa cộng Xu!`
+          message: res.message,
+          sub: `💡 Vui lòng kiểm tra đúng tài khoản ${itemPlatformDisplayName} [${userHandle}] rồi bấm Xác Nhận lại.`
         });
-        showToast(`❌ Chưa được ${itemPlatformDisplayName} xác nhận — Không cộng Xu!`);
+        showToast(res.message);
         return;
       }
 
+      tabTrackerRef.current.stop();
+      setEvidenceProofImage(null);
       setPendingVerification(null);
 
       const actionKey = pv.action as 'follow' | 'like' | 'comment' | 'share';
@@ -1667,7 +1684,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       return undefined;
     });
 
-    showToast(`🔗 Đã mở chia sẻ ${itemPlatformDisplayName}! Đợi 20s rồi xác nhận để Bot đối soát.`);
+    showToast(`🔗 Đã mở chia sẻ ${itemPlatformDisplayName}! Đợi ${MIN_CONFIRM_SECONDS['share']}s rồi xác nhận để Bot đối soát.`);
   };
 
 
@@ -1782,23 +1799,60 @@ export const TikTokFeedRunnerModal: React.FC = () => {
                 </div>
               </div>
 
-              {/* Instruction */}
-              <div className="text-xs text-slate-300 font-mono leading-relaxed bg-black/40 rounded-2xl p-3 border border-white/10 space-y-1.5">
+              {/* Instruction & Smart Bot Live Monitor */}
+              <div className="text-xs text-slate-300 font-mono leading-relaxed bg-black/40 rounded-2xl p-3 border border-white/10 space-y-2">
                 {pendingVerification.action === 'follow' && (
-                  <div>👤 Bấm <strong className="text-cyan-400">{itemPlatform === 'youtube' ? 'Đăng Ký' : itemPlatform === 'facebook' ? 'Theo Dõi' : 'Follow'}</strong> kênh trên {itemPlatformDisplayName} vừa mở, đợi tối thiểu <strong className="text-amber-300">45s</strong> rồi quay lại bấm <strong className="text-emerald-400">Xác Nhận</strong> (+200 Xu).</div>
+                  <div>👤 Bấm <strong className="text-cyan-400">{itemPlatform === 'youtube' ? 'Đăng Ký' : itemPlatform === 'facebook' ? 'Theo Dõi' : 'Follow'}</strong> kênh trên {itemPlatformDisplayName} vừa mở, giữ trang tối thiểu <strong className="text-amber-300">{MIN_CONFIRM_SECONDS['follow']}s</strong> rồi bấm <strong className="text-emerald-400">Xác Nhận</strong> (+200 Xu).</div>
                 )}
                 {pendingVerification.action === 'like' && (
-                  <div>❤️ Thả <strong className="text-rose-400">tim / like</strong> vào video trên {itemPlatformDisplayName} vừa mở, đợi tối thiểu <strong className="text-amber-300">30s</strong> rồi quay lại bấm <strong className="text-emerald-400">Xác Nhận</strong> để nhận <strong className="text-neonGold">+100 Xu</strong>.</div>
+                  <div>❤️ Bấm <strong className="text-rose-400">{itemPlatform === 'tiktok' ? 'Thả Tim' : 'Thích (Like)'}</strong> vào video/bài viết trên {itemPlatformDisplayName} vừa mở, chờ tối thiểu <strong className="text-amber-300">{MIN_CONFIRM_SECONDS['like']}s</strong> rồi bấm <strong className="text-emerald-400">Xác Nhận</strong> để nhận <strong className="text-neonGold">+100 Xu</strong>.</div>
                 )}
                 {pendingVerification.action === 'comment' && (
-                  <div>💬 Dán bình luận đã copy {itemPlatform === 'tiktok' ? 'kèm hashtag #AVALIVE ' : ''}vào ô bình luận {itemPlatformDisplayName} → gửi. Chờ tối thiểu <strong className="text-amber-300">60s</strong> rồi quay lại bấm <strong className="text-emerald-400">Xác Nhận</strong> (+200 Xu).</div>
+                  <div>💬 Dán bình luận đã copy {itemPlatform === 'tiktok' ? 'kèm hashtag #AVALIVE ' : ''}vào ô bình luận {itemPlatformDisplayName} → gửi. Chờ tối thiểu <strong className="text-amber-300">{MIN_CONFIRM_SECONDS['comment']}s</strong> rồi bấm <strong className="text-emerald-400">Xác Nhận</strong> (+200 Xu).</div>
                 )}
                 {pendingVerification.action === 'share' && (
-                  <div>🔗 Chia sẻ video / bài viết lên mạng xã hội. Chờ tối thiểu <strong className="text-amber-300">20s</strong> rồi bấm <strong className="text-emerald-400">Xác Nhận</strong> (+240 Xu).</div>
+                  <div>🔗 Chia sẻ công khai lên Facebook/MXH. Chờ tối thiểu <strong className="text-amber-300">{MIN_CONFIRM_SECONDS['share']}s</strong> rồi bấm <strong className="text-emerald-400">Xác Nhận</strong> (+240 Xu).</div>
                 )}
-                <div className="text-[9px] text-slate-400 flex flex-col gap-0.5 pt-1 border-t border-white/5">
-                  <span className="text-emerald-300 font-bold">🛡️ Cơ chế Nghiệm Thu Thật 100%:</span>
-                  <span>Chỉ khi hệ thống kiểm tra và xác nhận tương tác thực tế từ tài khoản chính chủ, Xu mới được cộng vào ví.</span>
+
+                {/* Smart Bot Telemetry Pill */}
+                <div className="flex flex-wrap items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/5 border border-white/10 text-[10px]">
+                  <span className={liveTabStats.tabLeftCount > 0 ? 'text-emerald-300 font-bold' : 'text-amber-300 font-bold'}>
+                    {liveTabStats.tabLeftCount > 0
+                      ? `🤖 Bot đã ghi nhận sang ${itemPlatformDisplayName}: ${Math.round(liveTabStats.totalHiddenMs / 1000)}s (${liveTabStats.tabLeftCount} lượt)`
+                      : `🤖 Chưa phát hiện rời sang ${itemPlatformDisplayName} — hãy bấm Mở lại bên dưới`}
+                  </span>
+                  <span className="text-cyan-300 font-bold">
+                    ⏱️ Tổng: {pendingElapsedSec}s
+                  </span>
+                </div>
+
+                {/* Optional Evidence Proof Upload */}
+                <div className="flex items-center justify-between gap-2 pt-1 border-t border-white/5">
+                  <label className="text-[10px] text-cyan-300 hover:text-cyan-200 underline cursor-pointer flex items-center gap-1">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (!f) return;
+                        const reader = new FileReader();
+                        reader.onload = () => setEvidenceProofImage(typeof reader.result === 'string' ? reader.result : 'attached');
+                        reader.readAsDataURL(f);
+                      }}
+                    />
+                    <span>{evidenceProofImage ? '✅ Đã đính kèm ảnh bằng chứng' : '📷 Đính kèm ảnh màn hình (Tuỳ chọn)'}</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      window.open(pendingVerification.tiktokUrl, '_blank');
+                    }}
+                    className="text-[10px] text-amber-300 hover:text-amber-200 font-bold underline cursor-pointer"
+                  >
+                    ↗️ Mở lại {itemPlatformDisplayName}
+                  </button>
                 </div>
               </div>
 
@@ -2660,6 +2714,13 @@ export const TikTokFeedRunnerModal: React.FC = () => {
                     <CheckCircle2 className="h-3.5 w-3.5" /> {isLiveItem ? 'Đã xem đủ phiên live (+Xu vào ví)!' : 'Đã đạt chỉ tiêu xem video (+200 Xu vào ví)!'}
                   </span>
                 )
+              ) : pendingVerification ? (
+                <span className="text-amber-300 font-bold flex items-center gap-1">
+                  <Clock className="h-3.5 w-3.5 text-amber-400 animate-spin" />
+                  {confirmCountdown > 0
+                    ? `⏳ Đồng hồ Bot đang chạy: còn ${formatCountdown(confirmCountdown)}`
+                    : `✅ Đủ thời gian (${pendingElapsedSec}s) — Bấm Xác Nhận để nhận Xu!`}
+                </span>
               ) : isAllActionsCompleted ? (
                 <span className="text-emerald-400 font-bold flex items-center gap-1">
                   <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" /> Đã nghiệm thu &amp; hoàn thành nhiệm vụ!

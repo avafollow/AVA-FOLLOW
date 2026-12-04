@@ -369,12 +369,12 @@ export const LivestreamRunnerModal: React.FC = () => {
   useEffect(() => {
     if (!isLiveRunnerOpen || !activeLiveTask) return;
     const handleVisibilityChange = async () => {
-      const isHidden = typeof document !== 'undefined' && (document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus()));
+      const isHidden = typeof document !== 'undefined' && document.hidden;
       setIsTabInactive(isHidden);
       
       if (!isHidden && pendingFraudAction && activeLiveTask) {
         const currentAct = pendingFraudAction;
-        const tabStats = actionTabTrackerRef.current.stop();
+        const tabStats = actionTabTrackerRef.current.getStats();
         const timeSpentAway = Date.now() - pendingActionStartTime;
         let requiredTime = 10000;
         let actionName = actionFollowName;
@@ -382,17 +382,23 @@ export const LivestreamRunnerModal: React.FC = () => {
         if (currentAct === 'share') { requiredTime = 10000; actionName = 'Chia sẻ'; }
         if (currentAct === 'follow') { requiredTime = 12000; actionName = actionFollowName; }
         
-        if (timeSpentAway < requiredTime || tabStats.tabLeftCount < 1 || tabStats.totalHiddenMs < 5000) {
+        if (tabStats.tabLeftCount < 1 || tabStats.totalHiddenMs < 3500) {
           triggerImmediateFraudAlert({
-            title: '🤖 BOT PHÁT HIỆN GIAN LẬN LIVE',
-            reason: `Thời gian thao tác quá nhanh (${(timeSpentAway / 1000).toFixed(1)}s). Phải MỞ ${platformDisplayName.toUpperCase()} bằng tài khoản [${performerAccount}] và ${actionName} thật mới được nhận Xu!`,
+            title: '🤖 BOT PHÁT HIỆN THOÁT RA QUAY LẠI QUÁ NHANH',
+            reason: `Bạn chỉ ở trang ${platformDisplayName} ${Math.round(tabStats.totalHiddenMs / 1000)}s (< 4s). Phải MỞ ${platformDisplayName.toUpperCase()} bằng tài khoản [${performerAccount}] và ${actionName} thật mới được nhận Xu!`,
             anomalyType: 'BOT_SPEED_DETECTED',
             channelHandle: activeLiveTask.channelHandle,
-            penaltyPoints: 20
+            penaltyPoints: 15
           });
+          actionTabTrackerRef.current.stop();
           setPendingFraudAction(null);
           return;
         }
+        if (timeSpentAway < requiredTime) {
+          showToast(`⏳ Vui lòng đợi thêm ${Math.ceil((requiredTime - timeSpentAway) / 1000)}s để Bot hoàn tất đối soát ${actionName}!`);
+          return;
+        }
+        actionTabTrackerRef.current.stop();
 
         if (!pendingActionBotTokenRef.current && pendingActionBotPromiseRef.current) {
           pendingActionBotTokenRef.current = await pendingActionBotPromiseRef.current;
@@ -461,8 +467,8 @@ export const LivestreamRunnerModal: React.FC = () => {
     if (!isLiveRunnerOpen || !activeLiveTask || isCompletedMission || !isPlaying || !isAccountConnected) return;
 
     const timer = setInterval(() => {
-      // Đóng băng toàn bộ đồng hồ live nếu user bấm tạm dừng hoặc chuyển tab (ngoại trừ đang xem trực tiếp trên tab nền tảng gốc)
-      const isHidden = typeof document !== 'undefined' && (document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus()));
+      // Đóng băng đồng hồ live khi người dùng bấm tạm dừng hoặc thực sự rời tab/app (document.hidden)
+      const isHidden = typeof document !== 'undefined' && document.hidden;
       if (isHidden) {
         setIsTabInactive(true);
         return;

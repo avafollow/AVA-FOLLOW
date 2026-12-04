@@ -18,6 +18,7 @@ export interface TaskBotSnapshotResult {
 export interface TaskBotVerifyResult {
   verified: boolean;
   fraudDetected?: boolean;
+  verificationTier?: 'PLATFORM_API_VERIFIED' | 'META_WEBHOOK_VERIFIED' | 'BEHAVIORAL_TELEMETRY_VERIFIED';
   reason: string;
   botProofHash?: string;
   delta?: Record<string, any>;
@@ -117,6 +118,7 @@ export async function verifyBotTaskSession(params: {
   activeFocusSeconds?: number;
   humanTaps?: number;
   captchaPassed?: boolean;
+  evidenceProofImage?: string;
 }): Promise<TaskBotVerifyResult> {
   if (!params.verificationToken) {
     const reason =
@@ -151,7 +153,9 @@ export async function verifyBotTaskSession(params: {
         tabTimeSpentMs: params.tabTimeSpentMs ?? 0,
         activeFocusSeconds: params.activeFocusSeconds ?? 0,
         humanTaps: params.humanTaps ?? 0,
-        captchaPassed: Boolean(params.captchaPassed)
+        captchaPassed: Boolean(params.captchaPassed),
+        hasEvidenceScreenshot: Boolean(params.evidenceProofImage),
+        deviceType: typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? 'mobile' : 'desktop'
       })
     });
 

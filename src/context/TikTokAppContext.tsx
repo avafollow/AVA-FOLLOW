@@ -166,7 +166,9 @@ import {
   registerUserToSupabase,
   syncUserProfileToSupabase,
   syncCampaignsToSupabase,
+  fetchCampaignsFromSupabase,
   syncTasksToSupabase,
+  fetchTasksFromSupabase,
   syncAffiliateToSupabase,
   fetchAffiliateFromSupabase,
   registerRefCodeDirectoryOnSupabase,
@@ -1104,7 +1106,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (
       id.startsWith('demo_') ||
       id.startsWith('mock_') ||
-      id.startsWith('task_') ||
+      (id.startsWith('task_') && !id.startsWith('task_dyn_')) ||
       id.startsWith('sample_') ||
       id.startsWith('fake_') ||
       id.startsWith('qa_')
@@ -1967,7 +1969,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           .trim();
         const isAdminSession = Boolean(user.isAdmin) || currentEmail === 'quocthiencr90@gmail.com';
 
-        const [cloudRes, allProfilesRes, communityRes, togglesRes, growthCatRes, appsCatRes, withdrawalsRes] = await Promise.all([
+        const [cloudRes, allProfilesRes, communityRes, togglesRes, growthCatRes, appsCatRes, withdrawalsRes, globalCampsRes, globalTasksRes] = await Promise.all([
           cachedDedupedFetch('cloud_master_snapshot', () => fetchMasterSnapshotFromSupabase(), 20000),
           isAdminSession
             ? cachedDedupedFetch('cloud_all_profiles', () => fetchAllProfilesFromSupabase(), 20000)
@@ -1976,7 +1978,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           cachedDedupedFetch('cloud_system_toggles', () => fetchSystemTogglesFromSupabase(), 30000),
           cachedDedupedFetch('cloud_growth_catalog', () => fetchGrowthCatalogFromSupabase(), 30000),
           cachedDedupedFetch('cloud_apps_catalog', () => fetchSoftwareAppsCatalogFromSupabase(), 30000),
-          cachedDedupedFetch('cloud_withdrawals', () => fetchWithdrawalsFromSupabase(), 20000)
+          cachedDedupedFetch('cloud_withdrawals', () => fetchWithdrawalsFromSupabase(), 20000),
+          cachedDedupedFetch('cloud_global_campaigns', () => fetchCampaignsFromSupabase(), 10000),
+          cachedDedupedFetch('cloud_global_tasks', () => fetchTasksFromSupabase(), 10000)
         ]);
 
         if (isMounted) {
@@ -2188,22 +2192,64 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             return nextList;
           });
 
-          // 2. Đồng bộ chiến dịch (chỉ giữ chiến dịch thật mới nhất, loại bỏ 100% dữ liệu demo/ảo)
-          if (cloudData && Array.isArray(cloudData.campaigns) && cloudData.campaigns.length > 0) {
+          // 2. Đồng bộ chiến dịch & nhiệm vụ cộng đồng (gộp từ all_campaigns.json + master_snapshot.json + local, giữ 100% chiến dịch thật cho mọi tài khoản)
+          const mergedCloudCampaigns: CampaignItem[] = [
+            ...(cloudData && Array.isArray(cloudData.campaigns) ? cloudData.campaigns : []),
+            ...(globalCampsRes.success && Array.isArray(globalCampsRes.data) ? globalCampsRes.data : [])
+          ];
+          if (mergedCloudCampaigns.length > 0) {
             setCampaigns(prev => {
               const cleanedPrev = prev.filter(c => !isDemoOrMockCampaign(c));
               const map = new Map<string, CampaignItem>();
               cleanedPrev.forEach(c => map.set(c.id, c));
-              cloudData.campaigns
+              mergedCloudCampaigns
                 .filter((c: any) => c && c.id && !isDemoOrMockCampaign(c))
                 .forEach((c: CampaignItem) => {
                   const ex = map.get(c.id);
-                  if (!ex || (c.completedQuantity || 0) >= (ex.completedQuantity || 0)) {
+                  if (!ex) {
                     map.set(c.id, c);
+                  } else if ((c.completedQuantity || 0) >= (ex.completedQuantity || 0)) {
+                    map.set(c.id, { ...ex, ...c });
                   }
                 });
-              return Array.from(map.values());
+              const mergedList = Array.from(map.values()).filter(c => c.status !== 'completed');
+              try { localStorage.setItem('ava_campaigns', JSON.stringify(mergedList)); } catch {}
+              return mergedList;
             });
+          }
+
+          if (globalTasksRes.success && (globalTasksRes.tasks.length > 0 || globalTasksRes.livestreamTasks.length > 0)) {
+            if (globalTasksRes.tasks.length > 0) {
+              setTasks(prev => {
+                const map = new Map<string, TikTokTaskItem>();
+                prev.filter(t => !isDemoOrMockCampaign(t)).forEach(t => map.set(t.id, t));
+                globalTasksRes.tasks
+                  .filter((t: any) => t && t.id && !isDemoOrMockCampaign(t))
+                  .forEach((t: TikTokTaskItem) => {
+                    const ex = map.get(t.id);
+                    if (!ex || (t.completedSlots || 0) >= (ex.completedSlots || 0)) {
+                      map.set(t.id, ex ? { ...ex, ...t } : t);
+                    }
+                  });
+                const mergedTasks = Array.from(map.values());
+                try { localStorage.setItem('ava_tasks', JSON.stringify(mergedTasks)); } catch {}
+                return mergedTasks;
+              });
+            }
+            if (globalTasksRes.livestreamTasks.length > 0) {
+              setLivestreamTasks(prev => {
+                const map = new Map<string, LivestreamTaskItem>();
+                prev.filter(l => !isDemoOrMockCampaign(l)).forEach(l => map.set(l.id, l));
+                globalTasksRes.livestreamTasks
+                  .filter((l: any) => l && l.id && !isDemoOrMockCampaign(l))
+                  .forEach((l: LivestreamTaskItem) => {
+                    if (!map.has(l.id)) map.set(l.id, l);
+                  });
+                const mergedLives = Array.from(map.values());
+                try { localStorage.setItem('ava_livestream_tasks', JSON.stringify(mergedLives)); } catch {}
+                return mergedLives;
+              });
+            }
           }
 
           // 3. Đồng bộ thống kê Admin (kiểm tra an toàn cloudData trước để không crash)
@@ -2449,6 +2495,47 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     };
 
     // Chỉ đồng bộ Cloud 1 lần lúc rảnh sau khởi động app (1.8s + requestIdleCallback -> UI mở lên 0ms cực mượt!)
+    // + Đồng bộ định kỳ chiến dịch & nhiệm vụ cộng đồng mỗi 45s để tài khoản khác luôn thấy chiến dịch mới ngay
+    const syncGlobalCampaignsPeriodically = async () => {
+      try {
+        const [campsRes, tasksRes] = await Promise.all([
+          fetchCampaignsFromSupabase(),
+          fetchTasksFromSupabase()
+        ]);
+        if (!isMounted) return;
+        if (campsRes.success && Array.isArray(campsRes.data) && campsRes.data.length > 0) {
+          setCampaigns(prev => {
+            const map = new Map<string, CampaignItem>();
+            prev.filter(c => !isDemoOrMockCampaign(c)).forEach(c => map.set(c.id, c));
+            campsRes.data.filter((c: any) => c && c.id && !isDemoOrMockCampaign(c)).forEach((c: CampaignItem) => {
+              const ex = map.get(c.id);
+              if (!ex || (c.completedQuantity || 0) >= (ex.completedQuantity || 0)) {
+                map.set(c.id, ex ? { ...ex, ...c } : c);
+              }
+            });
+            const merged = Array.from(map.values()).filter(c => c.status !== 'completed');
+            try { localStorage.setItem('ava_campaigns', JSON.stringify(merged)); } catch {}
+            return merged;
+          });
+        }
+        if (tasksRes.success && Array.isArray(tasksRes.tasks) && tasksRes.tasks.length > 0) {
+          setTasks(prev => {
+            const map = new Map<string, TikTokTaskItem>();
+            prev.filter(t => !isDemoOrMockCampaign(t)).forEach(t => map.set(t.id, t));
+            tasksRes.tasks.filter((t: any) => t && t.id && !isDemoOrMockCampaign(t)).forEach((t: TikTokTaskItem) => {
+              const ex = map.get(t.id);
+              if (!ex || (t.completedSlots || 0) >= (ex.completedSlots || 0)) {
+                map.set(t.id, ex ? { ...ex, ...t } : t);
+              }
+            });
+            const mergedT = Array.from(map.values());
+            try { localStorage.setItem('ava_tasks', JSON.stringify(mergedT)); } catch {}
+            return mergedT;
+          });
+        }
+      } catch {}
+    };
+
     const bootTimer = setTimeout(() => {
       if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
         (window as any).requestIdleCallback(() => loadCloudData(), { timeout: 3000 });
@@ -2456,11 +2543,13 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         loadCloudData();
       }
     }, 1800);
+    const campPollTimer = setInterval(syncGlobalCampaignsPeriodically, 45000);
     return () => {
       isMounted = false;
       clearTimeout(bootTimer);
+      clearInterval(campPollTimer);
     };
-  }, []);
+  }, [user.email]);
 
   // ==============================================================================
   // LẮNG NGHE SỰ KIỆN ĐỒNG BỘ REALTIME TỨC THÌ 0MS GIỮA CÁC TAB VÀ QUA MẠNG CLOUD
@@ -4423,7 +4512,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     } catch {}
     const warnMsg = `⚠️ BẮT BUỘC ĐĂNG NHẬP ĐÚNG TÀI KHOẢN ${platLabel.toUpperCase()}: Vui lòng liên kết tài khoản ${platLabel} thật của bạn (${userEmailKey || 'hiện tại'}) để làm nhiệm vụ và nhận Xu đúng vào tài khoản này!`;
     showToast(warnMsg);
-    openConnect();
+    openConnect(platform);
     return { ready: false, activeHandle: '', message: warnMsg };
   };
 
@@ -14128,6 +14217,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       createdAt: 'Vừa xong'
     };
 
+    const createdTasksBatch: TikTokTaskItem[] = [];
+    const createdLivesBatch: LivestreamTaskItem[] = [];
+    const createdAnnouncementsBatch: PartnerCampaignAnnouncement[] = [];
+
     // Nếu là chiến dịch kết hợp đa mục tiêu (Multi-Target Combined Campaign)
     if (campaignData.multiTargets && campaignData.multiTargets.length > 0) {
       campaignData.multiTargets.forEach((tgt, idx) => {
@@ -14152,6 +14245,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             milestoneBonusCoins: 0,
             totalRewardCoins: liveBreakdown.workerTotalRewardPerEye,
             targetUrl: campaignData.targetUrl,
+            platform: campaignData.platform || (resolvedPlatform === 'direct' ? 'tiktok' : resolvedPlatform),
             status: 'live',
             category: 'TikTok Shop Flash Sale',
             hostFollowers: 'Kênh Chính Chủ',
@@ -14160,7 +14254,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             dailyTierLevel: 1,
             tags: ['Mắt Xem Thật', `${mins} Phút`, campFundingSource === 'free_coins' ? 'Kho Chéo' : 'Kèo Tiền Mặt']
           };
-          setLivestreamTasks(prev => [newLiveTask, ...prev]);
+          createdLivesBatch.push(newLiveTask);
         } else {
           const workerReward = calculateDirectActionReward(tgt.unitPriceXu);
           const tType: TikTokTaskItem['type'] = 
@@ -14194,7 +14288,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             completedSlots: 0,
             remainingSlots: tgt.targetQuantity,
             guide: `Bấm thực hiện ${tgt.label.toLowerCase()} để nhận ngay +${workerReward.toLocaleString()} Xu vào ví.`,
-            requirements: ['Tài khoản TikTok thật', 'Giữ tương tác tối thiểu 30 ngày'],
+            requirements: ['Tài khoản thật', 'Giữ tương tác tối thiểu 30 ngày'],
             status: 'open',
             createdAt: 'Vừa xong',
             campaignCategory: 'partner',
@@ -14204,9 +14298,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             audienceTargeting: campaignData.audienceTargeting,
             targetMatchScore: campaignData.audienceTargeting?.mode === 'niche_targeted' ? 100 : undefined
           };
-          setTasks(prev => [subTask, ...prev]);
+          createdTasksBatch.push(subTask);
 
-          const newAnn: PartnerCampaignAnnouncement = {
+          createdAnnouncementsBatch.push({
             id: `ann_${Date.now()}_${idx}`,
             partnerName: user.name || campaignData.channelHandle,
             campaignTitle: subTask.title,
@@ -14217,8 +14311,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             taskType: tType,
             taskId: subTask.id,
             createdAt: 'Vừa xong'
-          };
-          setPartnerAnnouncements(prev => [newAnn, ...prev]);
+          });
         }
       });
     } else {
@@ -14255,7 +14348,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         completedSlots: 0,
         remainingSlots: campaignData.targetQuantity,
         guide: campaignData.instructions || `Bấm thực hiện nhiệm vụ để nhận ngay +${workerRewardPerAction.toLocaleString()} Xu vào ví.`,
-        requirements: ['Tài khoản TikTok thật', 'Giữ tương tác tối thiểu 30 ngày'],
+        requirements: ['Tài khoản thật', 'Giữ tương tác tối thiểu 30 ngày'],
         status: 'open',
         createdAt: 'Vừa xong',
         campaignCategory: 'partner',
@@ -14265,10 +14358,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         audienceTargeting: campaignData.audienceTargeting,
         targetMatchScore: campaignData.audienceTargeting?.mode === 'niche_targeted' ? 100 : undefined
       };
-      setTasks(prev => [newTask, ...prev]);
+      createdTasksBatch.push(newTask);
 
-      // Tạo thông báo công khai cho toàn bộ cộng đồng
-      const newAnn: PartnerCampaignAnnouncement = {
+      createdAnnouncementsBatch.push({
         id: `ann_${Date.now()}`,
         partnerName: user.name || campaignData.channelHandle,
         campaignTitle: campaignData.title,
@@ -14279,8 +14371,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         taskType: taskType,
         taskId: newTask.id,
         createdAt: 'Vừa xong'
-      };
-      setPartnerAnnouncements(prev => [newAnn, ...prev]);
+      });
 
       // Nếu là chiến dịch Livestream, đưa ngay vào danh sách Livestream Tasks
       const isLiveCampaign = 
@@ -14321,10 +14412,15 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           dailyTierLevel: 1,
           tags: ['Mắt Xem Thật', `${mins} Phút`, 'Ưu Tiên Sàn']
         };
-
-        setLivestreamTasks(prev => [newLiveTask, ...prev]);
+        createdLivesBatch.push(newLiveTask);
       }
     }
+
+    const updatedTasksList = createdTasksBatch.length > 0 ? [...createdTasksBatch, ...tasks] : tasks;
+    const updatedLivesList = createdLivesBatch.length > 0 ? [...createdLivesBatch, ...livestreamTasks] : livestreamTasks;
+    if (createdTasksBatch.length > 0) setTasks(updatedTasksList);
+    if (createdLivesBatch.length > 0) setLivestreamTasks(updatedLivesList);
+    if (createdAnnouncementsBatch.length > 0) setPartnerAnnouncements(prev => [...createdAnnouncementsBatch, ...prev]);
 
     const newTx: TransactionRecord = {
       id: `tx_camp_${Date.now()}`,
@@ -14380,9 +14476,20 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       ]
     }));
 
+    try {
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('ava_campaigns', JSON.stringify(updatedCampaigns));
+        localStorage.setItem('ava_tasks', JSON.stringify(updatedTasksList));
+        localStorage.setItem('ava_livestream_tasks', JSON.stringify(updatedLivesList));
+      }
+    } catch {}
     syncCampaignsToSupabase(updatedCampaigns);
-    syncTasksToSupabase(tasks, livestreamTasks);
-    broadcastRealtimeEvent('CAMPAIGNS_TASKS_SYNC', { campaigns: updatedCampaigns });
+    syncTasksToSupabase(updatedTasksList, updatedLivesList);
+    broadcastRealtimeEvent('CAMPAIGNS_TASKS_SYNC', {
+      campaigns: updatedCampaigns,
+      tasks: updatedTasksList,
+      livestreamTasks: updatedLivesList
+    });
 
     showToast(`✅ Chiến dịch "${campaignData.title}" đã kích hoạt thành công và đưa vào hệ thống phân phối đến khi đạt 100%!`);
     return true;
@@ -15570,10 +15677,42 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const refreshAllData = async () => {
     try {
       showToast('🔄 Đang đồng bộ dữ liệu đa thiết bị từ Supabase Cloud...');
-      const [cloudRes, allProfilesRes] = await Promise.all([
+      const [cloudRes, allProfilesRes, globalCampsRes, globalTasksRes] = await Promise.all([
         fetchMasterSnapshotFromSupabase(),
-        fetchAllProfilesFromSupabase()
+        fetchAllProfilesFromSupabase(),
+        fetchCampaignsFromSupabase(),
+        fetchTasksFromSupabase()
       ]);
+
+      const mergedCampList: CampaignItem[] = [
+        ...(cloudRes.success && Array.isArray(cloudRes.data?.campaigns) ? cloudRes.data.campaigns : []),
+        ...(globalCampsRes.success && Array.isArray(globalCampsRes.data) ? globalCampsRes.data : [])
+      ];
+      if (mergedCampList.length > 0) {
+        setCampaigns(prev => {
+          const map = new Map<string, CampaignItem>();
+          prev.filter(c => !isDemoOrMockCampaign(c)).forEach(c => map.set(c.id, c));
+          mergedCampList.filter((c: any) => c && c.id && !isDemoOrMockCampaign(c)).forEach((c: CampaignItem) => {
+            const ex = map.get(c.id);
+            if (!ex || (c.completedQuantity || 0) >= (ex.completedQuantity || 0)) {
+              map.set(c.id, ex ? { ...ex, ...c } : c);
+            }
+          });
+          const next = Array.from(map.values()).filter(c => c.status !== 'completed');
+          try { localStorage.setItem('ava_campaigns', JSON.stringify(next)); } catch {}
+          return next;
+        });
+      }
+      if (globalTasksRes.success && globalTasksRes.tasks.length > 0) {
+        setTasks(prev => {
+          const map = new Map<string, TikTokTaskItem>();
+          prev.filter(t => !isDemoOrMockCampaign(t)).forEach(t => map.set(t.id, t));
+          globalTasksRes.tasks.filter((t: any) => t && t.id && !isDemoOrMockCampaign(t)).forEach((t: TikTokTaskItem) => {
+            if (!map.has(t.id)) map.set(t.id, t);
+          });
+          return Array.from(map.values());
+        });
+      }
 
       if (cloudRes.success && cloudRes.data) {
         if (Array.isArray(cloudRes.data.adminUsers)) {
@@ -15585,9 +15724,6 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             return u;
           });
           setAdminUsers(healed);
-        }
-        if (Array.isArray(cloudRes.data.campaigns)) {
-          setCampaigns(cloudRes.data.campaigns.filter((c: any) => !isDemoOrMockCampaign(c)));
         }
         if (cloudRes.data.adminData) setAdminData(cloudRes.data.adminData);
         if (cloudRes.data.affiliateData) setAffiliateData(cloudRes.data.affiliateData);

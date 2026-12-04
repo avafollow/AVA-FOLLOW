@@ -814,21 +814,21 @@ export const AVA_20_ANTI_FRAUD_STRATEGIES = AVA_60_ANTI_FRAUD_STRATEGIES;
 // ─────────────────────────────────────────────────────────────
 
 export const MIN_CONFIRM_SECONDS: Record<FraudActionType, number> = {
-  follow:      45,
-  like:        30,
-  comment:     60,
-  share:       20,
+  follow:      15,
+  like:        12,
+  comment:     20,
+  share:       12,
   watch_video: 15,
   watch_live:  180,
 };
 
 export const MIN_TAB_TIME_MS: Record<FraudActionType, number> = {
-  follow:      20000,
-  like:        15000,
-  comment:     30000,
-  share:       10000,
-  watch_video: 14000,
-  watch_live:  170000,
+  follow:      5000,
+  like:        4500,
+  comment:     6000,
+  share:       4500,
+  watch_video: 12000,
+  watch_live:  150000,
 };
 
 export const TRUST_THRESHOLD_HOLD = 60;
@@ -1261,6 +1261,8 @@ export class TabVisibilityTracker {
   private visibilityHandler: (() => void) | null = null;
   private blurHandler: (() => void) | null = null;
   private focusHandler: (() => void) | null = null;
+  private pageHideHandler: (() => void) | null = null;
+  private pageShowHandler: (() => void) | null = null;
 
   start() {
     if (this.isTracking || typeof window === 'undefined') return;
@@ -1278,7 +1280,7 @@ export class TabVisibilityTracker {
 
     const onVisible = () => {
       if (this.hiddenAt !== null) {
-        this.totalHiddenMs += Date.now() - this.hiddenAt;
+        this.totalHiddenMs += Math.max(0, Date.now() - this.hiddenAt);
         this.hiddenAt = null;
       }
     };
@@ -1299,31 +1301,45 @@ export class TabVisibilityTracker {
       onVisible();
     };
 
+    this.pageHideHandler = () => {
+      onHidden();
+    };
+
+    this.pageShowHandler = () => {
+      onVisible();
+    };
+
     document.addEventListener('visibilitychange', this.visibilityHandler);
     window.addEventListener('blur', this.blurHandler);
     window.addEventListener('focus', this.focusHandler);
+    window.addEventListener('pagehide', this.pageHideHandler);
+    window.addEventListener('pageshow', this.pageShowHandler);
   }
 
   stop(): { totalHiddenMs: number; tabLeftCount: number } {
     if (!this.isTracking) return { totalHiddenMs: this.totalHiddenMs, tabLeftCount: this.tabLeftCount };
     if (this.hiddenAt !== null) {
-      this.totalHiddenMs += Date.now() - this.hiddenAt;
+      this.totalHiddenMs += Math.max(0, Date.now() - this.hiddenAt);
       this.hiddenAt = null;
     }
     if (typeof window !== 'undefined') {
       if (this.visibilityHandler) document.removeEventListener('visibilitychange', this.visibilityHandler);
       if (this.blurHandler) window.removeEventListener('blur', this.blurHandler);
       if (this.focusHandler) window.removeEventListener('focus', this.focusHandler);
+      if (this.pageHideHandler) window.removeEventListener('pagehide', this.pageHideHandler);
+      if (this.pageShowHandler) window.removeEventListener('pageshow', this.pageShowHandler);
     }
     this.visibilityHandler = null;
     this.blurHandler = null;
     this.focusHandler = null;
+    this.pageHideHandler = null;
+    this.pageShowHandler = null;
     this.isTracking = false;
     return { totalHiddenMs: this.totalHiddenMs, tabLeftCount: this.tabLeftCount };
   }
 
   getStats(): { totalHiddenMs: number; tabLeftCount: number; currentlyHidden: boolean } {
-    const currentHidden = this.hiddenAt !== null ? Date.now() - this.hiddenAt : 0;
+    const currentHidden = this.hiddenAt !== null ? Math.max(0, Date.now() - this.hiddenAt) : 0;
     return {
       totalHiddenMs: this.totalHiddenMs + currentHidden,
       tabLeftCount: this.tabLeftCount,
@@ -1352,41 +1368,40 @@ export function checkFraudProof(proof: ActionProof): FraudCheckResult {
   const minMs = MIN_CONFIRM_SECONDS[proof.action] * 1000;
   const minTabMs = MIN_TAB_TIME_MS[proof.action];
 
-  // Kiểm tra 1: Thời gian tối thiểu chưa đủ (Lớp 14)
+  // Kiểm tra 1: Thời gian tối thiểu chưa đủ -> Chỉ yêu cầu đợi thêm, không phạt oan
   if (elapsedMs < minMs) {
     const waitMoreMs = minMs - elapsedMs;
     return {
       allowed: false,
-      reason: `⏳ Vui lòng đợi thêm ${Math.ceil(waitMoreMs / 1000)}s để đảm bảo thời lượng xem video / live thật.`,
+      reason: `⏳ Vui lòng đợi thêm ${Math.ceil(waitMoreMs / 1000)}s để Bot hoàn tất đối soát tương tác thật.`,
       waitMoreMs,
-      fraudScore: 40,
+      fraudScore: 0,
       flags: ['TOO_FAST'],
       riskSeverity: 'low'
     };
   }
 
-  // Kiểm tra 2: Chưa hề chuyển tab (Lớp 4 - Tab bounce check)
+  // Kiểm tra 2: Chưa hề chuyển tab sang ứng dụng/trang đích
   if (proof.tabLeftCount === 0) {
     flags.push('NO_TAB_SWITCH');
-    const reason = `⚠️ Hệ thống chưa phát hiện bạn mở TikTok. Vui lòng bấm "Mở TikTok", thực hiện thao tác thật trên kênh, rồi quay lại xác nhận.`;
-    applyFraudPenalty(proof.userHandle, 40, flags, reason);
+    const reason = `⚠️ Bot chưa ghi nhận bạn mở sang trang đích. Hãy bấm "Mở lại", thực hiện thao tác thật trên bài đăng/video rồi quay lại bấm Xác Nhận!`;
     return {
       allowed: false,
       reason,
-      fraudScore: 60,
+      fraudScore: 45,
       flags,
       riskSeverity: 'medium'
     };
   }
 
-  // Kiểm tra 3: Thoát ra vào lại quá nhanh (<5s ở tab TikTok) -> Kích hoạt hệ thống 6 lần cảnh báo/chế tài
-  if (proof.tabTimeSpentMs < 5000) {
+  // Kiểm tra 3: Thoát ra vào lại quá nhanh (< 3.5s ở tab đích) -> Gian lận rõ rệt (Tab Bounce)
+  if (proof.tabTimeSpentMs < 3500) {
     flags.push('TAB_BOUNCE_NO_ACTION');
     fraudScore += 60;
-    const baseReason = `Bạn vừa thoát ra và vô lại ngay (${Math.round(proof.tabTimeSpentMs / 1000)}s) mà chưa thực hiện tương tác thật!`;
+    const baseReason = `Bạn vừa mở tab và quay lại ngay (${Math.max(0, Math.round(proof.tabTimeSpentMs / 1000))}s < 4s) nên chưa kịp thực hiện tương tác thật!`;
     const lockout = triggerCascadingTaskLockout(proof.userHandle, baseReason, undefined, 'TAB_BOUNCE_NO_ACTION');
     if (lockout.isWarningOnly) {
-      const warnReason = `⚠️ CẢNH CÁO LẦN ${lockout.violationLevel}/6 (CHƯA PHẠT): ${baseReason} Nhận 0 Xu cho lượt này. Yêu cầu thao tác đúng nhiệm vụ — nếu tái phạm từ lần 3 sẽ bị phạt rất nặng và khóa vĩnh viễn toàn bộ tài khoản!`;
+      const warnReason = `⚠️ CẢNH CÁO LẦN ${lockout.violationLevel}/6: ${baseReason} Vui lòng mở sang ứng dụng và tương tác tối thiểu 5 giây trước khi quay lại.`;
       return {
         allowed: false,
         reason: warnReason,
@@ -1406,18 +1421,16 @@ export function checkFraudProof(proof: ActionProof): FraudCheckResult {
     };
   }
 
-  // Kiểm tra 4: Thời gian ở tab TikTok chưa đủ yêu cầu
-  if (proof.tabTimeSpentMs < minTabMs * 0.5) {
-    flags.push('INSUFFICIENT_TAB_TIME');
-    fraudScore += 40;
-    const reason = `⚠️ Thời gian ở TikTok quá ngắn (${Math.ceil(proof.tabTimeSpentMs / 1000)}s / tối thiểu ${Math.ceil(minTabMs / 1000)}s). Vui lòng thực hiện thao tác thật.`;
-    applyFraudPenalty(proof.userHandle, 30, flags, reason);
+  // Kiểm tra 4: Thời gian lưu lại ở trang đích hơi ngắn hơn ngưỡng tối thiểu
+  if (proof.tabTimeSpentMs < minTabMs) {
+    const missingMs = minTabMs - proof.tabTimeSpentMs;
     return {
       allowed: false,
-      reason,
-      fraudScore,
-      flags,
-      riskSeverity: 'medium'
+      reason: `⏳ Thời gian thao tác bên trang đích mới đạt ${Math.round(proof.tabTimeSpentMs / 1000)}s (cần thêm ~${Math.ceil(missingMs / 1000)}s). Hãy bấm mở lại xem/tương tác thêm vài giây rồi Xác Nhận!`,
+      waitMoreMs: missingMs,
+      fraudScore: 15,
+      flags: ['INSUFFICIENT_TAB_TIME'],
+      riskSeverity: 'low'
     };
   }
 

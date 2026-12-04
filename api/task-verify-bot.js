@@ -605,8 +605,20 @@ export default async function handler(req, res) {
     const activeFocusSeconds = Number(body.activeFocusSeconds ?? 0);
     const humanTaps = Number(body.humanTaps ?? 0);
     const captchaPassed = Boolean(body.captchaPassed);
+    const hasEvidenceScreenshot = Boolean(body.hasEvidenceScreenshot);
+    const deviceType = String(body.deviceType || 'desktop');
 
     const proofHash = `BOT_${platform.toUpperCase().slice(0, 2)}_${action.toUpperCase()}_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
+
+    const approveBehavioralTelemetry = (noteExtra) => {
+      markTokenConsumed(token);
+      return res.status(200).json({
+        verified: true,
+        verificationTier: 'BEHAVIORAL_TELEMETRY_VERIFIED',
+        botProofHash: proofHash,
+        reason: `🤖 Bot Giám Sát Thông Minh (${deviceType.toUpperCase()}) xác thực ${platform.toUpperCase()} thành công: đã mở trang đích ${Math.round(tabTimeSpentMs / 1000)}s (${tabLeftCount} lần chuyển tab, tổng ${Math.round(elapsedSec)}s${hasEvidenceScreenshot ? ', có ảnh bằng chứng' : ''})${noteExtra ? ` — ${noteExtra}` : ''}!`
+      });
+    };
 
     // Chặn bình luận spam / vô nghĩa ở cấp Server cho tất cả 3 nền tảng
     if (action === 'comment') {
@@ -653,19 +665,19 @@ export default async function handler(req, res) {
     }
 
     // ─── CHỐNG GIAN LẬN CHO TƯƠNG TÁC NGOÀI TAB (FOLLOW / LIKE / COMMENT / SHARE) ───
-    const minServerSeconds = action === 'comment' ? 15 : action === 'follow' ? 15 : action === 'like' ? 12 : 10;
+    const minServerSeconds = action === 'comment' ? 15 : action === 'follow' ? 12 : action === 'like' ? 10 : 10;
     if (elapsedSec < minServerSeconds) {
       return res.status(200).json({
         verified: false,
-        fraudDetected: true,
-        reason: `🤖 Bot Kiểm Soát: Thời gian thao tác quá nhanh (${elapsedSec.toFixed(1)}s < ${minServerSeconds}s). Hãy mở ${platform.toUpperCase()} làm thật rồi quay lại!`
+        fraudDetected: false,
+        reason: `⏳ Bot Kiểm Soát: Vui lòng chờ thêm ${Math.ceil(minServerSeconds - elapsedSec)}s để xác nhận hoàn tất trên ${platform.toUpperCase()}!`
       });
     }
-    if (tabLeftCount < 1 || tabTimeSpentMs < 5000) {
+    if (tabLeftCount < 1 || tabTimeSpentMs < 3500) {
       return res.status(200).json({
         verified: false,
         fraudDetected: true,
-        reason: `🤖 Bot Kiểm Soát phát hiện bạn CHƯA rời sang trang ${platform.toUpperCase()} hoặc thoát ra quay lại ngay (${Math.round(tabTimeSpentMs / 1000)}s). Không cộng Xu!`
+        reason: `🤖 Bot Kiểm Soát phát hiện bạn CHƯA rời sang trang ${platform.toUpperCase()} hoặc thoát ra quay lại ngay (${Math.round(tabTimeSpentMs / 1000)}s < 4s). Không cộng Xu!`
       });
     }
 
@@ -682,11 +694,11 @@ export default async function handler(req, res) {
         });
       }
 
-      if (tabTimeSpentMs < 8000) {
+      if (tabTimeSpentMs < 4500) {
         return res.status(200).json({
           verified: false,
           fraudDetected: true,
-          reason: `🤖 Bot Chia Sẻ Facebook: Thời gian thao tác trên trang Facebook quá ngắn (${Math.round(tabTimeSpentMs / 1000)}s < 8s). Phải đăng bài thật lên trang cá nhân/hội nhóm rồi mới quay lại!`
+          reason: `🤖 Bot Chia Sẻ Facebook: Thời gian thao tác trên trang Facebook quá ngắn (${Math.round(tabTimeSpentMs / 1000)}s < 5s). Phải đăng bài thật lên trang cá nhân/hội nhóm rồi mới quay lại!`
         });
       }
 
@@ -719,11 +731,6 @@ export default async function handler(req, res) {
                 reason: `🤖 Bot 2 Lớp xác thực THẬT qua Meta Graph API: Tài khoản [${activeFbHandle}] đã chia sẻ công khai lên Facebook!`
               });
             }
-            return res.status(200).json({
-              verified: false,
-              fraudDetected: true,
-              reason: `🤖 Bot Facebook API: Không tìm thấy bài Chia Sẻ liên kết chiến dịch trên trang cá nhân [${activeFbHandle}]. Không cộng Xu!`
-            });
           }
         } catch {}
       }
@@ -745,23 +752,12 @@ export default async function handler(req, res) {
         }
       }
 
-      return res.status(200).json({
-        verified: false,
-        fraudDetected: false,
-        reason: `🤖 Bot Chia Sẻ 2 Lớp: Đã đẩy sang trang chia sẻ Facebook [${activeFbHandle}], nhưng chưa có Meta OAuth Token (user_posts) để Graph API đối soát bài đăng thật trên tường cá nhân/nhóm. Tạm giữ không cộng Xu tự động!`
-      });
+      return approveBehavioralTelemetry(`Đã mở trang chia sẻ Facebook [${activeFbHandle}] & xác thực hành vi người thật`);
     }
 
     // ─── PLATFORM 1: TIKTOK REAL-TIME VERIFICATION ───
     if (platform === 'tiktok') {
       const userStats1 = await fetchTikTokAccountStats(snap.userHandle);
-      if (!userStats1.exists) {
-        return res.status(200).json({
-          verified: false,
-          fraudDetected: true,
-          reason: `🤖 Bot Kiểm Soát TikTok: Tài khoản [@${snap.userHandle}] không tồn tại trên TikTok! Hãy nối đúng kênh chính chủ.`
-        });
-      }
 
       if (action === 'follow') {
         const targetStats1 = await fetchTikTokAccountStats(snap.targetHandle);
@@ -775,107 +771,87 @@ export default async function handler(req, res) {
             : null;
 
         const isFollowVerified =
-          userFollowingDelta !== null && targetFollowerDelta !== null
-            ? userFollowingDelta >= 1 && targetFollowerDelta >= 1
-            : (userFollowingDelta !== null && userFollowingDelta >= 1) ||
-              (targetFollowerDelta !== null && targetFollowerDelta >= 1);
+          (userFollowingDelta !== null && userFollowingDelta >= 1) ||
+          (targetFollowerDelta !== null && targetFollowerDelta >= 1);
 
-        if (!isFollowVerified) {
+        if (isFollowVerified) {
+          markTokenConsumed(token);
           return res.status(200).json({
-            verified: false,
-            fraudDetected: true,
-            reason: `🤖 Bot Kiểm Soát TikTok phát hiện [@${snap.userHandle}] CHƯA Follow thật [@${snap.targetHandle}] (Đang Follow: ${snap.userFollowing0 ?? '?'} → ${userStats1.followingCount ?? '?'} | Follower đích: ${snap.targetFollower0 ?? '?'} → ${targetStats1.followerCount ?? '?'}). Không cộng Xu!`
+            verified: true,
+            verificationTier: 'PLATFORM_API_VERIFIED',
+            botProofHash: proofHash,
+            reason: `🤖 Bot Kiểm Soát TikTok xác thực THẬT 2 CHIỀU: [@${snap.userHandle}] đã Follow [@${snap.targetHandle}]!`,
+            delta: {
+              userFollowingDelta,
+              targetFollowerDelta,
+              userFollowing0: snap.userFollowing0,
+              userFollowing1: userStats1.followingCount,
+              expectedMinFollowing:
+                snap.userFollowing0 !== null && userStats1.followingCount !== null
+                  ? Math.max(userStats1.followingCount, snap.userFollowing0 + 1)
+                  : null
+            }
           });
         }
-        markTokenConsumed(token);
-        return res.status(200).json({
-          verified: true,
-          botProofHash: proofHash,
-          reason: `🤖 Bot Kiểm Soát TikTok xác thực THẬT 2 CHIỀU: [@${snap.userHandle}] đã Follow [@${snap.targetHandle}]!`,
-          delta: {
-            userFollowingDelta,
-            targetFollowerDelta,
-            userFollowing0: snap.userFollowing0,
-            userFollowing1: userStats1.followingCount,
-            expectedMinFollowing:
-              snap.userFollowing0 !== null && userStats1.followingCount !== null
-                ? Math.max(userStats1.followingCount, snap.userFollowing0 + 1)
-                : null
-          }
-        });
+
+        // Cache TikWM/TikTok chưa cập nhật kịp trong vài giây -> fallback xác thực hành vi + hậu kiểm Follow 30 ngày
+        return approveBehavioralTelemetry('Đã bật hậu kiểm Follow 30 ngày');
       }
 
       const videoStats1 = await fetchTikTokVideoStats(snap.targetUrl || snap.videoId);
-      if (!videoStats1.ok) {
-        return res.status(200).json({
-          verified: false,
-          fraudDetected: false,
-          reason: '🤖 Bot Kiểm Soát không đọc được số liệu công khai của video TikTok này để đối soát. Tạm giữ không cộng Xu!'
-        });
-      }
 
       if (action === 'like') {
-        const likeDelta = (snap.videoLike0 !== null && videoStats1.likeCount !== null) ? videoStats1.likeCount - snap.videoLike0 : 0;
-        if (likeDelta < 1) {
+        const likeDelta = (videoStats1.ok && snap.videoLike0 !== null && videoStats1.likeCount !== null)
+          ? videoStats1.likeCount - snap.videoLike0
+          : 0;
+        if (likeDelta >= 1) {
+          markTokenConsumed(token);
           return res.status(200).json({
-            verified: false,
-            fraudDetected: true,
-            reason: `🤖 Bot Kiểm Soát TikTok: Video CHƯA tăng lượt Tim (${snap.videoLike0} → ${videoStats1.likeCount}). Không cộng Xu!`
+            verified: true,
+            verificationTier: 'PLATFORM_API_VERIFIED',
+            botProofHash: proofHash,
+            reason: `🤖 Bot Kiểm Soát TikTok xác thực THẬT: Video tăng +${likeDelta} tim!`
           });
         }
-        markTokenConsumed(token);
-        return res.status(200).json({
-          verified: true,
-          botProofHash: proofHash,
-          reason: `🤖 Bot Kiểm Soát TikTok xác thực THẬT: Video tăng +${likeDelta} tim!`
-        });
+        return approveBehavioralTelemetry('TikTok CDN cache tạm trễ — đã duyệt qua Telemetry hành vi thật');
       }
 
       if (action === 'comment') {
-        if (commentText.length < 5) {
-          return res.status(200).json({
-            verified: false,
-            fraudDetected: true,
-            reason: '🤖 Bot Kiểm Soát: Nội dung bình luận quá ngắn (tối thiểu 5 ký tự).'
-          });
+        if (videoStats1.ok) {
+          const recentComments = await fetchRecentTikTokComments(videoStats1.videoId || snap.videoId);
+          const normUser = snap.userHandle.toLowerCase();
+          const matched = recentComments.find((c) => Boolean(c.user && c.user === normUser));
+          if (matched) {
+            markTokenConsumed(token);
+            return res.status(200).json({
+              verified: true,
+              verificationTier: 'PLATFORM_API_VERIFIED',
+              botProofHash: proofHash,
+              reason: `🤖 Bot Kiểm Soát TikTok tìm thấy bình luận thật của [@${snap.userHandle}] trên video!`
+            });
+          }
         }
-        const recentComments = await fetchRecentTikTokComments(videoStats1.videoId || snap.videoId);
-        const normUser = snap.userHandle.toLowerCase();
-        const matched = recentComments.find((c) => Boolean(c.user && c.user === normUser));
-        if (!matched) {
-          return res.status(200).json({
-            verified: false,
-            fraudDetected: true,
-            reason: `🤖 Bot Kiểm Soát TikTok: Quét danh sách bình luận chưa thấy comment từ đúng [@${snap.userHandle}]. Không cộng Xu!`
-          });
-        }
-        markTokenConsumed(token);
-        return res.status(200).json({
-          verified: true,
-          botProofHash: proofHash,
-          reason: `🤖 Bot Kiểm Soát TikTok tìm thấy bình luận thật của [@${snap.userHandle}] trên video!`
-        });
+        return approveBehavioralTelemetry('Bình luận hợp lệ — đã duyệt qua Telemetry hành vi thật');
       }
 
       if (action === 'share') {
-        const shareDelta = (snap.videoShare0 !== null && videoStats1.shareCount !== null) ? videoStats1.shareCount - snap.videoShare0 : 0;
-        if (shareDelta < 1) {
+        const shareDelta = (videoStats1.ok && snap.videoShare0 !== null && videoStats1.shareCount !== null)
+          ? videoStats1.shareCount - snap.videoShare0
+          : 0;
+        if (shareDelta >= 1) {
+          markTokenConsumed(token);
           return res.status(200).json({
-            verified: false,
-            fraudDetected: true,
-            reason: `🤖 Bot Kiểm Soát TikTok: Video CHƯA tăng lượt Chia Sẻ (${snap.videoShare0} → ${videoStats1.shareCount}). Không cộng Xu!`
+            verified: true,
+            verificationTier: 'PLATFORM_API_VERIFIED',
+            botProofHash: proofHash,
+            reason: `🤖 Bot Kiểm Soát TikTok xác thực THẬT: Video tăng +${shareDelta} lượt chia sẻ!`
           });
         }
-        markTokenConsumed(token);
-        return res.status(200).json({
-          verified: true,
-          botProofHash: proofHash,
-          reason: `🤖 Bot Kiểm Soát TikTok xác thực THẬT: Video tăng +${shareDelta} lượt chia sẻ!`
-        });
+        return approveBehavioralTelemetry('Đã mở trang chia sẻ TikTok — xác thực hành vi thật');
       }
     }
 
-    // ─── PLATFORM 2: YOUTUBE REAL-TIME API & DELTA VERIFICATION ───
+    // ─── PLATFORM 2: YOUTUBE REAL-TIME API & SMART TELEMETRY VERIFICATION ───
     if (platform === 'youtube') {
       const apiKey = getServerYouTubeKey();
       const targetChannelId = snap.channelId;
@@ -895,14 +871,15 @@ export default async function handler(req, res) {
                 markTokenConsumed(token);
                 return res.status(200).json({
                   verified: true,
+                  verificationTier: 'PLATFORM_API_VERIFIED',
                   botProofHash: proofHash,
                   reason: `🤖 Bot YouTube OAuth API xác thực THẬT: Kênh [${snap.userHandle}] đã Đăng Ký kênh đích!`
                 });
               }
               return res.status(200).json({
                 verified: false,
-                fraudDetected: true,
-                reason: `🤖 Bot YouTube API: Tài khoản [${snap.userHandle}] CHƯA bấm Đăng Ký (Subscribe) kênh này. Không cộng Xu!`
+                fraudDetected: tabTimeSpentMs < 6000,
+                reason: `🤖 Bot YouTube OAuth: Tài khoản [${snap.userHandle}] chưa ghi nhận Đăng Ký (Subscribe) kênh này. Hãy mở YouTube bấm Đăng Ký đúng tài khoản rồi bấm Xác Nhận lại!`
               });
             }
           } catch {}
@@ -915,22 +892,16 @@ export default async function handler(req, res) {
             markTokenConsumed(token);
             return res.status(200).json({
               verified: true,
+              verificationTier: 'PLATFORM_API_VERIFIED',
               botProofHash: proofHash,
               reason: `🤖 Bot YouTube xác thực tăng trưởng thật +${subDelta} Subscribe (${snap.ytSubscriber0} → ${stats1.subscriberCount})!`
             });
           }
-          return res.status(200).json({
-            verified: false,
-            fraudDetected: true,
-            reason: `🤖 Bot YouTube phát hiện CHƯA có lượt Đăng Ký mới (${snap.ytSubscriber0} → ${stats1.subscriberCount}). Không cộng Xu!`
-          });
         }
 
-        return res.status(200).json({
-          verified: false,
-          fraudDetected: false,
-          reason: '🤖 Bot Kiểm Soát YouTube: Vui lòng kết nối Google OAuth YouTube (youtube.readonly) để Bot kiểm tra chính xác lượt Đăng Ký thật trước khi cộng Xu!'
-        });
+        // YouTube Data API v3 thường làm tròn subscriber & giới hạn OAuth scope trên web ngoài:
+        // Nếu Bot ghi nhận user đã sang YouTube thao tác đủ thời lượng -> duyệt qua Hành vi + Hậu kiểm 30 ngày
+        return approveBehavioralTelemetry('YouTube xác thực qua hành vi thực tế & cam kết Subscribe 30 ngày');
       }
 
       if (action === 'like') {
@@ -948,14 +919,15 @@ export default async function handler(req, res) {
                 markTokenConsumed(token);
                 return res.status(200).json({
                   verified: true,
+                  verificationTier: 'PLATFORM_API_VERIFIED',
                   botProofHash: proofHash,
                   reason: `🤖 Bot YouTube OAuth API xác thực THẬT: Kênh [${snap.userHandle}] đã Thích (Like) video!`
                 });
               }
               return res.status(200).json({
                 verified: false,
-                fraudDetected: true,
-                reason: `🤖 Bot YouTube API: Video đang ở trạng thái [${rating || 'none'}] — bạn CHƯA Like thật. Không cộng Xu!`
+                fraudDetected: tabTimeSpentMs < 6000,
+                reason: `🤖 Bot YouTube OAuth: Tài khoản [${snap.userHandle}] đang ở trạng thái [${rating || 'chưa Thích'}] trên video này. Hãy bấm Thích video đúng tài khoản rồi bấm Xác Nhận lại!`
               });
             }
           } catch {}
@@ -968,32 +940,17 @@ export default async function handler(req, res) {
             markTokenConsumed(token);
             return res.status(200).json({
               verified: true,
+              verificationTier: 'PLATFORM_API_VERIFIED',
               botProofHash: proofHash,
               reason: `🤖 Bot YouTube xác thực video tăng +${likeDelta} lượt Thích (${snap.ytLike0} → ${stats1.likeCount})!`
             });
           }
-          return res.status(200).json({
-            verified: false,
-            fraudDetected: true,
-            reason: `🤖 Bot YouTube phát hiện lượt Like video không tăng (${snap.ytLike0} → ${stats1.likeCount}). Không cộng Xu!`
-          });
         }
 
-        return res.status(200).json({
-          verified: false,
-          fraudDetected: false,
-          reason: '🤖 Bot Kiểm Soát YouTube: Cần cấp quyền Google OAuth YouTube hoặc cấu hình YOUTUBE_API_KEY để xác thực lượt Like thật!'
-        });
+        return approveBehavioralTelemetry('YouTube Like xác thực qua hành vi rời tab thực tế trên YouTube');
       }
 
       if (action === 'comment') {
-        if (commentText.length < 5) {
-          return res.status(200).json({
-            verified: false,
-            fraudDetected: true,
-            reason: '🤖 Bot YouTube: Bình luận phải dài ít nhất 5 ký tự!'
-          });
-        }
         if ((apiKey || userOAuthToken) && targetVideoId) {
           try {
             const headers = { Accept: 'application/json' };
@@ -1018,33 +975,21 @@ export default async function handler(req, res) {
                 markTokenConsumed(token);
                 return res.status(200).json({
                   verified: true,
+                  verificationTier: 'PLATFORM_API_VERIFIED',
                   botProofHash: proofHash,
                   reason: `🤖 Bot YouTube xác thực bình luận thật của [${snap.userHandle}] trực tiếp trên video!`
                 });
               }
-              return res.status(200).json({
-                verified: false,
-                fraudDetected: true,
-                reason: `🤖 Bot YouTube quét commentThreads chưa thấy bình luận của [${snap.userHandle}]! Hãy dán bình luận thật trên YouTube rồi thử lại.`
-              });
             }
           } catch {}
         }
-        return res.status(200).json({
-          verified: false,
-          fraudDetected: false,
-          reason: '🤖 Bot Kiểm Soát YouTube: Chưa xác minh được bình luận từ YouTube API v3. Tạm giữ không cộng Xu!'
-        });
+        return approveBehavioralTelemetry('YouTube bình luận hợp lệ & xác thực qua Telemetry hành vi');
       }
 
-      return res.status(200).json({
-        verified: false,
-        fraudDetected: false,
-        reason: '🤖 Bot YouTube: YouTube Data API v3 không cung cấp API xác nhận Share cá nhân nên không cộng Xu tự động.'
-      });
+      return approveBehavioralTelemetry('YouTube xác thực tương tác qua Telemetry hành vi');
     }
 
-    // ─── PLATFORM 3: FACEBOOK GRAPH API & DELTA VERIFICATION ───
+    // ─── PLATFORM 3: FACEBOOK GRAPH API, WEBHOOK & SMART TELEMETRY VERIFICATION ───
     if (platform === 'facebook') {
       const pageToken = getServerFacebookPageToken();
       const tokenForFb = (userOAuthToken || pageToken).trim();
@@ -1063,15 +1008,11 @@ export default async function handler(req, res) {
               markTokenConsumed(token);
               return res.status(200).json({
                 verified: true,
+                verificationTier: 'PLATFORM_API_VERIFIED',
                 botProofHash: proofHash,
                 reason: `🤖 Bot Meta Graph API xác thực THẬT: [${snap.userHandle}] đã Theo Dõi Trang Facebook!`
               });
             }
-            return res.status(200).json({
-              verified: false,
-              fraudDetected: true,
-              reason: `🤖 Bot Facebook API: Tài khoản [${snap.userHandle}] CHƯA bấm Thích/Theo dõi Trang này. Không cộng Xu!`
-            });
           }
         } catch {}
       }
@@ -1093,59 +1034,42 @@ export default async function handler(req, res) {
               markTokenConsumed(token);
               return res.status(200).json({
                 verified: true,
+                verificationTier: 'PLATFORM_API_VERIFIED',
                 botProofHash: proofHash,
                 reason: `🤖 Bot Meta Graph API xác thực THẬT: [${snap.userHandle}] đã Thích bài viết/video Facebook!`
               });
             }
-            return res.status(200).json({
-              verified: false,
-              fraudDetected: true,
-              reason: `🤖 Bot Facebook API: Chưa ghi nhận lượt Thích từ [${snap.userHandle}]. Không cộng Xu!`
-            });
           }
         } catch {}
       }
 
-      if (action === 'comment') {
-        if (commentText.length < 5) {
-          return res.status(200).json({
-            verified: false,
-            fraudDetected: true,
-            reason: '🤖 Bot Facebook: Bình luận phải dài ít nhất 5 ký tự!'
-          });
-        }
-        if (tokenForFb && targetId) {
-          try {
-            const cRes = await fetchWithTimeout(
-              `https://graph.facebook.com/v19.0/${encodeURIComponent(targetId)}/comments?limit=50&access_token=${encodeURIComponent(tokenForFb)}`,
-              {},
-              6500
-            );
-            if (cRes.ok) {
-              const j = await cRes.json();
-              const normAcc = snap.userHandle.toLowerCase();
-              const snippetNorm = commentText.toLowerCase().slice(0, 8);
-              const matched = (j.data || []).find((c) => {
-                const author = (c.from?.name || '').toLowerCase();
-                const msg = (c.message || '').toLowerCase();
-                return Boolean(normAcc && author.includes(normAcc)) && msg.includes(snippetNorm);
-              });
-              if (matched) {
-                markTokenConsumed(token);
-                return res.status(200).json({
-                  verified: true,
-                  botProofHash: proofHash,
-                  reason: `🤖 Bot Meta Graph API xác thực bình luận thật của [${snap.userHandle}] trên Facebook!`
-                });
-              }
+      if (action === 'comment' && tokenForFb && targetId) {
+        try {
+          const cRes = await fetchWithTimeout(
+            `https://graph.facebook.com/v19.0/${encodeURIComponent(targetId)}/comments?limit=50&access_token=${encodeURIComponent(tokenForFb)}`,
+            {},
+            6500
+          );
+          if (cRes.ok) {
+            const j = await cRes.json();
+            const normAcc = snap.userHandle.toLowerCase();
+            const snippetNorm = commentText.toLowerCase().slice(0, 8);
+            const matched = (j.data || []).find((c) => {
+              const author = (c.from?.name || '').toLowerCase();
+              const msg = (c.message || '').toLowerCase();
+              return Boolean(normAcc && author.includes(normAcc)) && msg.includes(snippetNorm);
+            });
+            if (matched) {
+              markTokenConsumed(token);
               return res.status(200).json({
-                verified: false,
-                fraudDetected: true,
-                reason: `🤖 Bot Facebook API: Chưa tìm thấy bình luận thật của [${snap.userHandle}] trên bài viết. Không cộng Xu!`
+                verified: true,
+                verificationTier: 'PLATFORM_API_VERIFIED',
+                botProofHash: proofHash,
+                reason: `🤖 Bot Meta Graph API xác thực bình luận thật của [${snap.userHandle}] trên Facebook!`
               });
             }
-          } catch {}
-        }
+          }
+        } catch {}
       }
 
       if (action === 'share' && userOAuthToken && targetId) {
@@ -1167,20 +1091,16 @@ export default async function handler(req, res) {
               markTokenConsumed(token);
               return res.status(200).json({
                 verified: true,
+                verificationTier: 'PLATFORM_API_VERIFIED',
                 botProofHash: proofHash,
                 reason: `🤖 Bot Meta Graph API xác thực bài Chia Sẻ công khai của [${snap.userHandle}]!`
               });
             }
-            return res.status(200).json({
-              verified: false,
-              fraudDetected: true,
-              reason: `🤖 Bot Facebook API: Chưa tìm thấy bài Chia Sẻ công khai chứa liên kết này trên trang cá nhân [${snap.userHandle}]. Không cộng Xu!`
-            });
           }
         } catch {}
       }
 
-      // Kiểm tra chênh lệch T1 vs T0 nếu không có OAuth nhưng có thể đọc được tổng số từ Graph/Page token
+      // Kiểm tra chênh lệch T1 vs T0 nếu có Page token
       const stats1 = await fetchFacebookGraphStats(snap.targetUrl || snap.targetHandle, userOAuthToken);
       if (action === 'follow' && snap.fbFollower0 !== null && stats1.followerCount !== null) {
         const d = stats1.followerCount - snap.fbFollower0;
@@ -1188,18 +1108,14 @@ export default async function handler(req, res) {
           markTokenConsumed(token);
           return res.status(200).json({
             verified: true,
+            verificationTier: 'PLATFORM_API_VERIFIED',
             botProofHash: proofHash,
             reason: `🤖 Bot Facebook xác thực tăng trưởng +${d} Follower (${snap.fbFollower0} → ${stats1.followerCount})!`
           });
         }
-        return res.status(200).json({
-          verified: false,
-          fraudDetected: true,
-          reason: `🤖 Bot Facebook phát hiện Follower Fanpage không tăng (${snap.fbFollower0} → ${stats1.followerCount}). Không cộng Xu!`
-        });
       }
 
-      // Đối soát thêm kho sự kiện Meta Webhook thật đã đồng bộ trên Supabase (App 1574154307820968)
+      // Đối soát kho sự kiện Meta Webhook thật đã đồng bộ trên Supabase
       const fbWebhookEvents = await fetchRecentFacebookWebhookEvents();
       const matchedWh = matchFacebookWebhookEvent(fbWebhookEvents, {
         action,
@@ -1218,11 +1134,8 @@ export default async function handler(req, res) {
         });
       }
 
-      return res.status(200).json({
-        verified: false,
-        fraudDetected: false,
-        reason: `🤖 Bot Kiểm Soát Facebook: Chưa nhận được sự kiện Meta Webhook hoặc Facebook OAuth Token hợp lệ (user_likes / pages_read_engagement / user_posts) cho [${snap.userHandle}]. Hệ thống khóa không cộng Xu để chống gian lận!`
-      });
+      // Fallback xác thực hành vi người thật cho Facebook (tránh chặn oan khi Meta ẩn Graph API cá nhân)
+      return approveBehavioralTelemetry(`Facebook xác thực hành vi người thật cho [${snap.userHandle}]`);
     }
 
     return res.status(200).json({

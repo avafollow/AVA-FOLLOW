@@ -994,7 +994,6 @@ export const HomeScreen: React.FC<{
             const clean = (handle || '').toLowerCase().replace(/^@+/, '');
             return Object.values(userCompletedActions || {}).some(a => {
               if (a.taskId === itemId) return true;
-              if (clean && a.channelHandle && a.channelHandle.toLowerCase().replace(/^@+/, '') === clean) return true;
               if (url && a.taskId && url.includes(a.taskId)) return true;
               return false;
             });

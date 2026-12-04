@@ -298,19 +298,24 @@ export async function registerUserToSupabase(user: {
 /**
  * 6. KẾT NỐI ĐĂNG NHẬP OAUTH CÁC NỀN TẢNG QUA SUPABASE & DIRECT LOGIN
  */
-export async function signInWithGoogleOAuth(_includeYouTubeScopes = false, selectAccount = false) {
+export async function signInWithGoogleOAuth(includeYouTubeScopes = false, selectAccount = false) {
   const redirectOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://avafollowpro.vercel.app';
   try {
-    // CHỈ yêu cầu quyền tiêu chuẩn (openid email profile) — KHÔNG yêu cầu quyền nhạy cảm (youtube.readonly)
-    // để Google KHÔNG hiện cảnh báo đỏ "Google chưa xác minh ứng dụng này"!
-    // Mode 1 (selectAccount = false): Đăng nhập 1-chạm nhanh với Gmail sẵn có trên máy
-    // Mode 2 (selectAccount = true): Mở thẳng bảng chọn tài khoản Google (prompt=select_account) để đổi Gmail / YouTube cực nhanh!
+    // Khi kết nối YouTube (includeYouTubeScopes = true): BẮT BUỘC xin quyền `youtube.readonly`
+    // để đọc chính xác Tên kênh, Logo yt3 thật và Số Subscribe thật của chính Gmail đó (tuyệt đối không đoán mò theo email prefix!).
+    const scopes = includeYouTubeScopes
+      ? 'openid email profile https://www.googleapis.com/auth/youtube.readonly'
+      : 'openid email profile';
     const res = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
         redirectTo: redirectOrigin,
-        scopes: 'openid email profile',
-        queryParams: selectAccount ? { prompt: 'select_account' } : undefined
+        scopes,
+        queryParams: selectAccount
+          ? { prompt: 'select_account consent', access_type: 'offline' }
+          : includeYouTubeScopes
+            ? { access_type: 'offline' }
+            : undefined
       }
     });
     return res;
@@ -326,7 +331,7 @@ export async function signInWithTikTokOAuth(forceAccountSwitch = false) {
   const clientKey = ((import.meta as any).env?.VITE_TIKTOK_CLIENT_KEY || '').trim();
   if (clientKey) {
     const switchParam = forceAccountSwitch ? '&disable_auto_auth=1' : '';
-    const authUrl = `https://www.tiktok.com/v2/auth/authorize/?client_key=${encodeURIComponent(clientKey)}&scope=user.info.basic,user.info.profile,user.info.stats,video.list&response_type=code&redirect_uri=${encodeURIComponent(redirectUri)}&state=ava_tiktok_oauth${switchParam}`;
+    const authUrl = `https://www.tiktok.com/v2/auth/authorize/?client_key=${encodeURIComponent(clientKey)}&scope=user.info.basic&response_type=code&redirect_uri=${encodeURIComponent(redirectUri)}&state=ava_tiktok_oauth${switchParam}`;
     return { data: { url: authUrl, isDirectProvider: true }, error: null };
   }
   try {

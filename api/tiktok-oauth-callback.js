@@ -1,8 +1,9 @@
 /**
  * TikTok Login Kit OAuth v2 Handler + Cross-Device QR Session Sync
- * 1. GET ?action=auth-url : Tạo URL ủy quyền TikTok chính thức (dùng cho nút 1-chạm & Mã QR)
- * 2. GET ?action=poll     : Kiểm tra phiên quét QR trên điện thoại để tự động kết nối vào phần mềm trên máy tính
- * 3. GET/POST ?code=...   : Đổi authorization `code` lấy `access_token` và đồng bộ hồ sơ TikTok chính chủ
+ * 1. GET ?action=auth-url    : Tạo URL ủy quyền TikTok chính thức
+ * 2. GET ?action=qr-redirect : Chuyển hướng trực tiếp HTTP 302 từ link QR ngắn gọn sang màn hình TikTok OAuth
+ * 3. GET ?action=poll        : Kiểm tra phiên quét QR trên điện thoại để tự động kết nối vào phần mềm trên máy tính
+ * 4. GET/POST ?code=...      : Đổi authorization `code` lấy `access_token` và đồng bộ hồ sơ TikTok chính chủ
  */
 
 const SUPABASE_URL = (process.env.VITE_SUPABASE_URL || 'https://vjsymzbaiyzuryvdniwd.supabase.co').trim();
@@ -81,6 +82,11 @@ async function consumeQrSessionResult(sessionId) {
   return null;
 }
 
+function buildTikTokAuthorizeUrl(clientKey, redirectUri, stateVal, forceSwitch = false) {
+  const switchParam = forceSwitch ? '&disable_auto_auth=1' : '';
+  return `https://www.tiktok.com/v2/auth/authorize/?client_key=${encodeURIComponent(clientKey)}&scope=user.info.basic&response_type=code&redirect_uri=${encodeURIComponent(redirectUri)}&state=${encodeURIComponent(stateVal)}${switchParam}`;
+}
+
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -93,9 +99,12 @@ export default async function handler(req, res) {
   const clientKey = (process.env.VITE_TIKTOK_CLIENT_KEY || process.env.TIKTOK_CLIENT_KEY || '').trim();
   const clientSecret = (process.env.TIKTOK_CLIENT_SECRET || process.env.VITE_TIKTOK_CLIENT_SECRET || '').trim();
   const action = (req.query?.action || req.body?.action || '').toString().trim();
-  const redirectUri = (req.query?.redirect_uri || req.body?.redirect_uri || 'https://avafollowpro.vercel.app/?tiktok_oauth=1').toString().trim();
+  const host = req.headers?.host || 'avafollowpro.vercel.app';
+  const proto = req.headers?.['x-forwarded-proto'] || 'https';
+  const defaultRedirect = `${proto}://${host}/?tiktok_oauth=1`;
+  const redirectUri = (req.query?.redirect_uri || req.body?.redirect_uri || defaultRedirect).toString().trim();
 
-  // 1. Tạo URL ủy quyền TikTok chính thức (hoạt động cả khi Vercel dùng TIKTOK_CLIENT_KEY hoặc VITE_TIKTOK_CLIENT_KEY)
+  // 1. Tạo URL ủy quyền TikTok chính thức
   if (action === 'auth-url') {
     const qrSession = (req.query?.qr_session || '').toString().replace(/[^a-zA-Z0-9_-]/g, '').trim();
     const forceSwitch = (req.query?.force_switch || '') === '1';
@@ -104,22 +113,37 @@ export default async function handler(req, res) {
         success: false,
         configured: false,
         authUrl: '',
+        qrShortUrl: '',
         qrSession,
         message: 'Chưa cấu hình TIKTOK_CLIENT_KEY trên máy chủ Vercel.'
       });
     }
     const stateVal = qrSession ? `ava_qr_${qrSession}` : 'ava_tiktok_oauth';
-    const switchParam = forceSwitch ? '&disable_auto_auth=1' : '';
-    const authUrl = `https://www.tiktok.com/v2/auth/authorize/?client_key=${encodeURIComponent(clientKey)}&scope=user.info.basic,user.info.profile,user.info.stats,video.list&response_type=code&redirect_uri=${encodeURIComponent(redirectUri)}&state=${encodeURIComponent(stateVal)}${switchParam}`;
+    const authUrl = buildTikTokAuthorizeUrl(clientKey, redirectUri, stateVal, forceSwitch);
+    const qrShortUrl = qrSession
+      ? `${proto}://${host}/api/tiktok-oauth-callback?action=qr-redirect&qr_session=${encodeURIComponent(qrSession)}`
+      : authUrl;
     return res.status(200).json({
       success: true,
       configured: true,
       authUrl,
+      qrShortUrl,
       qrSession
     });
   }
 
-  // 2. Poll kết quả đăng nhập TikTok sau khi người dùng quét QR trên điện thoại
+  // 2. Đường dẫn QR ngắn gọn -> Chuyển hướng thẳng 302 tới màn hình xác nhận TikTok Login Kit trên điện thoại
+  if (action === 'qr-redirect') {
+    const qrSession = (req.query?.qr_session || '').toString().replace(/[^a-zA-Z0-9_-]/g, '').trim();
+    if (!clientKey) {
+      return res.redirect(302, 'https://www.tiktok.com/login/qrcode');
+    }
+    const stateVal = qrSession ? `ava_qr_${qrSession}` : 'ava_tiktok_oauth';
+    const authUrl = buildTikTokAuthorizeUrl(clientKey, defaultRedirect, stateVal, true);
+    return res.redirect(302, authUrl);
+  }
+
+  // 3. Poll kết quả đăng nhập TikTok sau khi người dùng quét QR trên điện thoại
   if (action === 'poll') {
     const qrSession = (req.query?.qr_session || '').toString().replace(/[^a-zA-Z0-9_-]/g, '').trim();
     if (!qrSession) {
@@ -156,7 +180,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    // 3. Đổi authorization code lấy access_token
+    // 4. Đổi authorization code lấy access_token
     const tokenParams = new URLSearchParams({
       client_key: clientKey,
       client_secret: clientSecret,
@@ -186,18 +210,29 @@ export default async function handler(req, res) {
 
     const accessToken = tokenData.access_token;
 
-    // 4. Lấy thông tin hồ sơ thật của người dùng từ TikTok Display API v2
-    const profileFields = 'open_id,union_id,avatar_url,display_name,username,follower_count,following_count,likes_count,video_count';
-    const userRes = await fetch(`https://open.tiktokapis.com/v2/user/info/?fields=${encodeURIComponent(profileFields)}`, {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        Accept: 'application/json'
+    // 5. Lấy hồ sơ thật với `user.info.basic` (luôn tương thích), kèm thử lấy `username,follower_count` nếu có scope
+    let userInfo = {};
+    try {
+      const extFields = 'open_id,union_id,avatar_url,display_name,username,follower_count,following_count,likes_count,video_count';
+      const extRes = await fetch(`https://open.tiktokapis.com/v2/user/info/?fields=${encodeURIComponent(extFields)}`, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' }
+      });
+      const extData = await extRes.json();
+      if (extRes.ok && extData?.data?.user) {
+        userInfo = extData.data.user;
+      } else {
+        const basicFields = 'open_id,union_id,avatar_url,display_name';
+        const basicRes = await fetch(`https://open.tiktokapis.com/v2/user/info/?fields=${encodeURIComponent(basicFields)}`, {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' }
+        });
+        const basicData = await basicRes.json();
+        userInfo = basicData?.data?.user || {};
       }
-    });
-
-    const userData = await userRes.json();
-    const userInfo = userData?.data?.user || {};
+    } catch {
+      userInfo = {};
+    }
 
     const payload = {
       success: true,
@@ -215,7 +250,6 @@ export default async function handler(req, res) {
       }
     };
 
-    // Nếu được quét từ QR Cross-device (state = ava_qr_<id>) -> lưu ngay để trình duyệt máy tính tự kết nối!
     if (state.startsWith('ava_qr_')) {
       const qrSession = state.slice('ava_qr_'.length);
       await saveQrSessionResult(qrSession, payload);

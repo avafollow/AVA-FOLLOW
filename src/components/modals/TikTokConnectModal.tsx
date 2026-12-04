@@ -50,6 +50,7 @@ export const TikTokConnectModal: React.FC = () => {
   const [showTikTokQr, setShowTikTokQr] = useState<boolean>(false);
   const [qrSessionId, setQrSessionId] = useState<string>('');
   const [qrAuthUrl, setQrAuthUrl] = useState<string>('');
+  const [qrShortUrl, setQrShortUrl] = useState<string>('');
   const [isLoadingQr, setIsLoadingQr] = useState<boolean>(false);
   const [successBanner, setSuccessBanner] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<{ message: string; actionUrl?: string; actionLabel?: string } | null>(null);
@@ -103,12 +104,15 @@ export const TikTokConnectModal: React.FC = () => {
       .then((data) => {
         if (data?.success && data?.authUrl) {
           setQrAuthUrl(data.authUrl);
+          setQrShortUrl(data.qrShortUrl || data.authUrl);
         } else {
           setQrAuthUrl('');
+          setQrShortUrl('');
         }
       })
       .catch(() => {
         setQrAuthUrl('');
+        setQrShortUrl('');
       })
       .finally(() => {
         setIsLoadingQr(false);
@@ -142,35 +146,53 @@ export const TikTokConnectModal: React.FC = () => {
     };
   }, [isConnectOpen, activeTab, qrSessionId, qrAuthUrl, showTikTokQr, isTtConnected, isAddingAnother]);
 
-  // Tự động đồng bộ Logo thật, Tên kênh thật & Lượt Subscribe thật trên YouTube
+  // Tự động đồng bộ Logo thật, Tên kênh thật & Lượt Subscribe thật cho TẤT CẢ kênh YouTube trong danh sách
   const syncedMetaKeysRef = useRef<Set<string>>(new Set());
   useEffect(() => {
-    if (!isConnectOpen || !isCurrentConnected) return;
-    if (activeTab === 'youtube' && user.youtubeConnected) {
-      const handle = user.youtubeConnected.trim();
+    if (!isConnectOpen || activeTab !== 'youtube') return;
+    const ytList: LinkedSocialAccount[] = sanitizeLinkedAccountList(
+      'youtube',
+      user.youtubeAccounts && user.youtubeAccounts.length > 0
+        ? user.youtubeAccounts
+        : user.youtubeConnected
+          ? [{
+              handle: user.youtubeConnected,
+              displayName: user.youtubeChannelTitle || user.youtubeConnected,
+              avatar: user.youtubeAvatar || '',
+              profileUrl: user.youtubeProfileUrl || '',
+              followers: user.youtubeSubscribers || 0,
+              linkedAt: ''
+            }]
+          : []
+    );
+    ytList.forEach((acc) => {
+      const handle = (acc.handle || '').trim();
+      if (!handle) return;
       const needsRefresh =
-        !user.youtubeAvatar ||
-        user.youtubeAvatar.includes('ui-avatars.com') ||
-        !user.youtubeChannelTitle ||
-        user.youtubeChannelTitle === handle ||
-        (user.youtubeSubscribers || 0) === 0;
+        !acc.avatar ||
+        acc.avatar.includes('ui-avatars.com') ||
+        !acc.displayName ||
+        acc.displayName === handle ||
+        (acc.followers || 0) === 0;
       const cacheKey = `yt:${handle.toLowerCase()}`;
       if (!needsRefresh || syncedMetaKeysRef.current.has(cacheKey)) return;
       syncedMetaKeysRef.current.add(cacheKey);
-      const probeUrl = user.youtubeProfileUrl || `https://www.youtube.com/${handle.startsWith('@') ? handle : `@${handle}`}`;
+      const probeUrl = acc.profileUrl || `https://www.youtube.com/${handle.startsWith('@') ? handle : `@${handle}`}`;
       resolveRealMediaChannelMeta(probeUrl)
         .then((meta) => {
           if (!meta || !meta.hasRealChannel) return;
-          const realTitle = meta.channelName || user.youtubeChannelTitle || handle;
-          const realAvatar = (meta.channelAvatar && !meta.channelAvatar.includes('ui-avatars.com')) ? meta.channelAvatar : (user.youtubeAvatar || '');
-          const realSubs = typeof meta.followerCount === 'number' && meta.followerCount > 0 ? meta.followerCount : (user.youtubeSubscribers || 0);
-          if (realTitle !== user.youtubeChannelTitle || realAvatar !== user.youtubeAvatar || realSubs !== (user.youtubeSubscribers || 0)) {
-            connectYoutube(handle.replace(/^@+/, ''), realSubs, realAvatar || undefined, realTitle);
+          const realTitle = meta.channelName || acc.displayName || handle;
+          const realAvatar = (meta.channelAvatar && !meta.channelAvatar.includes('ui-avatars.com')) ? meta.channelAvatar : (acc.avatar || '');
+          const realSubs = typeof meta.followerCount === 'number' && meta.followerCount > 0 ? meta.followerCount : (acc.followers || 0);
+          if (realAvatar && (realTitle !== acc.displayName || realAvatar !== acc.avatar || realSubs !== (acc.followers || 0))) {
+            if (normalizePlatformHandle('youtube', handle) === normalizePlatformHandle('youtube', user.youtubeConnected)) {
+              connectYoutube(handle.replace(/^@+/, ''), realSubs, realAvatar || undefined, realTitle);
+            }
           }
         })
         .catch(() => {});
-    }
-  }, [isConnectOpen, activeTab, isCurrentConnected, user.youtubeConnected, user.youtubeAvatar, user.youtubeChannelTitle, user.youtubeSubscribers, user.youtubeProfileUrl]);
+    });
+  }, [isConnectOpen, activeTab, user.youtubeConnected, user.youtubeAvatar, user.youtubeChannelTitle, user.youtubeSubscribers, user.youtubeProfileUrl, user.youtubeAccounts]);
 
   if (!isConnectOpen) return null;
 
@@ -328,7 +350,7 @@ export const TikTokConnectModal: React.FC = () => {
     }
   };
 
-  const qrTargetUrl = qrAuthUrl || 'https://www.tiktok.com/login/qrcode';
+  const qrTargetUrl = qrShortUrl || qrAuthUrl || 'https://www.tiktok.com/login/qrcode';
 
   return (
     <div
@@ -770,6 +792,7 @@ export const TikTokConnectModal: React.FC = () => {
                           </div>
                           <div className="text-[10px] text-slate-400 font-mono truncate">
                             {acc.handle} • {(acc.followers || 0).toLocaleString()} {activeTab === 'youtube' ? 'Sub' : 'Follow'}
+                            {(acc.ownerEmail || (activeTab === 'youtube' && user.email)) ? ` • ${acc.ownerEmail || user.email}` : ''}
                           </div>
                         </div>
 

@@ -6836,15 +6836,17 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             displayName: fbName,
             avatar: fbAvatar || '',
             profileUrl: fbUrl,
-            followers: prev.facebookFollowers || 0,
+            followers: 0,
             linkedAt: new Date().toISOString(),
-            accountType: 'personal'
-          });
+            accountType: 'personal',
+            numericId: fbNumericId || undefined,
+            ownerEmail: bindEmail
+          }, 'facebook');
           const next: UserProfileWallet = {
             ...prev,
             email: prev.email || bindEmail,
-            name: fbName,
-            avatar: fbAvatar || prev.avatar,
+            name: prev.isAdmin ? prev.name : fbName,
+            avatar: prev.isAdmin ? prev.avatar : (fbAvatar || prev.avatar),
             facebookConnected: fbName,
             facebookProfileUrl: fbUrl,
             facebookType: 'personal' as const,
@@ -6908,8 +6910,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                     profileUrl: realUrl,
                     followers: finalFollowers,
                     linkedAt: new Date().toISOString(),
-                    accountType: 'personal'
-                  });
+                    accountType: 'personal',
+                    numericId: String(me.id),
+                    ownerEmail: bindEmail
+                  }, 'facebook');
                   saveConnectionsForUser(bindEmail, {
                     facebookConnected: me.name,
                     facebookName: me.name,
@@ -6958,6 +6962,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (effectivePlatform === 'youtube') {
         const googleDisplayName = (meta.full_name || meta.name || (rawSessionEmail ? rawSessionEmail.split('@')[0] : 'Người Dùng')).trim();
         const googleAvatar = meta.avatar_url || meta.picture || '';
+        const isPrimaryAdminEmail = bindEmail.toLowerCase().trim() === 'quocthiencr90@gmail.com';
 
         const existingConn = getConnectionsForUser(bindEmail);
         let existingSavedProfile: Partial<UserProfileWallet> | null = null;
@@ -6976,14 +6981,17 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           loginWithGoogle(bindEmail, true);
         }
 
-        // Cập nhật ngay Tên thật & Avatar thật từ Google (không ghi đè kênh YouTube đã kết nối!)
+        // Luôn đồng bộ ĐÚNG tài khoản Gmail & Admin gốc (tuyệt đối không mang tên/quyền Admin sang Gmail khác!)
         setUser(prev => ({
           ...prev,
-          name: prev.isAdmin ? prev.name : (googleDisplayName || prev.name),
+          email: bindEmail,
+          isAdmin: isPrimaryAdminEmail,
+          role: isPrimaryAdminEmail ? 'Super Admin • Quản Trị Hệ Thống' : 'Nhà Sáng Tạo AVA FOLLOW',
+          name: isPrimaryAdminEmail ? 'Nguyễn Quốc Thiện (Admin)' : googleDisplayName,
           avatar: googleAvatar || prev.avatar
         }));
 
-        // Hàm lưu & hiển thị Kênh YouTube THẬT (Tên kênh + Logo yt3 thật + Số Subscribe thật)
+        // Hàm lưu & hiển thị Kênh YouTube THẬT (Tên kênh + Logo yt3 thật + Số Subscribe thật + đúng Gmail)
         const applyVerifiedYouTubeChannel = (
           channelTitle: string,
           formattedYt: string,
@@ -7010,8 +7018,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               profileUrl: ytProfileUrl,
               followers: subs,
               linkedAt: new Date().toISOString(),
-              accountType: 'channel'
-            });
+              accountType: 'channel',
+              ownerEmail: bindEmail
+            }, 'youtube');
             saveConnectionsForUser(bindEmail, {
               youtubeConnected: formattedYt,
               youtubeChannelTitle: channelTitle,
@@ -7023,7 +7032,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             });
             const next: UserProfileWallet = {
               ...prev,
-              email: prev.email || bindEmail,
+              email: bindEmail,
+              isAdmin: isPrimaryAdminEmail,
+              name: isPrimaryAdminEmail ? 'Nguyễn Quốc Thiện (Admin)' : (googleDisplayName || prev.name),
+              avatar: googleAvatar || prev.avatar,
               youtubeConnected: formattedYt,
               youtubeProfileUrl: ytProfileUrl,
               youtubeSubscribers: subs,
@@ -7063,43 +7075,19 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           )));
 
           if (isExplicitSignIn || isFreshOAuthReturn) {
-            showToast(`✅ Đã đồng bộ Kênh YouTube thật: ${channelTitle} (${subs.toLocaleString()} Subscribe)`);
+            showToast(`✅ Đã đồng bộ Kênh YouTube thật: ${channelTitle} (${subs.toLocaleString()} Subscribe) • ${bindEmail}`);
           }
         };
 
-        // Nếu tài khoản đã kết nối YouTube rồi và đang giữ phiên hợp lệ -> tuyệt đối KHÔNG yêu cầu kết nối lại nữa!
         const hasVerifiedYtAlready = Boolean(
-          (existingConn?.youtubeConnected && existingConn.youtubeConnected !== 'Chưa kết nối') ||
-          (existingSavedProfile?.youtubeConnected && existingSavedProfile.youtubeConnected !== 'Chưa kết nối')
+          (existingConn?.youtubeConnected && existingConn.youtubeConnected !== 'Chưa kết nối' && isValidRealLinkedAccount('youtube', { handle: existingConn.youtubeConnected, displayName: existingConn.youtubeChannelTitle })) ||
+          (existingSavedProfile?.youtubeConnected && existingSavedProfile.youtubeConnected !== 'Chưa kết nối' && isValidRealLinkedAccount('youtube', { handle: existingSavedProfile.youtubeConnected, displayName: existingSavedProfile.youtubeChannelTitle }))
         );
 
-        // KIỂM TRA CHÍNH XÁC KÊNH YOUTUBE THẬT TỪ GOOGLE OAUTH TOKEN (youtube.readonly)
         const tokenForYt = session.provider_token || localStorage.getItem('ava_youtube_oauth_token') || '';
-        const isExplicitYtConnect = cachedLinkingPlatform === 'youtube';
+        const isExplicitYtConnect = cachedLinkingPlatform === 'youtube' || cachedLinkingPlatform === 'google';
 
-        const tryResolveYoutubeFallbackByGmail = async () => {
-          const emailPrefix = rawSessionEmail ? rawSessionEmail.split('@')[0].replace(/[^a-zA-Z0-9._-]/g, '') : '';
-          if (emailPrefix && emailPrefix.length >= 3) {
-            try {
-              const metaYt = await resolveRealMediaChannelMeta(`https://www.youtube.com/@${emailPrefix}`);
-              const isGenuineYtAvatar = Boolean(metaYt?.channelAvatar && !metaYt.channelAvatar.includes('ui-avatars.com'));
-              if (metaYt && metaYt.hasRealChannel === true && isGenuineYtAvatar && metaYt.channelName) {
-                const handle = metaYt.channelHandle || `@${emailPrefix}`;
-                applyVerifiedYouTubeChannel(
-                  metaYt.channelName,
-                  handle.startsWith('@') ? handle : `@${handle}`,
-                  metaYt.channelUrl || `https://www.youtube.com/${handle}`,
-                  metaYt.channelAvatar || '',
-                  metaYt.followerCount || 0
-                );
-                return true;
-              }
-            } catch {}
-          }
-          return false;
-        };
-
-        // Hàm từ chối kết nối YouTube khi Gmail KHÔNG có kênh YouTube thật (chỉ Gmail có kênh YouTube mới được kết nối!)
+        // Hàm từ chối kết nối YouTube khi Gmail KHÔNG có kênh YouTube thật (tuyệt đối KHÔNG đoán mò kênh theo email prefix!)
         const rejectGmailWithoutYoutubeChannel = (reasonMsg: string) => {
           setUser(prev => {
             if ((prev.email || '').toLowerCase().trim() !== bindEmail.toLowerCase().trim()) return prev;
@@ -7164,38 +7152,27 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   );
                   return;
                 }
-                // Gmail đăng nhập hợp lệ NHƯNG KHÔNG CÓ KÊNH YOUTUBE -> TUYỆT ĐỐI KHÔNG CHO KẾT NỐI YOUTUBE!
                 rejectGmailWithoutYoutubeChannel(
-                  `🚫 Tài khoản Gmail (${bindEmail}) CHƯA mở kênh YouTube thật! Chỉ Gmail có kênh YouTube mới được kết nối để sử dụng YouTube.`
+                  `🚫 Tài khoản Gmail (${bindEmail}) CHƯA mở kênh YouTube thật! Chỉ Gmail đã có kênh YouTube mới được kết nối YouTube.`
                 );
-              } else if (!hasVerifiedYtAlready) {
-                const matched = await tryResolveYoutubeFallbackByGmail();
-                if (!matched && isExplicitYtConnect) {
-                  rejectGmailWithoutYoutubeChannel(
-                    `🚫 Không tìm thấy kênh YouTube thật cho Gmail (${bindEmail})! Chỉ Gmail có kênh YouTube mới được kết nối.`
-                  );
-                }
+              } else if (!hasVerifiedYtAlready && isExplicitYtConnect) {
+                rejectGmailWithoutYoutubeChannel(
+                  `🚫 Không đọc được kênh YouTube thật từ Gmail (${bindEmail}). Vui lòng cấp quyền YouTube khi đăng nhập Google hoặc chọn Gmail đã tạo kênh YouTube!`
+                );
               }
             })
-            .catch(async () => {
-              if (!hasVerifiedYtAlready) {
-                const matched = await tryResolveYoutubeFallbackByGmail();
-                if (!matched && isExplicitYtConnect) {
-                  rejectGmailWithoutYoutubeChannel(
-                    `🚫 Không thể xác minh kênh YouTube thật cho Gmail (${bindEmail})! Vui lòng mở kênh YouTube thật rồi thử lại.`
-                  );
-                }
+            .catch(() => {
+              if (!hasVerifiedYtAlready && isExplicitYtConnect) {
+                rejectGmailWithoutYoutubeChannel(
+                  `🚫 Không thể xác minh kênh YouTube thật cho Gmail (${bindEmail})! Vui lòng mở kênh YouTube thật rồi thử lại.`
+                );
               }
             });
-        } else if (!hasVerifiedYtAlready) {
-          tryResolveYoutubeFallbackByGmail().then((matched) => {
-            if (!matched && isExplicitYtConnect) {
-              rejectGmailWithoutYoutubeChannel(
-                `🚫 Gmail (${bindEmail}) chưa có kênh YouTube thật! Chỉ Gmail đã tạo kênh YouTube mới được kết nối YouTube.`
-              );
-            }
-          });
-        } else {
+        } else if (!hasVerifiedYtAlready && isExplicitYtConnect) {
+          rejectGmailWithoutYoutubeChannel(
+            `🚫 Gmail (${bindEmail}) chưa cấp quyền đọc kênh YouTube thật! Bấm "Kết Nối YouTube Đang Dùng" để xác thực trực tiếp kênh YouTube của Gmail này.`
+          );
+        } else if (hasVerifiedYtAlready) {
           setUser(prev => prev.youtubeConnected ? ({ ...prev, isYoutubeVerified: true }) : prev);
         }
 
@@ -7493,6 +7470,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
         // BƯỚC 2: Xác thực trực tiếp qua Meta Facebook OAuth thật (lưu đồng thời localStorage + sessionStorage)
         try {
+          if (selectNewAccount && typeof window !== 'undefined' && (window as any).FB) {
+            try { (window as any).FB.logout(() => {}); } catch {}
+          }
           if (isAuthenticated && user.email) {
             localStorage.setItem('ava_oauth_linking_email', user.email);
             sessionStorage.setItem('ava_oauth_linking_email', user.email);
@@ -7505,7 +7485,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           }
         } catch {}
 
-        showToast('⚡ Đang kết nối trực tiếp tài khoản Facebook thật của bạn...');
+        showToast(
+          selectNewAccount
+            ? '🔄 Đang mở màn hình chọn / kết nối tài khoản Facebook khác...'
+            : '⚡ Đang kết nối trực tiếp tài khoản Facebook thật của bạn...'
+        );
         const { data, error } = await signInWithFacebookOAuth(false, selectNewAccount);
         if (!error && data?.url) {
           window.location.href = data.url;
@@ -7693,7 +7677,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
 
         try {
-          if (isAuthenticated && user.email) {
+          if (selectAccount) {
+            localStorage.removeItem('ava_oauth_linking_email');
+            sessionStorage.removeItem('ava_oauth_linking_email');
+            localStorage.removeItem('ava_youtube_oauth_token');
+          } else if (isAuthenticated && user.email) {
             localStorage.setItem('ava_oauth_linking_email', user.email);
             sessionStorage.setItem('ava_oauth_linking_email', user.email);
           }
@@ -7705,7 +7693,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           }
         } catch {}
 
-        showToast('⚡ Đang kết nối trực tiếp tài khoản YouTube đang đăng nhập trên thiết bị...');
+        showToast(
+          selectAccount
+            ? '🔄 Đang mở bảng chọn Gmail & Kênh YouTube khác...'
+            : '⚡ Đang kết nối trực tiếp tài khoản YouTube đang đăng nhập trên thiết bị...'
+        );
         const { data, error } = await signInWithGoogleOAuth(true, selectAccount);
         if (!error && data?.url) {
           window.location.href = data.url;

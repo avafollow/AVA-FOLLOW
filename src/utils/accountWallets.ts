@@ -86,6 +86,13 @@ export function isValidRealLinkedAccount(
 
   if (platform === 'youtube') {
     if (/\s/.test(cleanHandle)) return false;
+    // Chặn kênh nước ngoài bị đoán mò từ @AiPro trước đây ("Artificial Intelligence Fundas")
+    if (
+      cleanHandle === 'aipro' &&
+      (cleanName.includes('artificial intelligence fundas') || !cleanName || cleanName === 'aipro')
+    ) {
+      return false;
+    }
     return cleanHandle.length >= 2;
   }
 
@@ -102,7 +109,12 @@ export function sanitizeLinkedAccountList(
   const deduped = new Map<string, LinkedSocialAccount>();
   for (const item of list) {
     if (!isValidRealLinkedAccount(platform, item)) continue;
-    const key = normalizePlatformHandle(platform, item.handle) || normalizePlatformHandle(platform, item.profileUrl);
+    const fbIdMatch = platform === 'facebook' ? String(item.profileUrl || '').match(/facebook\.com\/(\d{6,})/i)?.[1] : undefined;
+    const key =
+      item.numericId ||
+      fbIdMatch ||
+      normalizePlatformHandle(platform, item.handle) ||
+      normalizePlatformHandle(platform, item.profileUrl);
     if (!key) continue;
     const existing = deduped.get(key);
     if (!existing) {

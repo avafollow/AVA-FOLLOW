@@ -1151,6 +1151,8 @@ export interface LinkedSocialAccount {
   followers: number;
   linkedAt: string;
   accountType?: 'personal' | 'fanpage' | 'group' | 'channel';
+  ownerEmail?: string;
+  numericId?: string;
 }
 
 export type SocialPlatformType = 'tiktok' | 'youtube' | 'facebook';

@@ -1090,39 +1090,39 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
       {/* ========================================================================= */}
       {activeTab === 'overview' && (
         <div className="space-y-6 animate-in fade-in duration-200">
-          {/* 🎛️ 3 CÔNG TẮC CHIẾN LƯỢC ADMIN: (1) GÓI TĂNG TRƯỞNG + (2) KHO APP KIẾM TIỀN + (3) KÝ QUỸ KOC ESCROW & KYC */}
-          <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+          {/* 🎛️ 4 CÔNG TẮC CHIẾN LƯỢC ADMIN SIÊU GỌN (THU NHỎ 70% • 1 HÀNG 4 CỘT) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
             {/* Switch 1: Gói Tăng Trưởng, Nạp/Rút Tiền ATM & Hoa Hồng % */}
-            <div className={`p-5 rounded-3xl border-2 shadow-2xl transition-all duration-300 flex flex-col justify-between gap-4 ${
+            <div className={`p-2.5 rounded-xl border shadow-md transition-all duration-300 flex flex-col justify-between gap-2 ${
               isGrowthPackagesHidden
-                ? 'bg-gradient-to-br from-amber-950/50 via-[#121024] to-[#0D111E] border-amber-500/50'
-                : 'bg-gradient-to-br from-emerald-950/50 via-[#0C1726] to-[#0D111E] border-emerald-500/50'
+                ? 'bg-gradient-to-br from-amber-950/50 via-[#121024] to-[#0D111E] border-amber-500/45'
+                : 'bg-gradient-to-br from-emerald-950/50 via-[#0C1726] to-[#0D111E] border-emerald-500/45'
             }`}>
-              <div className="flex items-start gap-3.5 min-w-0">
-                <div className={`w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 shadow-lg ${
+              <div className="flex items-center gap-2 min-w-0">
+                <div className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${
                   isGrowthPackagesHidden
                     ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
                     : 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300'
                 }`}>
-                  {isGrowthPackagesHidden ? <EyeOff className="w-5 h-5" /> : <ShoppingBag className="w-5 h-5" />}
+                  {isGrowthPackagesHidden ? <EyeOff className="w-3.5 h-3.5" /> : <ShoppingBag className="w-3.5 h-3.5" />}
                 </div>
-                <div className="space-y-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-sm font-black text-white uppercase font-display tracking-wide">
-                      1. Gói Tăng Trưởng, Nạp/Rút Tiền &amp; Hoa Hồng %
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex items-center justify-between gap-1">
+                    <h3 className="text-[11px] font-black text-white uppercase font-display tracking-tight truncate">
+                      1. Gói &amp; Nạp/Rút %
                     </h3>
-                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-black border ${
+                    <span className={`px-1.5 py-0.5 rounded-full text-[8px] font-mono font-black border shrink-0 ${
                       isGrowthPackagesHidden
                         ? 'bg-amber-500/20 text-amber-300 border-amber-400/50'
                         : 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
                     }`}>
-                      {isGrowthPackagesHidden ? '🔒 ĐANG ẨN TOÀN BỘ TÀI CHÍNH' : '🟢 ĐANG MỞ ĐẦY ĐỦ 100%'}
+                      {isGrowthPackagesHidden ? '🔒 ẨN' : '🟢 MỞ'}
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-300 leading-relaxed">
+                  <p className="text-[9px] text-slate-400 truncate">
                     {isGrowthPackagesHidden
-                      ? 'Đang ẩn sạch Gói Tăng Trưởng, Nạp Xu SePay/VietQR, Rút Tiền ATM, Tài Khoản Ngân Hàng, quy đổi VNĐ & Hoa hồng 20%–30%. Người dùng chỉ thấy 100% Tương Tác Chéo & Nhận Xu Thưởng.'
-                      : 'Đang hiển thị đầy đủ 65+ Gói Tăng Trưởng, Nạp Xu SePay, Rút Tiền ATM, quy đổi 1 Xu = 1 VNĐ và Hoa hồng Tiếp Thị Liên Kết 20%–30% nguyên bản.'}
+                      ? 'Đang ẩn Gói, Nạp/Rút ATM & Hoa hồng %'
+                      : 'Đang mở 65+ Gói, Nạp/Rút ATM & Hoa hồng'}
                   </p>
                 </div>
               </div>
@@ -1138,57 +1138,57 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                       : '🔓 Đã MỞ LẠI & KHÔI PHỤC nguyên bản 100% Gói Tăng Trưởng, Nạp/Rút Tiền & Hoa Hồng %!'
                   );
                 }}
-                className={`w-full px-4 py-3 rounded-2xl font-black text-xs font-mono uppercase tracking-wide flex items-center justify-center gap-2 shadow-xl transition-all cursor-pointer active:scale-95 ${
+                className={`w-full px-2.5 py-1.5 rounded-lg font-black text-[10px] font-mono uppercase tracking-tight flex items-center justify-center gap-1 shadow transition-all cursor-pointer active:scale-95 ${
                   isGrowthPackagesHidden
-                    ? 'bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 hover:brightness-110 text-slate-950 shadow-emerald-500/30'
-                    : 'bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 hover:brightness-110 text-slate-950 shadow-amber-500/30'
+                    ? 'bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 hover:brightness-110 text-slate-950'
+                    : 'bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 hover:brightness-110 text-slate-950'
                 }`}
               >
                 {isGrowthPackagesHidden ? (
                   <>
-                    <Unlock className="w-4 h-4" />
-                    <span>Mở Bán Gói &amp; Tài Chính (Khôi Phục 100%)</span>
+                    <Unlock className="w-3 h-3 shrink-0" />
+                    <span className="truncate">Mở Bán Gói &amp; Tài Chính</span>
                   </>
                 ) : (
                   <>
-                    <EyeOff className="w-4 h-4" />
-                    <span>Ẩn Gói Tăng Trưởng, Nạp/Rút &amp; Hoa Hồng %</span>
+                    <EyeOff className="w-3 h-3 shrink-0" />
+                    <span className="truncate">Ẩn Gói &amp; Tài Chính</span>
                   </>
                 )}
               </button>
             </div>
 
             {/* Switch 2: Ký Quỹ KOC Escrow & Xác Minh KYC */}
-            <div className={`p-5 rounded-3xl border-2 shadow-2xl transition-all duration-300 flex flex-col justify-between gap-4 ${
+            <div className={`p-2.5 rounded-xl border shadow-md transition-all duration-300 flex flex-col justify-between gap-2 ${
               isKocEscrowKycHidden
-                ? 'bg-gradient-to-br from-purple-950/50 via-[#121024] to-[#0D111E] border-purple-500/50'
-                : 'bg-gradient-to-br from-cyan-950/50 via-[#0C1726] to-[#0D111E] border-cyan-500/50'
+                ? 'bg-gradient-to-br from-purple-950/50 via-[#121024] to-[#0D111E] border-purple-500/45'
+                : 'bg-gradient-to-br from-cyan-950/50 via-[#0C1726] to-[#0D111E] border-cyan-500/45'
             }`}>
-              <div className="flex items-start gap-3.5 min-w-0">
-                <div className={`w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 shadow-lg ${
+              <div className="flex items-center gap-2 min-w-0">
+                <div className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${
                   isKocEscrowKycHidden
                     ? 'bg-purple-500/20 border-purple-400/50 text-purple-300'
                     : 'bg-cyan-500/20 border-cyan-400/50 text-cyan-300'
                 }`}>
-                  {isKocEscrowKycHidden ? <EyeOff className="w-5 h-5" /> : <ShieldCheck className="w-5 h-5" />}
+                  {isKocEscrowKycHidden ? <EyeOff className="w-3.5 h-3.5" /> : <ShieldCheck className="w-3.5 h-3.5" />}
                 </div>
-                <div className="space-y-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-sm font-black text-white uppercase font-display tracking-wide">
-                      2. Ký Quỹ KOC Escrow &amp; Kết Nối KYC
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex items-center justify-between gap-1">
+                    <h3 className="text-[11px] font-black text-white uppercase font-display tracking-tight truncate">
+                      2. Ký Quỹ KOC &amp; KYC
                     </h3>
-                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-black border ${
+                    <span className={`px-1.5 py-0.5 rounded-full text-[8px] font-mono font-black border shrink-0 ${
                       isKocEscrowKycHidden
                         ? 'bg-purple-500/20 text-purple-200 border-purple-400/50'
                         : 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50'
                     }`}>
-                      {isKocEscrowKycHidden ? '🔒 ĐANG ẨN KÝ QUỸ KOC & KYC' : '🟢 ĐANG MỞ ĐẦY ĐỦ 100%'}
+                      {isKocEscrowKycHidden ? '🔒 ẨN' : '🟢 MỞ'}
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-300 leading-relaxed">
+                  <p className="text-[9px] text-slate-400 truncate">
                     {isKocEscrowKycHidden
-                      ? 'Đang ẩn toàn bộ tab Ký Quỹ KOC Escrow, nút Thuê/Đăng Ký KOC, Hợp Đồng Escrow và toàn bộ mục Xác Minh KYC / CCCD trên Trang Chủ, Hồ Sơ, Cộng Đồng & Quản Lý Chiến Dịch.'
-                      : 'Đang hiển thị đầy đủ trang Ký Quỹ KOC Escrow, Booking KOC/KOL ký quỹ 3 bên, Đăng Ký KOC và hệ thống Xác Minh KYC chính chủ như nguyên bản.'}
+                      ? 'Đang ẩn Ký Quỹ Escrow & Xác Minh KYC'
+                      : 'Đang mở Ký Quỹ KOC Escrow & KYC'}
                   </p>
                 </div>
               </div>
@@ -1204,57 +1204,57 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                       : '🔓 Đã MỞ LẠI & KHÔI PHỤC nguyên bản 100% Ký Quỹ KOC Escrow & Xác Minh KYC!'
                   );
                 }}
-                className={`w-full px-4 py-3 rounded-2xl font-black text-xs font-mono uppercase tracking-wide flex items-center justify-center gap-2 shadow-xl transition-all cursor-pointer active:scale-95 ${
+                className={`w-full px-2.5 py-1.5 rounded-lg font-black text-[10px] font-mono uppercase tracking-tight flex items-center justify-center gap-1 shadow transition-all cursor-pointer active:scale-95 ${
                   isKocEscrowKycHidden
-                    ? 'bg-gradient-to-r from-cyan-500 via-blue-500 to-indigo-500 hover:brightness-110 text-white shadow-cyan-500/30'
-                    : 'bg-gradient-to-r from-purple-500 via-pink-500 to-rose-500 hover:brightness-110 text-white shadow-purple-500/30'
+                    ? 'bg-gradient-to-r from-cyan-500 via-blue-500 to-indigo-500 hover:brightness-110 text-white'
+                    : 'bg-gradient-to-r from-purple-500 via-pink-500 to-rose-500 hover:brightness-110 text-white'
                 }`}
               >
                 {isKocEscrowKycHidden ? (
                   <>
-                    <Unlock className="w-4 h-4" />
-                    <span>Mở Lại Ký Quỹ KOC &amp; KYC (Khôi Phục 100%)</span>
+                    <Unlock className="w-3 h-3 shrink-0" />
+                    <span className="truncate">Mở Lại KOC &amp; KYC</span>
                   </>
                 ) : (
                   <>
-                    <EyeOff className="w-4 h-4" />
-                    <span>Ẩn Ký Quỹ KOC Escrow &amp; Kết Nối KYC</span>
+                    <EyeOff className="w-3 h-3 shrink-0" />
+                    <span className="truncate">Ẩn KOC &amp; KYC</span>
                   </>
                 )}
               </button>
             </div>
 
             {/* Switch 3: Kho App Kiếm Tiền (App Marketplace) */}
-            <div className={`p-5 rounded-3xl border-2 shadow-2xl transition-all duration-300 flex flex-col justify-between gap-4 ${
+            <div className={`p-2.5 rounded-xl border shadow-md transition-all duration-300 flex flex-col justify-between gap-2 ${
               isAppMarketplaceHidden
-                ? 'bg-gradient-to-br from-fuchsia-950/50 via-[#121024] to-[#0D111E] border-fuchsia-500/50'
-                : 'bg-gradient-to-br from-violet-950/50 via-[#0C1726] to-[#0D111E] border-violet-500/50'
+                ? 'bg-gradient-to-br from-fuchsia-950/50 via-[#121024] to-[#0D111E] border-fuchsia-500/45'
+                : 'bg-gradient-to-br from-violet-950/50 via-[#0C1726] to-[#0D111E] border-violet-500/45'
             }`}>
-              <div className="flex items-start gap-3.5 min-w-0">
-                <div className={`w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 shadow-lg ${
+              <div className="flex items-center gap-2 min-w-0">
+                <div className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${
                   isAppMarketplaceHidden
                     ? 'bg-fuchsia-500/20 border-fuchsia-400/50 text-fuchsia-300'
                     : 'bg-violet-500/20 border-violet-400/50 text-violet-300'
                 }`}>
-                  {isAppMarketplaceHidden ? <EyeOff className="w-5 h-5" /> : <Cpu className="w-5 h-5" />}
+                  {isAppMarketplaceHidden ? <EyeOff className="w-3.5 h-3.5" /> : <Cpu className="w-3.5 h-3.5" />}
                 </div>
-                <div className="space-y-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-sm font-black text-white uppercase font-display tracking-wide">
-                      3. Kho App Kiếm Tiền (Bán Phần Mềm)
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex items-center justify-between gap-1">
+                    <h3 className="text-[11px] font-black text-white uppercase font-display tracking-tight truncate">
+                      3. Kho App Kiếm Tiền
                     </h3>
-                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-black border ${
+                    <span className={`px-1.5 py-0.5 rounded-full text-[8px] font-mono font-black border shrink-0 ${
                       isAppMarketplaceHidden
                         ? 'bg-fuchsia-500/20 text-fuchsia-200 border-fuchsia-400/50'
                         : 'bg-violet-500/20 text-violet-200 border-violet-400/50'
                     }`}>
-                      {isAppMarketplaceHidden ? '🔒 ĐANG ẨN KHO APP' : `🟢 ĐANG MỞ (${MARKETPLACE_APPS.filter(a => !hiddenPremiumAppIds.includes(a.id)).length}/${MARKETPLACE_APPS.length} APP)`}
+                      {isAppMarketplaceHidden ? '🔒 ẨN' : `🟢 ${MARKETPLACE_APPS.filter(a => !hiddenPremiumAppIds.includes(a.id)).length}/${MARKETPLACE_APPS.length}`}
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-300 leading-relaxed">
+                  <p className="text-[9px] text-slate-400 truncate">
                     {isAppMarketplaceHidden
-                      ? 'Đang ẩn hoàn toàn trang Kho App Kiếm Tiền (App Cao Cấp) khỏi thanh Menu. Bấm mở để hiển thị ngay bên dưới tab Gói Tăng Trưởng.'
-                      : 'Đang mở bán công khai toàn bộ Kho App Cao Cấp AI 1 Chạm ngay bên dưới tab Gói Tăng Trưởng.'}
+                      ? 'Đang ẩn Kho App Kiếm Tiền'
+                      : 'Đang mở bán Kho App Cao Cấp AI'}
                   </p>
                 </div>
               </div>
@@ -1270,57 +1270,57 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                       : '🔓 Đã MỞ BÁN Kho App Kiếm Tiền (App Cao Cấp) ngay bên dưới tab Gói Tăng Trưởng!'
                   );
                 }}
-                className={`w-full px-4 py-3 rounded-2xl font-black text-xs font-mono uppercase tracking-wide flex items-center justify-center gap-2 shadow-xl transition-all cursor-pointer active:scale-95 ${
+                className={`w-full px-2.5 py-1.5 rounded-lg font-black text-[10px] font-mono uppercase tracking-tight flex items-center justify-center gap-1 shadow transition-all cursor-pointer active:scale-95 ${
                   isAppMarketplaceHidden
-                    ? 'bg-gradient-to-r from-violet-500 via-purple-500 to-fuchsia-500 hover:brightness-110 text-white shadow-violet-500/30'
-                    : 'bg-gradient-to-r from-rose-500 via-pink-500 to-amber-500 hover:brightness-110 text-white shadow-rose-500/30'
+                    ? 'bg-gradient-to-r from-violet-500 via-purple-500 to-fuchsia-500 hover:brightness-110 text-white'
+                    : 'bg-gradient-to-r from-rose-500 via-pink-500 to-amber-500 hover:brightness-110 text-white'
                 }`}
               >
                 {isAppMarketplaceHidden ? (
                   <>
-                    <Unlock className="w-4 h-4" />
-                    <span>Mở Bán Kho App Kiếm Tiền</span>
+                    <Unlock className="w-3 h-3 shrink-0" />
+                    <span className="truncate">Mở Bán Kho App</span>
                   </>
                 ) : (
                   <>
-                    <EyeOff className="w-4 h-4" />
-                    <span>Đóng / Ẩn Kho App Kiếm Tiền</span>
+                    <EyeOff className="w-3 h-3 shrink-0" />
+                    <span className="truncate">Ẩn Kho App</span>
                   </>
                 )}
               </button>
             </div>
 
             {/* Switch 4: Siêu App Đa Vũ Trụ (AI 1 Chạm) */}
-            <div className={`p-5 rounded-3xl border-2 shadow-2xl transition-all duration-300 flex flex-col justify-between gap-4 ${
+            <div className={`p-2.5 rounded-xl border shadow-md transition-all duration-300 flex flex-col justify-between gap-2 ${
               isAppDaVuTruHidden
-                ? 'bg-gradient-to-br from-slate-900/80 via-[#111424] to-[#0D111E] border-rose-500/50'
-                : 'bg-gradient-to-br from-cyan-950/50 via-[#0C1726] to-[#0D111E] border-cyan-400/50'
+                ? 'bg-gradient-to-br from-slate-900/80 via-[#111424] to-[#0D111E] border-rose-500/45'
+                : 'bg-gradient-to-br from-cyan-950/50 via-[#0C1726] to-[#0D111E] border-cyan-400/45'
             }`}>
-              <div className="flex items-start gap-3.5 min-w-0">
-                <div className={`w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 shadow-lg ${
+              <div className="flex items-center gap-2 min-w-0">
+                <div className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${
                   isAppDaVuTruHidden
                     ? 'bg-rose-500/20 border-rose-400/50 text-rose-300'
                     : 'bg-cyan-500/20 border-cyan-400/50 text-cyan-300'
                 }`}>
-                  {isAppDaVuTruHidden ? <EyeOff className="w-5 h-5" /> : <Sparkles className="w-5 h-5" />}
+                  {isAppDaVuTruHidden ? <EyeOff className="w-3.5 h-3.5" /> : <Sparkles className="w-3.5 h-3.5" />}
                 </div>
-                <div className="space-y-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-sm font-black text-white uppercase font-display tracking-wide">
-                      4. App Đa Vũ Trụ (AI 1 Chạm)
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex items-center justify-between gap-1">
+                    <h3 className="text-[11px] font-black text-white uppercase font-display tracking-tight truncate">
+                      4. App Đa Vũ Trụ
                     </h3>
-                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-black border ${
+                    <span className={`px-1.5 py-0.5 rounded-full text-[8px] font-mono font-black border shrink-0 ${
                       isAppDaVuTruHidden
                         ? 'bg-rose-500/20 text-rose-200 border-rose-400/50'
                         : 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50'
                     }`}>
-                      {isAppDaVuTruHidden ? '🔒 ĐANG ẨN ĐA VŨ TRỤ' : '🟢 ĐANG MỞ (3 CÔNG CỤ AI)'}
+                      {isAppDaVuTruHidden ? '🔒 ẨN' : '🟢 MỞ'}
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-300 leading-relaxed">
+                  <p className="text-[9px] text-slate-400 truncate">
                     {isAppDaVuTruHidden
-                      ? 'Đang ẩn tab App Đa Vũ Trụ khỏi thanh Menu người dùng. Bấm mở để hiển thị ngay bên dưới tab Kho App Kiếm Tiền.'
-                      : 'Đang mở công khai ngay dưới tab Kho App Kiếm Tiền (App Content 1 Chạm, App Ảnh 1 Chạm, Tạo Trang Web 1 Chạm & Bảng giá VIP).'}
+                      ? 'Đang ẩn tab App Đa Vũ Trụ'
+                      : 'Đang mở Content, Ảnh & Web 1 Chạm'}
                   </p>
                 </div>
               </div>
@@ -1336,21 +1336,21 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                       : '🔓 Đã MỞ tab App Đa Vũ Trụ ngay bên dưới tab Kho App Kiếm Tiền!'
                   );
                 }}
-                className={`w-full px-4 py-3 rounded-2xl font-black text-xs font-mono uppercase tracking-wide flex items-center justify-center gap-2 shadow-xl transition-all cursor-pointer active:scale-95 ${
+                className={`w-full px-2.5 py-1.5 rounded-lg font-black text-[10px] font-mono uppercase tracking-tight flex items-center justify-center gap-1 shadow transition-all cursor-pointer active:scale-95 ${
                   isAppDaVuTruHidden
-                    ? 'bg-gradient-to-r from-cyan-500 via-blue-500 to-fuchsia-500 hover:brightness-110 text-white shadow-cyan-500/30'
-                    : 'bg-gradient-to-r from-rose-500 via-pink-500 to-amber-500 hover:brightness-110 text-white shadow-rose-500/30'
+                    ? 'bg-gradient-to-r from-cyan-500 via-blue-500 to-fuchsia-500 hover:brightness-110 text-white'
+                    : 'bg-gradient-to-r from-rose-500 via-pink-500 to-amber-500 hover:brightness-110 text-white'
                 }`}
               >
                 {isAppDaVuTruHidden ? (
                   <>
-                    <Unlock className="w-4 h-4" />
-                    <span>Mở Tab App Đa Vũ Trụ</span>
+                    <Unlock className="w-3 h-3 shrink-0" />
+                    <span className="truncate">Mở App Đa Vũ Trụ</span>
                   </>
                 ) : (
                   <>
-                    <EyeOff className="w-4 h-4" />
-                    <span>Đóng / Ẩn App Đa Vũ Trụ</span>
+                    <EyeOff className="w-3 h-3 shrink-0" />
+                    <span className="truncate">Ẩn App Đa Vũ Trụ</span>
                   </>
                 )}
               </button>

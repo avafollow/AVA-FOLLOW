@@ -186,7 +186,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     const refId = `ADMIN_TEST_${Date.now().toString().slice(-6)}`;
     setConfirmedRefId(refId);
 
-    onDepositSuccess(activeCoins, 'Admin Test Bypass', refId);
+    onDepositSuccess(activeAmountVnd, 'Admin Test Bypass', refId, bonusCoins);
     addNotification({
       type: 'reward_claimed',
       title: `👑 Admin Duyệt Thử Nghiệm: +${activeCoins.toLocaleString()} Xu`,

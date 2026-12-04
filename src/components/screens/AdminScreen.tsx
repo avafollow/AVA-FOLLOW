@@ -3341,13 +3341,15 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                 const cleanFb = isValidSoc(u.facebookConnected) ? u.facebookConnected! : '';
                 const cleanYt = isValidSoc(u.youtubeConnected) ? u.youtubeConnected! : '';
 
+                const depositCoinsVal = Number(u.depositCoins) || 0;
+                const missionCoinsVal = Number(u.missionCoins) || 0;
+                const crossCoinsVal = Number(u.crossFollowCoins) || 0;
                 const effCoins = Math.max(
+                  depositCoinsVal + missionCoinsVal + crossCoinsVal,
                   Number(u.coinsBalance) || 0,
                   Number((u as any).avaliveCoins) || 0,
                   Number(u.tokenBalance) || 0
                 );
-                const missionCoinsVal = Number(u.missionCoins) || 0;
-                const crossCoinsVal = Number(u.crossFollowCoins) || 0;
 
                 const allOrders = (u.orders || []).filter(o => o && !o.id?.startsWith('mock_') && !o.id?.startsWith('demo_') && o.status !== 'refunded');
                 const paidOrders = allOrders.filter(o => !o.isAdminGrant && !o.id?.startsWith('ord_grant_'));
@@ -3495,9 +3497,9 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
                           <div className="text-sm font-black text-amber-400 font-mono-numbers whitespace-nowrap">
                             {effCoins.toLocaleString()} Xu
                           </div>
-                          {(missionCoinsVal > 0 || crossCoinsVal > 0) && (
+                          {(missionCoinsVal > 0 || depositCoinsVal > 0 || crossCoinsVal > 0) && (
                             <div className="text-[10px] text-slate-400 font-mono">
-                              NV: {missionCoinsVal.toLocaleString()} • Quà: {crossCoinsVal.toLocaleString()}
+                              NV: {missionCoinsVal.toLocaleString()} • Nạp: {depositCoinsVal.toLocaleString()} • Chéo: {crossCoinsVal.toLocaleString()}
                             </div>
                           )}
                         </div>

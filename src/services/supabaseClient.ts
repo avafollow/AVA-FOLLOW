@@ -565,11 +565,38 @@ export async function loginFacebookWithSDK(_includeEngagementScopes = false): Pr
 export async function syncUserProfileToSupabase(userProfile: any) {
   try {
     if (!userProfile || !userProfile.email) return { success: false };
-    
-    // Thử lưu vào bảng profiles nếu có
+
+    const cleanDep = Math.max(0, Number(userProfile.depositCoins) || 0);
+    const cleanMis = Math.max(0, Number(userProfile.missionCoins) || 0);
+    const cleanCross = Math.max(0, Number(userProfile.crossFollowCoins) || 0);
+    const rawTotal = userProfile.avaliveCoins !== undefined
+      ? Number(userProfile.avaliveCoins) || 0
+      : (userProfile.coinsBalance !== undefined ? Number(userProfile.coinsBalance) || 0 : (Number(userProfile.tokenBalance) || 0));
+    const effectiveTotal = Math.max(rawTotal, cleanDep + cleanMis + cleanCross);
+    const unallocated = Math.max(0, effectiveTotal - (cleanDep + cleanMis + cleanCross));
+    const normalizedMis = cleanMis + unallocated;
+    const hasExplicitMutation = Boolean(userProfile.walletRevision && Number(userProfile.walletRevision) > 0) || Boolean(userProfile.balanceUpdatedAt);
+
+    // BẢO VỆ CHỐNG GHI ĐÈ 0 XU: Nếu phiên vừa đăng nhập chưa đồng bộ (0 Xu, chưa có walletRevision/balanceUpdatedAt),
+    // tuyệt đối không ghi đè xóa số dư Xu đang lưu trên Supabase!
+    if (effectiveTotal === 0 && !hasExplicitMutation) {
+      const { data: existingRow } = await supabaseAdmin
+        .from('user_profiles')
+        .select('avalive_coins, mission_coins, deposit_coins, cross_follow_coins')
+        .eq('email', userProfile.email.toLowerCase().trim())
+        .maybeSingle();
+      const dbExistingTotal = Math.max(
+        Number(existingRow?.avalive_coins) || 0,
+        (Number(existingRow?.mission_coins) || 0) + (Number(existingRow?.deposit_coins) || 0) + (Number(existingRow?.cross_follow_coins) || 0)
+      );
+      if (dbExistingTotal > 0) {
+        return { success: true, skippedZeroOverwrite: true };
+      }
+    }
+
     const payload = {
       id: userProfile.id || userProfile.email,
-      email: userProfile.email,
+      email: userProfile.email.toLowerCase().trim(),
       name: userProfile.name,
       avatar: userProfile.avatar,
       phone: userProfile.phone,
@@ -577,13 +604,13 @@ export async function syncUserProfileToSupabase(userProfile: any) {
       tiktok_connected: userProfile.tiktokConnected,
       facebook_connected: userProfile.facebookConnected,
       youtube_connected: userProfile.youtubeConnected,
-      avalive_coins: userProfile.avaliveCoins !== undefined ? userProfile.avaliveCoins : (userProfile.coinsBalance !== undefined ? userProfile.coinsBalance : (userProfile.tokenBalance || 0)),
-      deposit_coins: userProfile.depositCoins ?? 0,
-      mission_coins: userProfile.missionCoins ?? 0,
-      cross_follow_coins: userProfile.crossFollowCoins ?? 0,
+      avalive_coins: effectiveTotal,
+      deposit_coins: cleanDep,
+      mission_coins: normalizedMis,
+      cross_follow_coins: cleanCross,
       affiliate_balance_vnd: userProfile.affiliateBalanceVND ?? 0,
-      coins_value_vnd: userProfile.coinsValueVND || `${(userProfile.missionCoins ?? 0).toLocaleString()}đ`,
-      granted_coins_total: userProfile.grantedCoinsTotal || 0,
+      coins_value_vnd: `${normalizedMis.toLocaleString()}đ`,
+      granted_coins_total: Number(userProfile.grantedCoinsTotal) || 0,
       locked_escrow_coins: userProfile.lockedEscrowCoins,
       pending_commission_vnd: userProfile.pendingCommissionVND,
       total_commission_withdrawn_vnd: userProfile.totalCommissionWithdrawnVND,
@@ -604,6 +631,13 @@ export async function syncUserProfileToSupabase(userProfile: any) {
     const cleanEmail = userProfile.email.toLowerCase().replace(/[^a-zA-Z0-9_.-]/g, '_');
     const slimProfile = {
       ...userProfile,
+      avaliveCoins: effectiveTotal,
+      tokenBalance: effectiveTotal,
+      depositCoins: cleanDep,
+      missionCoins: normalizedMis,
+      crossFollowCoins: cleanCross,
+      coinsValueVND: `${normalizedMis.toLocaleString()}đ`,
+      balanceUpdatedAt: userProfile.balanceUpdatedAt || new Date().toISOString(),
       transactions: Array.isArray(userProfile.transactions) ? userProfile.transactions.slice(0, 60) : []
     };
     supabaseAdmin.storage
@@ -1051,15 +1085,52 @@ export async function fetchUserProfileFromSupabase(email: string): Promise<{ suc
         }
 
         if (dbData || storageParsed) {
-          // BẢO LƯU TUYỆT ĐỐI DỮ LIỆU XU & GÓI ĐÃ CẤP: lấy giá trị bảo toàn cao nhất giữa Storage JSON và Postgres
           const maxNum = (...vals: any[]) => Math.max(0, ...vals.map(v => Number(v) || 0));
-          const resolvedDeposit = maxNum(storageParsed?.depositCoins, dbData?.deposit_coins, dbData?.depositCoins);
-          const resolvedMission = maxNum(storageParsed?.missionCoins, dbData?.mission_coins, dbData?.missionCoins);
-          const resolvedCross = maxNum(storageParsed?.crossFollowCoins, dbData?.cross_follow_coins, dbData?.crossFollowCoins);
-          const resolvedTotal = Math.max(
-            resolvedDeposit + resolvedMission + resolvedCross,
-            maxNum(storageParsed?.avaliveCoins, dbData?.avalive_coins, dbData?.avaliveCoins, storageParsed?.coinsBalance)
+          const dbDep = maxNum(dbData?.deposit_coins, dbData?.depositCoins);
+          const dbMis = maxNum(dbData?.mission_coins, dbData?.missionCoins);
+          const dbCross = maxNum(dbData?.cross_follow_coins, dbData?.crossFollowCoins);
+          const dbRawTotal = maxNum(dbData?.avalive_coins, dbData?.avaliveCoins, dbData?.coinsBalance);
+          const dbTotal = Math.max(dbRawTotal, dbDep + dbMis + dbCross);
+
+          const stDep = maxNum(storageParsed?.depositCoins);
+          const stMis = maxNum(storageParsed?.missionCoins);
+          const stCross = maxNum(storageParsed?.crossFollowCoins);
+          const stRawTotal = maxNum(storageParsed?.avaliveCoins, storageParsed?.tokenBalance, storageParsed?.coinsBalance);
+          const stTotal = Math.max(stRawTotal, stDep + stMis + stCross);
+
+          const dbRev = Number(dbData?.walletRevision || 0);
+          const stRev = Number(storageParsed?.walletRevision || 0);
+          const dbTs = dbData?.updated_at ? new Date(dbData.updated_at).getTime() : 0;
+          const stTs = storageParsed?.balanceUpdatedAt
+            ? new Date(storageParsed.balanceUpdatedAt).getTime()
+            : (storageParsed?.updated_at ? new Date(storageParsed.updated_at).getTime() : 0);
+
+          // Nếu Storage JSON có revision cao hơn rõ ràng (đã tiêu/rút/cập nhật mới nhất) và hợp lệ -> ưu tiên Storage;
+          // ngược lại nếu Postgres DB mới hơn hoặc cao hơn khi chưa có revision -> ưu tiên nguồn hợp lệ, không bao giờ xóa về 0 vô lý!
+          const useStorageSnapshot = Boolean(
+            storageParsed &&
+            ((stRev > dbRev && (stTotal > 0 || stRev > 0)) ||
+              (stRev === dbRev && (stTs > dbTs + 2000 || (stTotal >= dbTotal && dbTotal === 0))))
           );
+          const useDbExplicit = Boolean(
+            dbData &&
+            !useStorageSnapshot &&
+            ((dbRev > stRev && dbTotal > 0) || (dbTs > stTs + 2000 && dbTotal > 0))
+          );
+
+          let resolvedDeposit = useStorageSnapshot ? stDep : (useDbExplicit ? dbDep : Math.max(stDep, dbDep));
+          let resolvedMission = useStorageSnapshot ? stMis : (useDbExplicit ? dbMis : Math.max(stMis, dbMis));
+          let resolvedCross = useStorageSnapshot ? stCross : (useDbExplicit ? dbCross : Math.max(stCross, dbCross));
+          const resolvedTotal = useStorageSnapshot
+            ? stTotal
+            : (useDbExplicit ? dbTotal : Math.max(resolvedDeposit + resolvedMission + resolvedCross, stTotal, dbTotal));
+
+          // Bảo toàn phần Xu tổng chưa phân bổ (nếu có) vào Ví Nhiệm Vụ để không bao giờ mất Xu khi đổi ví!
+          const gap = Math.max(0, resolvedTotal - (resolvedDeposit + resolvedMission + resolvedCross));
+          if (gap > 0) {
+            resolvedMission += gap;
+          }
+
           const resolvedGrantedCoins = maxNum(storageParsed?.grantedCoinsTotal, dbData?.granted_coins_total, dbData?.grantedCoinsTotal);
           const resolvedOrders = Array.isArray(storageParsed?.myOrders) && storageParsed.myOrders.length > 0
             ? storageParsed.myOrders
@@ -1070,12 +1141,15 @@ export async function fetchUserProfileFromSupabase(email: string): Promise<{ suc
             ...(storageParsed || {}),
             avaliveCoins: resolvedTotal,
             avalive_coins: resolvedTotal,
+            tokenBalance: resolvedTotal,
             depositCoins: resolvedDeposit,
             deposit_coins: resolvedDeposit,
             missionCoins: resolvedMission,
             mission_coins: resolvedMission,
             crossFollowCoins: resolvedCross,
             cross_follow_coins: resolvedCross,
+            walletRevision: Math.max(dbRev, stRev),
+            coinsValueVND: `${resolvedMission.toLocaleString()}đ`,
             grantedCoinsTotal: resolvedGrantedCoins,
             granted_coins_total: resolvedGrantedCoins,
             grantedPackagesTotal: maxNum(storageParsed?.grantedPackagesTotal, dbData?.grantedPackagesTotal, resolvedOrders.length),

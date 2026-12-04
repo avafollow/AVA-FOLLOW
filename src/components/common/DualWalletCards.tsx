@@ -52,9 +52,17 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
             <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
             <span>VÍ TỔNG GMAIL HỢP NHẤT • ĐỐI SOÁT KÊNH THẬT 2 TẦNG</span>
           </div>
-          <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[10px] font-mono font-bold">
-            ⚡ 1 Ví Dùng Chung TikTok • YouTube • Facebook (Chống Clone Theo Từng Kênh)
-          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[10px] font-mono font-black">
+              Tổng Tài Sản: {(missionCoins + depositCoins + crossFollowCoins).toLocaleString()} Xu
+              <span className="text-slate-300 font-normal ml-1">
+                (NV {missionCoins.toLocaleString()} + Nạp {depositCoins.toLocaleString()} + Chéo {crossFollowCoins.toLocaleString()})
+              </span>
+            </span>
+            <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[10px] font-mono font-bold">
+              ⚡ 1 Ví Dùng Chung TikTok • YouTube • Facebook
+            </span>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">

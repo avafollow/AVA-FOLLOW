@@ -351,6 +351,7 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="flex items-center gap-1">
             <div 
               onClick={onNavigateToProfile}
+              title={`Tổng Ví: ${(user.avaliveCoins || 0).toLocaleString()} Xu | Ví Nhiệm Vụ (Rút ATM): ${(user.missionCoins || 0).toLocaleString()} Xu | Ví Nạp (Pay): ${(user.depositCoins || 0).toLocaleString()} Xu | Ví Chéo/Thưởng: ${(user.crossFollowCoins || 0).toLocaleString()} Xu`}
               className="cursor-pointer flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 hover:border-amber-500/60 transition-all"
             >
               <div className="w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-gradient-to-tr from-amber-400 to-yellow-600 flex items-center justify-center text-[9px] sm:text-[10px] font-black text-black shrink-0">
@@ -358,11 +359,11 @@ export const Header: React.FC<HeaderProps> = ({
               </div>
               <div className="text-left font-mono">
                 <div className="text-[11px] sm:text-xs font-black text-amber-400 leading-none font-mono-numbers whitespace-nowrap">
-                  {user.avaliveCoins.toLocaleString()} <span className="hidden xs:inline">Xu</span>
+                  {(user.avaliveCoins || 0).toLocaleString()} <span className="hidden xs:inline">Xu</span>
                 </div>
                 {!isGrowthPackagesHidden && (
                   <div className="hidden sm:block text-[9px] text-slate-400 -mt-0.5 font-mono-numbers">
-                    ≈ {user.coinsValueVND}
+                    Rút: {(user.missionCoins || 0).toLocaleString()}đ
                   </div>
                 )}
               </div>

@@ -602,6 +602,8 @@ export interface AdminUserManagementItem {
   depositCoins?: number;              // Ví Xu Nạp riêng biệt (CHỈ Lên Chiến Dịch • Mua Gói • Mua App — KHÔNG RÚT TIỀN)
   missionCoins?: number;
   crossFollowCoins?: number;
+  walletRevision?: number;
+  balanceUpdatedAt?: string;
   affiliateBalanceVND?: number;
   affiliateTotalEarnedVND?: number;
   tokenBalance: number;
@@ -1223,6 +1225,8 @@ export interface UserProfileWallet {
   activeWalletPlatform?: SocialPlatformType;
   platformAccountWallets?: Record<string, AccountWalletLedger>;
   unifiedWalletConsolidated?: boolean;
+  walletRevision?: number;
+  balanceUpdatedAt?: string;
   bioVerificationCode: string;
   isNewUserBonusClaimed?: boolean;
   withdrawCount?: number; // Số lần đã rút tiền (Lần 1 miễn phí, lần 2 trở đi phí 5% & bắt buộc KYC)

@@ -207,6 +207,13 @@ export function consolidateUnifiedGmailWallet(user: UserProfileWallet): UserProf
   let totalMission = Math.max(0, user.missionCoins ?? 0);
   let totalDeposit = Math.max(0, user.depositCoins ?? 0);
   let totalCross = Math.max(0, user.crossFollowCoins ?? 0);
+  const recordedTopCoins = Math.max(0, Number(user.avaliveCoins) || 0, Number(user.tokenBalance) || 0);
+
+  // Bảo toàn TUYỆT ĐỐI số Xu tổng (ví dụ 400.000 Xu Admin cấp / Cloud trả về) nếu chưa phân bổ hết vào 3 ví con
+  const unallocatedTop = Math.max(0, recordedTopCoins - (totalMission + totalDeposit + totalCross));
+  if (unallocatedTop > 0) {
+    totalMission += unallocatedTop;
+  }
 
   if (user.unifiedWalletConsolidated) {
     const unifiedTotal = totalMission + totalDeposit + totalCross;

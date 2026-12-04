@@ -816,6 +816,7 @@ const TikTokAppContext = createContext<TikTokAppContextType | undefined>(undefin
 
 export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const lastLocalAccountSwitchAtRef = useRef<number>(0);
+  const hasHydratedUserFromCloudRef = useRef<boolean>(false);
   const [user, setUser] = useState<UserProfileWallet>(() => {
     try {
       if (typeof window !== 'undefined' && localStorage.getItem('ava_logged_out') === 'true') {
@@ -967,13 +968,45 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
         const cleanAvatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(isAdmin ? 'Quoc Thien Admin' : savedEmail.split('@')[0])}&background=0284C7&color=fff&bold=true`;
 
-        return {
+        // Khôi phục số dư & đơn hàng đã lưu cho savedEmail từ ava_admin_users (tránh hiển thị 0 Xu khi reload hoặc mất ava_user_profile)
+        let cachedAdmUser: any = null;
+        try {
+          const rawAdm = typeof window !== 'undefined' ? localStorage.getItem('ava_admin_users') : null;
+          if (rawAdm) {
+            const admList = JSON.parse(rawAdm);
+            if (Array.isArray(admList)) {
+              cachedAdmUser = admList.find((u: any) => String(u?.email || '').toLowerCase().trim() === userEmailKey) || null;
+            }
+          }
+        } catch {}
+
+        const cachedDep = Math.max(0, Number(cachedAdmUser?.depositCoins) || 0);
+        const cachedCross = Math.max(0, Number(cachedAdmUser?.crossFollowCoins) || 0);
+        const cachedMisRaw = Math.max(0, Number(cachedAdmUser?.missionCoins) || 0);
+        const cachedTotal = Math.max(cachedDep + cachedCross + cachedMisRaw, Number(cachedAdmUser?.coinsBalance) || 0, Number(cachedAdmUser?.avaliveCoins) || 0);
+        const cachedMis = cachedMisRaw + Math.max(0, cachedTotal - (cachedDep + cachedCross + cachedMisRaw));
+
+        return consolidateUnifiedGmailWallet({
           ...USER_PROFILE_WALLET,
           email: savedEmail,
-          name: isAdmin ? 'Nguyễn Quốc Thiện (Admin)' : (savedEmail.split('@')[0]),
+          name: isAdmin ? 'Nguyễn Quốc Thiện (Admin)' : (cachedAdmUser?.name || savedEmail.split('@')[0]),
           role: isAdmin ? 'Super Admin • Quản Trị Hệ Thống' : 'Nhà Sáng Tạo AVA FOLLOW',
           isAdmin,
           avatar: cleanAvatar,
+          avaliveCoins: cachedTotal,
+          tokenBalance: cachedTotal,
+          depositCoins: cachedDep,
+          missionCoins: cachedMis,
+          crossFollowCoins: cachedCross,
+          coinsValueVND: `${cachedMis.toLocaleString()}đ`,
+          walletRevision: Number(cachedAdmUser?.walletRevision) || 0,
+          balanceUpdatedAt: cachedAdmUser?.balanceUpdatedAt,
+          grantedCoinsTotal: Number(cachedAdmUser?.grantedCoinsTotal) || 0,
+          myOrders: Array.isArray(cachedAdmUser?.orders) ? cachedAdmUser.orders : [],
+          completedTasksCount: Number(cachedAdmUser?.completedTasksCount) || 0,
+          rankLevel: cachedAdmUser?.rankLevel || USER_PROFILE_WALLET.rankLevel,
+          platformAccountWallets: userConn?.platformAccountWallets,
+          activeWalletPlatform: userConn?.activeWalletPlatform || 'tiktok',
           tiktokConnected: effTiktok,
           tiktokNickname: userConn?.tiktokNickname || effTiktok.replace(/^@/, ''),
           tiktokFollowers: effTiktokFollowers,
@@ -991,7 +1024,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           youtubeAvatar: effYtAvatar,
           youtubeProfileUrl: effYtUrl,
           isYoutubeVerified: Boolean(effYt)
-        };
+        });
       }
       return EMPTY_GUEST_USER;
     } catch {}
@@ -1359,13 +1392,13 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const localTimer = setTimeout(() => {
       scheduleIdle(() => {
         try {
-          if (typeof window !== 'undefined') {
+          if (typeof window !== 'undefined' && user.email) {
             // Giới hạn lịch sử giao dịch tối đa 150 dòng trên localStorage để JSON.stringify luôn siêu nhanh (<2ms)
             const compactUser = Array.isArray(user.transactions) && user.transactions.length > 150
               ? { ...user, transactions: user.transactions.slice(0, 150) }
               : user;
             localStorage.setItem('ava_user_profile', JSON.stringify(compactUser));
-            if (user.email) localStorage.setItem('ava_user_email', user.email);
+            localStorage.setItem('ava_user_email', user.email);
             if (user.tiktokConnected) localStorage.setItem('ava_tiktok_connected', user.tiktokConnected);
           }
         } catch {}
@@ -1373,7 +1406,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }, 1800);
 
     const cloudTimer = setTimeout(() => {
-      if (user.email) {
+      if (user.email && (hasHydratedUserFromCloudRef.current || (user.walletRevision || 0) > 0 || (user.avaliveCoins || 0) > 0)) {
         syncUserProfileToSupabase(user);
       }
     }, 6000);
@@ -1595,9 +1628,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       } catch {}
       setUser(prev => {
         const curCross = prev.crossFollowCoins ?? 0;
+        const curDep = prev.depositCoins ?? 0;
         const curMission = prev.missionCoins ?? 0;
         const nextCross = curCross + newlyEarnedCrossBonus;
-        const nextTotal = curMission + nextCross;
+        const nextTotal = curMission + curDep + nextCross;
         const bonusTx: TransactionRecord = {
           id: `tx_ref_20k_${Date.now()}`,
           type: 'earn',
@@ -1608,12 +1642,16 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           method: 'Thưởng Giới Thiệu 20K',
           status: 'success'
         };
-        const updated = {
+        const updated: UserProfileWallet = {
           ...prev,
           crossFollowCoins: nextCross,
+          depositCoins: curDep,
           missionCoins: curMission,
           avaliveCoins: nextTotal,
+          tokenBalance: nextTotal,
           coinsValueVND: `${curMission.toLocaleString()}đ`,
+          walletRevision: (prev.walletRevision || 0) + 1,
+          balanceUpdatedAt: new Date().toISOString(),
           transactions: [bonusTx, ...(prev.transactions || [])]
         };
         syncUserProfileToSupabase(updated);
@@ -1637,6 +1675,25 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       );
 
       const existing = existingIdx >= 0 ? prev[existingIdx] : null;
+      const existingTotal = Math.max(
+        Number(existing?.coinsBalance) || 0,
+        (Number(existing?.depositCoins) || 0) + (Number(existing?.missionCoins) || 0) + (Number(existing?.crossFollowCoins) || 0)
+      );
+      const userRev = Number(user.walletRevision) || 0;
+      const existingRev = Number(existing?.walletRevision) || 0;
+      const shouldPreserveExistingHigher = Boolean(
+        existing &&
+        existingTotal > (user.avaliveCoins || 0) &&
+        userRev <= existingRev &&
+        !hasHydratedUserFromCloudRef.current
+      );
+
+      const effDepositSync = shouldPreserveExistingHigher ? (existing?.depositCoins ?? user.depositCoins ?? 0) : (user.depositCoins ?? existing?.depositCoins ?? 0);
+      const effMissionSync = shouldPreserveExistingHigher ? (existing?.missionCoins ?? user.missionCoins ?? 0) : (user.missionCoins ?? existing?.missionCoins ?? 0);
+      const effCrossSync = shouldPreserveExistingHigher ? (existing?.crossFollowCoins ?? user.crossFollowCoins ?? 0) : (user.crossFollowCoins ?? existing?.crossFollowCoins ?? 0);
+      const effCoinsSync = shouldPreserveExistingHigher
+        ? existingTotal
+        : Math.max(user.avaliveCoins || 0, effDepositSync + effMissionSync + effCrossSync);
 
       const allUserOrders = (user.myOrders || existing?.orders || []).filter(o => o && !o.id?.startsWith('mock_') && !o.id?.startsWith('demo_') && o.status !== 'refunded');
       const realPaidOrders = allUserOrders.filter(o => !o.isAdminGrant && !o.id?.startsWith('ord_grant_'));
@@ -1653,17 +1710,20 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         avatar: user.avatar || '',
         email: userEmail,
         phone: user.bankInfo?.accountNumber || existing?.phone || '0988888888',
-        tiktokConnected: user.tiktokConnected || existing?.tiktokConnected || `@${userHandle}`,
+        tiktokConnected: user.tiktokConnected || existing?.tiktokConnected || '',
         tiktokFollowers: user.tiktokFollowers !== undefined ? user.tiktokFollowers : (existing?.tiktokFollowers || 0),
         isTikTokVerified: user.isTikTokVerified ?? existing?.isTikTokVerified ?? false,
         facebookConnected: user.facebookConnected || existing?.facebookConnected,
         youtubeConnected: user.youtubeConnected || existing?.youtubeConnected,
         rankLevel: user.rankLevel || existing?.rankLevel || 'Đồng',
-        coinsBalance: user.avaliveCoins,
-        missionCoins: user.missionCoins ?? existing?.missionCoins ?? 0,
-        crossFollowCoins: user.crossFollowCoins ?? existing?.crossFollowCoins ?? 0,
+        coinsBalance: effCoinsSync,
+        depositCoins: effDepositSync,
+        missionCoins: effMissionSync,
+        crossFollowCoins: effCrossSync,
+        walletRevision: Math.max(userRev, existingRev),
+        balanceUpdatedAt: user.balanceUpdatedAt || existing?.balanceUpdatedAt,
         affiliateBalanceVND: user.affiliateBalanceVND ?? existing?.affiliateBalanceVND ?? 0,
-        tokenBalance: user.avaliveCoins,
+        tokenBalance: effCoinsSync,
         completedTasksCount: user.completedTasksCount || existing?.completedTasksCount || 0,
         createdCampaignsCount: (campaigns || []).length,
         purchasedPackagesCount: realPaidOrders.length,
@@ -1686,6 +1746,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const cur = prev[existingIdx];
         if (
           cur.coinsBalance === userAdminItem.coinsBalance &&
+          cur.depositCoins === userAdminItem.depositCoins &&
           cur.missionCoins === userAdminItem.missionCoins &&
           cur.crossFollowCoins === userAdminItem.crossFollowCoins &&
           cur.affiliateBalanceVND === userAdminItem.affiliateBalanceVND &&
@@ -1889,7 +1950,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         1500
       );
     }
-  }, [user.avaliveCoins, user.facebookConnected, user.youtubeConnected, user.tiktokConnected, user.name, user.avatar, adminUsers.length, campaigns.length, tasks.length]);
+  }, [user.avaliveCoins, user.missionCoins, user.depositCoins, user.crossFollowCoins, user.facebookConnected, user.youtubeConnected, user.tiktokConnected, user.name, user.avatar, adminUsers.length, campaigns.length, tasks.length]);
 
   // ĐỒNG BỘ ĐA THIẾT BỊ REAL-TIME TỪ SUPABASE CLOUD (CACHE TTL + CHỐNG TRÙNG LẶP REQUEST CHO 100K USER)
   useEffect(() => {
@@ -2196,7 +2257,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           if (currentEmail) {
             const userCloud = await fetchUserProfileFromSupabase(currentEmail);
             const cloudUser = (userCloud.success && userCloud.data) ? userCloud.data : null;
-            if (isMounted) {
+            hasHydratedUserFromCloudRef.current = true;
+            if (isMounted && cloudUser) {
               setUser(prev => {
                 // CHỐNG GHI ĐÈ KHI NGƯỜI DÙNG VỪA ĐỔI GMAIL HOẶC VỪA CHUYỂN TÀI KHOẢN MXH TRONG 15 GIÂY GẦN NHẤT!
                 if (prev.email && prev.email.toLowerCase().trim() !== currentEmail.toLowerCase().trim()) {
@@ -2205,18 +2267,59 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                 if (Date.now() - lastLocalAccountSwitchAtRef.current < 15000) {
                   return prev;
                 }
-                const highestCoins = Math.max(
+                const cloudDep = Math.max(0, Number(cloudUser?.depositCoins ?? cloudUser?.deposit_coins) || 0);
+                const cloudCross = Math.max(0, Number(cloudUser?.crossFollowCoins ?? cloudUser?.cross_follow_coins) || 0);
+                const cloudMis = Math.max(0, Number(cloudUser?.missionCoins ?? cloudUser?.mission_coins) || 0);
+                const cloudTotal = Math.max(
+                  cloudDep + cloudCross + cloudMis,
                   Number(cloudUser?.avaliveCoins) || 0,
                   Number(cloudUser?.avalive_coins) || 0,
                   Number(cloudUser?.coinsBalance) || 0,
+                  Number(cloudUser?.tokenBalance) || 0
+                );
+
+                const localDep = Math.max(0, Number(prev.depositCoins) || 0);
+                const localCross = Math.max(0, Number(prev.crossFollowCoins) || 0);
+                const localMis = Math.max(0, Number(prev.missionCoins) || 0);
+                const localTotal = Math.max(
+                  localDep + localCross + localMis,
                   Number(prev.avaliveCoins) || 0,
                   Number(prev.tokenBalance) || 0
                 );
+
+                const cloudRev = Number(cloudUser?.walletRevision) || 0;
+                const localRev = Number(prev.walletRevision) || 0;
+                const cloudTs = cloudUser?.balanceUpdatedAt
+                  ? new Date(cloudUser.balanceUpdatedAt).getTime()
+                  : (cloudUser?.updated_at ? new Date(cloudUser.updated_at).getTime() : 0);
+                const localTs = prev.balanceUpdatedAt ? new Date(prev.balanceUpdatedAt).getTime() : 0;
+
+                const preferCloudRevision =
+                  (cloudRev > localRev && (cloudTotal > 0 || cloudRev > 0)) ||
+                  (localTotal === 0 && cloudTotal > 0) ||
+                  (cloudRev === localRev && cloudTs > localTs + 2000 && cloudTotal > 0);
+                const preferLocalRevision =
+                  (localRev > cloudRev && (localTotal > 0 || localRev > 0)) ||
+                  (cloudTotal === 0 && localTotal > 0);
+
+                let resolvedDeposit = preferLocalRevision ? localDep : (preferCloudRevision ? cloudDep : Math.max(cloudDep, localDep));
+                let resolvedCross = preferLocalRevision ? localCross : (preferCloudRevision ? cloudCross : Math.max(cloudCross, localCross));
+                let resolvedMission = preferLocalRevision ? localMis : (preferCloudRevision ? cloudMis : Math.max(cloudMis, localMis));
+                const totalResolvedCoins = preferLocalRevision
+                  ? Math.max(localTotal, resolvedDeposit + resolvedCross + resolvedMission)
+                  : preferCloudRevision
+                    ? Math.max(cloudTotal, resolvedDeposit + resolvedCross + resolvedMission)
+                    : Math.max(resolvedDeposit + resolvedCross + resolvedMission, cloudTotal, localTotal);
+
+                const unallocatedGap = Math.max(0, totalResolvedCoins - (resolvedDeposit + resolvedCross + resolvedMission));
+                if (unallocatedGap > 0) {
+                  resolvedMission += unallocatedGap;
+                }
+
                 const highestGranted = Math.max(
                   Number(prev.grantedCoinsTotal) || 0,
                   Number(cloudUser?.grantedCoinsTotal) || 0,
-                  Number(cloudUser?.granted_coins_total) || 0,
-                  highestCoins
+                  Number(cloudUser?.granted_coins_total) || 0
                 );
                 const mergeMultiAccs = (platform: SocialPlatformType, a?: LinkedSocialAccount[], b?: LinkedSocialAccount[]): LinkedSocialAccount[] => {
                   return sanitizeLinkedAccountList(platform, [...(a || []), ...(b || [])], currentEmail);
@@ -2241,23 +2344,6 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   ? rawEffYt
                   : (mergedYtAccs[0]?.handle || '');
                 const effYtTitle = effYt ? (prev.youtubeChannelTitle || cloudUser?.youtubeChannelTitle || effYt) : '';
-
-                const resolvedDeposit = Math.max(
-                  Number(cloudUser?.depositCoins) || 0,
-                  Number(cloudUser?.deposit_coins) || 0,
-                  Number(prev.depositCoins) || 0
-                );
-                const resolvedCross = Math.max(
-                  Number(cloudUser?.crossFollowCoins) || 0,
-                  Number(cloudUser?.cross_follow_coins) || 0,
-                  Number(prev.crossFollowCoins) || 0
-                );
-                const resolvedMission = Math.max(
-                  Number(cloudUser?.missionCoins) || 0,
-                  Number(cloudUser?.mission_coins) || 0,
-                  Number(prev.missionCoins) || 0
-                );
-                const totalResolvedCoins = Math.max(resolvedDeposit + resolvedCross + resolvedMission, highestCoins);
 
                 // BẢO LƯU TUYỆT ĐỐI GÓI ĐÃ MUA / ĐƯỢC ADMIN CẤP & LỊCH SỬ GIAO DỊCH & SỔ CÁI VÍ ĐA NỀN TẢNG
                 const mergedMyOrdersMap = new Map<string, ServiceOrder>();
@@ -2301,7 +2387,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                 const isSameFb = !prev.facebookConnected || !cloudUser?.facebookConnected || normalizePlatformHandle('facebook', prev.facebookConnected) === normalizePlatformHandle('facebook', cloudUser.facebookConnected);
                 const isSameYt = !prev.youtubeConnected || !cloudUser?.youtubeConnected || normalizePlatformHandle('youtube', prev.youtubeConnected) === normalizePlatformHandle('youtube', cloudUser.youtubeConnected);
 
-                return {
+                return consolidateUnifiedGmailWallet({
                   ...prev,
                   ...(cloudUser || {}),
                   email: currentEmail,
@@ -2312,7 +2398,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   depositCoins: resolvedDeposit,
                   missionCoins: resolvedMission,
                   crossFollowCoins: resolvedCross,
-                  tokenBalance: Math.max(totalResolvedCoins, Number(cloudUser?.tokenBalance ?? prev.tokenBalance ?? 0)),
+                  tokenBalance: totalResolvedCoins,
+                  walletRevision: Math.max(cloudRev, localRev),
+                  balanceUpdatedAt: preferCloudRevision
+                    ? (cloudUser?.balanceUpdatedAt || cloudUser?.updated_at)
+                    : (prev.balanceUpdatedAt || cloudUser?.balanceUpdatedAt),
                   coinsValueVND: `${resolvedMission.toLocaleString()}đ`,
                   grantedCoinsTotal: highestGranted,
                   grantedPackagesTotal: Math.max(Number(prev.grantedPackagesTotal) || 0, Number(cloudUser?.grantedPackagesTotal) || 0, mergedMyOrders.length),
@@ -2346,7 +2436,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   rankLevel: prev.rankLevel || cloudUser?.rankLevel,
                   hasAllPermissions: cloudUser?.hasAllPermissions !== undefined ? cloudUser.hasAllPermissions : prev.hasAllPermissions,
                   isWhitelisted: cloudUser?.isWhitelisted !== undefined ? cloudUser.isWhitelisted : prev.isWhitelisted
-                };
+                });
               });
             }
           }
@@ -2438,11 +2528,24 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         if (isTargetMe) {
           setUser(prev => {
             const newCoins = coinsBalance !== undefined ? coinsBalance : (amount !== undefined ? Math.max(0, prev.avaliveCoins + amount) : prev.avaliveCoins);
+            const nextDep = data?.depositCoins !== undefined ? Math.max(0, Number(data.depositCoins) || 0) : (prev.depositCoins ?? 0);
+            const nextCross = data?.crossFollowCoins !== undefined ? Math.max(0, Number(data.crossFollowCoins) || 0) : (prev.crossFollowCoins ?? 0);
+            const nextMissionRaw = data?.missionCoins !== undefined
+              ? Math.max(0, Number(data.missionCoins) || 0)
+              : (amount !== undefined ? Math.max(0, (prev.missionCoins ?? 0) + amount) : Math.max(0, newCoins - nextDep - nextCross));
+            const reconciledMission = nextMissionRaw + Math.max(0, newCoins - (nextDep + nextCross + nextMissionRaw));
+            const totalAfter = reconciledMission + nextDep + nextCross;
             const newGranted = (prev.grantedCoinsTotal || 0) + (amount && amount > 0 ? amount : 0);
-            const updated = {
+            const updated: UserProfileWallet = consolidateUnifiedGmailWallet({
               ...prev,
-              avaliveCoins: newCoins,
-              coinsValueVND: `${newCoins.toLocaleString()}đ`,
+              avaliveCoins: totalAfter,
+              tokenBalance: totalAfter,
+              depositCoins: nextDep,
+              missionCoins: reconciledMission,
+              crossFollowCoins: nextCross,
+              walletRevision: Math.max((prev.walletRevision || 0) + 1, Number(data?.walletRevision) || 0),
+              balanceUpdatedAt: data?.balanceUpdatedAt || new Date().toISOString(),
+              coinsValueVND: `${reconciledMission.toLocaleString()}đ`,
               grantedCoinsTotal: newGranted,
               ...(rankLevel ? { rankLevel } : {}),
               ...(hasAllPermissions !== undefined ? { 
@@ -2458,7 +2561,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               ...(data?.youtubeConnected ? { youtubeConnected: data.youtubeConnected } : {}),
               ...(data?.kycStatus ? { kycStatus: data.kycStatus } : {}),
               ...(data?.status ? { status: data.status } : {})
-            };
+            });
             try {
               if (typeof window !== 'undefined') {
                 localStorage.setItem('ava_user_profile', JSON.stringify(updated));
@@ -2770,9 +2873,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             try { localStorage.setItem(rewardedKey, JSON.stringify(rewardedIds)); } catch {}
             setUser(prev => {
               const curCross = prev.crossFollowCoins ?? 0;
+              const curDep = prev.depositCoins ?? 0;
               const curMission = prev.missionCoins ?? 0;
               const nextCross = curCross + REFERRAL_BONUS_COINS;
-              const nextTotal = curMission + nextCross;
+              const nextTotal = curMission + curDep + nextCross;
               const tx: TransactionRecord = {
                 id: `tx_ref_rt_${Date.now()}`,
                 type: 'earn',
@@ -2783,12 +2887,16 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                 method: 'Thưởng Giới Thiệu 20K',
                 status: 'success'
               };
-              const updated = {
+              const updated: UserProfileWallet = {
                 ...prev,
                 crossFollowCoins: nextCross,
+                depositCoins: curDep,
                 missionCoins: curMission,
                 avaliveCoins: nextTotal,
+                tokenBalance: nextTotal,
                 coinsValueVND: `${curMission.toLocaleString()}đ`,
+                walletRevision: (prev.walletRevision || 0) + 1,
+                balanceUpdatedAt: new Date().toISOString(),
                 transactions: [tx, ...(prev.transactions || [])]
               };
               syncUserProfileToSupabase(updated);
@@ -6545,6 +6653,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   // Dọn phiên đăng nhập cục bộ trong 0ms — KHÔNG gọi supabase.auth.signOut() để tránh vòng lặp vô hạn SIGNED_OUT!
   // Lưu ý: KHÔNG xóa `ava_connections_${prevEmail}` hay ép reconnect để khi người dùng đăng xuất rồi đăng nhập lại cùng Gmail, các kênh đã liên kết tự động khôi phục 100%!
   const clearLocalSessionState = (_explicitLogout = false) => {
+    hasHydratedUserFromCloudRef.current = false;
     try {
       localStorage.setItem('ava_logged_out', 'true');
       [
@@ -6914,8 +7023,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           }
           const addBonus = shouldGrant50k ? 50000 : 0;
           const curCross = prev.crossFollowCoins ?? 0;
+          const curDep = prev.depositCoins ?? 0;
           const curMission = prev.missionCoins ?? 0;
           const nextCross = curCross + addBonus;
+          const nextFbTotal = curMission + curDep + nextCross;
           const nextFbAccounts = upsertLinkedAccount(prev.facebookAccounts, {
             handle: fbName,
             displayName: fbName,
@@ -6941,8 +7052,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             facebookAccounts: nextFbAccounts,
             isNewUserBonusClaimed: true,
             crossFollowCoins: nextCross,
+            depositCoins: curDep,
             missionCoins: curMission,
-            avaliveCoins: curMission + nextCross,
+            avaliveCoins: nextFbTotal,
+            tokenBalance: nextFbTotal,
+            coinsValueVND: `${curMission.toLocaleString()}đ`,
             facebookLastSyncedAt: new Date().toISOString()
           };
           saveConnectionsForUser(bindEmail, {
@@ -7126,8 +7240,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               youtubeAccounts: scopedChannels,
               isNewUserBonusClaimed: true,
               crossFollowCoins: nextCross,
+              depositCoins: prev.depositCoins ?? 0,
               missionCoins: curMission,
-              avaliveCoins: curMission + nextCross,
+              avaliveCoins: curMission + (prev.depositCoins ?? 0) + nextCross,
+              tokenBalance: curMission + (prev.depositCoins ?? 0) + nextCross,
               youtubeLastSyncedAt: new Date().toISOString()
             };
             const next = loadPlatformAccountIntoUser(withYt, 'youtube', formattedYt, snapMapYt, true);
@@ -7874,8 +7990,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
         const addBonus = shouldGrant50k ? 50000 : 0;
         const curCross = prev.crossFollowCoins ?? 0;
+        const curDep = prev.depositCoins ?? 0;
         const curMission = prev.missionCoins ?? 0;
         const nextCross = curCross + addBonus;
+        const nextYtTotal = curMission + curDep + nextCross;
         const nextYtAccounts = upsertLinkedAccount(prev.youtubeAccounts, {
           handle: targetYt,
           displayName: ytTitle,
@@ -7905,8 +8023,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           youtubeAccounts: nextYtAccounts,
           isNewUserBonusClaimed: true,
           crossFollowCoins: nextCross,
+          depositCoins: curDep,
           missionCoins: curMission,
-          avaliveCoins: curMission + nextCross,
+          avaliveCoins: nextYtTotal,
+          tokenBalance: nextYtTotal,
+          coinsValueVND: `${curMission.toLocaleString()}đ`,
           youtubeLastSyncedAt: new Date().toISOString()
         };
         try {
@@ -7981,10 +8102,40 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (isBrandNewRegistration) {
       markDeviceWelcomeBonusClaimed(targetEmail, clientIp);
     }
-    const curDepositInit = matchedAdminUser?.depositCoins ?? 0;
-    const curMissionInit = matchedAdminUser?.missionCoins ?? 0;
-    const curCrossInit = matchedAdminUser?.crossFollowCoins ?? (isBrandNewRegistration ? 50000 : 0);
-    const nextCoins = Math.max(curDepositInit + curMissionInit + curCrossInit, Number(matchedAdminUser?.coinsBalance) || 0);
+    let sameEmailSavedProfile: Partial<UserProfileWallet> | null = null;
+    try {
+      const rawLocalProf = typeof window !== 'undefined' ? localStorage.getItem('ava_user_profile') : null;
+      if (rawLocalProf) {
+        const parsedLocalProf = JSON.parse(rawLocalProf);
+        if (parsedLocalProf?.email && String(parsedLocalProf.email).toLowerCase().trim() === targetEmail) {
+          sameEmailSavedProfile = parsedLocalProf;
+        }
+      }
+    } catch {}
+
+    const admRev = Number(matchedAdminUser?.walletRevision) || 0;
+    const locRev = Number(sameEmailSavedProfile?.walletRevision) || 0;
+    const preferLocalSaved = Boolean(sameEmailSavedProfile && locRev > admRev);
+
+    const curDepositInit = preferLocalSaved
+      ? Math.max(0, Number(sameEmailSavedProfile?.depositCoins) || 0)
+      : Math.max(0, Number(matchedAdminUser?.depositCoins ?? sameEmailSavedProfile?.depositCoins) || 0);
+    const curCrossInit = preferLocalSaved
+      ? Math.max(0, Number(sameEmailSavedProfile?.crossFollowCoins) || 0)
+      : Math.max(0, Number(matchedAdminUser?.crossFollowCoins ?? sameEmailSavedProfile?.crossFollowCoins ?? (isBrandNewRegistration ? 50000 : 0)) || 0);
+    const curMissionBase = preferLocalSaved
+      ? Math.max(0, Number(sameEmailSavedProfile?.missionCoins) || 0)
+      : Math.max(0, Number(matchedAdminUser?.missionCoins ?? sameEmailSavedProfile?.missionCoins) || 0);
+    const rawTotalInit = preferLocalSaved
+      ? Math.max(curDepositInit + curMissionBase + curCrossInit, Number(sameEmailSavedProfile?.avaliveCoins) || 0)
+      : Math.max(
+          curDepositInit + curMissionBase + curCrossInit,
+          Number(matchedAdminUser?.coinsBalance) || 0,
+          Number((matchedAdminUser as any)?.avaliveCoins) || 0,
+          Number(sameEmailSavedProfile?.avaliveCoins) || 0
+        );
+    const curMissionInit = curMissionBase + Math.max(0, rawTotalInit - (curDepositInit + curMissionBase + curCrossInit));
+    const nextCoins = curDepositInit + curMissionInit + curCrossInit;
     const nextRank = matchedAdminUser?.rankLevel || (isAdmin ? 'Khởi Nghiệp Cấp 2' : 'Đồng');
     const hasAll = isAdmin || !!matchedAdminUser?.hasAllPermissions;
     const isWhite = isAdmin || !!matchedAdminUser?.isWhitelisted;
@@ -8046,7 +8197,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       ? matchedAdminUser.avatar
       : `https://ui-avatars.com/api/?name=${encodeURIComponent(isAdmin ? 'Quoc Thien Admin' : (matchedAdminUser?.name || targetEmail.split('@')[0]))}&background=0284C7&color=fff&bold=true`;
 
-    const updatedUser: UserProfileWallet = {
+    const updatedUser: UserProfileWallet = consolidateUnifiedGmailWallet({
       ...cleanDefault,
       id: matchedAdminUser?.id || `usr_${targetEmail.replace(/[^a-z0-9]/g, '_')}`,
       email: targetEmail,
@@ -8059,7 +8210,12 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       missionCoins: curMissionInit,
       crossFollowCoins: curCrossInit,
       tokenBalance: nextCoins,
+      walletRevision: Math.max(admRev, locRev),
+      balanceUpdatedAt: sameEmailSavedProfile?.balanceUpdatedAt || matchedAdminUser?.balanceUpdatedAt,
       coinsValueVND: `${curMissionInit.toLocaleString()}đ`,
+      activeWalletPlatform: storedConn?.activeWalletPlatform || (safeConnectedTt ? 'tiktok' : safeConnectedYt ? 'youtube' : safeConnectedFb ? 'facebook' : 'tiktok'),
+      platformAccountWallets: storedConn?.platformAccountWallets || sameEmailSavedProfile?.platformAccountWallets,
+      transactions: Array.isArray(sameEmailSavedProfile?.transactions) ? sameEmailSavedProfile.transactions : [],
       registrationSource: matchedAdminUser?.registrationSource || (effectiveReferredBy ? 'link' : 'direct'),
       referredBy: effectiveReferredBy,
       customRefCode: (typeof window !== 'undefined' ? localStorage.getItem(`ava_custom_ref_code_${userEmailKey}`) : null) || matchedAdminUser?.customRefCode || undefined,
@@ -8090,13 +8246,13 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       youtubeProfileUrl: safeConnectedYt ? youtubeProfileUrl : '',
       isYoutubeVerified: !!safeConnectedYt,
       youtubeAccounts: restoredYoutubeAccounts,
-      myOrders: matchedAdminUser?.orders || [],
-      completedTasksCount: matchedAdminUser?.completedTasksCount || 0,
+      myOrders: matchedAdminUser?.orders || sameEmailSavedProfile?.myOrders || [],
+      completedTasksCount: matchedAdminUser?.completedTasksCount || sameEmailSavedProfile?.completedTasksCount || 0,
       kycStatus: (matchedAdminUser?.kycStatus || 'unverified') as KycStatus,
       kycData: matchedAdminUser?.kycData,
       isNewUserBonusClaimed: isBrandNewRegistration || isLegacyResetAccount(targetEmail) || !!matchedAdminUser || isWelcomeBonusEverClaimed(targetEmail, connectedTiktok || ''),
       avatar: cleanUserAvatar
-    };
+    });
     if (isBrandNewRegistration) {
       recordPermanentBinding(targetEmail, connectedTiktok || targetEmail, true, false, effectiveReferredBy);
     }
@@ -8116,6 +8272,47 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       localStorage.removeItem('ava_youtube_url');
       localStorage.removeItem('ava_youtube_subs');
     } catch {}
+
+    // Tải & đối soát ngay số dư thật từ Supabase cho Gmail vừa đăng nhập (tránh bị 0 Xu khi thiết bị mới chưa tải adminUsers)
+    fetchUserProfileFromSupabase(targetEmail)
+      .then((res) => {
+        hasHydratedUserFromCloudRef.current = true;
+        if (!res.success || !res.data) return;
+        const c = res.data;
+        setUser((prev) => {
+          if ((prev.email || '').toLowerCase().trim() !== targetEmail) return prev;
+          const cDep = Math.max(0, Number(c.depositCoins ?? c.deposit_coins) || 0);
+          const cCross = Math.max(0, Number(c.crossFollowCoins ?? c.cross_follow_coins) || 0);
+          const cMisRaw = Math.max(0, Number(c.missionCoins ?? c.mission_coins) || 0);
+          const cTot = Math.max(cDep + cCross + cMisRaw, Number(c.avaliveCoins ?? c.avalive_coins) || 0);
+          const cMis = cMisRaw + Math.max(0, cTot - (cDep + cCross + cMisRaw));
+          const cRev = Number(c.walletRevision) || 0;
+          const pRev = Number(prev.walletRevision) || 0;
+          const pTot = Math.max(0, Number(prev.avaliveCoins) || 0);
+          if (cRev < pRev && pTot > 0) return prev;
+          if (cRev === pRev && cTot <= pTot && pTot > 0) return prev;
+          const hydrated = consolidateUnifiedGmailWallet({
+            ...prev,
+            depositCoins: cDep,
+            missionCoins: cMis,
+            crossFollowCoins: cCross,
+            avaliveCoins: cTot,
+            tokenBalance: cTot,
+            walletRevision: Math.max(cRev, pRev),
+            balanceUpdatedAt: c.balanceUpdatedAt || c.updated_at || prev.balanceUpdatedAt,
+            coinsValueVND: `${cMis.toLocaleString()}đ`,
+            grantedCoinsTotal: Math.max(prev.grantedCoinsTotal || 0, Number(c.grantedCoinsTotal ?? c.granted_coins_total) || 0),
+            myOrders: (Array.isArray(c.myOrders) && c.myOrders.length > (prev.myOrders?.length || 0)) ? c.myOrders : prev.myOrders,
+            transactions: (Array.isArray(c.transactions) && c.transactions.length > (prev.transactions?.length || 0)) ? c.transactions : prev.transactions,
+            platformAccountWallets: c.platformAccountWallets || prev.platformAccountWallets
+          });
+          try { localStorage.setItem('ava_user_profile', JSON.stringify(hydrated)); } catch {}
+          return hydrated;
+        });
+      })
+      .catch(() => {
+        hasHydratedUserFromCloudRef.current = true;
+      });
 
     // Cập nhật ngay lập tức vào adminUsers theo thời gian thực (Real-time)
     setAdminUsers(prev => {
@@ -8151,7 +8348,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         customRefCode: updatedUser.customRefCode || matchedAdminUser?.customRefCode,
         refAliases: updatedUser.refAliases || matchedAdminUser?.refAliases,
         missionCoins: curMissionInit,
+        depositCoins: curDepositInit,
         crossFollowCoins: curCrossInit,
+        walletRevision: updatedUser.walletRevision || 0,
+        balanceUpdatedAt: updatedUser.balanceUpdatedAt,
         firstTaskCompleted: (updatedUser.completedTasksCount || 0) > 0,
         joinedDate: matchedAdminUser?.joinedDate || 'Hôm nay',
         orders: updatedUser.myOrders || []
@@ -8360,9 +8560,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       grantedPackagesTotal: matchedAdminUser?.grantedPackagesTotal || (matchedAdminUser?.orders?.length || 0),
       avaliveCoins: Math.max(baseCoins, (matchedAdminUser?.depositCoins ?? 0) + curMissionEmail + curCrossEmail, Number(matchedAdminUser?.coinsBalance) || 0),
       depositCoins: matchedAdminUser?.depositCoins ?? 0,
-      missionCoins: curMissionEmail,
+      missionCoins: curMissionEmail + Math.max(0, Math.max(baseCoins, Number(matchedAdminUser?.coinsBalance) || 0) - ((matchedAdminUser?.depositCoins ?? 0) + curMissionEmail + curCrossEmail)),
       crossFollowCoins: curCrossEmail,
       tokenBalance: Math.max(baseCoins, (matchedAdminUser?.depositCoins ?? 0) + curMissionEmail + curCrossEmail, Number(matchedAdminUser?.coinsBalance) || 0),
+      walletRevision: Number(matchedAdminUser?.walletRevision) || 0,
+      balanceUpdatedAt: matchedAdminUser?.balanceUpdatedAt,
       coinsValueVND: `${curMissionEmail.toLocaleString()}đ`,
       registrationSource: matchedAdminUser?.registrationSource || (activeRefSponsor ? 'link' : 'direct'),
       referredBy: matchedAdminUser?.referredBy || activeRefSponsor,
@@ -8375,9 +8577,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       kycData: matchedAdminUser?.kycData
     };
 
-    const hydratedUser = storedConn?.platformAccountWallets
-      ? loadPlatformAccountIntoUser(updatedUser, updatedUser.activeWalletPlatform || 'tiktok', undefined, storedConn.platformAccountWallets, true)
-      : updatedUser;
+    const hydratedUser = consolidateUnifiedGmailWallet(
+      storedConn?.platformAccountWallets
+        ? loadPlatformAccountIntoUser(updatedUser, updatedUser.activeWalletPlatform || 'tiktok', undefined, storedConn.platformAccountWallets, true)
+        : updatedUser
+    );
 
     setUser(hydratedUser);
     setIsAuthenticated(true);
@@ -8389,24 +8593,70 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       else localStorage.removeItem('ava_tiktok_connected');
     } catch {}
 
+    // Tải & đối soát ngay số dư thật từ Supabase cho Email vừa đăng nhập
+    fetchUserProfileFromSupabase(cleanEmail)
+      .then((res) => {
+        hasHydratedUserFromCloudRef.current = true;
+        if (!res.success || !res.data) return;
+        const c = res.data;
+        setUser((prev) => {
+          if ((prev.email || '').toLowerCase().trim() !== cleanEmail) return prev;
+          const cDep = Math.max(0, Number(c.depositCoins ?? c.deposit_coins) || 0);
+          const cCross = Math.max(0, Number(c.crossFollowCoins ?? c.cross_follow_coins) || 0);
+          const cMisRaw = Math.max(0, Number(c.missionCoins ?? c.mission_coins) || 0);
+          const cTot = Math.max(cDep + cCross + cMisRaw, Number(c.avaliveCoins ?? c.avalive_coins) || 0);
+          const cMis = cMisRaw + Math.max(0, cTot - (cDep + cCross + cMisRaw));
+          const cRev = Number(c.walletRevision) || 0;
+          const pRev = Number(prev.walletRevision) || 0;
+          const pTot = Math.max(0, Number(prev.avaliveCoins) || 0);
+          if (cRev < pRev && pTot > 0) return prev;
+          if (cRev === pRev && cTot <= pTot && pTot > 0) return prev;
+          const mergedCloud = consolidateUnifiedGmailWallet({
+            ...prev,
+            depositCoins: cDep,
+            missionCoins: cMis,
+            crossFollowCoins: cCross,
+            avaliveCoins: cTot,
+            tokenBalance: cTot,
+            walletRevision: Math.max(cRev, pRev),
+            balanceUpdatedAt: c.balanceUpdatedAt || c.updated_at || prev.balanceUpdatedAt,
+            coinsValueVND: `${cMis.toLocaleString()}đ`,
+            grantedCoinsTotal: Math.max(prev.grantedCoinsTotal || 0, Number(c.grantedCoinsTotal ?? c.granted_coins_total) || 0),
+            myOrders: (Array.isArray(c.myOrders) && c.myOrders.length > (prev.myOrders?.length || 0)) ? c.myOrders : prev.myOrders,
+            transactions: (Array.isArray(c.transactions) && c.transactions.length > (prev.transactions?.length || 0)) ? c.transactions : prev.transactions,
+            platformAccountWallets: c.platformAccountWallets || prev.platformAccountWallets
+          });
+          try { localStorage.setItem('ava_user_profile', JSON.stringify(mergedCloud)); } catch {}
+          return mergedCloud;
+        });
+      })
+      .catch(() => {
+        hasHydratedUserFromCloudRef.current = true;
+      });
+
     // Cập nhật ngay lập tức vào adminUsers theo thời gian thực (Real-time)
     setAdminUsers(prev => {
       const idx = prev.findIndex(u => (u.email && u.email.toLowerCase().trim() === cleanEmail) || (u.id && u.id.toLowerCase().trim() === cleanEmail));
       const userAdminItem: AdminUserManagementItem = {
-        id: matchedAdminUser?.id || updatedUser.id || `usr_${Date.now()}`,
-        name: updatedUser.name,
-        handle: formattedHandle || updatedUser.handle || `@${cleanEmail.split('@')[0]}`,
-        avatar: updatedUser.avatar || '',
+        id: matchedAdminUser?.id || hydratedUser.id || `usr_${Date.now()}`,
+        name: hydratedUser.name,
+        handle: formattedHandle || hydratedUser.handle || `@${cleanEmail.split('@')[0]}`,
+        avatar: hydratedUser.avatar || '',
         email: cleanEmail,
         phone: matchedAdminUser?.phone || '0988888888',
         tiktokConnected: formattedHandle || matchedAdminUser?.tiktokConnected || '',
-        tiktokFollowers: updatedUser.tiktokFollowers || 0,
+        tiktokFollowers: hydratedUser.tiktokFollowers || 0,
         isTikTokVerified: !!(formattedHandle || matchedAdminUser?.tiktokConnected),
-        facebookConnected: updatedUser.facebookConnected,
-        youtubeConnected: updatedUser.youtubeConnected,
+        facebookConnected: hydratedUser.facebookConnected,
+        youtubeConnected: hydratedUser.youtubeConnected,
         rankLevel: nextRank,
-        coinsBalance: baseCoins,
-        tokenBalance: baseCoins,
+        coinsBalance: hydratedUser.avaliveCoins,
+        depositCoins: hydratedUser.depositCoins ?? 0,
+        missionCoins: hydratedUser.missionCoins ?? 0,
+        crossFollowCoins: hydratedUser.crossFollowCoins ?? 0,
+        walletRevision: hydratedUser.walletRevision || 0,
+        balanceUpdatedAt: hydratedUser.balanceUpdatedAt,
+        tokenBalance: hydratedUser.avaliveCoins,
         completedTasksCount: updatedUser.completedTasksCount || 0,
         createdCampaignsCount: (campaigns || []).length,
         purchasedPackagesCount: (updatedUser.myOrders || []).length,
@@ -9130,6 +9380,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       depositCoins: nextDepositCoins,
       missionCoins: nextMissionCoins,
       crossFollowCoins: nextCrossCoins,
+      walletRevision: (user.walletRevision || 0) + 1,
+      balanceUpdatedAt: new Date().toISOString(),
       affiliateBalanceVND: nextAffiliateVND,
       coinsValueVND: `${nextMissionCoins.toLocaleString()}đ`,
       fiatVND: paymentMethod === 'sepay'
@@ -12713,6 +12965,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       depositCoins: nextDeposit,
       missionCoins: curMission,
       crossFollowCoins: curCross,
+      walletRevision: (user.walletRevision || 0) + 1,
+      balanceUpdatedAt: new Date().toISOString(),
       coinsValueVND: `${curMission.toLocaleString()}đ`,
       fiatVND: `${(parseInt(user.fiatVND.replace(/\D/g, '') || '0') + Math.round(amountVND)).toLocaleString()}đ`,
       transactions: [newTx, ...user.transactions]
@@ -12725,13 +12979,21 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     setUser(updatedUser);
     syncUserProfileToSupabase(updatedUser);
+    syncTokenLedgerToSupabase({
+      userId: user.email || user.id || user.name,
+      txType: 'convert_vnd_to_token',
+      tokenAmount: totalAddedDepositCoins,
+      tokenBalanceAfter: newCoins,
+      vndEquivalent: Math.round(amountVND),
+      note: `Nạp SePay/Pay +${totalAddedDepositCoins.toLocaleString()} Xu vào Ví Xu Nạp (${method})`
+    });
     try {
       if (typeof window !== 'undefined') {
         localStorage.setItem('ava_user_profile', JSON.stringify(updatedUser));
       }
     } catch {}
 
-    // Cập nhật ngay lập tức vào adminUsers (đồng bộ riêng ví depositCoins)
+    // Cập nhật ngay lập tức vào adminUsers (đồng bộ riêng ví depositCoins + walletRevision)
     setAdminUsers(prev => {
       const idx = prev.findIndex(u => (user.email && u.email.toLowerCase() === user.email.toLowerCase()) || u.id === user.id);
       if (idx >= 0) {
@@ -12739,15 +13001,19 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         copy[idx] = {
           ...copy[idx],
           coinsBalance: newCoins,
+          tokenBalance: newCoins,
           depositCoins: nextDeposit,
           missionCoins: curMission,
-          crossFollowCoins: curCross
+          crossFollowCoins: curCross,
+          walletRevision: updatedUser.walletRevision,
+          balanceUpdatedAt: updatedUser.balanceUpdatedAt
         };
         try {
           if (typeof window !== 'undefined') {
             localStorage.setItem('ava_admin_users', JSON.stringify(copy));
           }
         } catch {}
+        syncMasterSnapshotToSupabase({ adminUsers: copy });
         return copy;
       }
       return prev;
@@ -12853,7 +13119,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       avaliveCoins: newCoins,
       tokenBalance: newCoins,
       missionCoins: nextMission,
+      depositCoins: curDeposit,
       crossFollowCoins: curCross,
+      walletRevision: (user.walletRevision || 0) + 1,
+      balanceUpdatedAt: new Date().toISOString(),
       coinsValueVND: `${nextMission.toLocaleString()}đ`,
       bankInfo: bankInfo,
       withdrawCount: currentWithdrawCount + 1,
@@ -12888,11 +13157,16 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         copy[idx] = {
           ...copy[idx],
           coinsBalance: newCoins,
+          tokenBalance: newCoins,
+          depositCoins: curDeposit,
           missionCoins: nextMission,
           crossFollowCoins: curCross,
+          walletRevision: updatedUser.walletRevision,
+          balanceUpdatedAt: updatedUser.balanceUpdatedAt,
           bankInfo
         };
         try { localStorage.setItem('ava_admin_users', JSON.stringify(copy)); } catch {}
+        syncMasterSnapshotToSupabase({ adminUsers: copy });
         return copy;
       }
       return prev;
@@ -13337,17 +13611,25 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       status: 'success'
     };
 
-    const updatedUser: UserProfileWallet = {
+    const withApp: UserProfileWallet = {
       ...user,
       avaliveCoins: newCoins,
+      tokenBalance: newCoins,
       depositCoins: nextDeposit,
       missionCoins: nextMission,
       crossFollowCoins: nextCross,
+      walletRevision: (user.walletRevision || 0) + 1,
+      balanceUpdatedAt: new Date().toISOString(),
       affiliateBalanceVND: nextAffVnd,
       coinsValueVND: `${nextMission.toLocaleString('vi-VN')}đ`,
       myAppLicenses: [newLicense, ...(user.myAppLicenses || [])],
       transactions: [newTx, ...(user.transactions || [])]
     };
+    const appWalletMap = snapshotActiveWalletIntoMap(withApp);
+    const updatedUser: UserProfileWallet = { ...withApp, platformAccountWallets: appWalletMap };
+    if (user.email) {
+      saveConnectionsForUser(user.email, { platformAccountWallets: appWalletMap });
+    }
 
     setUser(updatedUser);
     setMyAppLicenses(prev => [newLicense, ...prev]);
@@ -13367,14 +13649,18 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           ? {
               ...u,
               coinsBalance: newCoins,
+              tokenBalance: newCoins,
               depositCoins: nextDeposit,
               missionCoins: nextMission,
               crossFollowCoins: nextCross,
+              walletRevision: updatedUser.walletRevision,
+              balanceUpdatedAt: updatedUser.balanceUpdatedAt,
               affiliateBalanceVND: nextAffVnd
             }
           : u
       );
       try { localStorage.setItem('ava_admin_users', JSON.stringify(nextList)); } catch {}
+      syncMasterSnapshotToSupabase({ adminUsers: nextList });
       return nextList;
     });
 
@@ -14042,6 +14328,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         depositCoins: nextDepositCamp,
         missionCoins: nextMissionCamp,
         crossFollowCoins: nextCrossCamp,
+        walletRevision: (prev.walletRevision || 0) + 1,
+        balanceUpdatedAt: new Date().toISOString(),
         coinsValueVND: `${nextMissionCamp.toLocaleString()}đ`,
         createdCampaignsCount: prev.createdCampaignsCount + 1,
         transactions: [newTx, ...prev.transactions]
@@ -15330,29 +15618,45 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     // Tính toán đồng bộ TRƯỚC setAdminUsers để khắc phục hoàn toàn lỗi React 18 Stale-Closure!
     const existingIdx = findUserIndexInList(adminUsers, cleanKey);
     let computedMatchedUser: AdminUserManagementItem | null = null;
+    const adjTimeIso = new Date().toISOString();
     if (existingIdx >= 0) {
       const u = adminUsers[existingIdx];
-      const curCross = Number(u.crossFollowCoins) || 0;
-      const curMission = Number(u.missionCoins ?? Math.max(0, (Number(u.coinsBalance) || 0) - curCross));
+      const curDep = Math.max(0, Number(u.depositCoins) || 0);
+      const curCross = Math.max(0, Number(u.crossFollowCoins) || 0);
+      const curMissionRaw = Math.max(0, Number(u.missionCoins) || 0);
+      const curTotalBase = Math.max(curDep + curCross + curMissionRaw, Number(u.coinsBalance) || 0, Number((u as any).avaliveCoins) || 0);
+      const curMission = curMissionRaw + Math.max(0, curTotalBase - (curDep + curCross + curMissionRaw));
+
       let nextMission = curMission;
       let nextCross = curCross;
+      let nextDep = curDep;
       if (amount >= 0) {
         nextMission = curMission + amount;
       } else {
-        const deduct = Math.abs(amount);
+        let deduct = Math.abs(amount);
         const fromMission = Math.min(curMission, deduct);
-        const rem = deduct - fromMission;
+        deduct -= fromMission;
         nextMission = curMission - fromMission;
-        nextCross = Math.max(0, curCross - rem);
+
+        const fromCross = Math.min(curCross, deduct);
+        deduct -= fromCross;
+        nextCross = curCross - fromCross;
+
+        const fromDep = Math.min(curDep, deduct);
+        nextDep = curDep - fromDep;
       }
-      const newBalance = nextMission + nextCross;
+      const newBalance = nextMission + nextCross + nextDep;
       const newGranted = (u.grantedCoinsTotal || 0) + (amount > 0 ? amount : 0);
       computedMatchedUser = {
         ...u,
         coinsBalance: newBalance,
+        tokenBalance: newBalance,
+        depositCoins: nextDep,
         missionCoins: nextMission,
         crossFollowCoins: nextCross,
         grantedCoinsTotal: newGranted,
+        walletRevision: (Number(u.walletRevision) || 0) + 1,
+        balanceUpdatedAt: adjTimeIso,
         ...({ avaliveCoins: newBalance })
       };
     } else if (cleanKey) {
@@ -15372,9 +15676,12 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         isTikTokVerified: false,
         rankLevel: 'Đồng',
         coinsBalance: initBalance,
+        depositCoins: 0,
         missionCoins: initBalance,
         crossFollowCoins: 0,
-        tokenBalance: 0,
+        tokenBalance: initBalance,
+        walletRevision: 1,
+        balanceUpdatedAt: adjTimeIso,
         completedTasksCount: 0,
         createdCampaignsCount: 0,
         purchasedPackagesCount: 0,
@@ -15409,20 +15716,31 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     if (isCurrentUser(cleanKey, computedMatchedUser || undefined)) {
       setUser(prev => {
-        const curCross = prev.crossFollowCoins ?? 0;
-        const curMission = prev.missionCoins ?? Math.max(0, (prev.avaliveCoins || 0) - curCross);
+        const curDep = Math.max(0, prev.depositCoins ?? 0);
+        const curCross = Math.max(0, prev.crossFollowCoins ?? 0);
+        const curMissionBase = Math.max(0, prev.missionCoins ?? 0);
+        const curTotalBase = Math.max(curDep + curCross + curMissionBase, prev.avaliveCoins || 0);
+        const curMission = curMissionBase + Math.max(0, curTotalBase - (curDep + curCross + curMissionBase));
+
         let nextMission = curMission;
         let nextCross = curCross;
+        let nextDep = curDep;
         if (amount >= 0) {
           nextMission = curMission + amount;
         } else {
-          const deduct = Math.abs(amount);
+          let deduct = Math.abs(amount);
           const fromMission = Math.min(curMission, deduct);
-          const rem = deduct - fromMission;
+          deduct -= fromMission;
           nextMission = curMission - fromMission;
-          nextCross = Math.max(0, curCross - rem);
+
+          const fromCross = Math.min(curCross, deduct);
+          deduct -= fromCross;
+          nextCross = curCross - fromCross;
+
+          const fromDep = Math.min(curDep, deduct);
+          nextDep = curDep - fromDep;
         }
-        const newCoins = nextMission + nextCross;
+        const newCoins = nextMission + nextCross + nextDep;
         const newGranted = (prev.grantedCoinsTotal || 0) + (amount > 0 ? amount : 0);
         const now = new Date();
         const exactTime = `${now.toLocaleDateString('vi-VN')} ${now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
@@ -15442,16 +15760,25 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           status: 'success'
         };
 
-        const updated: UserProfileWallet = {
+        const withAdj: UserProfileWallet = {
           ...prev,
           avaliveCoins: newCoins,
+          tokenBalance: newCoins,
+          depositCoins: nextDep,
           missionCoins: nextMission,
           crossFollowCoins: nextCross,
           grantedCoinsTotal: newGranted,
+          walletRevision: Math.max((prev.walletRevision || 0) + 1, computedMatchedUser?.walletRevision || 1),
+          balanceUpdatedAt: adjTimeIso,
           totalEarnedCoins: amount > 0 ? ((prev.totalEarnedCoins || 0) + amount) : (prev.totalEarnedCoins || 0),
           coinsValueVND: `${nextMission.toLocaleString()}đ`,
           transactions: [newTx, ...(prev.transactions || [])]
         };
+        const adjWalletMap = snapshotActiveWalletIntoMap(withAdj);
+        const updated: UserProfileWallet = { ...withAdj, platformAccountWallets: adjWalletMap };
+        if (prev.email) {
+          saveConnectionsForUser(prev.email, { platformAccountWallets: adjWalletMap });
+        }
 
         try {
           if (typeof window !== 'undefined') {
@@ -15459,10 +15786,63 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           }
         } catch {}
         syncUserProfileToSupabase(updated);
+        syncTokenLedgerToSupabase({
+          userId: prev.email || prev.id || prev.name,
+          txType: amount >= 0 ? 'admin_grant' : 'admin_adjust',
+          tokenAmount: amount,
+          tokenBalanceAfter: newCoins,
+          vndEquivalent: Math.abs(amount),
+          note: newTx.title
+        });
         return updated;
       });
     } else if (computedMatchedUser) {
-      syncUserProfileToSupabase(computedMatchedUser as any);
+      const targetAdj = computedMatchedUser;
+      const now = new Date();
+      const exactTime = `${now.toLocaleDateString('vi-VN')} ${now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+      const adminTxForTarget: TransactionRecord = {
+        id: `tx_admin_${Date.now()}`,
+        type: amount >= 0 ? 'deposit' : 'spend',
+        title: amount >= 0
+          ? `Quản Trị Viên (Admin) cấp Xu: +${amount.toLocaleString()} Xu`
+          : `Quản Trị Viên (Admin) trừ Xu: ${amount.toLocaleString()} Xu`,
+        amount: `${amount >= 0 ? '+' : ''}${amount.toLocaleString()} Xu (${Math.abs(amount).toLocaleString()}đ)`,
+        isPositive: amount >= 0,
+        date: exactTime,
+        exactTime,
+        balanceAfter: targetAdj.coinsBalance,
+        method: 'Admin Quản Trị',
+        status: 'success'
+      };
+      fetchUserProfileFromSupabase(targetAdj.email)
+        .then((res) => {
+          const existingFull = res.success && res.data ? res.data : {};
+          const mergedFull = {
+            ...existingFull,
+            ...targetAdj,
+            avaliveCoins: targetAdj.coinsBalance,
+            tokenBalance: targetAdj.coinsBalance,
+            depositCoins: targetAdj.depositCoins ?? 0,
+            missionCoins: targetAdj.missionCoins ?? 0,
+            crossFollowCoins: targetAdj.crossFollowCoins ?? 0,
+            walletRevision: Math.max(Number(existingFull?.walletRevision) || 0, targetAdj.walletRevision || 1),
+            balanceUpdatedAt: adjTimeIso,
+            coinsValueVND: `${(targetAdj.missionCoins ?? 0).toLocaleString()}đ`,
+            transactions: [adminTxForTarget, ...(Array.isArray(existingFull?.transactions) ? existingFull.transactions : [])].slice(0, 120)
+          };
+          syncUserProfileToSupabase(mergedFull);
+        })
+        .catch(() => {
+          syncUserProfileToSupabase(targetAdj as any);
+        });
+      syncTokenLedgerToSupabase({
+        userId: targetAdj.email || targetAdj.id,
+        txType: amount >= 0 ? 'admin_grant' : 'admin_adjust',
+        tokenAmount: amount,
+        tokenBalanceAfter: targetAdj.coinsBalance,
+        vndEquivalent: Math.abs(amount),
+        note: adminTxForTarget.title
+      });
     }
 
     broadcastRealtimeEvent('ADMIN_GRANT_COINS', { 

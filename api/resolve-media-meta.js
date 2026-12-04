@@ -194,9 +194,9 @@ async function resolveYouTube(targetUrl) {
     }
   }
 
-  // 3. Fallback: Fetch channel page HTML to get exact yt3.googleusercontent.com avatar logo & real channel name
+  // 3. Fallback: Fetch channel page HTML to get exact yt3.googleusercontent.com avatar logo, real channel name & subscriber count
   const pageToFetch = channelUrl || (channelHandle ? `https://www.youtube.com/${channelHandle}` : targetUrl);
-  if (!channelAvatar || !channelName) {
+  if (!channelAvatar || !channelName || !followerCount) {
     try {
       const pageRes = await fetchWithTimeout(pageToFetch, {
         headers: {
@@ -249,9 +249,10 @@ async function resolveYouTube(targetUrl) {
           }
         }
 
-        // Extract subscriber count from YouTube page HTML if missing
+        // Extract subscriber count from YouTube page HTML if missing (supports 2024–2026 YouTube ViewModel & legacy formats)
         if (!followerCount) {
           const subMatch =
+            html.match(/"content":"([\d.,]+\s*(?:K|M|B|N|Tr|nghìn|triệu)?)\s*(?:subscribers|người đăng ký)"/i) ||
             html.match(/"subscriberCountText":\{"(?:accessibility":\{[^}]+\},"?)?simpleText":"([^"]+)"/i) ||
             html.match(/"subscriberCountText":\{"runs":\[\{"text":"([^"]+)"/i) ||
             html.match(/([\d.,]+\s*(?:K|M|B|N|Tr|nghìn|triệu)?)\s*(?:subscribers|người đăng ký)/i);

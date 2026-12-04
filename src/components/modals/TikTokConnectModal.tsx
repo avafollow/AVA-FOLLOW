@@ -460,6 +460,36 @@ export const TikTokConnectModal: React.FC = () => {
   const isCurrentConnected =
     activeTab === 'tiktok' ? isTtConnected : activeTab === 'facebook' ? isFbConnected : isYtConnected;
 
+  // TỰ ĐỘNG ĐỒNG BỘ LOGO KÊNH THẬT, TÊN KÊNH THẬT & LƯỢT SUBSCRIBE/FOLLOWER THẬT KHI ĐANG HIỂN THỊ DỮ LIỆU CŨ / THIẾU LOGO
+  const syncedMetaKeysRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!isConnectOpen || !isCurrentConnected) return;
+    if (activeTab === 'youtube' && user.youtubeConnected) {
+      const handle = user.youtubeConnected.trim();
+      const needsRefresh =
+        !user.youtubeAvatar ||
+        user.youtubeAvatar.includes('ui-avatars.com') ||
+        !user.youtubeChannelTitle ||
+        user.youtubeChannelTitle === handle ||
+        (user.youtubeSubscribers || 0) === 0;
+      const cacheKey = `yt:${handle.toLowerCase()}`;
+      if (!needsRefresh || syncedMetaKeysRef.current.has(cacheKey)) return;
+      syncedMetaKeysRef.current.add(cacheKey);
+      const probeUrl = user.youtubeProfileUrl || `https://www.youtube.com/${handle.startsWith('@') ? handle : `@${handle}`}`;
+      resolveRealMediaChannelMeta(probeUrl)
+        .then((meta) => {
+          if (!meta || !meta.hasRealChannel) return;
+          const realTitle = meta.channelName || user.youtubeChannelTitle || handle;
+          const realAvatar = (meta.channelAvatar && !meta.channelAvatar.includes('ui-avatars.com')) ? meta.channelAvatar : (user.youtubeAvatar || '');
+          const realSubs = typeof meta.followerCount === 'number' && meta.followerCount > 0 ? meta.followerCount : (user.youtubeSubscribers || 0);
+          if (realTitle !== user.youtubeChannelTitle || realAvatar !== user.youtubeAvatar || realSubs !== (user.youtubeSubscribers || 0)) {
+            connectYoutube(handle.replace(/^@+/, ''), realSubs, realAvatar || undefined, realTitle);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [isConnectOpen, activeTab, isCurrentConnected, user.youtubeConnected, user.youtubeAvatar, user.youtubeChannelTitle, user.youtubeSubscribers, user.youtubeProfileUrl]);
+
   return (
     <div
       onClick={closeConnect}
@@ -739,6 +769,7 @@ export const TikTokConnectModal: React.FC = () => {
                       : activeTab === 'facebook'
                         ? `fb.com/${cleanFb}`
                         : user.youtubeConnected}
+                    {user.email ? ` • ${user.email}` : ''}
                   </div>
                   <div className="flex items-center gap-2 flex-wrap pt-0.5">
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/10 border border-white/15 text-[11px] font-mono font-bold text-white">

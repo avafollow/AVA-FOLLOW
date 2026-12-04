@@ -3,6 +3,7 @@ import { Coins, ArrowDownRight, ShoppingBag, RefreshCw, Sparkles, Lock, CreditCa
 import { useTikTokApp } from '../../context/TikTokAppContext';
 import { FeatureGuideTooltip } from './FeatureGuideTooltip';
 import { getAllPlatformWalletSummaries } from '../../utils/accountWallets';
+import { evaluateChannelAuthenticity } from '../../utils/channelTrustAndAntiBot';
 
 interface DualWalletCardsProps {
   onOpenWithdraw?: () => void;
@@ -44,20 +45,28 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
 
   return (
     <div className="space-y-3">
-      {/* BỘ CHUYỂN ĐỔI VÍ ĐỘC LẬP THEO NỀN TẢNG & TÀI KHOẢN (KHÔNG CỘNG DỒN) */}
-      <div className="p-3 rounded-2xl bg-[#090E1B]/95 border border-white/10 space-y-2.5 shadow-lg">
+      {/* MÔ HÌNH HYBRID 2-TẦNG: VÍ TỔNG HỢP NHẤT THEO GMAIL + KIỂM SOÁT KÊNH THẬT & GIỮ 7 NGÀY THEO KÊNH */}
+      <div className="p-3 rounded-2xl bg-[#090E1B]/95 border border-emerald-500/25 space-y-2.5 shadow-lg">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-black text-white font-display">
             <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>CHỌN VÍ ĐỘC LẬP TỪNG NỀN TẢNG &amp; TÀI KHOẢN</span>
+            <span>VÍ TỔNG GMAIL HỢP NHẤT • ĐỐI SOÁT KÊNH THẬT 2 TẦNG</span>
           </div>
-          <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300 text-[10px] font-mono font-bold">
-            🔒 Tách biệt 100% — Không cộng dồn giữa các tài khoản
+          <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[10px] font-mono font-bold">
+            ⚡ 1 Ví Dùng Chung TikTok • YouTube • Facebook (Chống Clone Theo Từng Kênh)
           </span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           {platformSummaries.map((item) => {
+            const authReport = evaluateChannelAuthenticity(item.platform, user);
+            const trustPillClass =
+              authReport.tier === 'verified_real'
+                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35'
+                : authReport.tier === 'standard'
+                  ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/35'
+                  : 'bg-amber-500/20 text-amber-300 border-amber-500/35';
+
             const colorStyles =
               item.platform === 'youtube'
                 ? item.isActive
@@ -78,13 +87,22 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
                 onClick={() => switchActiveWalletPlatform(item.platform)}
                 className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer shadow-sm flex items-center justify-between gap-2 ${colorStyles}`}
               >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 text-[11px] font-black font-display">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 text-[11px] font-black font-display flex-wrap">
                     <span>{item.platform === 'youtube' ? '▶️' : item.platform === 'facebook' ? '📘' : '🎵'}</span>
                     <span>{item.label}</span>
                     {item.isActive && (
                       <span className="px-1.5 py-0.5 rounded bg-emerald-500/25 text-emerald-300 text-[9px] font-mono whitespace-nowrap shrink-0">
-                        Đang xem
+                        Đang chạy
+                      </span>
+                    )}
+                    {item.connected && (
+                      <span className={`px-1.5 py-0.5 rounded border text-[8px] font-mono font-bold whitespace-nowrap shrink-0 ${trustPillClass}`}>
+                        {authReport.tier === 'verified_real'
+                          ? `✓ Chính Chủ (${authReport.score}đ)`
+                          : authReport.tier === 'standard'
+                            ? `● Chuẩn (${authReport.score}đ)`
+                            : `⚠ Nick Mới (${authReport.dailyTaskCap}/ngày)`}
                       </span>
                     )}
                   </div>
@@ -95,9 +113,9 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
                           : item.platform === 'facebook'
                             ? (user.facebookName || item.handle)
                             : (user.tiktokNickname || item.handle))
-                      : 'Chưa nối kênh (0 Xu)'}
+                      : 'Chưa nối kênh thật'}
                   </div>
-                  {item.connected && (
+                  {item.connected ? (
                     <div className="text-[9px] font-mono text-slate-400 truncate">
                       {item.handle} • {item.platform === 'youtube'
                         ? `${(user.youtubeSubscribers || 0).toLocaleString()} Sub`
@@ -105,11 +123,18 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
                           ? `${(user.facebookFollowers || 0).toLocaleString()} FL`
                           : `${(user.tiktokFollowers || 0).toLocaleString()} FL`}
                     </div>
+                  ) : (
+                    <div className="text-[9px] font-mono text-slate-500 truncate">
+                      Nối kênh thật để làm nhiệm vụ {item.label}
+                    </div>
                   )}
                 </div>
                 <div className="text-right shrink-0">
-                  <div className="text-xs font-black font-mono text-amber-300">
-                    {item.totalCoins.toLocaleString()} Xu
+                  <div className="text-[10px] font-black font-mono text-blue-300">
+                    Giữ 7N: {item.channelPendingHoldCoins.toLocaleString()} Xu
+                  </div>
+                  <div className="text-[9px] font-mono text-amber-300">
+                    Tạm: +{item.channelDailyTempCoins.toLocaleString()} • {item.channelCompletedTasks} NV
                   </div>
                   <span
                     onClick={(e) => {
@@ -119,7 +144,7 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
                     }}
                     className="text-[9px] font-mono text-cyan-400 underline"
                   >
-                    {item.connected ? 'Đổi tài khoản' : 'Kết nối ngay'}
+                    {item.connected ? 'Đổi / Xác minh' : 'Kết nối ngay'}
                   </span>
                 </div>
               </button>
@@ -130,14 +155,15 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
         {activeSummary && (
           <div className="text-[10px] font-mono text-slate-400 flex flex-wrap items-center justify-between gap-2 pt-0.5">
             <span>
-              Đang hiển thị ví riêng của:{' '}
+              Kênh thực thi hiện tại:{' '}
               <strong className="text-white">
-                {activeSummary.label} {activeSummary.connected ? `(${activeSummary.handle})` : '(Chưa kết nối tài khoản)'}
+                {activeSummary.label} {activeSummary.connected ? `(${activeSummary.handle})` : '(Chưa nối kênh)'}
               </strong>
+              {' '}• Ví tổng Gmail dùng chung cho cả 3 nền tảng!
             </span>
-            {!activeSummary.connected && (
-              <span className="text-amber-300">Tài khoản chưa nối luôn hiển thị 0 Xu độc lập.</span>
-            )}
+            <span className="text-emerald-300">
+              🛡️ Chỉ kênh chính chủ vượt kiểm duyệt 7 ngày mới cộng vào Ví Rút ATM
+            </span>
           </div>
         )}
       </div>
@@ -218,21 +244,21 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
           )}
         </div>
 
-        {/* 2 Ô phụ hiển thị minh bạch: Ví Tạm Hôm Nay & Ví Tạm Giữ 7 Ngày Cuốn Chiếu — ĐỘC LẬP THEO TỪNG VÍ NỀN TẢNG */}
+        {/* 2 Ô phụ hiển thị minh bạch: Ví Tạm Hôm Nay & Ví Tạm Giữ 7 Ngày Cuốn Chiếu — GỘP THEO GMAIL, ĐỐI SOÁT THEO TỪNG KÊNH */}
         <div className="grid grid-cols-2 gap-2 relative z-10 text-[10px] font-mono">
           <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30">
-            <div className="text-amber-300 font-bold">⏳ Ví Tạm Hôm Nay ({activeSummary?.label || 'TikTok'})</div>
+            <div className="text-amber-300 font-bold">⏳ Ví Tạm Hôm Nay (Toàn Gmail)</div>
             <div className="text-sm font-black text-white mt-0.5">
               +{tempTodayCoins.toLocaleString()} Xu
             </div>
-            <div className="text-[9px] text-slate-400">00:00 VN chuyển Ví 7 Ngày {activeSummary?.label || ''}</div>
+            <div className="text-[9px] text-slate-400">00:00 VN chốt vào Ví Giữ 7 Ngày</div>
           </div>
           <div className="p-2.5 rounded-xl bg-blue-500/10 border border-blue-500/30">
-            <div className="text-blue-300 font-bold">🛡️ Ví Giữ 7 Ngày ({activeSummary?.label || 'TikTok'})</div>
+            <div className="text-blue-300 font-bold">🛡️ Ví Giữ 7 Ngày (Chống Hủy FL)</div>
             <div className="text-sm font-black text-white mt-0.5">
               {hold7dCoins.toLocaleString()} Xu
             </div>
-            <div className="text-[9px] text-slate-400">Giữ riêng cho ví {activeSummary?.label || ''} này</div>
+            <div className="text-[9px] text-slate-400">Đạt chuẩn 7 ngày tự về Ví Tổng Gmail</div>
           </div>
         </div>
 

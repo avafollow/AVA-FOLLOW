@@ -849,6 +849,7 @@ export interface CampaignItem {
   creatorEmail?: string; // Email người tạo chiến dịch (cách ly quyền riêng tư)
   creatorId?: string; // User ID người tạo
   creatorHandle?: string; // Handle người tạo
+  creatorDeviceId?: string; // Device fingerprint người tạo (chống tự cày chéo cùng máy)
   orderId?: string; // Liên kết trực tiếp với đơn mua gói
   isBonusGiftCampaign?: boolean; // Chiến dịch quà tặng 1:1 lượt xem cho gói Follow
   fundingSource?: 'cash' | 'free_coins'; // 'cash': Nạp tiền mặt thật | 'free_coins': Tạo từ Xu miễn phí/chéo
@@ -1173,6 +1174,8 @@ export interface AccountWalletLedger {
   rankLevel?: string;
   followingBaseline?: number | null;
   expectedFollowingCount?: number | null;
+  trustScore?: number;
+  authenticityTier?: 'verified_real' | 'standard' | 'unverified_clone_risk';
   updatedAt?: string;
 }
 
@@ -1219,6 +1222,7 @@ export interface UserProfileWallet {
   youtubeAccounts?: LinkedSocialAccount[];
   activeWalletPlatform?: SocialPlatformType;
   platformAccountWallets?: Record<string, AccountWalletLedger>;
+  unifiedWalletConsolidated?: boolean;
   bioVerificationCode: string;
   isNewUserBonusClaimed?: boolean;
   withdrawCount?: number; // Số lần đã rút tiền (Lần 1 miễn phí, lần 2 trở đi phí 5% & bắt buộc KYC)

@@ -62,7 +62,9 @@ import {
   getAccountWalletKey,
   getActiveHandleForPlatform,
   normalizePlatformHandle,
-  createZeroWalletLedger
+  createZeroWalletLedger,
+  isValidRealLinkedAccount,
+  sanitizeLinkedAccountList
 } from '../utils/accountWallets';
 import { auditBotFollowRetention } from '../services/taskVerificationBot';
 import { CongratulationData } from '../components/modals/FireworksCongratulationModal';
@@ -753,11 +755,23 @@ export interface StoredUserConnections {
 
 export function upsertLinkedAccount(
   existingList: LinkedSocialAccount[] | undefined,
-  entry: LinkedSocialAccount
+  entry: LinkedSocialAccount,
+  platform?: SocialPlatformType
 ): LinkedSocialAccount[] {
+  const inferredPlatform: SocialPlatformType =
+    platform ||
+    ((entry.profileUrl || '').toLowerCase().includes('youtube.com') || (entry.profileUrl || '').toLowerCase().includes('youtu.be')
+      ? 'youtube'
+      : (entry.profileUrl || '').toLowerCase().includes('facebook.com') || (entry.profileUrl || '').toLowerCase().includes('fb.com')
+        ? 'facebook'
+        : 'tiktok');
+
+  if (!isValidRealLinkedAccount(inferredPlatform, entry)) {
+    return sanitizeLinkedAccountList(inferredPlatform, existingList);
+  }
   const norm = (s: string) => (s || '').replace(/^@+/, '').trim().toLowerCase();
   const targetKey = norm(entry.handle) || norm(entry.profileUrl);
-  const current = Array.isArray(existingList) ? existingList : [];
+  const current = sanitizeLinkedAccountList(inferredPlatform, existingList);
   if (!targetKey) return current;
   const filtered = current.filter(
     item => (norm(item.handle) || norm(item.profileUrl)) !== targetKey
@@ -811,23 +825,74 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         // Khử số dư ảo hàng tỷ xu từ dữ liệu test cũ
         const cleanCoins = (Number(safeParsed.avaliveCoins) >= 1000000000 || isNaN(Number(safeParsed.avaliveCoins))) ? 0 : (Number(safeParsed.avaliveCoins) || 0);
 
-        const effTiktok = userConn?.tiktokConnected !== undefined ? userConn.tiktokConnected : (safeParsed.tiktokConnected || '');
-        const effTiktokFollowers = userConn?.tiktokFollowers !== undefined ? userConn.tiktokFollowers : (safeParsed.tiktokFollowers || 0);
-        const effTiktokAvatar = userConn?.tiktokAvatar || (effTiktok ? `https://ui-avatars.com/api/?name=${encodeURIComponent(effTiktok.replace(/^@/, ''))}&background=010101&color=fff&bold=true` : (safeParsed.tiktokAvatar || ''));
+        const rawTt = userConn?.tiktokConnected !== undefined ? userConn.tiktokConnected : (safeParsed.tiktokConnected || '');
+        const rawTtAvatar = userConn?.tiktokAvatar || safeParsed.tiktokAvatar || '';
+        const sanitizedTtList = sanitizeLinkedAccountList(
+          'tiktok',
+          userConn?.tiktokAccounts || safeParsed.tiktokAccounts || (rawTt ? [{
+            handle: rawTt,
+            displayName: userConn?.tiktokNickname || safeParsed.tiktokNickname || rawTt.replace(/^@/, ''),
+            avatar: rawTtAvatar,
+            profileUrl: safeParsed.tiktokProfileUrl || `https://www.tiktok.com/@${rawTt.replace(/^@+/, '')}`,
+            followers: userConn?.tiktokFollowers ?? safeParsed.tiktokFollowers ?? 0,
+            linkedAt: new Date().toISOString()
+          }] : [])
+        );
+        const effTiktok = sanitizedTtList.some(a => normalizePlatformHandle('tiktok', a.handle) === normalizePlatformHandle('tiktok', rawTt))
+          ? rawTt
+          : (sanitizedTtList[0]?.handle || '');
+        const activeTtAcc = sanitizedTtList.find(a => normalizePlatformHandle('tiktok', a.handle) === normalizePlatformHandle('tiktok', effTiktok)) || sanitizedTtList[0];
+        const effTiktokFollowers = activeTtAcc?.followers ?? (effTiktok ? (userConn?.tiktokFollowers ?? safeParsed.tiktokFollowers ?? 0) : 0);
+        const effTiktokAvatar = activeTtAcc?.avatar || (effTiktok ? (rawTtAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(effTiktok.replace(/^@/, ''))}&background=010101&color=fff&bold=true`) : '');
 
-        const effFb = userConn?.facebookConnected !== undefined ? userConn.facebookConnected : (safeParsed.facebookConnected || '');
-        const effFbFollowers = userConn?.facebookFollowers !== undefined ? userConn.facebookFollowers : (safeParsed.facebookFollowers || 0);
-        const effFbUrl = userConn?.facebookProfileUrl || safeParsed.facebookProfileUrl || (effFb ? (effFb.startsWith('http') ? effFb : `https://facebook.com/${effFb}`) : '');
-        const fbNumericMatchInit = effFbUrl.match(/facebook\.com\/(\d{6,})(?:\/|\?|#|$)/i) || effFbUrl.match(/[?&]id=(\d{6,})/i);
+        const rawFb = userConn?.facebookConnected !== undefined ? userConn.facebookConnected : (safeParsed.facebookConnected || '');
+        const rawFbUrl = userConn?.facebookProfileUrl || safeParsed.facebookProfileUrl || (rawFb ? (rawFb.startsWith('http') ? rawFb : `https://facebook.com/${rawFb}`) : '');
+        const fbNumericMatchInit = rawFbUrl.match(/facebook\.com\/(\d{6,})(?:\/|\?|#|$)/i) || rawFbUrl.match(/[?&]id=(\d{6,})/i);
         const rawFbAvInit = userConn?.facebookAvatar || safeParsed.facebookAvatar || '';
         const cleanFbAvInit = (rawFbAvInit && !rawFbAvInit.includes('googleusercontent.com') && !rawFbAvInit.includes('ggpht.com')) ? rawFbAvInit : '';
-        const effFbAvatar = cleanFbAvInit || (fbNumericMatchInit?.[1] ? `https://graph.facebook.com/${fbNumericMatchInit[1]}/picture?type=large&width=400&height=400` : (effFb ? `https://ui-avatars.com/api/?name=${encodeURIComponent(effFb)}&background=1877F2&color=fff&bold=true` : ''));
+        const rawFbAvatar = cleanFbAvInit || (fbNumericMatchInit?.[1] ? `https://graph.facebook.com/${fbNumericMatchInit[1]}/picture?type=large&width=400&height=400` : (rawFb ? `https://ui-avatars.com/api/?name=${encodeURIComponent(rawFb)}&background=1877F2&color=fff&bold=true` : ''));
+        const sanitizedFbList = sanitizeLinkedAccountList(
+          'facebook',
+          userConn?.facebookAccounts || safeParsed.facebookAccounts || (rawFb ? [{
+            handle: rawFb,
+            displayName: userConn?.facebookName || safeParsed.facebookName || rawFb,
+            avatar: rawFbAvatar,
+            profileUrl: rawFbUrl,
+            followers: userConn?.facebookFollowers ?? safeParsed.facebookFollowers ?? 0,
+            linkedAt: new Date().toISOString()
+          }] : [])
+        );
+        const effFb = sanitizedFbList.some(a => normalizePlatformHandle('facebook', a.handle) === normalizePlatformHandle('facebook', rawFb))
+          ? rawFb
+          : (sanitizedFbList[0]?.handle || '');
+        const activeFbAcc = sanitizedFbList.find(a => normalizePlatformHandle('facebook', a.handle) === normalizePlatformHandle('facebook', effFb)) || sanitizedFbList[0];
+        const effFbFollowers = activeFbAcc?.followers ?? (effFb ? (userConn?.facebookFollowers ?? safeParsed.facebookFollowers ?? 0) : 0);
+        const effFbUrl = activeFbAcc?.profileUrl || (effFb ? rawFbUrl : '');
+        const effFbAvatar = activeFbAcc?.avatar || (effFb ? rawFbAvatar : '');
 
-        const effYt = userConn?.youtubeConnected !== undefined ? userConn.youtubeConnected : (safeParsed.youtubeConnected || '');
-        const effYtTitle = userConn?.youtubeChannelTitle || safeParsed.youtubeChannelTitle || effYt;
-        const effYtSubs = userConn?.youtubeSubscribers !== undefined ? userConn.youtubeSubscribers : (safeParsed.youtubeSubscribers || 0);
-        const effYtAvatar = userConn?.youtubeAvatar || (effYt ? `https://ui-avatars.com/api/?name=${encodeURIComponent((effYtTitle || effYt).replace(/^@/, ''))}&background=FF0000&color=fff&bold=true` : (safeParsed.youtubeAvatar || ''));
-        const effYtUrl = userConn?.youtubeProfileUrl || safeParsed.youtubeProfileUrl || (effYt ? (effYt.startsWith('http') ? effYt : `https://youtube.com/@${effYt.replace(/^@/, '')}`) : '');
+        const rawYt = userConn?.youtubeConnected !== undefined ? userConn.youtubeConnected : (safeParsed.youtubeConnected || '');
+        const rawYtTitle = userConn?.youtubeChannelTitle || safeParsed.youtubeChannelTitle || rawYt;
+        const rawYtUrl = userConn?.youtubeProfileUrl || safeParsed.youtubeProfileUrl || (rawYt ? (rawYt.startsWith('http') ? rawYt : `https://youtube.com/@${rawYt.replace(/^@/, '')}`) : '');
+        const rawYtAvatar = userConn?.youtubeAvatar || (rawYt ? `https://ui-avatars.com/api/?name=${encodeURIComponent((rawYtTitle || rawYt).replace(/^@/, ''))}&background=FF0000&color=fff&bold=true` : (safeParsed.youtubeAvatar || ''));
+        const sanitizedYtList = sanitizeLinkedAccountList(
+          'youtube',
+          userConn?.youtubeAccounts || safeParsed.youtubeAccounts || (rawYt ? [{
+            handle: rawYt,
+            displayName: rawYtTitle || rawYt,
+            avatar: rawYtAvatar,
+            profileUrl: rawYtUrl,
+            followers: userConn?.youtubeSubscribers ?? safeParsed.youtubeSubscribers ?? 0,
+            linkedAt: new Date().toISOString()
+          }] : [])
+        );
+        const effYt = sanitizedYtList.some(a => normalizePlatformHandle('youtube', a.handle) === normalizePlatformHandle('youtube', rawYt))
+          ? rawYt
+          : (sanitizedYtList[0]?.handle || '');
+        const activeYtAcc = sanitizedYtList.find(a => normalizePlatformHandle('youtube', a.handle) === normalizePlatformHandle('youtube', effYt)) || sanitizedYtList[0];
+        const effYtTitle = activeYtAcc?.displayName || (effYt ? rawYtTitle : '');
+        const effYtSubs = activeYtAcc?.followers ?? (effYt ? (userConn?.youtubeSubscribers ?? safeParsed.youtubeSubscribers ?? 0) : 0);
+        const effYtAvatar = activeYtAcc?.avatar || (effYt ? rawYtAvatar : '');
+        const effYtUrl = activeYtAcc?.profileUrl || (effYt ? rawYtUrl : '');
 
         const cleanAvatar = (safeParsed.avatar && !safeParsed.avatar.includes('unsplash'))
           ? safeParsed.avatar
@@ -841,46 +906,25 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           email: savedEmail || safeParsed.email || '',
           avatar: cleanAvatar,
           tiktokConnected: effTiktok,
-          tiktokNickname: userConn?.tiktokNickname || safeParsed.tiktokNickname || effTiktok.replace(/^@/, ''),
+          tiktokNickname: activeTtAcc?.displayName || (effTiktok ? (userConn?.tiktokNickname || safeParsed.tiktokNickname || effTiktok.replace(/^@/, '')) : ''),
           tiktokFollowers: effTiktokFollowers,
           tiktokAvatar: effTiktokAvatar,
           isTikTokVerified: Boolean(effTiktok),
-          tiktokAccounts: userConn?.tiktokAccounts || safeParsed.tiktokAccounts || (effTiktok ? [{
-            handle: effTiktok,
-            displayName: userConn?.tiktokNickname || safeParsed.tiktokNickname || effTiktok.replace(/^@/, ''),
-            avatar: effTiktokAvatar,
-            profileUrl: safeParsed.tiktokProfileUrl || `https://www.tiktok.com/@${effTiktok.replace(/^@+/, '')}`,
-            followers: effTiktokFollowers,
-            linkedAt: new Date().toISOString()
-          }] : []),
+          tiktokAccounts: sanitizedTtList,
           facebookConnected: effFb,
-          facebookName: userConn?.facebookName || safeParsed.facebookName || effFb,
+          facebookName: activeFbAcc?.displayName || (effFb ? (userConn?.facebookName || safeParsed.facebookName || effFb) : ''),
           facebookFollowers: effFbFollowers,
           facebookAvatar: effFbAvatar,
           facebookProfileUrl: effFbUrl,
           isFacebookVerified: Boolean(effFb),
-          facebookAccounts: userConn?.facebookAccounts || safeParsed.facebookAccounts || (effFb ? [{
-            handle: effFb,
-            displayName: userConn?.facebookName || safeParsed.facebookName || effFb,
-            avatar: effFbAvatar,
-            profileUrl: effFbUrl,
-            followers: effFbFollowers,
-            linkedAt: new Date().toISOString()
-          }] : []),
+          facebookAccounts: sanitizedFbList,
           youtubeConnected: effYt,
           youtubeChannelTitle: effYtTitle,
           youtubeSubscribers: effYtSubs,
           youtubeAvatar: effYtAvatar,
           youtubeProfileUrl: effYtUrl,
           isYoutubeVerified: Boolean(effYt),
-          youtubeAccounts: userConn?.youtubeAccounts || safeParsed.youtubeAccounts || (effYt ? [{
-            handle: effYt,
-            displayName: effYtTitle || effYt,
-            avatar: effYtAvatar,
-            profileUrl: effYtUrl,
-            followers: effYtSubs,
-            linkedAt: new Date().toISOString()
-          }] : []),
+          youtubeAccounts: sanitizedYtList,
           isAdmin
         };
       }
@@ -2162,21 +2206,29 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   Number(cloudUser?.granted_coins_total) || 0,
                   highestCoins
                 );
-                const mergeMultiAccs = (a?: LinkedSocialAccount[], b?: LinkedSocialAccount[]): LinkedSocialAccount[] => {
-                  const combined = [...(a || []), ...(b || [])];
-                  const seen = new Set<string>();
-                  return combined.filter(item => {
-                    const key = (item?.handle || item?.profileUrl || '').replace(/^@+/, '').toLowerCase().trim();
-                    if (!key || seen.has(key)) return false;
-                    seen.add(key);
-                    return true;
-                  });
+                const mergeMultiAccs = (platform: SocialPlatformType, a?: LinkedSocialAccount[], b?: LinkedSocialAccount[]): LinkedSocialAccount[] => {
+                  return sanitizeLinkedAccountList(platform, [...(a || []), ...(b || [])]);
                 };
 
-                const effTt = prev.tiktokConnected || cloudUser?.tiktokConnected || '';
-                const effFb = prev.facebookConnected || cloudUser?.facebookConnected || '';
-                const effYt = prev.youtubeConnected || cloudUser?.youtubeConnected || '';
-                const effYtTitle = prev.youtubeChannelTitle || cloudUser?.youtubeChannelTitle || effYt;
+                const mergedTtAccs = mergeMultiAccs('tiktok', prev.tiktokAccounts, cloudUser?.tiktokAccounts);
+                const mergedFbAccs = mergeMultiAccs('facebook', prev.facebookAccounts, cloudUser?.facebookAccounts);
+                const mergedYtAccs = mergeMultiAccs('youtube', prev.youtubeAccounts, cloudUser?.youtubeAccounts);
+
+                const rawEffTt = prev.tiktokConnected || cloudUser?.tiktokConnected || '';
+                const effTt = isValidRealLinkedAccount('tiktok', { handle: rawEffTt, profileUrl: prev.tiktokProfileUrl || cloudUser?.tiktokProfileUrl, avatar: prev.tiktokAvatar || cloudUser?.tiktokAvatar, followers: prev.tiktokFollowers ?? cloudUser?.tiktokFollowers })
+                  ? rawEffTt
+                  : (mergedTtAccs[0]?.handle || '');
+
+                const rawEffFb = prev.facebookConnected || cloudUser?.facebookConnected || '';
+                const effFb = isValidRealLinkedAccount('facebook', { handle: rawEffFb, profileUrl: prev.facebookProfileUrl || cloudUser?.facebookProfileUrl, avatar: prev.facebookAvatar || cloudUser?.facebookAvatar, followers: prev.facebookFollowers ?? cloudUser?.facebookFollowers })
+                  ? rawEffFb
+                  : (mergedFbAccs[0]?.handle || '');
+
+                const rawEffYt = prev.youtubeConnected || cloudUser?.youtubeConnected || '';
+                const effYt = isValidRealLinkedAccount('youtube', { handle: rawEffYt, profileUrl: prev.youtubeProfileUrl || cloudUser?.youtubeProfileUrl, avatar: prev.youtubeAvatar || cloudUser?.youtubeAvatar, followers: prev.youtubeSubscribers ?? cloudUser?.youtubeSubscribers })
+                  ? rawEffYt
+                  : (mergedYtAccs[0]?.handle || '');
+                const effYtTitle = effYt ? (prev.youtubeChannelTitle || cloudUser?.youtubeChannelTitle || effYt) : '';
 
                 const resolvedDeposit = Math.max(
                   Number(cloudUser?.depositCoins) || 0,
@@ -2264,21 +2316,21 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   tiktokAvatar: prev.tiktokAvatar || (isSameTt ? cloudUser?.tiktokAvatar : undefined),
                   tiktokProfileUrl: prev.tiktokProfileUrl || (isSameTt ? cloudUser?.tiktokProfileUrl : undefined),
                   tiktokFollowers: isSameTt ? Math.max(prev.tiktokFollowers || 0, cloudUser?.tiktokFollowers || 0) : (prev.tiktokFollowers || 0),
-                  tiktokAccounts: mergeMultiAccs(prev.tiktokAccounts, cloudUser?.tiktokAccounts),
+                  tiktokAccounts: mergedTtAccs,
                   facebookConnected: effFb,
                   isFacebookVerified: Boolean(effFb),
-                  facebookName: prev.facebookName || cloudUser?.facebookName || effFb,
-                  facebookAvatar: prev.facebookAvatar || (isSameFb ? cloudUser?.facebookAvatar : undefined),
-                  facebookProfileUrl: prev.facebookProfileUrl || (isSameFb ? cloudUser?.facebookProfileUrl : undefined),
-                  facebookFollowers: isSameFb ? Math.max(prev.facebookFollowers || 0, cloudUser?.facebookFollowers || 0) : (prev.facebookFollowers || 0),
-                  facebookAccounts: mergeMultiAccs(prev.facebookAccounts, cloudUser?.facebookAccounts),
+                  facebookName: effFb ? (prev.facebookName || cloudUser?.facebookName || effFb) : '',
+                  facebookAvatar: effFb ? (prev.facebookAvatar || (isSameFb ? cloudUser?.facebookAvatar : undefined)) : '',
+                  facebookProfileUrl: effFb ? (prev.facebookProfileUrl || (isSameFb ? cloudUser?.facebookProfileUrl : undefined)) : '',
+                  facebookFollowers: effFb ? (isSameFb ? Math.max(prev.facebookFollowers || 0, cloudUser?.facebookFollowers || 0) : (prev.facebookFollowers || 0)) : 0,
+                  facebookAccounts: mergedFbAccs,
                   youtubeConnected: effYt,
                   isYoutubeVerified: Boolean(effYt),
                   youtubeChannelTitle: effYtTitle,
-                  youtubeAvatar: prev.youtubeAvatar || (isSameYt ? cloudUser?.youtubeAvatar : undefined),
-                  youtubeProfileUrl: prev.youtubeProfileUrl || (isSameYt ? cloudUser?.youtubeProfileUrl : undefined),
-                  youtubeSubscribers: isSameYt ? Math.max(prev.youtubeSubscribers || 0, cloudUser?.youtubeSubscribers || 0) : (prev.youtubeSubscribers || 0),
-                  youtubeAccounts: mergeMultiAccs(prev.youtubeAccounts, cloudUser?.youtubeAccounts),
+                  youtubeAvatar: effYt ? (prev.youtubeAvatar || (isSameYt ? cloudUser?.youtubeAvatar : undefined)) : '',
+                  youtubeProfileUrl: effYt ? (prev.youtubeProfileUrl || (isSameYt ? cloudUser?.youtubeProfileUrl : undefined)) : '',
+                  youtubeSubscribers: effYt ? (isSameYt ? Math.max(prev.youtubeSubscribers || 0, cloudUser?.youtubeSubscribers || 0) : (prev.youtubeSubscribers || 0)) : 0,
+                  youtubeAccounts: mergedYtAccs,
                   rankLevel: prev.rankLevel || cloudUser?.rankLevel,
                   hasAllPermissions: cloudUser?.hasAllPermissions !== undefined ? cloudUser.hasAllPermissions : prev.hasAllPermissions,
                   isWhitelisted: cloudUser?.isWhitelisted !== undefined ? cloudUser.isWhitelisted : prev.isWhitelisted
@@ -6667,6 +6719,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (effectivePlatform === 'facebook') {
         const identitiesArr = Array.isArray(session.user?.identities) ? session.user.identities : [];
         const fbIdentity = identitiesArr.find((i: any) => i?.provider === 'facebook');
+        if (!fbIdentity && provider !== 'facebook') {
+          showToast('⚠️ Tài khoản này chưa đăng nhập qua Facebook OAuth thật! Vui lòng bấm Đăng nhập Facebook chính chủ hoặc xác minh bằng Mã Bio.');
+          return;
+        }
         const fbIdData = fbIdentity?.identity_data || {};
         const fbNumericId = String(
           fbIdentity?.id ||
@@ -6674,10 +6730,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           fbIdData.sub ||
           (provider === 'facebook' ? (meta.provider_id || meta.sub || '') : '')
         ).replace(/[^0-9]/g, '');
-        const rawFbName = (fbIdData.full_name || fbIdData.name || meta.full_name || meta.name || meta.user_name || '').trim();
-        const fbName = rawFbName || (rawSessionEmail ? rawSessionEmail.split('@')[0] : '');
-        // Không bao giờ chấp nhận nick ảo/demo hoặc không có tên thật từ Meta
-        if (!fbName || !validateRealAccountName(fbName).isValid) {
+        const rawFbName = (fbIdData.full_name || fbIdData.name || (provider === 'facebook' ? (meta.full_name || meta.name || meta.user_name) : '') || '').trim();
+        const fbName = rawFbName;
+        // Không bao giờ chấp nhận nick ảo/demo hoặc không có tên thật từ Meta Facebook OAuth
+        if (!fbName || !fbNumericId || !validateRealAccountName(fbName).isValid) {
           showToast('⚠️ Không thể xác minh tài khoản Facebook thật từ phiên đăng nhập này! Vui lòng đăng nhập đúng tài khoản Facebook thật đang sử dụng.');
           return;
         }
@@ -7797,27 +7853,33 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const youtubeAvatar = requireReconnect ? '' : (storedConn?.youtubeAvatar || (connectedYoutube ? `https://ui-avatars.com/api/?name=${encodeURIComponent((youtubeChannelTitle || connectedYoutube).replace(/^@/, ''))}&background=FF0000&color=fff&bold=true` : (matchedAdminUser?.youtubeAvatar || '')));
     const youtubeProfileUrl = requireReconnect ? '' : (storedConn?.youtubeProfileUrl || (connectedYoutube ? (connectedYoutube.startsWith('http') ? connectedYoutube : `https://youtube.com/@${connectedYoutube.replace(/^@/, '')}`) : ''));
 
-    const restoredTiktokAccounts: LinkedSocialAccount[] = requireReconnect ? [] : (
+    const restoredTiktokAccounts: LinkedSocialAccount[] = requireReconnect ? [] : sanitizeLinkedAccountList(
+      'tiktok',
       storedConn?.tiktokAccounts?.length
         ? storedConn.tiktokAccounts
         : connectedTiktok
           ? [{ handle: connectedTiktok, displayName: tiktokNickname || connectedTiktok, avatar: tiktokAvatar, profileUrl: `https://www.tiktok.com/@${connectedTiktok.replace(/^@/, '')}`, followers: tiktokFollowers, linkedAt: new Date().toISOString() }]
           : []
     );
-    const restoredFacebookAccounts: LinkedSocialAccount[] = requireReconnect ? [] : (
+    const restoredFacebookAccounts: LinkedSocialAccount[] = requireReconnect ? [] : sanitizeLinkedAccountList(
+      'facebook',
       storedConn?.facebookAccounts?.length
         ? storedConn.facebookAccounts
         : connectedFacebook
           ? [{ handle: connectedFacebook, displayName: facebookName || connectedFacebook, avatar: facebookAvatar, profileUrl: facebookProfileUrl, followers: facebookFollowers, linkedAt: new Date().toISOString(), accountType: storedConn?.facebookType || 'personal' }]
           : []
     );
-    const restoredYoutubeAccounts: LinkedSocialAccount[] = requireReconnect ? [] : (
+    const restoredYoutubeAccounts: LinkedSocialAccount[] = requireReconnect ? [] : sanitizeLinkedAccountList(
+      'youtube',
       storedConn?.youtubeAccounts?.length
         ? storedConn.youtubeAccounts
         : connectedYoutube
           ? [{ handle: connectedYoutube, displayName: youtubeChannelTitle || connectedYoutube, avatar: youtubeAvatar, profileUrl: youtubeProfileUrl, followers: youtubeSubscribers, linkedAt: new Date().toISOString() }]
           : []
     );
+    const safeConnectedTt = restoredTiktokAccounts.some(a => normalizePlatformHandle('tiktok', a.handle) === normalizePlatformHandle('tiktok', connectedTiktok)) ? connectedTiktok : (restoredTiktokAccounts[0]?.handle || '');
+    const safeConnectedFb = restoredFacebookAccounts.some(a => normalizePlatformHandle('facebook', a.handle) === normalizePlatformHandle('facebook', connectedFacebook)) ? connectedFacebook : (restoredFacebookAccounts[0]?.handle || '');
+    const safeConnectedYt = restoredYoutubeAccounts.some(a => normalizePlatformHandle('youtube', a.handle) === normalizePlatformHandle('youtube', connectedYoutube)) ? connectedYoutube : (restoredYoutubeAccounts[0]?.handle || '');
 
     const cleanDefault = { ...USER_PROFILE_WALLET };
 
@@ -7849,25 +7911,25 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       canFollowCrossUnrestricted: canFollow,
       grantedCoinsTotal: matchedAdminUser?.grantedCoinsTotal || 0,
       grantedPackagesTotal: matchedAdminUser?.grantedPackagesTotal || (matchedAdminUser?.orders?.length || 0),
-      tiktokConnected: connectedTiktok,
-      tiktokNickname: tiktokNickname,
-      tiktokFollowers: tiktokFollowers,
-      tiktokAvatar: tiktokAvatar,
-      isTikTokVerified: !!connectedTiktok,
+      tiktokConnected: safeConnectedTt,
+      tiktokNickname: safeConnectedTt ? tiktokNickname : '',
+      tiktokFollowers: safeConnectedTt ? tiktokFollowers : 0,
+      tiktokAvatar: safeConnectedTt ? tiktokAvatar : '',
+      isTikTokVerified: !!safeConnectedTt,
       tiktokAccounts: restoredTiktokAccounts,
-      facebookConnected: connectedFacebook,
-      facebookName: facebookName,
-      facebookFollowers: facebookFollowers,
-      facebookAvatar: facebookAvatar,
-      facebookProfileUrl: facebookProfileUrl,
-      isFacebookVerified: !!connectedFacebook,
+      facebookConnected: safeConnectedFb,
+      facebookName: safeConnectedFb ? facebookName : '',
+      facebookFollowers: safeConnectedFb ? facebookFollowers : 0,
+      facebookAvatar: safeConnectedFb ? facebookAvatar : '',
+      facebookProfileUrl: safeConnectedFb ? facebookProfileUrl : '',
+      isFacebookVerified: !!safeConnectedFb,
       facebookAccounts: restoredFacebookAccounts,
-      youtubeConnected: connectedYoutube,
-      youtubeChannelTitle: youtubeChannelTitle,
-      youtubeSubscribers: youtubeSubscribers,
-      youtubeAvatar: youtubeAvatar,
-      youtubeProfileUrl: youtubeProfileUrl,
-      isYoutubeVerified: !!connectedYoutube,
+      youtubeConnected: safeConnectedYt,
+      youtubeChannelTitle: safeConnectedYt ? youtubeChannelTitle : '',
+      youtubeSubscribers: safeConnectedYt ? youtubeSubscribers : 0,
+      youtubeAvatar: safeConnectedYt ? youtubeAvatar : '',
+      youtubeProfileUrl: safeConnectedYt ? youtubeProfileUrl : '',
+      isYoutubeVerified: !!safeConnectedYt,
       youtubeAccounts: restoredYoutubeAccounts,
       myOrders: matchedAdminUser?.orders || [],
       completedTasksCount: matchedAdminUser?.completedTasksCount || 0,
@@ -8091,33 +8153,36 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       tiktokFollowers: safeEffTiktokFollowers,
       tiktokAvatar: safeEffTiktokAvatar,
       isTikTokVerified: genuineTt,
-      tiktokAccounts: requireReconnect || !genuineTt ? [] : (
+      tiktokAccounts: requireReconnect || !genuineTt ? [] : sanitizeLinkedAccountList(
+        'tiktok',
         storedConn?.tiktokAccounts?.length
           ? storedConn.tiktokAccounts
           : safeEffTiktok
             ? [{ handle: safeEffTiktok, displayName: safeEffTiktokNick || safeEffTiktok, avatar: safeEffTiktokAvatar, profileUrl: `https://www.tiktok.com/${safeEffTiktok}`, followers: safeEffTiktokFollowers, linkedAt: new Date().toISOString() }]
             : []
       ),
-      facebookConnected: effFb,
-      facebookName: effFbName,
-      facebookFollowers: effFbFollowers,
-      facebookAvatar: effFbAvatar,
-      facebookProfileUrl: effFbUrl,
-      isFacebookVerified: !!effFb,
-      facebookAccounts: requireReconnect ? [] : (
+      facebookConnected: isValidRealLinkedAccount('facebook', { handle: effFb, profileUrl: effFbUrl, avatar: effFbAvatar, followers: effFbFollowers }) ? effFb : '',
+      facebookName: isValidRealLinkedAccount('facebook', { handle: effFb, profileUrl: effFbUrl, avatar: effFbAvatar, followers: effFbFollowers }) ? effFbName : '',
+      facebookFollowers: isValidRealLinkedAccount('facebook', { handle: effFb, profileUrl: effFbUrl, avatar: effFbAvatar, followers: effFbFollowers }) ? effFbFollowers : 0,
+      facebookAvatar: isValidRealLinkedAccount('facebook', { handle: effFb, profileUrl: effFbUrl, avatar: effFbAvatar, followers: effFbFollowers }) ? effFbAvatar : '',
+      facebookProfileUrl: isValidRealLinkedAccount('facebook', { handle: effFb, profileUrl: effFbUrl, avatar: effFbAvatar, followers: effFbFollowers }) ? effFbUrl : '',
+      isFacebookVerified: isValidRealLinkedAccount('facebook', { handle: effFb, profileUrl: effFbUrl, avatar: effFbAvatar, followers: effFbFollowers }),
+      facebookAccounts: requireReconnect ? [] : sanitizeLinkedAccountList(
+        'facebook',
         storedConn?.facebookAccounts?.length
           ? storedConn.facebookAccounts
           : effFb
             ? [{ handle: effFb, displayName: effFbName || effFb, avatar: effFbAvatar, profileUrl: effFbUrl, followers: effFbFollowers, linkedAt: new Date().toISOString(), accountType: storedConn?.facebookType || 'personal' }]
             : []
       ),
-      youtubeConnected: effYt,
-      youtubeChannelTitle: effYtTitle,
-      youtubeSubscribers: effYtSubs,
-      youtubeAvatar: effYtAvatar,
-      youtubeProfileUrl: effYtUrl,
-      isYoutubeVerified: !!effYt,
-      youtubeAccounts: requireReconnect ? [] : (
+      youtubeConnected: isValidRealLinkedAccount('youtube', { handle: effYt, profileUrl: effYtUrl, avatar: effYtAvatar, followers: effYtSubs }) ? effYt : '',
+      youtubeChannelTitle: isValidRealLinkedAccount('youtube', { handle: effYt, profileUrl: effYtUrl, avatar: effYtAvatar, followers: effYtSubs }) ? effYtTitle : '',
+      youtubeSubscribers: isValidRealLinkedAccount('youtube', { handle: effYt, profileUrl: effYtUrl, avatar: effYtAvatar, followers: effYtSubs }) ? effYtSubs : 0,
+      youtubeAvatar: isValidRealLinkedAccount('youtube', { handle: effYt, profileUrl: effYtUrl, avatar: effYtAvatar, followers: effYtSubs }) ? effYtAvatar : '',
+      youtubeProfileUrl: isValidRealLinkedAccount('youtube', { handle: effYt, profileUrl: effYtUrl, avatar: effYtAvatar, followers: effYtSubs }) ? effYtUrl : '',
+      isYoutubeVerified: isValidRealLinkedAccount('youtube', { handle: effYt, profileUrl: effYtUrl, avatar: effYtAvatar, followers: effYtSubs }),
+      youtubeAccounts: requireReconnect ? [] : sanitizeLinkedAccountList(
+        'youtube',
         storedConn?.youtubeAccounts?.length
           ? storedConn.youtubeAccounts
           : effYt
@@ -11375,6 +11440,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   // Connect TikTok (Giới hạn chặt tối đa 2 tài khoản TikTok / IP & thiết bị chống hack Xu)
   const connectTikTok = (handle: string, followers?: number, avatarUrl?: string, nickname?: string) => {
     const cleanHandle = handle.startsWith('@') ? handle : `@${handle}`;
+    if (!isValidRealLinkedAccount('tiktok', { handle: cleanHandle, displayName: nickname || cleanHandle, avatar: avatarUrl, followers })) {
+      showToast('🚫 Không chấp nhận tài khoản TikTok demo hoặc tài khoản rác! Vui lòng xác minh kênh TikTok chính chủ.');
+      return;
+    }
     const userEmail = (user.email || '').toLowerCase().trim();
     const ttPairCheck = verifyTikTokGmailPair(userEmail, cleanHandle);
     if (!ttPairCheck.valid && !user.isAdmin && userEmail !== 'quocthiencr90@gmail.com') {
@@ -11687,6 +11756,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       .replace(/^https?:\/\/(www\.|m\.)?facebook\.com\//i, '')
       .replace(/\?.*$/, '')
       .replace(/\/$/, '');
+    const probeUrlCheck = urlOrHandle.startsWith('http') ? urlOrHandle : `https://www.facebook.com/${clean}`;
+    if (!isValidRealLinkedAccount('facebook', { handle: clean, profileUrl: probeUrlCheck, avatar: avatarUrl, followers })) {
+      showToast('🚫 Không chấp nhận tài khoản Facebook demo hoặc tài khoản rác! Vui lòng đăng nhập Facebook OAuth chính chủ hoặc dán link trang Facebook thật.');
+      return;
+    }
     const userEmail = (user.email || '').toLowerCase();
 
     const fbPairCheck = verifyFacebookGmailPair(userEmail, clean);
@@ -12006,7 +12080,15 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       .replace(/\/$/, '')
       .trim();
 
-    const formattedYt = clean ? `@${clean}` : `@${user.name?.replace(/\s+/g, '').toLowerCase() || 'youtube_channel'}`;
+    if (!clean) {
+      showToast('🚫 Không tìm thấy kênh YouTube hợp lệ! Chỉ Gmail có kênh YouTube thật mới được kết nối.');
+      return;
+    }
+    const formattedYt = `@${clean}`;
+    if (!isValidRealLinkedAccount('youtube', { handle: formattedYt, displayName: channelTitle || formattedYt, avatar: avatarUrl, followers: subscribers })) {
+      showToast('🚫 Không chấp nhận kênh YouTube demo hoặc tài khoản rác! Vui lòng kết nối kênh YouTube chính chủ.');
+      return;
+    }
     const userEmail = (user.email || '').toLowerCase().trim();
     const ytPairCheck = verifyYouTubeGmailPair(userEmail, formattedYt);
     if (!ytPairCheck.valid && !user.isAdmin && userEmail !== 'quocthiencr90@gmail.com') {

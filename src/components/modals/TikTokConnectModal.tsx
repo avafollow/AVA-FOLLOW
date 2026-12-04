@@ -23,6 +23,7 @@ import {
 import { useTikTokApp } from '../../context/TikTokAppContext';
 import { LinkedSocialAccount } from '../../types';
 import { getTikTokAvatar, resolveRealMediaChannelMeta } from '../../data/videoSources';
+import { sanitizeLinkedAccountList, normalizePlatformHandle } from '../../utils/accountWallets';
 import { validateRealAccountName } from '../../services/platformProfileSyncService';
 import { isGenuineTikTokConnection } from '../../utils/scaleEngine';
 
@@ -116,7 +117,8 @@ export const TikTokConnectModal: React.FC = () => {
 
   const hasTikTokClientKey = Boolean(((import.meta as any).env?.VITE_TIKTOK_CLIENT_KEY || '').trim());
 
-  const ttAccounts: LinkedSocialAccount[] =
+  const ttAccounts: LinkedSocialAccount[] = sanitizeLinkedAccountList(
+    'tiktok',
     user.tiktokAccounts && user.tiktokAccounts.length > 0
       ? user.tiktokAccounts
       : isTtConnected
@@ -130,9 +132,11 @@ export const TikTokConnectModal: React.FC = () => {
               linkedAt: user.tiktokLastSyncedAt || ''
             }
           ]
-        : [];
+        : []
+  );
 
-  const fbAccounts: LinkedSocialAccount[] =
+  const fbAccounts: LinkedSocialAccount[] = sanitizeLinkedAccountList(
+    'facebook',
     user.facebookAccounts && user.facebookAccounts.length > 0
       ? user.facebookAccounts
       : isFbConnected
@@ -147,9 +151,11 @@ export const TikTokConnectModal: React.FC = () => {
               accountType: user.facebookType || 'personal'
             }
           ]
-        : [];
+        : []
+  );
 
-  const ytAccounts: LinkedSocialAccount[] =
+  const ytAccounts: LinkedSocialAccount[] = sanitizeLinkedAccountList(
+    'youtube',
     user.youtubeAccounts && user.youtubeAccounts.length > 0
       ? user.youtubeAccounts
       : isYtConnected
@@ -163,7 +169,8 @@ export const TikTokConnectModal: React.FC = () => {
               linkedAt: user.youtubeLastSyncedAt || ''
             }
           ]
-        : [];
+        : []
+  );
 
   const currentPlatformAccounts: LinkedSocialAccount[] =
     activeTab === 'tiktok' ? ttAccounts : activeTab === 'facebook' ? fbAccounts : ytAccounts;
@@ -226,38 +233,35 @@ export const TikTokConnectModal: React.FC = () => {
         }
       }
 
-      // XÁC MINH QUYỀN SỞ HỮU KÊNH PHÍA SERVER (BIO CHALLENGE CODE) — CHỐNG GẮN KÊNH GIẢ / KÊNH NGƯỜI KHÁC!
-      const isOwnerAdmin = Boolean(user.isAdmin || user.email === 'quocthiencr90@gmail.com');
-      if (!isOwnerAdmin) {
-        try {
-          const verifyRes = await fetch('/api/verify-channel-ownership', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              platform: activeTab,
-              handleOrUrl: probeUrl,
-              challengeCode: bioChallengeCode
-            })
-          });
-          const verifyData = await verifyRes.json();
-          if (!verifyData?.verified) {
-            setErrorBanner({
-              message:
-                verifyData?.message ||
-                `Chưa xác minh được quyền sở hữu kênh! Hãy dán mã "${bioChallengeCode}" vào phần Bio/Giới thiệu của kênh rồi bấm Xác Minh lại (hoặc dùng Đăng Nhập OAuth chính thức ở trên).`
-            });
-            showToast('🛡️ Cần xác minh chính chủ qua OAuth hoặc Mã Bio trước khi gắn kênh!');
-            return;
-          }
-          if (typeof verifyData.followers === 'number' && verifyData.followers > 0) {
-            resolvedFollowers = verifyData.followers;
-          }
-        } catch {
+      // BẮT BUỘC XÁC MINH QUYỀN SỞ HỮU KÊNH PHÍA SERVER (BIO CHALLENGE CODE) CHO MỌI TÀI KHOẢN — CHỐNG GẮN KÊNH RÁC / KÊNH GIẢ / KÊNH NGƯỜI KHÁC!
+      try {
+        const verifyRes = await fetch('/api/verify-channel-ownership', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            platform: activeTab,
+            handleOrUrl: probeUrl,
+            challengeCode: bioChallengeCode
+          })
+        });
+        const verifyData = await verifyRes.json();
+        if (!verifyData?.verified) {
           setErrorBanner({
-            message: `Không thể kết nối máy chủ xác minh quyền sở hữu kênh! Vui lòng dùng nút Đăng Nhập OAuth chính thức ở trên hoặc thử lại sau.`
+            message:
+              verifyData?.message ||
+              `Chưa xác minh được quyền sở hữu kênh! Hãy dán mã "${bioChallengeCode}" vào phần Bio/Giới thiệu của kênh rồi bấm Xác Minh lại (hoặc dùng Đăng Nhập OAuth chính thức ở trên).`
           });
+          showToast('🛡️ Cần xác minh chính chủ qua OAuth hoặc Mã Bio trước khi gắn kênh!');
           return;
         }
+        if (typeof verifyData.followers === 'number' && verifyData.followers > 0) {
+          resolvedFollowers = verifyData.followers;
+        }
+      } catch {
+        setErrorBanner({
+          message: `Không thể kết nối máy chủ xác minh quyền sở hữu kênh! Vui lòng dùng nút Đăng Nhập OAuth chính thức ở trên hoặc thử lại sau.`
+        });
+        return;
       }
 
       try {
@@ -898,7 +902,7 @@ export const TikTokConnectModal: React.FC = () => {
                   </button>
                 </div>
 
-                <div className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
+                <div className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5">
                   {currentPlatformAccounts.map((acc) => {
                     const active = isAccountActive(acc.handle);
                     const bgHex = activeTab === 'facebook' ? '1877F2' : activeTab === 'youtube' ? 'FF0000' : '010101';

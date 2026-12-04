@@ -2,7 +2,126 @@
 // Đảm bảo TikTok, YouTube, Facebook và từng tài khoản kết nối có sổ cái Xu ĐỘC LẬP 100%,
 // KHÔNG BAO GIỜ CỘNG DỒN sang nền tảng khác hoặc sang tài khoản mới kết nối!
 
-import type { AccountWalletLedger, SocialPlatformType, UserProfileWallet } from '../types';
+import type { AccountWalletLedger, LinkedSocialAccount, SocialPlatformType, UserProfileWallet } from '../types';
+
+const JUNK_SOCIAL_HANDLES = new Set([
+  '',
+  'chua_ket_noi',
+  'chưa_kết_nối',
+  'chưa kết nối',
+  'chưa nối',
+  'creator',
+  'creator_vietnam',
+  'creator_tiktok',
+  'creator_live',
+  'tiktok',
+  'tiktok_user',
+  'youtube',
+  'youtube_channel',
+  'facebook',
+  'facebookapp',
+  'facebook user',
+  'user',
+  'vtv24news',
+  'vtv24',
+  'rickastleyyt',
+  'rickastley',
+  'google',
+  'demo',
+  'test',
+  'sample',
+  'fake',
+  'admin',
+  'null',
+  'undefined',
+  'unknown'
+]);
+
+export function isValidRealLinkedAccount(
+  platform: SocialPlatformType,
+  acc: Partial<LinkedSocialAccount> | null | undefined
+): boolean {
+  if (!acc) return false;
+  const rawHandle = String(acc.handle || '').trim();
+  const rawName = String(acc.displayName || '').trim();
+  const cleanHandle = rawHandle.toLowerCase().replace(/^@+/, '').trim();
+  const cleanName = rawName.toLowerCase().replace(/^@+/, '').trim();
+  if (!cleanHandle && !cleanName) return false;
+
+  if (
+    JUNK_SOCIAL_HANDLES.has(cleanHandle) ||
+    JUNK_SOCIAL_HANDLES.has(cleanName) ||
+    cleanHandle.includes('chưa_kết_nối') ||
+    cleanHandle.includes('chua_ket_noi') ||
+    cleanHandle.startsWith('demo_') ||
+    cleanHandle.startsWith('mock_') ||
+    cleanHandle.startsWith('qa_') ||
+    cleanHandle.startsWith('test_') ||
+    cleanHandle.includes('@gmail.com') ||
+    cleanHandle.includes('@avafollow')
+  ) {
+    return false;
+  }
+
+  const profileUrl = String(acc.profileUrl || '').trim();
+  const avatar = String(acc.avatar || '').trim();
+  const followers = Number(acc.followers || 0);
+
+  if (platform === 'facebook') {
+    const hasNumericFbId =
+      /facebook\.com\/(?:\d{6,}|profile\.php\?id=\d{6,})/i.test(profileUrl) ||
+      /^\d{6,}$/.test(cleanHandle);
+    const hasCustomSlugUrl =
+      /^https?:\/\/(www\.|m\.)?(facebook\.com|fb\.com)\/[a-zA-Z0-9._-]{3,}/i.test(profileUrl) &&
+      !profileUrl.includes('%20');
+    const isSyntheticGoogleNameLeak =
+      !hasNumericFbId &&
+      /\s/.test(rawHandle) &&
+      (!avatar || avatar.includes('ui-avatars.com') || avatar.includes('googleusercontent.com')) &&
+      followers === 0;
+    if (isSyntheticGoogleNameLeak) return false;
+    if (profileUrl && !hasNumericFbId && !hasCustomSlugUrl) return false;
+    return hasNumericFbId || (!/\s/.test(cleanHandle) && cleanHandle.length >= 3);
+  }
+
+  if (platform === 'youtube') {
+    if (/\s/.test(cleanHandle)) return false;
+    return cleanHandle.length >= 2;
+  }
+
+  // TikTok
+  if (/\s/.test(cleanHandle)) return false;
+  return cleanHandle.length >= 2;
+}
+
+export function sanitizeLinkedAccountList(
+  platform: SocialPlatformType,
+  list: LinkedSocialAccount[] | undefined
+): LinkedSocialAccount[] {
+  if (!Array.isArray(list)) return [];
+  const deduped = new Map<string, LinkedSocialAccount>();
+  for (const item of list) {
+    if (!isValidRealLinkedAccount(platform, item)) continue;
+    const key = normalizePlatformHandle(platform, item.handle) || normalizePlatformHandle(platform, item.profileUrl);
+    if (!key) continue;
+    const existing = deduped.get(key);
+    if (!existing) {
+      deduped.set(key, item);
+      continue;
+    }
+    const itemHasRealAv = Boolean(item.avatar && !item.avatar.includes('ui-avatars.com'));
+    const existingHasRealAv = Boolean(existing.avatar && !existing.avatar.includes('ui-avatars.com'));
+    if ((itemHasRealAv && !existingHasRealAv) || (item.followers || 0) > (existing.followers || 0)) {
+      deduped.set(key, {
+        ...existing,
+        ...item,
+        avatar: itemHasRealAv ? item.avatar : existing.avatar,
+        followers: Math.max(item.followers || 0, existing.followers || 0)
+      });
+    }
+  }
+  return Array.from(deduped.values());
+}
 
 export function normalizePlatformHandle(platform: SocialPlatformType, rawHandle?: string): string {
   const s = String(rawHandle || '').trim();

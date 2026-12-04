@@ -1142,13 +1142,10 @@ export const TasksScreen: React.FC<{
                         {formatFollowerBadge(user.youtubeSubscribers || 0, 'subs')}
                       </span>
                       <button
-                        onClick={() => {
-                          setTempYoutubeUrl(user.youtubeConnected || "");
-                          setTempYoutubeSubscribers(user.youtubeSubscribers || 0);
-                          setEditingYoutube(true);
-                        }}
+                        onClick={() => openConnect('youtube')}
+                        aria-label="Xác minh hoặc đổi kênh YouTube chính chủ"
                         className="p-1 rounded bg-white/5 hover:bg-white/15 text-slate-400 hover:text-red-300 transition-colors cursor-pointer shrink-0"
-                        title="Đổi kênh YouTube & cập nhật số subs"
+                        title="Xác minh hoặc đổi kênh YouTube chính chủ (OAuth / Mã Bio)"
                       >
                         <Edit3 className="w-3 h-3" />
                       </button>
@@ -1158,14 +1155,10 @@ export const TasksScreen: React.FC<{
               </div>
               <div className="flex items-center gap-1.5 shrink-0 ml-2">
                 <button
-                  onClick={() => {
-                    setTempYoutubeUrl(user.youtubeConnected || "");
-                    setTempYoutubeSubscribers(user.youtubeSubscribers || 0);
-                    setEditingYoutube(true);
-                  }}
+                  onClick={() => openConnect('youtube')}
                   className="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 text-[10px] font-mono cursor-pointer border border-white/10 whitespace-nowrap"
                 >
-                  {isYoutubeConnected ? 'Đổi Nick' : '+ Kết Nối'}
+                  {isYoutubeConnected ? 'Đổi Kênh' : '+ Kết Nối'}
                 </button>
                 <a
                   href={youtubeUrl}

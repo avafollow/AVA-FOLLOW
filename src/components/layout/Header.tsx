@@ -211,7 +211,7 @@ export const Header: React.FC<HeaderProps> = ({
 
       <div className="flex h-14 sm:h-16 items-center justify-between px-2.5 sm:px-6 max-w-full overflow-visible relative gap-1.5 sm:gap-3">
         {/* Left: Brand Logo & Tagline (Compact on Mobile to prevent overflow) */}
-        <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 shrink">
+        <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 shrink-0">
           <span className="sm:hidden">
             <BrandLogo
               size="xs"
@@ -228,9 +228,9 @@ export const Header: React.FC<HeaderProps> = ({
           </span>
         </div>
 
-        {/* Center: Live Token Ticker & Quick Actions (Chỉ hiện ở xl+ để màn hình Tablet 768px-1279px KHÔNG BAO GIỜ chồng đè Logo!) */}
+        {/* Center: Live Token Ticker & Quick Actions (Chỉ hiện ở 2xl+ để 1280px KHÔNG BAO GIỜ chồng đè Logo!) */}
         {(isDailyChainCompleted || !isGrowthPackagesHidden) && (
-          <div className="hidden xl:flex items-center gap-2 shrink-0 whitespace-nowrap">
+          <div className="hidden 2xl:flex items-center gap-2 shrink-0 whitespace-nowrap">
 
             {/* Lucky Wheel Quick Button (Chỉ hiển thị khi hoàn thành 100% chuỗi nhiệm vụ ngày) */}
             {isDailyChainCompleted && (
@@ -310,31 +310,27 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Right: Create Campaign (when compact), Search, Balance, Connect, Notifications & User Avatar — Clean & Balanced */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
 
-          {/* Compact Primary CTA aligned neatly in right toolbar when Growth Packages are hidden (restores to center automatically when reopened) */}
-          {!isDailyChainCompleted && isGrowthPackagesHidden && (
-            <>
-              <div className="hidden md:flex items-center gap-1.5">
-                <button
-                  onClick={onOpenCreateCampaign}
-                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#FF0050] via-rose-600 to-purple-600 hover:brightness-110 text-white text-xs font-black shadow-lg shadow-rose-600/25 border border-white/15 transition-all active:scale-95 font-display cursor-pointer"
-                >
-                  <PlusCircle className="w-3.5 h-3.5 shrink-0" />
-                  <span>Tạo Chiến Dịch</span>
-                </button>
-                <FeatureGuideTooltip 
-                  title="Tạo Chiến Dịch Tương Tác Chéo"
-                  description="Khởi tạo chiến dịch tùy biến số lượng Follow, Thả tim, Bình luận, Chia sẻ hoặc Xem Live cho kênh TikTok, YouTube, Facebook bằng Xu thưởng cộng đồng."
-                  steps={[
-                    'Dán link kênh, video hoặc phòng Livestream của bạn.',
-                    'Chọn loại tương tác và số lượng mong muốn.',
-                    'Hệ thống tự động phân bổ ngay đến cộng đồng người dùng thật.'
-                  ]}
-                  size="xs"
-                />
-              </div>
-              <div className="hidden md:block h-5 w-px bg-white/10" />
-            </>
-          )}
+          {/* Compact Primary CTA aligned neatly in right toolbar (auto-switches cleanly on <2xl) */}
+          <div className={`${!isDailyChainCompleted && isGrowthPackagesHidden ? 'hidden md:flex' : 'hidden md:flex 2xl:hidden'} items-center gap-1.5`}>
+              <button
+                onClick={onOpenCreateCampaign}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#FF0050] via-rose-600 to-purple-600 hover:brightness-110 text-white text-xs font-black shadow-lg shadow-rose-600/25 border border-white/15 transition-all active:scale-95 font-display cursor-pointer whitespace-nowrap"
+              >
+                <PlusCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>Tạo Chiến Dịch</span>
+              </button>
+              <FeatureGuideTooltip 
+                title="Tạo Chiến Dịch Tương Tác Chéo"
+                description="Khởi tạo chiến dịch tùy biến số lượng Follow, Thả tim, Bình luận, Chia sẻ hoặc Xem Live cho kênh TikTok, YouTube, Facebook bằng Xu thưởng cộng đồng."
+                steps={[
+                  'Dán link kênh, video hoặc phòng Livestream của bạn.',
+                  'Chọn loại tương tác và số lượng mong muốn.',
+                  'Hệ thống tự động phân bổ ngay đến cộng đồng người dùng thật.'
+                ]}
+                size="xs"
+              />
+              <div className="h-5 w-px bg-white/10 ml-0.5" />
+            </div>
 
           {/* Global Search shortcut (Desktop/Tablet) */}
           <button

@@ -1053,13 +1053,8 @@ export const TikTokFeedRunnerModal: React.FC = () => {
   };
 
   const handleNextItem = () => {
-    // Nếu chiến dịch có nhiệm vụ tương tác và người dùng chưa làm bất kỳ hành động nào
-    if (!isWatchRequired && requiredActions.length > 0 && completedActionsCount === 0) {
-      setInModalAlert({
-        message: '⚠️ Chưa hoàn thành nhiệm vụ!',
-        sub: `Vui lòng thực hiện ${isComboItem ? 'Đăng ký, Thích hoặc Bình luận' : (itemPlatform === 'youtube' ? 'Đăng Ký Kênh' : itemPlatform === 'facebook' ? 'Theo Dõi Fanpage' : 'Follow Kênh')} và bấm Nghiệm thu để nhận Xu trước khi chuyển tiếp!`
-      });
-      showToast('⚠️ Chưa hoàn thành, vui lòng kiểm tra và làm lại nhiệm vụ!');
+    if (pendingVerification) {
+      showToast('⏳ Bạn đang có thao tác chờ Bot xác nhận ở bên dưới! Hãy bấm Xác Nhận hoặc Huỷ trước khi chuyển video.');
       return;
     }
 

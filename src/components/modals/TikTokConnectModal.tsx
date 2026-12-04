@@ -4,27 +4,23 @@ import {
   ShieldCheck,
   CheckCircle2,
   Zap,
-  Globe,
   Facebook,
   Youtube,
   ExternalLink,
   RefreshCw,
-  Edit3,
   Loader2,
-  Link2,
   AlertCircle,
   Users,
   Plus,
   Trash2,
-  ClipboardPaste,
   Check,
-  Mail
+  Mail,
+  QrCode
 } from 'lucide-react';
 import { useTikTokApp } from '../../context/TikTokAppContext';
 import { LinkedSocialAccount } from '../../types';
 import { getTikTokAvatar, resolveRealMediaChannelMeta } from '../../data/videoSources';
 import { sanitizeLinkedAccountList, normalizePlatformHandle } from '../../utils/accountWallets';
-import { validateRealAccountName } from '../../services/platformProfileSyncService';
 import { isGenuineTikTokConnection } from '../../utils/scaleEngine';
 
 type PlatformTab = 'tiktok' | 'facebook' | 'youtube';
@@ -34,11 +30,10 @@ export const TikTokConnectModal: React.FC = () => {
     user,
     isConnectOpen,
     closeConnect,
-    connectTikTok,
-    connectFacebook,
     connectYoutube,
     loginWithGoogleOAuth,
     loginWithTikTokOAuth,
+    completeTikTokOAuthLogin,
     loginWithFacebookOAuth,
     loginWithYoutubeOAuth,
     switchActiveTikTokAccount,
@@ -50,18 +45,18 @@ export const TikTokConnectModal: React.FC = () => {
   } = useTikTokApp();
 
   const [activeTab, setActiveTab] = useState<PlatformTab>('tiktok');
-  const [inputVal, setInputVal] = useState<string>('');
-  const [isEditing, setIsEditing] = useState<boolean>(false);
+  const [isAddingAnother, setIsAddingAnother] = useState<boolean>(false);
   const [isBusy, setIsBusy] = useState<boolean>(false);
   const [showTikTokQr, setShowTikTokQr] = useState<boolean>(false);
+  const [qrSessionId, setQrSessionId] = useState<string>('');
+  const [qrAuthUrl, setQrAuthUrl] = useState<string>('');
+  const [isLoadingQr, setIsLoadingQr] = useState<boolean>(false);
   const [successBanner, setSuccessBanner] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<{ message: string; actionUrl?: string; actionLabel?: string } | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!isConnectOpen) return;
-    setIsEditing(false);
-    setInputVal('');
+    setIsAddingAnother(false);
     setErrorBanner(null);
     try {
       const reopenTab = localStorage.getItem('ava_oauth_reopen_tab');
@@ -78,18 +73,106 @@ export const TikTokConnectModal: React.FC = () => {
     } catch {}
   }, [isConnectOpen]);
 
-  // Reset edit input when switching tab
   useEffect(() => {
-    setIsEditing(false);
-    setInputVal('');
+    setIsAddingAnother(false);
     setErrorBanner(null);
+    setShowTikTokQr(false);
   }, [activeTab]);
-
-  if (!isConnectOpen) return null;
 
   const isTtConnected = isGenuineTikTokConnection(user);
   const isFbConnected = Boolean(user.facebookConnected && user.facebookConnected.trim() && user.facebookConnected !== 'Chưa kết nối');
   const isYtConnected = Boolean(user.youtubeConnected && user.youtubeConnected.trim() && user.youtubeConnected !== 'Chưa kết nối');
+  const isCurrentConnected =
+    activeTab === 'tiktok' ? isTtConnected : activeTab === 'facebook' ? isFbConnected : isYtConnected;
+
+  // Tự động tạo QR Session khi mở tab TikTok hoặc bật Quét Mã QR
+  useEffect(() => {
+    if (!isConnectOpen || activeTab !== 'tiktok') return;
+    const shouldShowQr = showTikTokQr || !isTtConnected || isAddingAnother;
+    if (!shouldShowQr) return;
+
+    const newSess = `tt_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    setQrSessionId(newSess);
+    setIsLoadingQr(true);
+
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://avafollowpro.vercel.app';
+    const redirectUri = `${origin}/?tiktok_oauth=1`;
+
+    fetch(`/api/tiktok-oauth-callback?action=auth-url&redirect_uri=${encodeURIComponent(redirectUri)}&qr_session=${encodeURIComponent(newSess)}&force_switch=1`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (data?.success && data?.authUrl) {
+          setQrAuthUrl(data.authUrl);
+        } else {
+          setQrAuthUrl('');
+        }
+      })
+      .catch(() => {
+        setQrAuthUrl('');
+      })
+      .finally(() => {
+        setIsLoadingQr(false);
+      });
+  }, [isConnectOpen, activeTab, showTikTokQr, isTtConnected, isAddingAnother]);
+
+  // Lắng nghe tự động kết quả quét QR từ điện thoại (2.5 giây/lần) -> Quét xong tự động đăng nhập & kết nối luôn!
+  useEffect(() => {
+    if (!isConnectOpen || activeTab !== 'tiktok' || !qrSessionId || !qrAuthUrl) return;
+    const shouldPoll = showTikTokQr || !isTtConnected || isAddingAnother;
+    if (!shouldPoll) return;
+
+    let cancelled = false;
+    const timer = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/tiktok-oauth-callback?action=poll&qr_session=${encodeURIComponent(qrSessionId)}`);
+        const data = await res.json();
+        if (!cancelled && data?.status === 'completed' && data?.profile) {
+          clearInterval(timer);
+          completeTikTokOAuthLogin(data);
+          setIsAddingAnother(false);
+          setShowTikTokQr(false);
+          setSuccessBanner(`✅ Đã quét QR & kết nối tài khoản TikTok ${data.profile.displayName || data.profile.username} thành công!`);
+        }
+      } catch {}
+    }, 2500);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [isConnectOpen, activeTab, qrSessionId, qrAuthUrl, showTikTokQr, isTtConnected, isAddingAnother]);
+
+  // Tự động đồng bộ Logo thật, Tên kênh thật & Lượt Subscribe thật trên YouTube
+  const syncedMetaKeysRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!isConnectOpen || !isCurrentConnected) return;
+    if (activeTab === 'youtube' && user.youtubeConnected) {
+      const handle = user.youtubeConnected.trim();
+      const needsRefresh =
+        !user.youtubeAvatar ||
+        user.youtubeAvatar.includes('ui-avatars.com') ||
+        !user.youtubeChannelTitle ||
+        user.youtubeChannelTitle === handle ||
+        (user.youtubeSubscribers || 0) === 0;
+      const cacheKey = `yt:${handle.toLowerCase()}`;
+      if (!needsRefresh || syncedMetaKeysRef.current.has(cacheKey)) return;
+      syncedMetaKeysRef.current.add(cacheKey);
+      const probeUrl = user.youtubeProfileUrl || `https://www.youtube.com/${handle.startsWith('@') ? handle : `@${handle}`}`;
+      resolveRealMediaChannelMeta(probeUrl)
+        .then((meta) => {
+          if (!meta || !meta.hasRealChannel) return;
+          const realTitle = meta.channelName || user.youtubeChannelTitle || handle;
+          const realAvatar = (meta.channelAvatar && !meta.channelAvatar.includes('ui-avatars.com')) ? meta.channelAvatar : (user.youtubeAvatar || '');
+          const realSubs = typeof meta.followerCount === 'number' && meta.followerCount > 0 ? meta.followerCount : (user.youtubeSubscribers || 0);
+          if (realTitle !== user.youtubeChannelTitle || realAvatar !== user.youtubeAvatar || realSubs !== (user.youtubeSubscribers || 0)) {
+            connectYoutube(handle.replace(/^@+/, ''), realSubs, realAvatar || undefined, realTitle);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [isConnectOpen, activeTab, isCurrentConnected, user.youtubeConnected, user.youtubeAvatar, user.youtubeChannelTitle, user.youtubeSubscribers, user.youtubeProfileUrl]);
+
+  if (!isConnectOpen) return null;
 
   const cleanTikTok = isTtConnected ? (user.tiktokConnected || '').replace(/^@+/, '') : '';
   const currentTikTokUrl = user.tiktokProfileUrl || (cleanTikTok ? `https://www.tiktok.com/@${cleanTikTok}` : 'https://www.tiktok.com');
@@ -114,8 +197,6 @@ export const TikTokConnectModal: React.FC = () => {
   const currentYtAvatar =
     user.youtubeAvatar ||
     `https://ui-avatars.com/api/?name=${encodeURIComponent(cleanYt || user.name || 'YT')}&background=FF0000&color=fff&bold=true`;
-
-  const hasTikTokClientKey = Boolean(((import.meta as any).env?.VITE_TIKTOK_CLIENT_KEY || '').trim());
 
   const ttAccounts: LinkedSocialAccount[] = sanitizeLinkedAccountList(
     'tiktok',
@@ -201,174 +282,7 @@ export const TikTokConnectModal: React.FC = () => {
     return normHandle('youtube', user.youtubeConnected) === target;
   };
 
-  // Shared instant link connector (used by Quick Form submit + 1-tap Clipboard Paste)
-  const connectFromRawValue = async (rawValue: string) => {
-    const raw = rawValue.trim();
-    setErrorBanner(null);
-    if (!raw || raw === '@') {
-      showToast('Vui lòng nhập @username hoặc dán đường link kênh của bạn!');
-      return;
-    }
-    setIsBusy(true);
-
-    try {
-      let resolvedName = '';
-      let resolvedHandle = '';
-      let resolvedAvatar = '';
-      let resolvedFollowers = 0;
-      let resolvedHasRealChannel: boolean | undefined = undefined;
-
-      // Dựng URL đầy đủ từ @handle hoặc link để gọi API lấy đúng Tên kênh thật, Logo thật, Số Follower/Sub thật
-      let probeUrl = raw;
-      if (!/^https?:\/\//i.test(probeUrl)) {
-        const cleanRaw = probeUrl.replace(/^@+/, '').trim();
-        if (activeTab === 'tiktok') {
-          probeUrl = `https://www.tiktok.com/@${cleanRaw}`;
-        } else if (activeTab === 'facebook') {
-          probeUrl = `https://www.facebook.com/${cleanRaw}`;
-        } else if (activeTab === 'youtube') {
-          probeUrl = /^UC[a-zA-Z0-9_-]{20,}$/.test(cleanRaw)
-            ? `https://www.youtube.com/channel/${cleanRaw}`
-            : `https://www.youtube.com/@${cleanRaw}`;
-        }
-      }
-
-      // BẮT BUỘC XÁC MINH QUYỀN SỞ HỮU KÊNH PHÍA SERVER (BIO CHALLENGE CODE) CHO MỌI TÀI KHOẢN — CHỐNG GẮN KÊNH RÁC / KÊNH GIẢ / KÊNH NGƯỜI KHÁC!
-      try {
-        const verifyRes = await fetch('/api/verify-channel-ownership', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            platform: activeTab,
-            handleOrUrl: probeUrl,
-            challengeCode: bioChallengeCode
-          })
-        });
-        const verifyData = await verifyRes.json();
-        if (!verifyData?.verified) {
-          setErrorBanner({
-            message:
-              verifyData?.message ||
-              `Chưa xác minh được quyền sở hữu kênh! Hãy dán mã "${bioChallengeCode}" vào phần Bio/Giới thiệu của kênh rồi bấm Xác Minh lại (hoặc dùng Đăng Nhập OAuth chính thức ở trên).`
-          });
-          showToast('🛡️ Cần xác minh chính chủ qua OAuth hoặc Mã Bio trước khi gắn kênh!');
-          return;
-        }
-        if (typeof verifyData.followers === 'number' && verifyData.followers > 0) {
-          resolvedFollowers = verifyData.followers;
-        }
-      } catch {
-        setErrorBanner({
-          message: `Không thể kết nối máy chủ xác minh quyền sở hữu kênh! Vui lòng dùng nút Đăng Nhập OAuth chính thức ở trên hoặc thử lại sau.`
-        });
-        return;
-      }
-
-      try {
-        const meta = await resolveRealMediaChannelMeta(probeUrl);
-        if (meta) {
-          resolvedName = meta.channelName || '';
-          resolvedHandle = meta.channelHandle || '';
-          resolvedAvatar = meta.channelAvatar || '';
-          resolvedFollowers = typeof meta.followerCount === 'number' && meta.followerCount > 0 ? meta.followerCount : 0;
-          resolvedHasRealChannel = meta.hasRealChannel;
-        }
-      } catch {}
-
-      if (activeTab === 'tiktok') {
-        const clean = (resolvedHandle || raw)
-          .replace(/^https?:\/\/(www\.|m\.)?tiktok\.com\/@?/i, '')
-          .replace(/\/(video|photo|live)\/.*$/i, '')
-          .replace(/\?.*$/, '')
-          .replace(/\/$/, '')
-          .replace(/^@+/, '')
-          .trim();
-        const validTt = validateRealAccountName(clean);
-        if (!clean || !validTt.isValid) {
-          setErrorBanner({
-            message: validTt.reason || 'Nghiêm cấm tài khoản TikTok ảo/demo! Vui lòng nhập đúng @ID hoặc link kênh TikTok thật đang hoạt động.'
-          });
-          return;
-        }
-        if (resolvedHasRealChannel === false) {
-          setErrorBanner({
-            message: `Không tìm thấy kênh TikTok thật "@${clean}"! Vui lòng kiểm tra lại đúng @ID hoặc dán link trang cá nhân TikTok thật của bạn.`
-          });
-          showToast('❌ Không tìm thấy kênh TikTok thật! Không chấp nhận tài khoản ảo/demo.');
-          return;
-        }
-        const finalHandle = `@${clean}`;
-        const finalAvatar = resolvedAvatar || getTikTokAvatar(clean);
-        connectTikTok(finalHandle, resolvedFollowers > 0 ? resolvedFollowers : 0, finalAvatar, resolvedName || undefined);
-        setSuccessBanner(`⚡ Đã xác minh & kết nối TikTok thật ${resolvedName ? `${resolvedName} (${finalHandle})` : finalHandle}${resolvedFollowers > 0 ? ` • ${resolvedFollowers.toLocaleString()} Follower` : ''}!`);
-      } else if (activeTab === 'facebook') {
-        const clean = (resolvedHandle || raw)
-          .replace(/^https?:\/\/(www\.|m\.|mbasic\.)?facebook\.com\//i, '')
-          .replace(/\?.*$/, '')
-          .replace(/\/$/, '')
-          .replace(/^@+/, '')
-          .trim();
-        const validFb = validateRealAccountName(clean);
-        if (!clean || !validFb.isValid) {
-          setErrorBanner({
-            message: validFb.reason || 'Nghiêm cấm tài khoản Facebook ảo/demo! Hãy bấm nút "Kết Nối 1-Chạm Facebook Ngay" để đăng nhập trực tiếp bằng nick Facebook thật.'
-          });
-          return;
-        }
-        if (resolvedHasRealChannel === false) {
-          setErrorBanner({
-            message: `Không tìm thấy tài khoản Facebook thật "${clean}"! Vui lòng bấm nút "⚡ Kết Nối 1-Chạm Facebook Ngay" ở trên để kết nối trực tiếp tài khoản Facebook thật đang dùng trên thiết bị.`
-          });
-          showToast('❌ Không tìm thấy tài khoản Facebook thật! Hãy bấm Kết Nối 1-Chạm Facebook.');
-          return;
-        }
-        const finalFbHandle = clean;
-        const finalAvatar =
-          resolvedAvatar ||
-          `https://ui-avatars.com/api/?name=${encodeURIComponent(resolvedName || finalFbHandle)}&background=1877F2&color=fff&bold=true`;
-        connectFacebook(finalFbHandle, 'personal', resolvedFollowers > 0 ? resolvedFollowers : 0, finalAvatar);
-        setSuccessBanner(`⚡ Đã xác minh & kết nối Facebook thật ${resolvedName || finalFbHandle}${resolvedFollowers > 0 ? ` • ${resolvedFollowers.toLocaleString()} Follower` : ''}!`);
-      } else if (activeTab === 'youtube') {
-        // KIỂM TRA BẮT BUỘC: Phải có Kênh YouTube THẬT tồn tại mới cho phép kết nối!
-        const isConfirmedRealYt =
-          resolvedHasRealChannel === true ||
-          Boolean(resolvedName && resolvedAvatar && !resolvedAvatar.includes('ui-avatars.com'));
-
-        if (!isConfirmedRealYt) {
-          setErrorBanner({
-            message: `Không tìm thấy kênh YouTube đang hoạt động cho "${raw}". Tài khoản Google/Gmail của bạn phải đã đăng ký mở kênh YouTube thật mới được kết nối để đảm bảo minh bạch thông tin tên kênh, logo và lượt Subscribe!`,
-            actionUrl: 'https://www.youtube.com/create_channel',
-            actionLabel: 'Mở Kênh YouTube Chính Chủ Ngay'
-          });
-          showToast('⚠️ Không tìm thấy kênh YouTube thật! Vui lòng mở kênh YouTube trước khi kết nối.');
-          return;
-        }
-
-        const clean = (resolvedHandle || raw)
-          .replace(/^https?:\/\/(www\.|m\.)?youtube\.com\/(channel\/|c\/|user\/|@)?/i, '')
-          .replace(/^https?:\/\/youtu\.be\//i, '')
-          .replace(/\?.*$/, '')
-          .replace(/\/$/, '')
-          .replace(/^@+/, '')
-          .trim();
-        const finalYt = clean || resolvedName.replace(/\s+/g, '');
-        const finalAvatar =
-          resolvedAvatar ||
-          `https://ui-avatars.com/api/?name=${encodeURIComponent(resolvedName || finalYt)}&background=FF0000&color=fff&bold=true`;
-        connectYoutube(finalYt, resolvedFollowers > 0 ? resolvedFollowers : 0, finalAvatar, resolvedName || undefined);
-        setSuccessBanner(`⚡ Đã xác thực & kết nối kênh YouTube thật: ${resolvedName ? `${resolvedName} (@${finalYt})` : `@${finalYt}`}${resolvedFollowers > 0 ? ` • ${resolvedFollowers.toLocaleString()} Subscribe` : ''}!`);
-      }
-
-      setIsEditing(false);
-      setInputVal('');
-    } finally {
-      setIsBusy(false);
-    }
-  };
-
-  // 2-Mode OAuth Handler:
-  // - mode = 'direct': Vào thẳng tài khoản đã đăng nhập sẵn trên thiết bị (1-chạm siêu tốc)
-  // - mode = 'switch': Chủ động mở bảng chọn / đăng nhập tài khoản khác (Đổi Gmail/YouTube, đổi Facebook, đổi TikTok)
+  // Kết nối trực tiếp 1-chạm đẩy thẳng vào trang nền tảng người dùng đang sử dụng (hoặc đổi tài khoản khác)
   const handleOAuthConnect = async (platform: PlatformTab, mode: 'direct' | 'switch' = 'direct') => {
     const isSwitchMode = mode === 'switch';
     setIsBusy(true);
@@ -389,16 +303,7 @@ export const TikTokConnectModal: React.FC = () => {
         }
         await loginWithFacebookOAuth(undefined, true, false, isSwitchMode);
       } else if (platform === 'tiktok') {
-        if (hasTikTokClientKey) {
-          await loginWithTikTokOAuth(undefined, true, isSwitchMode);
-        } else {
-          // CHƯA ĐẤU NỐI XONG CỔNG TIKTOK OAUTH -> Thông báo trung thực, KHÔNG fake kết nối hay lấy Gmail làm TikTok!
-          setErrorBanner({
-            message:
-              '⚠️ Hiện tại chưa kết nối được tài khoản TikTok (cổng kết nối chính thức với TikTok chưa hoàn tất đấu nối). Khi đấu nối xong, bạn chỉ cần bấm 1 chạm để kết nối kênh TikTok thật!'
-          });
-          showToast('❌ Chưa kết nối được tài khoản TikTok lúc này! Vui lòng sử dụng Facebook hoặc YouTube.');
-        }
+        await loginWithTikTokOAuth(undefined, true, isSwitchMode);
       }
     } catch (err) {
       console.warn('OAuth connect error:', err);
@@ -423,83 +328,14 @@ export const TikTokConnectModal: React.FC = () => {
     }
   };
 
-  const handlePasteAndConnect = async () => {
-    setErrorBanner(null);
-    try {
-      if (!navigator.clipboard?.readText) {
-        inputRef.current?.focus();
-        showToast('Hãy dán link hoặc @username vào ô nhập liệu bên dưới!');
-        return;
-      }
-      const clipText = (await navigator.clipboard.readText()).trim();
-      if (!clipText) {
-        inputRef.current?.focus();
-        showToast('Bộ nhớ tạm đang trống! Hãy copy link kênh trên máy rồi bấm lại.');
-        return;
-      }
-      setInputVal(clipText);
-      await connectFromRawValue(clipText);
-    } catch {
-      inputRef.current?.focus();
-      showToast('Vui lòng dán link kênh trực tiếp vào ô bên dưới để liên kết!');
-    }
-  };
-
-  const handleQuickLinkConnect = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await connectFromRawValue(inputVal);
-  };
-
-  const bioChallengeCode = React.useMemo(() => {
-    const seed = (user.email || user.id || 'AVAUSER').toLowerCase().trim();
-    let h = 2166136261;
-    for (let i = 0; i < seed.length; i++) {
-      h ^= seed.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
-    const code = Math.abs(h).toString(36).toUpperCase().padStart(6, '0').slice(0, 6);
-    return `AVA-VERIFY-${code}`;
-  }, [user.email, user.id]);
-
-  const isCurrentConnected =
-    activeTab === 'tiktok' ? isTtConnected : activeTab === 'facebook' ? isFbConnected : isYtConnected;
-
-  // TỰ ĐỘNG ĐỒNG BỘ LOGO KÊNH THẬT, TÊN KÊNH THẬT & LƯỢT SUBSCRIBE/FOLLOWER THẬT KHI ĐANG HIỂN THỊ DỮ LIỆU CŨ / THIẾU LOGO
-  const syncedMetaKeysRef = useRef<Set<string>>(new Set());
-  useEffect(() => {
-    if (!isConnectOpen || !isCurrentConnected) return;
-    if (activeTab === 'youtube' && user.youtubeConnected) {
-      const handle = user.youtubeConnected.trim();
-      const needsRefresh =
-        !user.youtubeAvatar ||
-        user.youtubeAvatar.includes('ui-avatars.com') ||
-        !user.youtubeChannelTitle ||
-        user.youtubeChannelTitle === handle ||
-        (user.youtubeSubscribers || 0) === 0;
-      const cacheKey = `yt:${handle.toLowerCase()}`;
-      if (!needsRefresh || syncedMetaKeysRef.current.has(cacheKey)) return;
-      syncedMetaKeysRef.current.add(cacheKey);
-      const probeUrl = user.youtubeProfileUrl || `https://www.youtube.com/${handle.startsWith('@') ? handle : `@${handle}`}`;
-      resolveRealMediaChannelMeta(probeUrl)
-        .then((meta) => {
-          if (!meta || !meta.hasRealChannel) return;
-          const realTitle = meta.channelName || user.youtubeChannelTitle || handle;
-          const realAvatar = (meta.channelAvatar && !meta.channelAvatar.includes('ui-avatars.com')) ? meta.channelAvatar : (user.youtubeAvatar || '');
-          const realSubs = typeof meta.followerCount === 'number' && meta.followerCount > 0 ? meta.followerCount : (user.youtubeSubscribers || 0);
-          if (realTitle !== user.youtubeChannelTitle || realAvatar !== user.youtubeAvatar || realSubs !== (user.youtubeSubscribers || 0)) {
-            connectYoutube(handle.replace(/^@+/, ''), realSubs, realAvatar || undefined, realTitle);
-          }
-        })
-        .catch(() => {});
-    }
-  }, [isConnectOpen, activeTab, isCurrentConnected, user.youtubeConnected, user.youtubeAvatar, user.youtubeChannelTitle, user.youtubeSubscribers, user.youtubeProfileUrl]);
+  const qrTargetUrl = qrAuthUrl || 'https://www.tiktok.com/login/qrcode';
 
   return (
     <div
       onClick={closeConnect}
       role="dialog"
       aria-modal="true"
-      aria-label="Kết nối và xác minh quyền sở hữu kênh"
+      aria-label="Kết nối 1-chạm tài khoản TikTok Facebook YouTube"
       className="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-xl animate-in fade-in duration-200"
     >
       <div
@@ -533,10 +369,10 @@ export const TikTokConnectModal: React.FC = () => {
             </div>
             <div className="min-w-0">
               <h3 className="text-sm sm:text-base font-black text-white font-display uppercase tracking-wide truncate">
-                Kết Nối 1-Chạm Tài Khoản
+                Kết Nối Trực Tiếp Tài Khoản
               </h3>
               <p className="text-[11px] text-slate-400 truncate">
-                Kết nối dễ dàng TikTok • Facebook • YouTube
+                Chạm để kết nối thẳng TikTok • Facebook • YouTube đang sử dụng
               </p>
             </div>
           </div>
@@ -561,7 +397,7 @@ export const TikTokConnectModal: React.FC = () => {
             </div>
           )}
 
-          {/* Error / YouTube Not-Found Verification Banner */}
+          {/* Error Banner */}
           {errorBanner && (
             <div className="p-3.5 rounded-2xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs space-y-2 animate-in fade-in">
               <div className="flex items-start gap-2 font-bold">
@@ -590,22 +426,22 @@ export const TikTokConnectModal: React.FC = () => {
               <span className="leading-snug">
                 {isGrowthPackagesHidden ? (
                   <>
-                    Liên kết thành công lần đầu (TikTok / Facebook / YouTube) nhận ngay{' '}
+                    Liên kết thành công lần đầu nhận ngay{' '}
                     <strong className="text-amber-300 font-black">+50.000 Xu</strong> vào{' '}
-                    <strong className="text-purple-200">Ví Tương Tác Chéo</strong> (1 lần duy nhất, dùng tạo chiến dịch chéo).
+                    <strong className="text-purple-200">Ví Tương Tác Chéo</strong> (1 lần duy nhất).
                   </>
                 ) : (
                   <>
-                    Liên kết thành công lần đầu (TikTok / Facebook / YouTube) nhận ngay{' '}
+                    Liên kết thành công lần đầu nhận ngay{' '}
                     <strong className="text-amber-300 font-black">+50.000 Xu (= 50.000đ)</strong> vào{' '}
-                    <strong className="text-purple-200">Ví Follow Chéo</strong> (1 lần duy nhất, dùng mua gói).
+                    <strong className="text-purple-200">Ví Follow Chéo</strong> (1 lần duy nhất).
                   </>
                 )}
               </span>
             </div>
           )}
 
-          {/* Thanh Quản Lý & Đổi Gmail Chính (Chìa Khóa Đổi Kênh YouTube / Google) */}
+          {/* Thanh Quản Lý & Đổi Gmail Chính */}
           <div className="px-3.5 py-2.5 rounded-2xl bg-white/[0.04] border border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <div className="w-7 h-7 rounded-xl bg-rose-500/20 border border-rose-500/35 flex items-center justify-center text-rose-300 shrink-0">
@@ -695,10 +531,10 @@ export const TikTokConnectModal: React.FC = () => {
             </button>
           </div>
 
-          {/* Connected Card View */}
-          {isCurrentConnected && !isEditing ? (
+          {/* Connected Account View */}
+          {isCurrentConnected && !isAddingAnother ? (
             <div
-              className={`p-4 sm:p-5 rounded-3xl border space-y-4 shadow-xl ${
+              className={`p-4 sm:p-5 rounded-3xl border space-y-3.5 shadow-xl ${
                 activeTab === 'tiktok'
                   ? 'bg-gradient-to-br from-rose-950/40 via-slate-900 to-black border-rose-500/40'
                   : activeTab === 'facebook'
@@ -810,12 +646,12 @@ export const TikTokConnectModal: React.FC = () => {
                 }`}
               >
                 <span>
-                  Mở Trực Tiếp Trang {activeTab === 'tiktok' ? 'TikTok' : activeTab === 'facebook' ? 'Facebook' : 'YouTube'} (Không Cần Đăng Nhập Lại)
+                  Mở Trực Tiếp Trang {activeTab === 'tiktok' ? 'TikTok' : activeTab === 'facebook' ? 'Facebook' : 'YouTube'} (Đang Sử Dụng)
                 </span>
                 <ExternalLink className="w-4 h-4 shrink-0" />
               </a>
 
-              {/* 2 Chế Độ Nổi Bật: Vào Thẳng TK Hiện Tại vs Chọn / Đổi Tài Khoản Khác */}
+              {/* Đổi / Đồng Bộ 1-Chạm trực tiếp (Không cần nhập tay) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 border-t border-white/10">
                 <button
                   type="button"
@@ -824,7 +660,7 @@ export const TikTokConnectModal: React.FC = () => {
                   className="py-2.5 px-3 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 text-cyan-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <Zap className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                  <span>Vào Thẳng TK Cũ (Đồng Bộ)</span>
+                  <span>Đồng Bộ Lại TK Này</span>
                 </button>
 
                 <button
@@ -844,38 +680,40 @@ export const TikTokConnectModal: React.FC = () => {
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              {activeTab === 'tiktok' && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setIsEditing(true);
-                    setInputVal('');
-                    setErrorBanner(null);
-                  }}
-                  className="py-2 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-200 text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  onClick={() => setShowTikTokQr((v) => !v)}
+                  className="w-full py-2 px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Thêm Tài Khoản Thứ 2</span>
+                  <QrCode className="w-4 h-4 text-rose-400" />
+                  <span>{showTikTokQr ? 'Ẩn Mã QR Kết Nối TikTok' : 'Quét Mã QR Kết Nối / Đổi TK TikTok Trên Điện Thoại'}</span>
                 </button>
+              )}
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsEditing(true);
-                    setInputVal(
-                      activeTab === 'tiktok'
-                        ? user.tiktokConnected || ''
-                        : activeTab === 'facebook'
-                          ? cleanFb
-                          : user.youtubeConnected || ''
-                    );
-                  }}
-                  className="py-2 px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-slate-200 text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  <Edit3 className="w-3.5 h-3.5" />
-                  <span>Xác Minh Chính Chủ Bằng Mã Bio</span>
-                </button>
-              </div>
+              {activeTab === 'tiktok' && showTikTokQr && (
+                <div className="p-3.5 rounded-2xl bg-black/70 border border-rose-500/35 flex flex-col sm:flex-row items-center gap-3.5 animate-in fade-in">
+                  <div className="p-2 rounded-xl bg-white shrink-0 shadow-lg flex items-center justify-center w-32 h-32">
+                    {isLoadingQr ? (
+                      <Loader2 className="w-6 h-6 animate-spin text-rose-600" />
+                    ) : (
+                      <img
+                        src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(qrTargetUrl)}`}
+                        alt="QR Kết Nối Tài Khoản TikTok"
+                        className="w-28 h-28 object-contain"
+                      />
+                    )}
+                  </div>
+                  <div className="text-[11px] text-slate-300 space-y-1.5 text-center sm:text-left">
+                    <div className="font-black text-white uppercase font-mono">
+                      Quét QR Kết Nối TikTok Tự Động
+                    </div>
+                    <p className="text-slate-400 leading-relaxed">
+                      Mở <strong className="text-white">Camera</strong> hoặc App <strong className="text-white">TikTok</strong> trên điện thoại quét mã QR này và bấm xác nhận — phần mềm sẽ tự động kết nối &amp; đăng nhập đúng tài khoản TikTok của bạn ngay lập tức!
+                    </p>
+                  </div>
+                </div>
+              )}
 
               {/* Multi-Account Switcher List */}
               <div className="pt-3 border-t border-white/10 space-y-2">
@@ -891,14 +729,12 @@ export const TikTokConnectModal: React.FC = () => {
                         setErrorBanner({ message: '🚫 Mỗi thiết bị / địa chỉ IP chỉ được liên kết tối đa 2 tài khoản cho mỗi nền tảng (TikTok, Facebook, YouTube) để chống hack Xu!' });
                         return;
                       }
-                      setIsEditing(true);
-                      setInputVal('');
-                      setErrorBanner(null);
+                      handleOAuthConnect(activeTab, 'switch');
                     }}
                     className="text-[11px] font-bold text-emerald-300 hover:text-emerald-200 flex items-center gap-1 cursor-pointer"
                   >
                     <Plus className="w-3 h-3" />
-                    <span>Liên kết thêm tài khoản</span>
+                    <span>Kết nối thêm tài khoản</span>
                   </button>
                 </div>
 
@@ -972,11 +808,10 @@ export const TikTokConnectModal: React.FC = () => {
               </div>
             </div>
           ) : (
-            /* Connect / Edit View — Clean 1-Tap + Instant Link */
+            /* Direct 1-Tap Connect View — Không còn form nhập tay, đẩy thẳng vào nền tảng đang dùng! */
             <div className="space-y-3.5">
-              {/* Option 1: 1-Tap OAuth */}
               <div
-                className={`p-3 rounded-2xl border space-y-2 ${
+                className={`p-4 rounded-2xl border space-y-3 ${
                   activeTab === 'tiktok'
                     ? 'bg-gradient-to-br from-rose-950/50 via-slate-900 to-black border-rose-500/40'
                     : activeTab === 'facebook'
@@ -989,41 +824,26 @@ export const TikTokConnectModal: React.FC = () => {
                     <Zap className="w-4 h-4 text-amber-400 shrink-0" />
                     <span>
                       {activeTab === 'tiktok'
-                        ? 'Kết Nối 1-Chạm TikTok'
+                        ? 'Kết Nối Trực Tiếp Tài Khoản TikTok'
                         : activeTab === 'facebook'
-                          ? 'Kết Nối 1-Chạm Facebook'
-                          : 'Kết Nối 1-Chạm Google / YouTube'}
+                          ? 'Kết Nối Trực Tiếp Tài Khoản Facebook'
+                          : 'Kết Nối Trực Tiếp Kênh YouTube'}
                     </span>
                   </span>
                   <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-mono font-bold border border-emerald-500/30 shrink-0">
-                    SIÊU TỐC
+                    1-CHẠM TRỰC TIẾP
                   </span>
                 </div>
 
-                {activeTab === 'tiktok' && !hasTikTokClientKey && (
-                  <div className="p-3 rounded-xl bg-amber-950/50 border border-amber-500/45 text-xs text-amber-200 space-y-1">
-                    <div className="font-black text-amber-300 flex items-center gap-1.5">
-                      <AlertCircle className="w-4 h-4 shrink-0" />
-                      <span>Trạng thái: Chưa kết nối được tài khoản TikTok</span>
-                    </div>
-                    <p className="text-[11px] text-amber-100/90 leading-relaxed">
-                      Cổng đấu nối chính thức với TikTok chưa kích hoạt. Hệ thống tuyệt đối không tạo tài khoản ảo hay lấy dữ liệu từ nền tảng khác thay thế.
-                    </p>
-                  </div>
-                )}
-
                 <p className="text-xs text-slate-300 leading-relaxed">
                   {activeTab === 'tiktok'
-                    ? hasTikTokClientKey
-                      ? 'Chọn tài khoản TikTok trên thiết bị hoặc bấm Đổi TK TikTok Khác để đăng nhập nhanh.'
-                      : 'Khi cổng TikTok OAuth đấu nối hoàn tất, bấm 1 chạm bên dưới để đồng bộ đầy đủ Avatar, Tên, ID và số Follow thật.'
+                    ? 'Bấm nút bên dưới để đẩy thẳng vào trang đăng nhập TikTok chính chủ hoặc quét mã QR trên điện thoại — phần mềm sẽ tự động đồng bộ đúng tài khoản TikTok của bạn.'
                     : activeTab === 'facebook'
-                      ? 'Vào thẳng Facebook trên máy hoặc bấm Đổi TK Facebook Khác — hiển thị đầy đủ Avatar, Tên, ID & số Follow thật.'
-                      : 'Chọn tài khoản Gmail / kênh YouTube sẵn có trên thiết bị cực nhanh (không yêu cầu xác minh phức tạp) — hiển thị đầy đủ Avatar, Tên kênh, ID & số Subscribe thật.'}
+                      ? 'Bấm nút bên dưới để kết nối trực tiếp tài khoản Facebook bạn đang sử dụng hoặc chuyển sang tài khoản Facebook khác cực nhanh.'
+                      : 'Bấm nút bên dưới để chọn Gmail & kênh YouTube bạn đang sử dụng — hệ thống tự động đồng bộ Logo, Tên kênh và lượt Subscribe thật.'}
                 </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {/* Chế độ 1: Vào thẳng tài khoản đã đăng nhập */}
                   <button
                     type="button"
                     onClick={() => handleOAuthConnect(activeTab, 'direct')}
@@ -1046,16 +866,15 @@ export const TikTokConnectModal: React.FC = () => {
                         <Zap className="w-4 h-4 text-amber-200 shrink-0" />
                         <span>
                           {activeTab === 'tiktok'
-                            ? 'Vào Thẳng TikTok Cũ'
+                            ? 'Kết Nối TikTok Đang Dùng'
                             : activeTab === 'facebook'
-                              ? 'Vào Thẳng Facebook Cũ'
-                              : 'Vào Thẳng YouTube Cũ'}
+                              ? 'Kết Nối Facebook Đang Dùng'
+                              : 'Kết Nối YouTube Đang Dùng'}
                         </span>
                       </>
                     )}
                   </button>
 
-                  {/* Chế độ 2: Chọn / Đổi tài khoản khác (Đổi Gmail / Facebook / TikTok khác) */}
                   <button
                     type="button"
                     onClick={() => handleOAuthConnect(activeTab, 'switch')}
@@ -1073,131 +892,46 @@ export const TikTokConnectModal: React.FC = () => {
                   </button>
                 </div>
 
-                {/* Riêng TikTok: hỗ trợ mở trang đăng nhập TikTok hoặc Quét Mã QR nếu thiết bị chưa đăng nhập */}
+                {/* TikTok: Luôn hiển thị Mã QR quét trực tiếp đăng nhập & kết nối tự động vào phần mềm */}
                 {activeTab === 'tiktok' && (
-                  <div className="pt-2 border-t border-white/10 space-y-2.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setShowTikTokQr((v) => !v)}
-                        className="flex-1 py-2 px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-                      >
-                        <span>📱 {showTikTokQr ? 'Ẩn Mã QR TikTok' : 'Quét Mã QR Đăng Nhập TikTok'}</span>
-                      </button>
-                      <a
-                        href="https://www.tiktok.com/login/qrcode"
-                        target="_blank"
-                        rel="noreferrer"
-                        className="py-2 px-3 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-200 text-[11px] font-bold flex items-center gap-1 transition-colors"
-                      >
-                        <span>Mở TikTok</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    </div>
-
-                    {showTikTokQr && (
-                      <div className="p-3.5 rounded-2xl bg-black/70 border border-rose-500/35 flex flex-col sm:flex-row items-center gap-3.5 animate-in fade-in">
-                        <div className="p-2 rounded-xl bg-white shrink-0 shadow-lg">
+                  <div className="pt-2.5 border-t border-white/10 space-y-2.5">
+                    <div className="p-3.5 rounded-2xl bg-black/70 border border-rose-500/35 flex flex-col sm:flex-row items-center gap-3.5 animate-in fade-in">
+                      <div className="p-2 rounded-xl bg-white shrink-0 shadow-lg flex items-center justify-center w-32 h-32">
+                        {isLoadingQr ? (
+                          <Loader2 className="w-6 h-6 animate-spin text-rose-600" />
+                        ) : (
                           <img
-                            src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent('https://www.tiktok.com/login/qrcode')}`}
-                            alt="QR Đăng Nhập TikTok"
+                            src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(qrTargetUrl)}`}
+                            alt="QR Đăng Nhập & Kết Nối TikTok"
                             className="w-28 h-28 object-contain"
                           />
-                        </div>
-                        <div className="text-[11px] text-slate-300 space-y-1.5 text-center sm:text-left">
-                          <div className="font-black text-white uppercase font-mono">
-                            Quét QR bằng App TikTok trên điện thoại
-                          </div>
-                          <p className="text-slate-400 leading-relaxed">
-                            1. Mở ứng dụng <strong className="text-white">TikTok</strong> ➔ Hồ sơ ➔ Quét mã QR để đăng nhập nhanh.
-                          </p>
-                          <p className="text-slate-400 leading-relaxed">
-                            2. Hoặc copy link hồ sơ <span className="text-cyan-300 font-mono">tiktok.com/@id</span> rồi bấm <strong className="text-cyan-300">"Dán &amp; Nối Ngay"</strong> bên dưới.
-                          </p>
-                        </div>
+                        )}
                       </div>
-                    )}
+                      <div className="text-[11px] text-slate-300 space-y-1.5 text-center sm:text-left">
+                        <div className="font-black text-white uppercase font-mono flex items-center justify-center sm:justify-start gap-1.5">
+                          <QrCode className="w-4 h-4 text-rose-400" />
+                          <span>QUÉT QR ĐỂ ĐĂNG NHẬP &amp; KẾT NỐI TIKTOK NGAY</span>
+                        </div>
+                        <p className="text-slate-400 leading-relaxed">
+                          1. Mở <strong className="text-white">Camera</strong> hoặc App <strong className="text-white">TikTok</strong> trên điện thoại quét mã QR bên cạnh.
+                        </p>
+                        <p className="text-slate-400 leading-relaxed">
+                          2. Bấm <strong className="text-cyan-300">Ủy quyền / Tiếp tục</strong> — phần mềm sẽ tự động đăng nhập và kết nối đúng tài khoản TikTok của bạn vào ngay lập tức!
+                        </p>
+                        <a
+                          href={qrTargetUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-200 text-[11px] font-bold transition-colors mt-1"
+                        >
+                          <span>Mở Trang Kết Nối TikTok Chính Chủ</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>
-
-              {/* Option 2: Ultra-Clean 1-Line Link / @username Input */}
-              <form
-                onSubmit={handleQuickLinkConnect}
-                className="p-3 rounded-2xl bg-black/50 border border-white/10 space-y-2 mb-2"
-              >
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-bold text-white flex items-center gap-1.5 font-display">
-                    <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span>Xác Minh Chính Chủ Bằng Mã Bio (Kiểm Tra Phía Server)</span>
-                  </span>
-                </div>
-
-                <div className="p-2.5 rounded-xl bg-emerald-950/40 border border-emerald-500/35 flex items-center justify-between gap-2 text-[11px]">
-                  <div className="min-w-0">
-                    <span className="text-slate-300 block">Bước 1: Dán mã này vào Tiểu sử (Bio) kênh của bạn:</span>
-                    <strong className="text-emerald-300 font-mono tracking-wider text-xs">{bioChallengeCode}</strong>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard?.writeText(bioChallengeCode).catch(() => {});
-                      showToast(`📋 Đã sao chép mã xác minh Bio: ${bioChallengeCode}`);
-                    }}
-                    className="px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200 font-mono font-bold text-[10px] shrink-0 cursor-pointer"
-                  >
-                    Copy Mã
-                  </button>
-                </div>
-
-                <input
-                  ref={inputRef}
-                  type="text"
-                  value={inputVal}
-                  onChange={(e) => setInputVal(e.target.value)}
-                  placeholder={
-                    activeTab === 'tiktok'
-                      ? 'Dán link tiktok.com/@kenh hoặc nhập @username...'
-                      : activeTab === 'facebook'
-                        ? 'Dán link facebook.com/... hoặc tên trang...'
-                        : 'Dán link youtube.com/@kenh hoặc @handle...'
-                  }
-                  className="w-full bg-white/5 border border-white/15 rounded-xl px-3.5 py-2.5 text-xs text-white font-mono placeholder-slate-500 focus:outline-none focus:border-cyan-400"
-                />
-
-                <div className="flex flex-wrap items-center gap-2">
-                  {isEditing && (
-                    <button
-                      type="button"
-                      onClick={() => setIsEditing(false)}
-                      className="py-2.5 px-3.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-bold cursor-pointer"
-                    >
-                      Quay lại
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    onClick={handlePasteAndConnect}
-                    className="py-2.5 px-3.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    <ClipboardPaste className="w-3.5 h-3.5" />
-                    <span>Dán & Nối Ngay</span>
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isBusy}
-                    className="flex-1 py-2.5 px-4 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    {isBusy ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Globe className="w-3.5 h-3.5 text-cyan-400" />
-                    )}
-                    <span>Xác Nhận Liên Kết Ngay</span>
-                  </button>
-                </div>
-              </form>
             </div>
           )}
         </div>
@@ -1206,7 +940,7 @@ export const TikTokConnectModal: React.FC = () => {
         <div className="px-5 py-3 border-t border-white/10 flex items-center justify-between text-[11px] text-slate-400 font-mono relative z-10 shrink-0 bg-black/30">
           <span className="flex items-center gap-1.5 text-emerald-400">
             <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-            <span>Kết nối an toàn • Tự động lưu trên thiết bị</span>
+            <span>Kết nối trực tiếp chính chủ • An toàn 100%</span>
           </span>
           <button
             type="button"

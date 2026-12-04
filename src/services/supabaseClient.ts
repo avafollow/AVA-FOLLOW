@@ -322,18 +322,31 @@ export async function signInWithGoogleOAuth(_includeYouTubeScopes = false, selec
 
 export async function signInWithTikTokOAuth(forceAccountSwitch = false) {
   const redirectOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://avafollowpro.vercel.app';
+  const redirectUri = `${redirectOrigin}/?tiktok_oauth=1`;
   const clientKey = ((import.meta as any).env?.VITE_TIKTOK_CLIENT_KEY || '').trim();
-  if (!clientKey) {
+  if (clientKey) {
+    const switchParam = forceAccountSwitch ? '&disable_auto_auth=1' : '';
+    const authUrl = `https://www.tiktok.com/v2/auth/authorize/?client_key=${encodeURIComponent(clientKey)}&scope=user.info.basic,user.info.profile,user.info.stats,video.list&response_type=code&redirect_uri=${encodeURIComponent(redirectUri)}&state=ava_tiktok_oauth${switchParam}`;
+    return { data: { url: authUrl, isDirectProvider: true }, error: null };
+  }
+  try {
+    const res = await fetch(
+      `/api/tiktok-oauth-callback?action=auth-url&redirect_uri=${encodeURIComponent(redirectUri)}${forceAccountSwitch ? '&force_switch=1' : ''}`
+    );
+    const json = await res.json();
+    if (json?.success && json?.authUrl) {
+      return { data: { url: json.authUrl, isDirectProvider: true }, error: null };
+    }
     return {
       data: null,
-      error: { message: 'Chưa cấu hình VITE_TIKTOK_CLIENT_KEY trên Vercel/ứng dụng.' }
+      error: { message: json?.message || 'Chưa cấu hình TIKTOK_CLIENT_KEY trên Vercel.' }
+    };
+  } catch (err: any) {
+    return {
+      data: null,
+      error: { message: err?.message || 'Không thể kết nối cổng đăng nhập TikTok.' }
     };
   }
-  const redirectUri = `${redirectOrigin}/?tiktok_oauth=1`;
-  // Mode 2 (forceAccountSwitch = true): Thêm disable_auto_auth=1 để TikTok bắt buộc mở màn hình đăng nhập/đổi tài khoản khác
-  const switchParam = forceAccountSwitch ? '&disable_auto_auth=1' : '';
-  const authUrl = `https://www.tiktok.com/v2/auth/authorize/?client_key=${encodeURIComponent(clientKey)}&scope=user.info.basic,user.info.profile,user.info.stats,video.list&response_type=code&redirect_uri=${encodeURIComponent(redirectUri)}&state=ava_tiktok_oauth${switchParam}`;
-  return { data: { url: authUrl, isDirectProvider: true }, error: null };
 }
 
 export async function signInWithFacebookOAuth(_includeEngagementScopes = false, forceReauth = false) {

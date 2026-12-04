@@ -310,6 +310,7 @@ interface TikTokAppContextType {
   loginWithGoogle: (customEmail?: string) => void;
   loginWithGoogleOAuth: (selectAccount?: boolean) => Promise<void>;
   loginWithTikTokOAuth: (customHandle?: string, forceOAuth?: boolean, forceAccountSwitch?: boolean) => Promise<void>;
+  completeTikTokOAuthLogin: (data: any) => void;
   loginWithFacebookOAuth: (customFb?: string, forceOAuth?: boolean, includeEngagementScopes?: boolean, selectNewAccount?: boolean) => Promise<void>;
   loginWithYoutubeOAuth: (customYt?: string, forceOAuth?: boolean, selectAccount?: boolean) => Promise<void>;
   loginWithEmail: (email: string, name: string, handle?: string) => void;
@@ -6490,6 +6491,86 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setUserMissions([]);
   };
 
+  const applyVerifiedTikTokOAuthPayload = (data: any) => {
+    if (!data?.success || !data.profile) return;
+    try {
+      if (data.accessToken) localStorage.setItem('ava_tiktok_oauth_token', data.accessToken);
+    } catch {}
+    const linkingEmail = (localStorage.getItem('ava_oauth_linking_email') || user.email || '').toLowerCase().trim();
+    const rawUsername = String(data.profile.username || '').trim().replace(/^@+/, '');
+    const rawDisplayName = String(data.profile.displayName || rawUsername || 'TikTok Creator').trim();
+    const ttSlug = (rawUsername || rawDisplayName.replace(/\s+/g, '') || 'tiktok_creator').replace(/^@+/, '');
+    const formattedHandle = `@${ttSlug}`;
+    const finalEmail = linkingEmail || `${ttSlug.toLowerCase()}@tiktok.avafollow.vn`;
+    const ttUrl = `https://www.tiktok.com/@${ttSlug}`;
+    const ttAvatar = data.profile.avatarUrl || getTikTokAvatar(ttSlug);
+    const ttFollowers = Number(data.profile.followerCount || 0);
+
+    try {
+      localStorage.setItem('tiktok_pro_auth', 'true');
+      localStorage.setItem('ava_user_email', finalEmail);
+      localStorage.removeItem('ava_logged_out');
+    } catch {}
+    setIsAuthenticated(true);
+    setIsAuthModalOpen(false);
+
+    setUser(prev => {
+      const snapMapTt = snapshotActiveWalletIntoMap(prev);
+      const targetTtKey = getAccountWalletKey('tiktok', formattedHandle);
+      const existingTtLedger = snapMapTt[targetTtKey];
+      const baseTtLedger = existingTtLedger || createZeroWalletLedger('tiktok', formattedHandle);
+      snapMapTt[targetTtKey] = {
+        ...baseTtLedger,
+        key: targetTtKey,
+        platform: 'tiktok',
+        handle: normalizePlatformHandle('tiktok', formattedHandle),
+        updatedAt: new Date().toISOString()
+      };
+
+      const nextTtAccounts = upsertLinkedAccount(prev.tiktokAccounts, {
+        handle: formattedHandle,
+        displayName: rawDisplayName,
+        avatar: ttAvatar,
+        profileUrl: ttUrl,
+        followers: ttFollowers,
+        linkedAt: new Date().toISOString()
+      }, 'tiktok');
+
+      saveConnectionsForUser(finalEmail, {
+        tiktokConnected: formattedHandle,
+        tiktokNickname: rawDisplayName,
+        tiktokHandle: formattedHandle,
+        tiktokProfileUrl: ttUrl,
+        tiktokFollowers: ttFollowers,
+        tiktokAvatar: ttAvatar,
+        isTikTokVerified: true,
+        tiktokAccounts: nextTtAccounts,
+        activeWalletPlatform: 'tiktok',
+        platformAccountWallets: snapMapTt
+      });
+
+      const withHandle: UserProfileWallet = {
+        ...prev,
+        email: prev.email || finalEmail,
+        tiktokConnected: formattedHandle,
+        tiktokHandle: formattedHandle,
+        tiktokNickname: rawDisplayName,
+        tiktokProfileUrl: ttUrl,
+        tiktokFollowers: ttFollowers,
+        tiktokAvatar: ttAvatar,
+        isTikTokVerified: true,
+        tiktokAccounts: nextTtAccounts,
+        tiktokLastSyncedAt: new Date().toISOString()
+      };
+      const next = loadPlatformAccountIntoUser(withHandle, 'tiktok', formattedHandle, snapMapTt);
+      try { localStorage.setItem('ava_user_profile', JSON.stringify(next)); } catch {}
+      syncUserProfileToSupabase(next);
+      return next;
+    });
+
+    showToast(`✅ Đã kết nối tài khoản TikTok chính chủ: ${rawDisplayName} (${formattedHandle})`);
+  };
+
   // Supabase Realtime Auth listener: auto-sync session if user logs in via Supabase OAuth redirect
   useEffect(() => {
     // Ghi nhận mã giới thiệu từ URL params (?ref=... hoặc ?refCode=...) & đồng bộ link ref động
@@ -6535,50 +6616,22 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     // 0. Ping keep-alive để đảm bảo Supabase luôn hoạt động
     pingSupabaseKeepAlive('web_app_boot');
 
-    // 0b. Xử lý callback đăng nhập TikTok Login Kit OAuth v2 (?tiktok_oauth=1&code=...)
+    // 0b. Xử lý callback đăng nhập TikTok Login Kit OAuth v2 (?tiktok_oauth=1&code=...&state=...)
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const ttCode = params.get('code');
-      const isTtOAuth = params.get('tiktok_oauth') === '1' || params.get('state') === 'ava_tiktok_oauth';
+      const ttState = params.get('state') || '';
+      const isTtOAuth = params.get('tiktok_oauth') === '1' || ttState.startsWith('ava_tiktok_oauth') || ttState.startsWith('ava_qr_');
       if (isTtOAuth && ttCode) {
         const redirectUri = `${window.location.origin}/?tiktok_oauth=1`;
-        fetch(`/api/tiktok-oauth-callback?code=${encodeURIComponent(ttCode)}&redirect_uri=${encodeURIComponent(redirectUri)}`)
+        fetch(`/api/tiktok-oauth-callback?code=${encodeURIComponent(ttCode)}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${encodeURIComponent(ttState)}`)
           .then(r => r.json())
           .then(data => {
             if (data?.success && data.profile) {
-              try {
-                if (data.accessToken) localStorage.setItem('ava_tiktok_oauth_token', data.accessToken);
-              } catch {}
-              const linkingEmail = (localStorage.getItem('ava_oauth_linking_email') || '').toLowerCase().trim();
-              const ttUsername = (data.profile.username || data.profile.displayName || 'tiktok_user').replace(/^@+/, '');
-              const formattedHandle = `@${ttUsername}`;
-              const finalEmail = linkingEmail || `${ttUsername}@tiktok.avafollow.vn`;
-              const ttUrl = `https://www.tiktok.com/@${ttUsername}`;
-              const ttAvatar = data.profile.avatarUrl || getTikTokAvatar(ttUsername);
-              const ttFollowers = Number(data.profile.followerCount || 0);
-
-              saveConnectionsForUser(finalEmail, {
-                tiktokConnected: formattedHandle,
-                tiktokProfileUrl: ttUrl,
-                tiktokFollowers: ttFollowers,
-                tiktokAvatar: ttAvatar,
-                isTikTokVerified: true
-              });
-              loginWithGoogle(finalEmail);
-              setUser(prev => {
-                const next = {
-                  ...prev,
-                  email: prev.email || finalEmail,
-                  tiktokConnected: formattedHandle,
-                  tiktokProfileUrl: ttUrl,
-                  tiktokFollowers: ttFollowers,
-                  tiktokAvatar: ttAvatar,
-                  isTikTokVerified: true
-                };
-                try { localStorage.setItem('ava_user_profile', JSON.stringify(next)); } catch {}
-                return next;
-              });
-              showToast(`⚡ Đã xác thực TikTok Login Kit OAuth thành công: ${formattedHandle}`);
+              applyVerifiedTikTokOAuthPayload(data);
+              if (ttState.startsWith('ava_qr_')) {
+                showToast('📱 Quét QR thành công! Tài khoản TikTok đã được đồng bộ thẳng lên cả máy tính & điện thoại.');
+              }
             } else if (data?.message) {
               showToast(`⚠️ TikTok OAuth: ${data.message}`);
             }
@@ -16070,6 +16123,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         loginWithGoogle,
         loginWithGoogleOAuth,
         loginWithTikTokOAuth,
+        completeTikTokOAuthLogin: applyVerifiedTikTokOAuthPayload,
         loginWithFacebookOAuth,
         loginWithYoutubeOAuth,
         loginWithEmail,

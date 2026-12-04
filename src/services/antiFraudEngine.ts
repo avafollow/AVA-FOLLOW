@@ -1267,6 +1267,10 @@ export class TabVisibilityTracker {
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private externalWindows: Array<{ win: Window; openedAt: number; closedHandled?: boolean }> = [];
   private externalLaunchCount: number = 0;
+  private reopenClickAt: number | null = null;
+  private lastActivityAt: number = 0;
+  private maxSilenceSinceLaunchMs: number = 0;
+  private activityHandler: (() => void) | null = null;
 
   private markHidden = () => {
     if (this.hiddenAt === null) {
@@ -1282,10 +1286,17 @@ export class TabVisibilityTracker {
     }
   };
 
-  trackExternalPopup(win: Window | null) {
-    if (!win) return;
+  trackExternalPopup(win: Window | null, isExplicitReopen = false) {
+    const now = Date.now();
     this.externalLaunchCount += 1;
-    this.externalWindows.push({ win, openedAt: Date.now(), closedHandled: false });
+    if (isExplicitReopen || this.externalLaunchCount >= 2) {
+      this.reopenClickAt = now;
+      this.lastActivityAt = now;
+      this.maxSilenceSinceLaunchMs = 0;
+    }
+    if (win) {
+      this.externalWindows.push({ win, openedAt: now, closedHandled: false });
+    }
   }
 
   start() {
@@ -1296,6 +1307,20 @@ export class TabVisibilityTracker {
     this.tabLeftCount = 0;
     this.externalWindows = [];
     this.externalLaunchCount = 0;
+    this.reopenClickAt = null;
+    this.lastActivityAt = Date.now();
+    this.maxSilenceSinceLaunchMs = 0;
+
+    this.activityHandler = () => {
+      const now = Date.now();
+      if (this.lastActivityAt > 0) {
+        const gap = now - this.lastActivityAt;
+        if (gap > this.maxSilenceSinceLaunchMs) {
+          this.maxSilenceSinceLaunchMs = gap;
+        }
+      }
+      this.lastActivityAt = now;
+    };
 
     this.visibilityHandler = () => {
       if (document.hidden) {
@@ -1327,6 +1352,9 @@ export class TabVisibilityTracker {
     window.addEventListener('focus', this.focusHandler);
     window.addEventListener('pagehide', this.pageHideHandler);
     window.addEventListener('pageshow', this.pageShowHandler);
+    window.addEventListener('pointerdown', this.activityHandler, { passive: true });
+    window.addEventListener('keydown', this.activityHandler, { passive: true });
+    window.addEventListener('scroll', this.activityHandler, { passive: true });
 
     this.pollTimer = setInterval(() => {
       const isDocHidden = Boolean(document.hidden);
@@ -1374,21 +1402,44 @@ export class TabVisibilityTracker {
       if (this.focusHandler) window.removeEventListener('focus', this.focusHandler);
       if (this.pageHideHandler) window.removeEventListener('pagehide', this.pageHideHandler);
       if (this.pageShowHandler) window.removeEventListener('pageshow', this.pageShowHandler);
+      if (this.activityHandler) {
+        window.removeEventListener('pointerdown', this.activityHandler);
+        window.removeEventListener('keydown', this.activityHandler);
+        window.removeEventListener('scroll', this.activityHandler);
+      }
     }
+    const finalStats = this.getStats();
     this.visibilityHandler = null;
     this.blurHandler = null;
     this.focusHandler = null;
     this.pageHideHandler = null;
     this.pageShowHandler = null;
+    this.activityHandler = null;
     this.isTracking = false;
-    return { totalHiddenMs: this.totalHiddenMs, tabLeftCount: this.tabLeftCount };
+    return { totalHiddenMs: finalStats.totalHiddenMs, tabLeftCount: finalStats.tabLeftCount };
   }
 
   getStats(): { totalHiddenMs: number; tabLeftCount: number; currentlyHidden: boolean; externalLaunchCount: number } {
-    const currentHidden = this.hiddenAt !== null ? Math.max(0, Date.now() - this.hiddenAt) : 0;
+    const now = Date.now();
+    const currentHidden = this.hiddenAt !== null ? Math.max(0, now - this.hiddenAt) : 0;
+    let totalHidden = this.totalHiddenMs + currentHidden;
+    let leftCount = this.tabLeftCount;
+
+    // Fallback WebView (Electron / Zalo / In-App Browser khi ẩn visibility & hasFocus):
+    // Nếu user đã bấm Mở lại sang trang đích & im lặng khỏi app >= 4.5s -> ghi nhận chuyển sang trang đích thật
+    if (leftCount === 0 && this.reopenClickAt !== null) {
+      const currentGap = this.lastActivityAt > 0 ? Math.max(0, now - this.lastActivityAt) : 0;
+      const elapsedFromReopen = Math.max(0, now - this.reopenClickAt);
+      const silenceAfterReopen = Math.max(this.maxSilenceSinceLaunchMs, currentGap);
+      if (silenceAfterReopen >= 4500 && elapsedFromReopen >= 4500) {
+        leftCount = 1;
+        totalHidden = Math.max(totalHidden, elapsedFromReopen);
+      }
+    }
+
     return {
-      totalHiddenMs: this.totalHiddenMs + currentHidden,
-      tabLeftCount: this.tabLeftCount,
+      totalHiddenMs: totalHidden,
+      tabLeftCount: leftCount,
       currentlyHidden: this.hiddenAt !== null,
       externalLaunchCount: this.externalLaunchCount
     };
@@ -1401,6 +1452,9 @@ export class TabVisibilityTracker {
     this.hiddenAt = null;
     this.externalWindows = [];
     this.externalLaunchCount = 0;
+    this.reopenClickAt = null;
+    this.lastActivityAt = 0;
+    this.maxSilenceSinceLaunchMs = 0;
     this.isTracking = false;
   }
 }

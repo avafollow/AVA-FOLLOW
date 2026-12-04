@@ -1319,7 +1319,11 @@ export const TikTokTaskRunnerModal: React.FC = () => {
                 </span>
                 <button
                   type="button"
-                  onClick={(e) => { e.stopPropagation(); window.open(getDestinationUrl(), '_blank', 'noopener,noreferrer'); }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const pop = window.open(getDestinationUrl(), '_blank');
+                    actionTabTrackerRef.current.trackExternalPopup(pop, true);
+                  }}
                   className="text-cyan-300 underline font-bold cursor-pointer"
                 >
                   ↗️ Mở lại {platformDisplayName}

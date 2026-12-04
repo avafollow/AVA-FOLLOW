@@ -1853,7 +1853,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
                     onClick={(e) => {
                       e.stopPropagation();
                       const pop = window.open(pendingVerification.tiktokUrl, '_blank');
-                      tabTrackerRef.current.trackExternalPopup(pop);
+                      tabTrackerRef.current.trackExternalPopup(pop, true);
                     }}
                     className="text-[10px] text-amber-300 hover:text-amber-200 font-bold underline cursor-pointer"
                   >

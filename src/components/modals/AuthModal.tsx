@@ -157,6 +157,9 @@ export const AuthModal: React.FC = () => {
   return (
     <div
       onClick={closeAuthModal}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Đăng nhập hoặc đăng ký tài khoản AVA FOLLOW"
       className="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-xl animate-in fade-in duration-200"
     >
       <div

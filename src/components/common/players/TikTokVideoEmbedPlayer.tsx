@@ -77,7 +77,10 @@ export const TikTokVideoEmbedPlayer: React.FC<TikTokVideoEmbedPlayerProps> = ({
     (directUrl && directUrl.startsWith('http') ? directUrl : `https://www.tiktok.com/@${cleanHandle}`);
 
   const effectiveId = resolvedId || videoId || (directUrl ? extractTikTokVideoId(directUrl) : null);
-  const isValidNumericId = Boolean(effectiveId && /^\d{8,24}$/.test(effectiveId));
+  const isPlaceholderVideoId = Boolean(
+    effectiveId && (/^(\d)\1{7,}$/.test(effectiveId) || /00000000/.test(effectiveId) || effectiveId === '1234567890123456789')
+  );
+  const isValidNumericId = Boolean(effectiveId && /^\d{8,24}$/.test(effectiveId) && !isPlaceholderVideoId);
 
   // TikTok Official Player v1 (2026 standard — tương thích 100% iOS Safari, iPad, Android, PC)
   const officialPlayerUrl = isValidNumericId
@@ -130,7 +133,7 @@ export const TikTokVideoEmbedPlayer: React.FC<TikTokVideoEmbedPlayerProps> = ({
           ? `https://www.tiktok.com/@tiktok/video/${immediateId}`
           : null;
 
-    if (!urlToResolve) return;
+    if (!urlToResolve || /00000000|1234567890123456789|example\.com/i.test(urlToResolve)) return;
 
     setIsResolving(true);
     fetch(`/api/tiktok-resolve?url=${encodeURIComponent(urlToResolve)}`)

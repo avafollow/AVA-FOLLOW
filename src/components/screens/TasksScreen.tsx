@@ -892,13 +892,10 @@ export const TasksScreen: React.FC<{
                         {formatFollowerBadge(user.tiktokFollowers || 0, 'fl')}
                       </span>
                       <button
-                        onClick={() => {
-                          setTempTikTokHandle(user.tiktokConnected || "");
-                          setTempTikTokFollowers(user.tiktokFollowers || 0);
-                          setEditingTikTok(true);
-                        }}
+                        onClick={() => openConnect('tiktok')}
+                        aria-label="Xác minh hoặc đổi kênh TikTok chính chủ"
                         className="p-1 rounded bg-white/5 hover:bg-white/15 text-slate-400 hover:text-cyan-300 transition-colors cursor-pointer shrink-0"
-                        title="Đổi tên kênh & cập nhật số fl TikTok"
+                        title="Xác minh hoặc đổi kênh TikTok chính chủ (OAuth / Mã Bio)"
                       >
                         <Edit3 className="w-3 h-3" />
                       </button>
@@ -908,11 +905,7 @@ export const TasksScreen: React.FC<{
               </div>
               <div className="flex items-center gap-1.5 shrink-0 ml-2">
                 <button
-                  onClick={() => {
-                    setTempTikTokHandle(user.tiktokConnected || "");
-                    setTempTikTokFollowers(user.tiktokFollowers || 0);
-                    setEditingTikTok(true);
-                  }}
+                  onClick={() => openConnect('tiktok')}
                   className="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 text-[10px] font-mono cursor-pointer border border-white/10 whitespace-nowrap"
                 >
                   {isTikTokConnected ? 'Đổi Kênh' : '+ Nối Kênh'}
@@ -1017,13 +1010,10 @@ export const TasksScreen: React.FC<{
                         {formatFollowerBadge(user.facebookFollowers || 0, 'fl')}
                       </span>
                       <button
-                        onClick={() => {
-                          setTempFacebookUrl(user.facebookConnected || "");
-                          setTempFacebookFollowers(user.facebookFollowers || 0);
-                          setEditingFacebook(true);
-                        }}
+                        onClick={() => openConnect('facebook')}
+                        aria-label="Xác minh hoặc đổi nick Facebook chính chủ"
                         className="p-1 rounded bg-white/5 hover:bg-white/15 text-slate-400 hover:text-cyan-300 transition-colors cursor-pointer shrink-0"
-                        title="Đổi nick Facebook & cập nhật số fl"
+                        title="Xác minh hoặc đổi tài khoản Facebook chính chủ (OAuth / Mã Bio)"
                       >
                         <Edit3 className="w-3 h-3" />
                       </button>
@@ -1033,11 +1023,7 @@ export const TasksScreen: React.FC<{
               </div>
               <div className="flex items-center gap-1.5 shrink-0 ml-2">
                 <button
-                  onClick={() => {
-                    setTempFacebookUrl(user.facebookConnected || "");
-                    setTempFacebookFollowers(user.facebookFollowers || 0);
-                    setEditingFacebook(true);
-                  }}
+                  onClick={() => openConnect('facebook')}
                   className="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 text-[10px] font-mono cursor-pointer border border-white/10 whitespace-nowrap"
                 >
                   {isFacebookConnected ? 'Đổi Nick' : '+ Kết Nối'}

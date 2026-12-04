@@ -120,15 +120,33 @@ class ScreenErrorBoundary extends React.Component<
   }
 }
 
+const getScreenFromUrl = (): ScreenId => {
+  try {
+    if (typeof window === 'undefined') return 'home';
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = (params.get('tab') || params.get('screen') || '').trim();
+    if (tabParam && tabParam in SCREEN_LOADERS) {
+      return tabParam as ScreenId;
+    }
+    const pathSeg = window.location.pathname.replace(/^\/+|\/+$/g, '').split('/')[0];
+    if (pathSeg && pathSeg in SCREEN_LOADERS) {
+      return pathSeg as ScreenId;
+    }
+  } catch {
+    // ignore URL parse error
+  }
+  return 'home';
+};
+
 function AppContent() {
-  const [currentScreen, setCurrentScreen] = useState<ScreenId>('home');
+  const [currentScreen, setCurrentScreen] = useState<ScreenId>(() => getScreenFromUrl());
   // Giữ ấm tối đa 3 tab vừa mở (LRU Keep-Alive) -> Chuyển tab qua lại 0ms tức thì, không đứng hình & tiết kiệm RAM tối đa!
-  const [warmScreens, setWarmScreens] = useState<ScreenId[]>(['home']);
+  const [warmScreens, setWarmScreens] = useState<ScreenId[]>(() => [getScreenFromUrl()]);
   const [darkMode, setDarkMode] = useState<boolean>(true);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [showLandingDirectly, setShowLandingDirectly] = useState(false);
 
-  const navigateToScreen = useCallback((scr: ScreenId) => {
+  const navigateToScreen = useCallback((scr: ScreenId, options?: { replace?: boolean; skipHistory?: boolean }) => {
     preloadScreen(scr);
     startTransition(() => {
       setCurrentScreen(scr);
@@ -139,10 +157,39 @@ function AppContent() {
         return next.length > 3 ? next.slice(next.length - 3) : next;
       });
     });
+    if (!options?.skipHistory && typeof window !== 'undefined') {
+      try {
+        const url = new URL(window.location.href);
+        if (scr === 'home') {
+          url.searchParams.delete('tab');
+          url.searchParams.delete('screen');
+        } else {
+          url.searchParams.set('tab', scr);
+          url.searchParams.delete('screen');
+        }
+        const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+        if (options?.replace) {
+          window.history.replaceState({ screen: scr }, '', nextUrl);
+        } else if (nextUrl !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
+          window.history.pushState({ screen: scr }, '', nextUrl);
+        }
+      } catch {
+        // ignore history error
+      }
+    }
     if (mainContentRef.current) {
       mainContentRef.current.scrollTop = 0;
     }
   }, []);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const targetScreen = getScreenFromUrl();
+      navigateToScreen(targetScreen, { skipHistory: true });
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [navigateToScreen]);
 
   const { 
     user,
@@ -414,7 +461,7 @@ function AppContent() {
                 className="flex items-center gap-2 text-xs sm:text-sm font-bold text-slate-200 hover:text-white transition-all active:scale-95 cursor-pointer py-1.5 px-3 rounded-xl bg-white/5 hover:bg-white/10"
               >
                 <ArrowLeft className="w-4 h-4 text-rose-500 shrink-0" />
-                <span>← Quay Lại Trang Chủ</span>
+                <span>Quay Lại Trang Chủ</span>
               </button>
               {!isGrowthPackagesHidden && (
                 <div className="flex items-center gap-2">

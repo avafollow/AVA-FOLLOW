@@ -207,6 +207,40 @@ export const TikTokConnectModal: React.FC = () => {
         }
       }
 
+      // XÁC MINH QUYỀN SỞ HỮU KÊNH PHÍA SERVER (BIO CHALLENGE CODE) — CHỐNG GẮN KÊNH GIẢ / KÊNH NGƯỜI KHÁC!
+      const isOwnerAdmin = Boolean(user.isAdmin || user.email === 'quocthiencr90@gmail.com');
+      if (!isOwnerAdmin) {
+        try {
+          const verifyRes = await fetch('/api/verify-channel-ownership', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              platform: activeTab,
+              handleOrUrl: probeUrl,
+              challengeCode: bioChallengeCode
+            })
+          });
+          const verifyData = await verifyRes.json();
+          if (!verifyData?.verified) {
+            setErrorBanner({
+              message:
+                verifyData?.message ||
+                `Chưa xác minh được quyền sở hữu kênh! Hãy dán mã "${bioChallengeCode}" vào phần Bio/Giới thiệu của kênh rồi bấm Xác Minh lại (hoặc dùng Đăng Nhập OAuth chính thức ở trên).`
+            });
+            showToast('🛡️ Cần xác minh chính chủ qua OAuth hoặc Mã Bio trước khi gắn kênh!');
+            return;
+          }
+          if (typeof verifyData.followers === 'number' && verifyData.followers > 0) {
+            resolvedFollowers = verifyData.followers;
+          }
+        } catch {
+          setErrorBanner({
+            message: `Không thể kết nối máy chủ xác minh quyền sở hữu kênh! Vui lòng dùng nút Đăng Nhập OAuth chính thức ở trên hoặc thử lại sau.`
+          });
+          return;
+        }
+      }
+
       try {
         const meta = await resolveRealMediaChannelMeta(probeUrl);
         if (meta) {
@@ -393,12 +427,26 @@ export const TikTokConnectModal: React.FC = () => {
     await connectFromRawValue(inputVal);
   };
 
+  const bioChallengeCode = React.useMemo(() => {
+    const seed = (user.email || user.id || 'AVAUSER').toLowerCase().trim();
+    let h = 2166136261;
+    for (let i = 0; i < seed.length; i++) {
+      h ^= seed.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    const code = Math.abs(h).toString(36).toUpperCase().padStart(6, '0').slice(0, 6);
+    return `AVA-VERIFY-${code}`;
+  }, [user.email, user.id]);
+
   const isCurrentConnected =
     activeTab === 'tiktok' ? isTtConnected : activeTab === 'facebook' ? isFbConnected : isYtConnected;
 
   return (
     <div
       onClick={closeConnect}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Kết nối và xác minh quyền sở hữu kênh"
       className="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-xl animate-in fade-in duration-200"
     >
       <div
@@ -771,7 +819,7 @@ export const TikTokConnectModal: React.FC = () => {
                   className="py-2 px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-slate-200 text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Edit3 className="w-3.5 h-3.5" />
-                  <span>Nhập Link / Đổi Kênh Thủ Công</span>
+                  <span>Xác Minh Chính Chủ Bằng Mã Bio</span>
                 </button>
               </div>
 
@@ -1025,9 +1073,26 @@ export const TikTokConnectModal: React.FC = () => {
               >
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="font-bold text-white flex items-center gap-1.5 font-display">
-                    <Link2 className="w-4 h-4 text-cyan-400 shrink-0" />
-                    <span>Hoặc Dán Link / @Tên Kênh (Tự Nhận Logo Thật)</span>
+                    <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span>Xác Minh Chính Chủ Bằng Mã Bio (Kiểm Tra Phía Server)</span>
                   </span>
+                </div>
+
+                <div className="p-2.5 rounded-xl bg-emerald-950/40 border border-emerald-500/35 flex items-center justify-between gap-2 text-[11px]">
+                  <div className="min-w-0">
+                    <span className="text-slate-300 block">Bước 1: Dán mã này vào Tiểu sử (Bio) kênh của bạn:</span>
+                    <strong className="text-emerald-300 font-mono tracking-wider text-xs">{bioChallengeCode}</strong>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(bioChallengeCode).catch(() => {});
+                      showToast(`📋 Đã sao chép mã xác minh Bio: ${bioChallengeCode}`);
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200 font-mono font-bold text-[10px] shrink-0 cursor-pointer"
+                  >
+                    Copy Mã
+                  </button>
                 </div>
 
                 <input

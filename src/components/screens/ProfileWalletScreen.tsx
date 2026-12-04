@@ -744,7 +744,7 @@ export const ProfileWalletScreen: React.FC<{
           <span className="text-center leading-tight text-[10px]">
             {isGrowthPackagesHidden ? 'Giới Thiệu Bạn Bè' : 'Giới Thiệu & Hoa Hồng'}
           </span>
-          <span className="px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[9px] font-mono">+50.000 Xu</span>
+          <span className="px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[9px] font-mono">+20.000 Xu</span>
         </button>
 
         {/* 5 */}

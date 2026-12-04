@@ -83,7 +83,7 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
                     <span>{item.platform === 'youtube' ? '▶️' : item.platform === 'facebook' ? '📘' : '🎵'}</span>
                     <span>{item.label}</span>
                     {item.isActive && (
-                      <span className="px-1.5 py-0.2 rounded bg-emerald-500/25 text-emerald-300 text-[9px] font-mono">
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/25 text-emerald-300 text-[9px] font-mono whitespace-nowrap shrink-0">
                         Đang xem
                       </span>
                     )}

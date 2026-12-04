@@ -417,7 +417,9 @@ export const CreateCampaignScreen: React.FC<{
       resolveChannelMetadataForUrl(cleanVal);
       const tiktokReqId = resolveMetaReqIdRef.current;
 
-      // Tự động phân giải mọi đường link TikTok (kể cả link chia sẻ di động vt.tiktok.com, vm.tiktok.com, tiktok.com/t/, m.tiktok.com/v/)
+      // Tự động phân giải mọi đường link TikTok thật (chặn gọi API khi link chứa ID mẫu/giả lập như 7400000000000000001)
+      const isFakePlaceholderUrl = /00000000|1234567890123456789|example\.com/i.test(cleanVal);
+      if (isFakePlaceholderUrl) return;
       fetch(`/api/tiktok-resolve?url=${encodeURIComponent(cleanVal)}`)
         .then(res => res.json())
         .then(data => {
@@ -669,7 +671,7 @@ export const CreateCampaignScreen: React.FC<{
       const ytMatch = targetUrl.match(/(?:youtube\.com\/|youtu\.be\/)@([^\/\?\#]+)/i);
       if (ytMatch && ytMatch[1]) {
         try { resolvedChannelHandle = `@${decodeURIComponent(ytMatch[1])}`; } catch { resolvedChannelHandle = `@${ytMatch[1]}`; }
-      } else if (!resolvedChannelHandle || resolvedChannelHandle === '@vtv24news' || resolvedChannelHandle.startsWith('Đang ')) {
+      } else if (!resolvedChannelHandle || resolvedChannelHandle.startsWith('Đang ')) {
         resolvedChannelHandle = resolvedDisplayName || '@YouTube';
       }
     } else if (campaignPlatform === 'facebook') {
@@ -1580,7 +1582,7 @@ export const CreateCampaignScreen: React.FC<{
               </div>
             </div>
             <span className="text-[10px] font-mono px-2.5 py-1 rounded-full bg-indigo-500/20 text-indigo-300 font-bold border border-indigo-500/30">
-              {deliveryMode === 'mass_broad' ? '🌐 Phủ Toàn Sàn (128K+ Users)' : '🎯 Nhắm Đúng Tệp Ngách'}
+              {deliveryMode === 'mass_broad' ? '🌐 Phủ Toàn Sàn (Thành viên thật)' : '🎯 Nhắm Đúng Tệp Ngách'}
             </span>
           </div>
 
@@ -2916,7 +2918,7 @@ export const CreateCampaignScreen: React.FC<{
                               Mở Khóa Toàn Bộ Dữ Liệu Tệp Khán Giả &amp; Phân Tích Chuyên Sâu
                             </div>
                             <p className="text-[10px] text-slate-400">
-                              Xem chi tiết độ tuổi, giới tính, tỉnh thành tiếp cận, điểm uy tín 99.2% người thật và ước tính doanh thu GMV của chiến dịch này.
+                              Xem chi tiết độ tuổi, giới tính, tỉnh thành tiếp cận, chỉ số xác thực tương tác thật và ước tính hiệu quả của chiến dịch này.
                             </p>
                           </div>
                           <button

@@ -39,13 +39,18 @@ const SmartMediaThumbnailInner: React.FC<SmartMediaThumbnailProps> = ({
     ? `https://img.youtube.com/vi/${mediaInfo.youtubeId}/hqdefault.jpg`
     : null;
 
-  // 2. Ảnh poster/avatar thật của kênh (TUYỆT ĐỐI KHÔNG gắn <video autoPlay> trong lưới danh sách để chống tràn RAM & thoát trình duyệt trên mobile!)
-  const fallbackAvatar = useMemo(
-    () => channelAvatar || getTikTokAvatar(channelHandle),
-    [channelAvatar, channelHandle]
-  );
+  // 2. Ảnh poster/avatar thật của kênh (Chặn URL lookaside.fbsbx.com bị Facebook chặn hotlink & tuyệt đối không render src="")
+  const fallbackAvatar = useMemo(() => {
+    const raw = (channelAvatar || '').trim();
+    const isBrokenFbHotlink = /lookaside\.fbsbx\.com/i.test(raw);
+    if (raw && !isBrokenFbHotlink) return raw;
+    const generated = getTikTokAvatar(channelHandle);
+    if (generated && generated.trim()) return generated;
+    const clean = (channelHandle || '').replace(/^@+/, '').trim() || 'AVA';
+    return `https://ui-avatars.com/api/?name=${encodeURIComponent(clean)}&background=0f172a&color=38bdf8&bold=true`;
+  }, [channelAvatar, channelHandle]);
 
-  const imageSrc = !hasMediaError && youtubeThumbnail ? youtubeThumbnail : fallbackAvatar;
+  const imageSrc = (!hasMediaError && youtubeThumbnail ? youtubeThumbnail : fallbackAvatar) || `https://ui-avatars.com/api/?name=AVA&background=0f172a&color=38bdf8&bold=true`;
 
   return (
     <div className={`relative overflow-hidden bg-slate-950 select-none group/thumb ${className}`}>

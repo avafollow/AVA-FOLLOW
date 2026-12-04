@@ -30,7 +30,8 @@ export const ZaloCommunityFloatingButton: React.FC = () => {
       <button
         type="button"
         onClick={() => setIsMinimized(false)}
-        className="fixed bottom-[86px] md:bottom-11 right-2.5 z-30 px-2.5 py-1.5 rounded-full bg-[#0068FF]/90 hover:bg-[#0055d4] text-white text-[10px] font-mono font-black shadow-lg border border-white/25 cursor-pointer"
+        aria-label="Mở lại nút Zalo Cộng Đồng"
+        className="fixed bottom-[92px] md:bottom-16 right-2.5 z-30 px-2.5 py-1.5 rounded-full bg-[#0068FF]/90 hover:bg-[#0055d4] text-white text-[10px] font-mono font-black shadow-lg border border-white/25 cursor-pointer"
         title="Mở lại nút Zalo Cộng Đồng"
       >
         Zalo
@@ -55,8 +56,8 @@ export const ZaloCommunityFloatingButton: React.FC = () => {
 
   return (
     <>
-      {/* Floating Button at Bottom Right — Đặt cao hơn thanh Ticker & Mobile Nav để KHÔNG BAO GIỜ che nút chức năng */}
-      <div className="fixed bottom-[86px] md:bottom-11 right-2.5 sm:right-4 z-30 flex items-center gap-1.5 pointer-events-auto">
+      {/* Floating Button at Bottom Right — Đặt cao hơn thanh Ticker & Mobile Nav để KHÔNG BAO GIỜ che nút Xem Quy Định */}
+      <div className="fixed bottom-[92px] md:bottom-16 right-2.5 sm:right-4 z-30 flex items-center gap-1.5 pointer-events-auto">
         <div className="relative">
           <button
             type="button"
@@ -73,9 +74,11 @@ export const ZaloCommunityFloatingButton: React.FC = () => {
 
           {/* Zalo Icon Button with Official Styling */}
           <button
+            type="button"
             onClick={() => setIsOpenModal(true)}
+            aria-label="Mở nhóm Zalo Cộng Đồng AVA FOLLOW"
             className="relative w-11 h-11 rounded-2xl bg-[#0068FF] hover:bg-[#0055d4] p-0.5 shadow-[0_0_20px_rgba(0,104,255,0.45)] hover:scale-105 active:scale-95 transition-all flex items-center justify-center cursor-pointer group"
-            title="Kết nối cộng đồng qua Zalo - Nhận 50.000 Xu"
+            title="Kết nối cộng đồng qua Zalo"
           >
             <div className="w-full h-full rounded-[14px] bg-[#0068FF] flex flex-col items-center justify-center text-white relative overflow-hidden">
               <svg viewBox="0 0 48 48" className="w-5 h-5 fill-current">

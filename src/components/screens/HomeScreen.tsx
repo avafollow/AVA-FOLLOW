@@ -1440,7 +1440,7 @@ export const HomeScreen: React.FC<{
               <span>CỘNG ĐỒNG CREATOR TIÊN PHONG</span>
             </span>
             <span className="text-[10px] font-black text-slate-950 bg-gradient-to-r from-amber-300 to-yellow-400 px-2.5 py-0.5 rounded-full font-mono shadow shrink-0">
-              🎁 NHẬN 50.000 XU ĐÔI
+              {isGrowthPackagesHidden ? '🎁 MỜI BẠN +20K • BẠN MỚI +50K' : '🎁 NHẬN 50.000 XU ĐÔI'}
             </span>
           </div>
           <p className="text-[11px] text-slate-200 leading-snug">

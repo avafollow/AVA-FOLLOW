@@ -1685,6 +1685,9 @@ export const TikTokFeedRunnerModal: React.FC = () => {
 
   return (
     <div 
+      role="dialog"
+      aria-modal="true"
+      aria-label="Trình phát Feed nhiệm vụ tương tác"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/95 backdrop-blur-2xl animate-in fade-in duration-200 select-none"
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
@@ -2195,7 +2198,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
               {currentItem.type === 'multi_target' || currentItem.type === 'combo' || (currentItem.title || '').toLowerCase().includes('combo') ? (
                 <>
                   <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                  <span className="text-[10px] font-mono font-black text-amber-300 uppercase">Nhiệm vụ: Combo Đa Tương Tác (+400 Xu)</span>
+                  <span className="text-[10px] font-mono font-black text-amber-300 uppercase">Nhiệm vụ: Combo Đa Tương Tác (+500 Xu)</span>
                 </>
               ) : currentItem.type === 'follow' ? (
                 <>

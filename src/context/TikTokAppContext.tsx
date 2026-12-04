@@ -5883,16 +5883,25 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   
-  // Auth state: Vĩnh viễn duy trì phiên 1 chạm, chống bị bắt đăng nhập lại nhiều lần
+  // Auth state: Chỉ duy trì phiên đăng nhập thật — TUYỆT ĐỐI không tự động đăng nhập tài khoản QA/Demo trên Production!
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
     try {
       if (typeof window === 'undefined') return false;
-      // Chỉ khi người dùng bấm Đăng Xuất thủ công thì mới hiển thị lại màn hình đăng nhập
       if (localStorage.getItem('ava_logged_out') === 'true') return false;
-      const hasEmail = Boolean(localStorage.getItem('ava_user_email'));
+      const savedEmail = (localStorage.getItem('ava_user_email') || '').toLowerCase().trim();
+      const isQaOrDemoEmail =
+        savedEmail.includes('qa_ava_test') ||
+        savedEmail === 'demo@avalive.vn' ||
+        savedEmail === 'tiktok_user@gmail.com' ||
+        savedEmail === 'tiktok_user@tiktok.avafollow.vn';
+      if (isQaOrDemoEmail) {
+        localStorage.removeItem('tiktok_pro_auth');
+        localStorage.removeItem('ava_user_email');
+        localStorage.removeItem('ava_user_profile');
+        return false;
+      }
       const hasAuth = localStorage.getItem('tiktok_pro_auth') === 'true';
-      const hasSavedUser = Boolean(localStorage.getItem('ava_user_profile'));
-      return hasAuth || hasEmail || hasSavedUser;
+      return hasAuth && Boolean(savedEmail);
     } catch {
       return false;
     }
@@ -8996,7 +9005,21 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setRunnerTask(null);
   };
 
+  const canAccessFeedOrLive = (): boolean => {
+    if (user.isAdmin || user.hasAllPermissions || user.isWhitelisted || user.email === 'quocthiencr90@gmail.com') {
+      return true;
+    }
+    if (dailyBundle.isFullyCompleted || isDailyChainCompleted) {
+      return true;
+    }
+    return false;
+  };
+
   const openFeedRunner = (filterOrId?: 'all' | 'cross_follow' | 'community' | 'partner' | 'live' | string | any, platform?: 'all' | 'tiktok' | 'facebook' | 'youtube') => {
+    if (!canAccessFeedOrLive()) {
+      showToast('🔒 Chưa mở khóa LƯỚT FEED! Hoàn thành đủ 3 nhóm nhiệm vụ ngày (40 tương tác) để mở khóa tính năng này.');
+      return;
+    }
     setTasksActiveTab('watch_feed');
     if (platform) {
       setFeedRunnerPlatform(platform);
@@ -9019,6 +9042,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const closeFeedRunner = () => setIsFeedRunnerOpen(false);
 
   const openLiveRunner = (task?: LivestreamTaskItem) => {
+    if (!canAccessFeedOrLive()) {
+      showToast('🔒 Chưa mở khóa XEM LIVE! Hoàn thành đủ 3 nhóm nhiệm vụ ngày (40 tương tác) để mở khóa tính năng này.');
+      return;
+    }
     setActiveLiveTask(task || livestreamTasks[0] || null);
     setIsLiveRunnerOpen(true);
   };

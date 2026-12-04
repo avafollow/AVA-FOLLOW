@@ -90,7 +90,12 @@ export const KycVerificationModal: React.FC<KycVerificationModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Xác minh danh tính KYC tài khoản"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200"
+    >
       <div 
         onClick={(e) => e.stopPropagation()}
         className="relative w-full max-w-2xl max-h-[92vh] flex flex-col rounded-3xl bg-[#0C101B] border border-rose-500/30 shadow-2xl shadow-rose-950/60 overflow-hidden"

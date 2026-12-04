@@ -240,7 +240,12 @@ export const SepayUniversalCheckoutModal: React.FC<SepayUniversalCheckoutModalPr
   const CategoryIcon = CatConfig.icon;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Thanh toán chuyển khoản SePay"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200"
+    >
       <div 
         onClick={e => e.stopPropagation()}
         className="relative w-full max-w-2xl rounded-3xl border border-white/20 bg-[#0C101A] shadow-2xl shadow-purple-950/40 overflow-hidden text-slate-200 flex flex-col max-h-[94vh]"

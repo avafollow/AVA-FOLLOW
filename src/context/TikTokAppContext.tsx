@@ -806,7 +806,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const safeParsed = isParsedSameEmail ? parsed : {};
         const userConn = getConnectionsForUser(userEmailKey);
 
-        const isAdmin = savedEmail === 'quocthiencr90@gmail.com' || safeParsed.isAdmin;
+        // CHỈ DUY NHẤT 1 TÀI KHOẢN ADMIN (quocthiencr90@gmail.com)
+        const isAdmin = userEmailKey === 'quocthiencr90@gmail.com';
         // Khử số dư ảo hàng tỷ xu từ dữ liệu test cũ
         const cleanCoins = (Number(safeParsed.avaliveCoins) >= 1000000000 || isNaN(Number(safeParsed.avaliveCoins))) ? 0 : (Number(safeParsed.avaliveCoins) || 0);
 
@@ -6972,13 +6973,14 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           if (emailPrefix && emailPrefix.length >= 3) {
             try {
               const metaYt = await resolveRealMediaChannelMeta(`https://www.youtube.com/@${emailPrefix}`);
-              if (metaYt && metaYt.hasRealChannel && metaYt.channelAvatar && metaYt.channelName) {
+              const isGenuineYtAvatar = Boolean(metaYt?.channelAvatar && !metaYt.channelAvatar.includes('ui-avatars.com'));
+              if (metaYt && metaYt.hasRealChannel === true && isGenuineYtAvatar && metaYt.channelName) {
                 const handle = metaYt.channelHandle || `@${emailPrefix}`;
                 applyVerifiedYouTubeChannel(
                   metaYt.channelName,
                   handle.startsWith('@') ? handle : `@${handle}`,
                   metaYt.channelUrl || `https://www.youtube.com/${handle}`,
-                  metaYt.channelAvatar,
+                  metaYt.channelAvatar || '',
                   metaYt.followerCount || 0
                 );
                 return true;
@@ -6988,10 +6990,41 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           return false;
         };
 
-        if (hasVerifiedYtAlready && !isExplicitYtConnect) {
-          // Đã kết nối rồi -> đảm bảo trạng thái isYoutubeVerified luôn bật & không bao giờ hỏi kết nối lại
-          setUser(prev => prev.youtubeConnected ? ({ ...prev, isYoutubeVerified: true }) : prev);
-        } else if (tokenForYt) {
+        // Hàm từ chối kết nối YouTube khi Gmail KHÔNG có kênh YouTube thật (chỉ Gmail có kênh YouTube mới được kết nối!)
+        const rejectGmailWithoutYoutubeChannel = (reasonMsg: string) => {
+          setUser(prev => {
+            if ((prev.email || '').toLowerCase().trim() !== bindEmail.toLowerCase().trim()) return prev;
+            const cleaned: UserProfileWallet = {
+              ...prev,
+              youtubeConnected: '',
+              youtubeChannelTitle: '',
+              youtubeProfileUrl: '',
+              youtubeAvatar: '',
+              youtubeSubscribers: 0,
+              isYoutubeVerified: false,
+              youtubeAccounts: []
+            };
+            saveConnectionsForUser(bindEmail, {
+              youtubeConnected: '',
+              youtubeChannelTitle: '',
+              youtubeProfileUrl: '',
+              youtubeAvatar: '',
+              youtubeSubscribers: 0,
+              isYoutubeVerified: false,
+              youtubeAccounts: []
+            });
+            try { localStorage.setItem('ava_user_profile', JSON.stringify(cleaned)); } catch {}
+            return cleaned;
+          });
+          try {
+            localStorage.setItem('ava_oauth_reopen_tab', 'youtube');
+            localStorage.setItem('ava_oauth_reopen_msg', reasonMsg);
+          } catch {}
+          setIsConnectOpen(true);
+          showToast(reasonMsg);
+        };
+
+        if (tokenForYt) {
           fetch('https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&mine=true', {
             headers: { Authorization: `Bearer ${tokenForYt}` }
           })
@@ -7022,28 +7055,16 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   );
                   return;
                 }
-                if (isExplicitYtConnect && !hasVerifiedYtAlready) {
-                  try {
-                    localStorage.setItem('ava_oauth_reopen_tab', 'youtube');
-                    localStorage.setItem(
-                      'ava_oauth_reopen_msg',
-                      '⚠️ Tài khoản Gmail này CHƯA mở kênh YouTube! Hãy bấm tạo kênh YouTube thật hoặc dán link kênh YouTube đang hoạt động của bạn.'
-                    );
-                  } catch {}
-                  setIsConnectOpen(true);
-                  showToast('⚠️ Gmail này chưa có kênh YouTube! Vui lòng mở kênh YouTube thật trước khi kết nối.');
-                }
+                // Gmail đăng nhập hợp lệ NHƯNG KHÔNG CÓ KÊNH YOUTUBE -> TUYỆT ĐỐI KHÔNG CHO KẾT NỐI YOUTUBE!
+                rejectGmailWithoutYoutubeChannel(
+                  `🚫 Tài khoản Gmail (${bindEmail}) CHƯA mở kênh YouTube thật! Chỉ Gmail có kênh YouTube mới được kết nối để sử dụng YouTube.`
+                );
               } else if (!hasVerifiedYtAlready) {
                 const matched = await tryResolveYoutubeFallbackByGmail();
                 if (!matched && isExplicitYtConnect) {
-                  try {
-                    localStorage.setItem('ava_oauth_reopen_tab', 'youtube');
-                    localStorage.setItem(
-                      'ava_oauth_reopen_msg',
-                      '⚡ Đã đăng nhập Gmail! Bấm "Kết Nối 1-Chạm Google / YouTube" để cấp quyền đọc kênh hoặc dán link kênh YouTube thật của bạn để hiển thị Logo & Subscribe.'
-                    );
-                  } catch {}
-                  setIsConnectOpen(true);
+                  rejectGmailWithoutYoutubeChannel(
+                    `🚫 Không tìm thấy kênh YouTube thật cho Gmail (${bindEmail})! Chỉ Gmail có kênh YouTube mới được kết nối.`
+                  );
                 }
               }
             })
@@ -7051,23 +7072,22 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               if (!hasVerifiedYtAlready) {
                 const matched = await tryResolveYoutubeFallbackByGmail();
                 if (!matched && isExplicitYtConnect) {
-                  setIsConnectOpen(true);
+                  rejectGmailWithoutYoutubeChannel(
+                    `🚫 Không thể xác minh kênh YouTube thật cho Gmail (${bindEmail})! Vui lòng mở kênh YouTube thật rồi thử lại.`
+                  );
                 }
               }
             });
         } else if (!hasVerifiedYtAlready) {
           tryResolveYoutubeFallbackByGmail().then((matched) => {
             if (!matched && isExplicitYtConnect) {
-              try {
-                localStorage.setItem('ava_oauth_reopen_tab', 'youtube');
-                localStorage.setItem(
-                  'ava_oauth_reopen_msg',
-                  '⚡ Đã đăng nhập Gmail! Vui lòng dán link kênh YouTube thật của bạn để hệ thống xác minh và hiển thị đầy đủ Tên kênh, Logo & Subscribe.'
-                );
-              } catch {}
-              setIsConnectOpen(true);
+              rejectGmailWithoutYoutubeChannel(
+                `🚫 Gmail (${bindEmail}) chưa có kênh YouTube thật! Chỉ Gmail đã tạo kênh YouTube mới được kết nối YouTube.`
+              );
             }
           });
+        } else {
+          setUser(prev => prev.youtubeConnected ? ({ ...prev, isYoutubeVerified: true }) : prev);
         }
 
         try {

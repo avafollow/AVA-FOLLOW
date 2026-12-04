@@ -520,9 +520,12 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </div>
 
-          {/* User Profile Pill & Dropdown Menu — ĐỒNG BỘ 100% VỚI TÀI KHOẢN NỀN TẢNG ĐANG CHỌN */}
+          {/* User Profile Pill & Dropdown Menu — HIỂN THỊ ĐÚNG TÊN KÊNH & GMAIL KẾT NỐI; CHỈ DUY NHẤT 1 TÀI KHOẢN ADMIN */}
           {(() => {
             const activePlat = user.activeWalletPlatform || 'tiktok';
+            const cleanEmail = (user.email || '').toLowerCase().trim();
+            // CHỈ DUY NHẤT 1 TÀI KHOẢN ADMIN (quocthiencr90@gmail.com) — tuyệt đối không gắn nhãn ADMIN cho tài khoản/kênh khác!
+            const isOnlySystemAdmin = cleanEmail === 'quocthiencr90@gmail.com';
             const syncedAvatar =
               activePlat === 'youtube' && user.youtubeConnected
                 ? (user.youtubeAvatar || user.avatar)
@@ -539,14 +542,10 @@ export const Header: React.FC<HeaderProps> = ({
                   : activePlat === 'tiktok' && user.tiktokConnected
                     ? (user.tiktokNickname || user.tiktokConnected)
                     : (user.name || user.handle);
-            const syncedSub =
-              activePlat === 'youtube' && user.youtubeConnected
-                ? `${user.youtubeConnected} • YouTube`
-                : activePlat === 'facebook' && user.facebookConnected
-                  ? `${user.facebookConnected} • Facebook`
-                  : activePlat === 'tiktok' && user.tiktokConnected
-                    ? `${user.tiktokConnected} • TikTok`
-                    : (user.email || 'user@gmail.com');
+            const isForeignChannelName = syncedName.toLowerCase().includes('aipro');
+            const showAdminBadge = isOnlySystemAdmin && !isForeignChannelName;
+            // Luôn hiển thị ĐÚNG Gmail đang kết nối cùng tên kênh
+            const syncedSub = cleanEmail || 'Chưa đăng nhập Gmail';
             const isActiveVerified =
               activePlat === 'youtube'
                 ? Boolean(user.youtubeConnected)
@@ -558,7 +557,7 @@ export const Header: React.FC<HeaderProps> = ({
             <button 
               onClick={() => setIsProfileMenuOpen(!isProfileMenuOpen)}
               className="cursor-pointer flex items-center gap-2 pl-1 sm:pl-2 py-1 pr-1.5 rounded-2xl hover:bg-white/5 border border-transparent hover:border-white/10 transition-all"
-              title="Menu tài khoản đang đồng bộ"
+              title={`${syncedName} (${syncedSub})`}
             >
               <div className="relative">
                 <img
@@ -572,13 +571,13 @@ export const Header: React.FC<HeaderProps> = ({
                 )}
               </div>
               <div className="hidden md:flex flex-col text-left">
-                <div className="text-xs font-black text-white leading-tight flex items-center gap-1 max-w-[135px] truncate">
+                <div className="text-xs font-black text-white leading-tight flex items-center gap-1 max-w-[155px] truncate">
                   <span className="truncate">{syncedName}</span>
-                  {user.email === 'quocthiencr90@gmail.com' && (
+                  {showAdminBadge && (
                     <span className="px-1 py-0.2 text-[8px] font-mono font-black bg-rose-500 text-white rounded shrink-0">ADMIN</span>
                   )}
                 </div>
-                <div className="text-[10px] text-slate-400 font-mono leading-tight max-w-[135px] truncate">
+                <div className="text-[10px] text-slate-400 font-mono leading-tight max-w-[155px] truncate">
                   {syncedSub}
                 </div>
               </div>
@@ -596,24 +595,24 @@ export const Header: React.FC<HeaderProps> = ({
                   className="absolute right-0 top-full mt-2 w-72 sm:w-80 bg-[#0D111E] border-2 border-rose-500/50 rounded-3xl shadow-2xl shadow-black/90 p-3 z-[99999] animate-in fade-in zoom-in-95 duration-150 backdrop-blur-2xl space-y-2.5"
                   onClick={(e) => e.stopPropagation()}
                 >
-                {/* User Info Header (Gmail Account) */}
+                {/* User Info Header (Đồng bộ tên kênh + Gmail kết nối) */}
                 <div className="p-3.5 rounded-2xl bg-gradient-to-br from-white/[0.06] to-white/[0.02] border border-white/10 space-y-2">
                   <div className="flex items-center gap-3">
                     <div className="relative">
-                      <img src={user.avatar} alt="" className="w-11 h-11 rounded-full ring-2 ring-rose-500 object-cover" />
+                      <img src={syncedAvatar} alt={syncedName} referrerPolicy="no-referrer" className="w-11 h-11 rounded-full ring-2 ring-rose-500 object-cover" />
                       <div className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 border-2 border-[#0D111E] flex items-center justify-center">
                         <CheckCircle2 className="w-3 h-3 text-white" />
                       </div>
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="text-xs font-black text-white truncate flex items-center gap-1.5">
-                        <span>{user.name || user.handle}</span>
-                        {user.email === 'quocthiencr90@gmail.com' && (
-                          <span className="px-1.5 py-0.2 text-[8px] font-mono font-black bg-rose-600 text-white rounded">ADMIN</span>
+                        <span className="truncate">{syncedName}</span>
+                        {showAdminBadge && (
+                          <span className="px-1.5 py-0.2 text-[8px] font-mono font-black bg-rose-600 text-white rounded shrink-0">ADMIN</span>
                         )}
                       </div>
                       <div className="text-[11px] text-cyan-300 font-mono truncate flex items-center gap-1">
-                        <span>{user.email || 'user@gmail.com'}</span>
+                        <span>{syncedSub}</span>
                       </div>
                     </div>
                   </div>

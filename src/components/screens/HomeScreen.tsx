@@ -486,14 +486,26 @@ export const HomeScreen: React.FC<{
                     <div className="p-2 rounded-xl bg-emerald-500/20 text-emerald-400 group-hover:bg-emerald-500 group-hover:text-black transition-all">
                       <RefreshCw className="w-4 h-4 animate-spin-slow" />
                     </div>
-                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[9px] font-mono font-bold">CHÉO</span>
+                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold ${
+                      isDailyChainCompleted || user.isAdmin || user.hasAllPermissions || user.isWhitelisted || user.canFollowCrossUnrestricted
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                    }`}>
+                      {isDailyChainCompleted || user.isAdmin || user.hasAllPermissions || user.isWhitelisted || user.canFollowCrossUnrestricted
+                        ? 'CHÉO'
+                        : '🔒 SAU NV NGÀY'}
+                    </span>
                   </div>
                   <div>
                     <div className="text-xs font-black text-white font-display group-hover:text-emerald-300 transition-colors">
                       Follow Chéo
                     </div>
                     <div className="text-[10px] text-emerald-300 font-mono font-bold mt-0.5">Kiếm xu ngay</div>
-                    <div className="text-[9px] text-slate-400 line-clamp-1 mt-0.5">Lướt video &amp; tương tác chéo</div>
+                    <div className="text-[9px] text-slate-400 line-clamp-1 mt-0.5">
+                      {isDailyChainCompleted || user.isAdmin || user.hasAllPermissions || user.isWhitelisted || user.canFollowCrossUnrestricted
+                        ? 'Lướt video & tương tác chéo'
+                        : 'Ưu tiên xong NV ngày để mở'}
+                    </div>
                   </div>
                 </button>
 

@@ -119,6 +119,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     livestreamTasks,
     campaigns,
     isFeedRunnerOpen, 
+    feedRunnerIsPreview,
     closeFeedRunner, 
     completeTask, 
     deleteCampaign,
@@ -909,6 +910,23 @@ export const TikTokFeedRunnerModal: React.FC = () => {
           return;
         }
 
+        if (currentItem.id.startsWith('test_top1_') || feedRunnerIsPreview) {
+          setPinnedSessionItemId(currentItem.id);
+          setTaskClaimedMap(prev => ({
+            ...prev,
+            [currentItem.id]: {
+              ...(prev[currentItem.id] || {}),
+              watch: true
+            }
+          }));
+          setInModalAlert({
+            message: '👁️ Hoàn tất mô phỏng Xem Thử Chiến Dịch!',
+            sub: 'Chế độ Xem Thử không cộng/trừ Xu thật. Bạn có thể quay lại bấm "Kích Hoạt Chiến Dịch" để phát sóng chính thức.'
+          });
+          showToast('👁️ Hoàn tất xem thử chiến dịch (Chưa cộng/trừ Xu thật)!');
+          return;
+        }
+
         if (currentItem.kind === 'video') {
           setPinnedSessionItemId(currentItem.id);
           const reward = claimTaskAction(currentItem.id, 'watch');
@@ -1397,7 +1415,18 @@ export const TikTokFeedRunnerModal: React.FC = () => {
 
       const actionKey = pv.action as 'follow' | 'like' | 'comment' | 'share';
       const alreadyClaimed = taskClaimedMap[pv.itemId]?.[actionKey];
-      if (!alreadyClaimed) {
+      if (pv.itemId.startsWith('test_top1_') || feedRunnerIsPreview) {
+        setPinnedSessionItemId(pv.itemId);
+        setTaskClaimedMap(prev => ({
+          ...prev,
+          [pv.itemId]: { ...(prev[pv.itemId] || {}), [actionKey]: true }
+        }));
+        setInModalAlert({
+          message: '👁️ Mô phỏng tương tác thành công (Chế độ Xem Thử)!',
+          sub: `${pv.label} • Chưa cộng/trừ Xu thật. Quay lại form để kích hoạt chiến dịch chính thức.`
+        });
+        showToast('👁️ Xem thử tương tác thành công (Chưa cộng/trừ Xu thật)!');
+      } else if (!alreadyClaimed) {
         setPinnedSessionItemId(pv.itemId);
         const reward = claimTaskAction(pv.itemId, actionKey);
         const earned = reward || res.coinsEarned || pv.coinsToEarn;
@@ -1902,6 +1931,14 @@ export const TikTokFeedRunnerModal: React.FC = () => {
               </button>
             </div>
           </div>
+
+          {/* Row 1.5: Preview badge when testing/previewing a campaign */}
+          {(feedRunnerIsPreview || currentItem?.id?.startsWith('test_top1_')) && (
+            <div className="px-2.5 py-1 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[10px] font-mono font-bold flex items-center justify-between gap-2">
+              <span>👁️ CHẾ ĐỘ XEM THỬ CHIẾN DỊCH (CHƯA TRỪ XU)</span>
+              <span className="text-[9px] text-amber-300/90 shrink-0">Mô phỏng hiển thị Feed</span>
+            </div>
+          )}
 
           {/* Row 2: Bộ lọc gọn 3 tab (Tất Cả / Nhiệm Vụ / Live) */}
           <div className="flex items-center gap-1.5 text-[10px] font-mono overflow-x-auto no-scrollbar">

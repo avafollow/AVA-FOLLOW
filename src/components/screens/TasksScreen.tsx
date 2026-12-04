@@ -201,8 +201,8 @@ export const TasksScreen: React.FC<{
     if (!activated.ready) {
       return;
     }
-    if (!isDailyMissionsCompleted && !allowForDailyMissions) {
-      showToast(`🔒 BẮT BUỘC HOÀN THÀNH NHIỆM VỤ NGÀY: Bạn còn ${dailyMissions.length - dailyDoneCount} nhiệm vụ ngày chưa hoàn thành! Hãy hoàn thành ở Tab 'Làm Nhiệm Vụ' trước.`);
+    if (initialTaskId === 'cross_follow' && !isDailyMissionsCompleted) {
+      showToast(`🔒 ƯU TIÊN LÀM NHIỆM VỤ: Bạn còn ${dailyMissions.length - dailyDoneCount} nhiệm vụ ngày chưa hoàn thành! Hãy hoàn thành ở Tab 'Làm Nhiệm Vụ' trước khi vào Tương Tác Chéo.`);
       setActiveTab("missions");
       return;
     }
@@ -215,8 +215,8 @@ export const TasksScreen: React.FC<{
     if (!activated.ready) {
       return;
     }
-    if (!isDailyMissionsCompleted) {
-      showToast(`🔒 BẮT BUỘC HOÀN THÀNH NHIỆM VỤ NGÀY: Bạn còn ${dailyMissions.length - dailyDoneCount} nhiệm vụ ngày chưa hoàn thành! Hãy hoàn thành ở Tab 'Làm Nhiệm Vụ' trước.`);
+    if (task.id.startsWith('cross_') && !isDailyMissionsCompleted) {
+      showToast(`🔒 ƯU TIÊN LÀM NHIỆM VỤ: Bạn còn ${dailyMissions.length - dailyDoneCount} nhiệm vụ ngày chưa hoàn thành! Hãy hoàn thành ở Tab 'Làm Nhiệm Vụ' trước khi vào Tương Tác Chéo.`);
       setActiveTab("missions");
       return;
     }
@@ -227,11 +227,6 @@ export const TasksScreen: React.FC<{
     const livePlatform = live.platform || 'tiktok';
     const activated = autoActivatePlatformAccountForTask(livePlatform);
     if (!activated.ready) {
-      return;
-    }
-    if (!isDailyMissionsCompleted) {
-      showToast(`🔒 BẮT BUỘC HOÀN THÀNH NHIỆM VỤ NGÀY: Bạn còn ${dailyMissions.length - dailyDoneCount} nhiệm vụ ngày chưa hoàn thành! Hãy hoàn thành ở Tab 'Làm Nhiệm Vụ' trước.`);
-      setActiveTab("missions");
       return;
     }
     openLiveRunner(live);
@@ -255,7 +250,7 @@ export const TasksScreen: React.FC<{
       return;
     }
     if (!isDailyMissionsCompleted) {
-      showToast(`🔒 BẮT BUỘC HOÀN THÀNH NHIỆM VỤ NGÀY: Bạn còn ${dailyMissions.length - dailyDoneCount} nhiệm vụ ngày chưa hoàn thành! Hãy hoàn thành ở Tab 'Làm Nhiệm Vụ' trước.`);
+      showToast(`🔒 ƯU TIÊN LÀM NHIỆM VỤ: Bạn còn ${dailyMissions.length - dailyDoneCount} nhiệm vụ ngày chưa hoàn thành! Hãy hoàn thành ở Tab 'Làm Nhiệm Vụ' trước khi vào Tương Tác Chéo.`);
       setActiveTab("missions");
       return;
     }
@@ -1337,7 +1332,7 @@ export const TasksScreen: React.FC<{
       )}
 
       {/* ========================================================================= */}
-      {/* BANNER CẢNH BÁO BẮT BUỘC HOÀN THÀNH NHIỆM VỤ NGÀY KHI CHƯA XONG          */}
+      {/* BANNER ƯU TIÊN HOÀN THÀNH NHIỆM VỤ TRƯỚC KHI TƯƠNG TÁC CHÉO               */}
       {/* ========================================================================= */}
       {!isDailyMissionsCompleted && (
         <div className="p-4 rounded-2xl bg-gradient-to-r from-amber-950/60 via-red-950/40 to-[#0D111E] border-2 border-amber-500/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xl animate-in fade-in">
@@ -1348,14 +1343,14 @@ export const TasksScreen: React.FC<{
             <div className="space-y-0.5 min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs font-black text-amber-300 uppercase font-mono tracking-wide">
-                  🔒 KHÓA TÍNH NĂNG • BẮT BUỘC HOÀN THÀNH NHIỆM VỤ NGÀY
+                  🔒 ƯU TIÊN LÀM NHIỆM VỤ TRƯỚC KHI TƯƠNG TÁC CHÉO
                 </span>
                 <span className="px-2 py-0.5 rounded-full bg-amber-500 text-black text-[9px] font-mono font-black shadow">
                   {dailyDoneCount}/{dailyMissions.length} ĐÃ HOÀN THÀNH
                 </span>
               </div>
               <p className="text-xs text-slate-300 leading-relaxed">
-                Người dùng phải hoàn thành và nhận thưởng toàn bộ nhiệm vụ trong ngày tại Tab <strong>"Làm Nhiệm Vụ"</strong> để mở khóa Lướt Video Chiến Dịch, Xem Livestream và Follow Chéo!
+                Bạn vẫn có thể xem thử &amp; lên chiến dịch, lướt video hoặc xem livestream bình thường. Riêng mục <strong>"Tương Tác Chéo (Follow Chéo)"</strong> sẽ tự mở khóa ngay sau khi hoàn thành đủ nhiệm vụ ngày tại Tab <strong>"Làm Nhiệm Vụ"</strong>!
               </p>
             </div>
           </div>
@@ -1423,105 +1418,77 @@ export const TasksScreen: React.FC<{
 
           {/* TAB 2: LƯỚT VIDEO CHIẾN DỊCH (GỘP FYP + DOANH NGHIỆP ESCROW) */}
           <button
-            onClick={() => {
-              if (!isDailyMissionsCompleted) {
-                showToast(`🔒 BẮT BUỘC HOÀN THÀNH NHIỆM VỤ NGÀY: Bạn còn ${dailyMissions.length - dailyDoneCount} nhiệm vụ ngày chưa hoàn thành! Hãy hoàn thành ở Tab 1 trước.`);
-                setActiveTab("missions");
-                return;
-              }
-              setActiveTab("watch_feed");
-            }}
+            onClick={() => setActiveTab("watch_feed")}
             className={`p-3.5 rounded-2xl border text-left transition-all relative overflow-hidden flex flex-col justify-between space-y-2 cursor-pointer shadow-md ${
-              !isDailyMissionsCompleted
-                ? "bg-[#0A0D18]/80 border-amber-500/30 opacity-75 hover:border-amber-400/50"
-                : activeTab === "watch_feed"
-                  ? "bg-gradient-to-b from-[#081e26] via-[#081318] to-[#0D111E] border-cyan-400 shadow-cyan-950/40 ring-2 ring-cyan-400/40 scale-[1.02]"
-                  : "bg-[#0A0D18] border-white/10 hover:border-cyan-400/40"
+              activeTab === "watch_feed"
+                ? "bg-gradient-to-b from-[#081e26] via-[#081318] to-[#0D111E] border-cyan-400 shadow-cyan-950/40 ring-2 ring-cyan-400/40 scale-[1.02]"
+                : "bg-[#0A0D18] border-white/10 hover:border-cyan-400/40"
             }`}
           >
             <div className="flex items-center justify-between">
               <div className="w-8 h-8 rounded-xl bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-cyan-400">
-                {!isDailyMissionsCompleted ? <Lock className="w-4 h-4 text-amber-400" /> : <Play className="w-4 h-4 fill-cyan-400" />}
+                <Play className="w-4 h-4 fill-cyan-400" />
               </div>
               <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-black ${
-                !isDailyMissionsCompleted
-                  ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
-                  : activeTab === "watch_feed"
-                    ? "bg-cyan-500 text-black"
-                    : "bg-cyan-500/20 text-cyan-300"
+                activeTab === "watch_feed"
+                  ? "bg-cyan-500 text-black"
+                  : "bg-cyan-500/20 text-cyan-300"
               }`}>
-                {!isDailyMissionsCompleted ? "🔒 KHÓA" : "ESCROW & FYP"}
+                ESCROW &amp; FYP
               </span>
             </div>
             <div>
               <div className="text-xs font-black text-white uppercase font-display flex items-center gap-1">
                 <span>Lướt Video Chiến Dịch</span>
-                {!isDailyMissionsCompleted && <Lock className="w-3 h-3 text-amber-400 shrink-0" />}
               </div>
               <p className="text-[10px] text-slate-400 truncate">
-                {!isDailyMissionsCompleted ? "Cần xong nhiệm vụ ngày" : "FYP & Doanh Nghiệp • +200-400 Xu"}
+                FYP &amp; Doanh Nghiệp • +200-400 Xu
               </p>
             </div>
             <div className="text-[10px] font-mono text-cyan-300 font-bold flex items-center gap-1">
-              <span>
-                {!isDailyMissionsCompleted ? "🔒 Cần mở khóa" : activeTab === "watch_feed" ? "● Đang mở" : "Bấm xem ➔"}
-              </span>
+              <span>{activeTab === "watch_feed" ? "● Đang mở" : "Bấm xem ➔"}</span>
             </div>
           </button>
 
           {/* TAB 3: XEM LIVESTREAM */}
           <button
-            onClick={() => {
-              if (!isDailyMissionsCompleted) {
-                showToast(`🔒 BẮT BUỘC HOÀN THÀNH NHIỆM VỤ NGÀY: Bạn còn ${dailyMissions.length - dailyDoneCount} nhiệm vụ ngày chưa hoàn thành! Hãy hoàn thành ở Tab 1 trước.`);
-                setActiveTab("missions");
-                return;
-              }
-              setActiveTab("livestreams");
-            }}
+            onClick={() => setActiveTab("livestreams")}
             className={`p-3.5 rounded-2xl border text-left transition-all relative overflow-hidden flex flex-col justify-between space-y-2 cursor-pointer shadow-md ${
-              !isDailyMissionsCompleted
-                ? "bg-[#0A0D18]/80 border-amber-500/30 opacity-75 hover:border-amber-400/50"
-                : activeTab === "livestreams"
-                  ? "bg-gradient-to-b from-[#240810] via-[#16060c] to-[#0D111E] border-pink-500 shadow-pink-950/40 ring-2 ring-pink-500/40 scale-[1.02]"
-                  : "bg-[#0A0D18] border-white/10 hover:border-pink-500/40"
+              activeTab === "livestreams"
+                ? "bg-gradient-to-b from-[#240810] via-[#16060c] to-[#0D111E] border-pink-500 shadow-pink-950/40 ring-2 ring-pink-500/40 scale-[1.02]"
+                : "bg-[#0A0D18] border-white/10 hover:border-pink-500/40"
             }`}
           >
             <div className="flex items-center justify-between">
               <div className="w-8 h-8 rounded-xl flex items-center justify-center bg-pink-500/20 border border-pink-500/40 text-pink-400">
-                {!isDailyMissionsCompleted ? <Lock className="w-4 h-4 text-amber-400" /> : <Radio className="w-4 h-4 animate-pulse" />}
+                <Radio className="w-4 h-4 animate-pulse" />
               </div>
               <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-black ${
-                !isDailyMissionsCompleted
-                  ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
-                  : activeTab === "livestreams"
-                    ? "bg-pink-500 text-white" 
-                    : "bg-pink-500/20 text-pink-300"
+                activeTab === "livestreams"
+                  ? "bg-pink-500 text-white"
+                  : "bg-pink-500/20 text-pink-300"
               }`}>
-                {!isDailyMissionsCompleted ? "🔒 KHÓA" : `${filteredLiveTasks.length} PHÒNG`}
+                {filteredLiveTasks.length} PHÒNG
               </span>
             </div>
             <div>
               <div className="text-xs font-black text-white uppercase font-display flex items-center gap-1">
                 <span>Xem Livestream</span>
-                {!isDailyMissionsCompleted && <Lock className="w-3 h-3 text-amber-400 shrink-0" />}
               </div>
               <p className="text-[10px] text-slate-400 truncate">
-                {!isDailyMissionsCompleted ? "Cần xong nhiệm vụ ngày" : "Mắt Thật • TikTok Shop"}
+                Mắt Thật • TikTok Shop
               </p>
             </div>
             <div className="text-[10px] font-mono font-bold flex items-center gap-1 text-pink-300">
-              <span>
-                {!isDailyMissionsCompleted ? "🔒 Cần mở khóa" : activeTab === "livestreams" ? "● Đang mở" : "Bấm xem ➔"}
-              </span>
+              <span>{activeTab === "livestreams" ? "● Đang mở" : "Bấm xem ➔"}</span>
             </div>
           </button>
 
-          {/* TAB 4: FOLLOW CHÉO CỘNG ĐỒNG */}
+          {/* TAB 4: FOLLOW CHÉO CỘNG ĐỒNG (KHÓA CHO ĐẾN KHI HOÀN THÀNH NHIỆM VỤ ƯU TIÊN) */}
           <button
             onClick={() => {
               if (!isDailyMissionsCompleted) {
-                showToast(`🔒 BẮT BUỘC HOÀN THÀNH NHIỆM VỤ NGÀY: Bạn còn ${dailyMissions.length - dailyDoneCount} nhiệm vụ ngày chưa hoàn thành! Hãy hoàn thành ở Tab 1 trước.`);
+                showToast(`🔒 ƯU TIÊN LÀM NHIỆM VỤ: Bạn còn ${dailyMissions.length - dailyDoneCount} nhiệm vụ ngày chưa hoàn thành! Hãy hoàn thành ở Tab 'Làm Nhiệm Vụ' trước khi vào Tương Tác Chéo.`);
                 setActiveTab("missions");
                 return;
               }
@@ -1546,7 +1513,7 @@ export const TasksScreen: React.FC<{
                     ? "bg-emerald-500 text-black" 
                     : "bg-emerald-500/20 text-emerald-300"
               }`}>
-                {!isDailyMissionsCompleted ? "🔒 KHÓA" : `HẠNG ${user.rankLevel}`}
+                {!isDailyMissionsCompleted ? "🔒 KHÓA CHÉO" : `HẠNG ${user.rankLevel}`}
               </span>
             </div>
             <div>
@@ -1555,12 +1522,12 @@ export const TasksScreen: React.FC<{
                 {!isDailyMissionsCompleted && <Lock className="w-3 h-3 text-amber-400 shrink-0" />}
               </div>
               <p className="text-[10px] text-slate-400 truncate">
-                {!isDailyMissionsCompleted ? "Cần xong nhiệm vụ ngày" : `Tối đa ${currentTierQuota.dailyLimit} lượt/ngày`}
+                {!isDailyMissionsCompleted ? "Ưu tiên xong nhiệm vụ ngày" : `Tối đa ${currentTierQuota.dailyLimit} lượt/ngày`}
               </p>
             </div>
             <div className="text-[10px] font-mono font-bold flex items-center gap-1 text-emerald-300">
               <span>
-                {!isDailyMissionsCompleted ? "🔒 Cần mở khóa" : activeTab === "cross_follow" ? "● Đang mở" : "Bấm xem ➔"}
+                {!isDailyMissionsCompleted ? "🔒 Xong NV ngày để mở" : activeTab === "cross_follow" ? "● Đang mở" : "Bấm xem ➔"}
               </span>
             </div>
           </button>
@@ -1806,30 +1773,36 @@ export const TasksScreen: React.FC<{
               { id: 'live' as const, label: '🔴 Xem LiveStream', count: feedCountLive, color: 'from-pink-500 to-red-500' },
               { id: 'partner' as const, label: '💎 Chiến Dịch Đối Tác', count: feedCountPartner, color: 'from-purple-500 to-indigo-500' },
               { id: 'cross_follow' as const, label: '🔄 Follow Chéo', count: feedCountCross, color: 'from-emerald-500 to-teal-500' },
-            ].map((btn) => (
-              <button
-                key={btn.id}
-                onClick={() => {
-                  if (btn.id !== 'missions' && !isDailyMissionsCompleted) {
-                    showToast(`🔒 BẮT BUỘC HOÀN THÀNH NHIỆM VỤ NGÀY: Bạn còn ${dailyMissions.length - dailyDoneCount} nhiệm vụ ngày chưa hoàn thành! Hãy hoàn thành ở Tab 1 trước.`);
-                    return;
-                  }
-                  setFeedCategoryFilter(btn.id);
-                }}
-                className={`px-3.5 py-2 rounded-xl text-xs font-black font-mono transition-all shrink-0 flex items-center gap-2 cursor-pointer ${
-                  feedCategoryFilter === btn.id
-                    ? `bg-gradient-to-r ${btn.color} text-white shadow-lg shadow-cyan-500/20 scale-[1.02]`
-                    : "bg-[#0A0D18] text-slate-300 hover:text-white border border-white/10 hover:border-white/20"
-                }`}
-              >
-                <span>{btn.label}</span>
-                <span className={`px-1.5 py-0.5 rounded-md text-[10px] ${
-                  feedCategoryFilter === btn.id ? "bg-black/30 text-white" : "bg-white/10 text-slate-400"
-                }`}>
-                  {btn.count}
-                </span>
-              </button>
-            ))}
+            ].map((btn) => {
+              const isCrossLocked = btn.id === 'cross_follow' && !isDailyMissionsCompleted;
+              return (
+                <button
+                  key={btn.id}
+                  onClick={() => {
+                    if (isCrossLocked) {
+                      showToast(`🔒 ƯU TIÊN LÀM NHIỆM VỤ: Hãy hoàn thành ${dailyMissions.length - dailyDoneCount} nhiệm vụ ngày ở Tab 'Làm Nhiệm Vụ' trước khi vào Follow Chéo!`);
+                      return;
+                    }
+                    setFeedCategoryFilter(btn.id);
+                  }}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-black font-mono transition-all shrink-0 flex items-center gap-2 cursor-pointer ${
+                    isCrossLocked
+                      ? "bg-[#0A0D18]/70 text-amber-300/80 border border-amber-500/30 opacity-80"
+                      : feedCategoryFilter === btn.id
+                        ? `bg-gradient-to-r ${btn.color} text-white shadow-lg shadow-cyan-500/20 scale-[1.02]`
+                        : "bg-[#0A0D18] text-slate-300 hover:text-white border border-white/10 hover:border-white/20"
+                  }`}
+                >
+                  <span>{btn.label}</span>
+                  {isCrossLocked && <Lock className="w-3 h-3 text-amber-400" />}
+                  <span className={`px-1.5 py-0.5 rounded-md text-[10px] ${
+                    feedCategoryFilter === btn.id ? "bg-black/30 text-white" : "bg-white/10 text-slate-400"
+                  }`}>
+                    {btn.count}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
           {/* PLATFORM FILTER: LỌC THEO NỀN TẢNG (TẤT CẢ, TIKTOK, FACEBOOK, YOUTUBE) */}

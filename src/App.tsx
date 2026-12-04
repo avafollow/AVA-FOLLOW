@@ -504,7 +504,9 @@ function AppContent() {
                       onOpenCreateCampaign={() => navigateToScreen('create_campaign')}
                     />
                   )}
-                  {scr === 'create_campaign' && <CreateCampaignScreen darkMode={darkMode} />}
+                  {scr === 'create_campaign' && (
+                    <CreateCampaignScreen darkMode={darkMode} onNavigate={navigateToScreen} />
+                  )}
                   {scr === 'marketplace' && !isGrowthPackagesHidden && (
                     <MarketplaceScreen
                       darkMode={darkMode}

@@ -39,7 +39,7 @@ import {
   Upload,
   X
 } from 'lucide-react';
-import { CampaignItem, FLEXIBLE_LIVESTREAM_TIERS, MultiTargetConfig } from '../../types';
+import { CampaignItem, FLEXIBLE_LIVESTREAM_TIERS, MultiTargetConfig, ScreenId } from '../../types';
 import {
   calculateLivestreamPayoutBreakdown,
   getDefaultBuyerPriceForLiveMinutes
@@ -145,7 +145,8 @@ const TARGET_OPTIONS: TargetOptionDef[] = [
 export const CreateCampaignScreen: React.FC<{
   darkMode: boolean;
   onCreateCampaign?: (campaign: CampaignItem) => void;
-}> = ({ darkMode }) => {
+  onNavigate?: (screen: ScreenId) => void;
+}> = ({ darkMode, onNavigate }) => {
   const { 
     user, 
     createCampaign, 
@@ -555,7 +556,69 @@ export const CreateCampaignScreen: React.FC<{
   const totalCostVND = totalCostXu.toLocaleString('vi-VN') + 'đ';
   const MIN_CAMPAIGN_BUDGET_XU = 5000;
   const isAboveMinBudget = baseCostXu >= MIN_CAMPAIGN_BUDGET_XU;
-  const hasEnoughCoins = (user.avaliveCoins || 0) >= totalCostXu;
+
+  const curDepositCamp = user.depositCoins ?? 0;
+  const curCrossCamp = user.crossFollowCoins ?? 0;
+  const curMissionCamp = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - curCrossCamp - curDepositCamp);
+  const spendableCoinsXu = curCrossCamp + curDepositCamp + curMissionCamp;
+  const hasEnoughCoins = spendableCoinsXu >= totalCostXu;
+
+  const handleInsufficientCoins = (requiredXu: number, actionLabel = 'lên chiến dịch') => {
+    if (isGrowthPackagesHidden) {
+      showToast(`⚠️ Bạn đã hết Xu (${spendableCoinsXu.toLocaleString()} / ${requiredXu.toLocaleString()} Xu)! Chức năng Mua Gói đang đóng — Vui lòng Làm Nhiệm Vụ để nhận thêm Xu.`);
+      onNavigate?.('tasks');
+    } else {
+      showToast(`⚠️ Số dư Xu khả dụng (${spendableCoinsXu.toLocaleString()} / ${requiredXu.toLocaleString()} Xu) chưa đủ để ${actionLabel}! Vui lòng Mua Gói hoặc Nạp Xu.`);
+      openDeposit();
+    }
+  };
+
+  const renderInsufficientCoinsNotice = (requiredXu: number) => {
+    if (spendableCoinsXu >= requiredXu) return null;
+    const missingXu = Math.max(0, requiredXu - spendableCoinsXu);
+    return (
+      <div className="p-3 rounded-2xl bg-amber-950/35 border border-amber-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-[11px]">
+        <div className="flex items-start gap-2 text-amber-200 font-mono">
+          <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+          <span>
+            {isGrowthPackagesHidden
+              ? `Bạn đã sử dụng hết Xu khả dụng (thiếu ${missingXu.toLocaleString()} Xu). Chức năng Mua Gói đang đóng — Hãy làm thêm Nhiệm Vụ để nhận Xu miễn phí!`
+              : `Bạn đã sử dụng hết Xu khả dụng (thiếu ${missingXu.toLocaleString()} Xu). Vui lòng Mua Gói hoặc Nạp Xu để lên chiến dịch!`}
+          </span>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {isGrowthPackagesHidden ? (
+            <button
+              type="button"
+              onClick={() => onNavigate?.('tasks')}
+              className="px-3 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black font-black text-[11px] font-mono cursor-pointer transition-all"
+            >
+              🎯 Làm Nhiệm Vụ Nhận Xu
+            </button>
+          ) : (
+            <>
+              {onNavigate && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('marketplace')}
+                  className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-black text-[11px] font-mono cursor-pointer transition-all"
+                >
+                  🛒 Mua Gói
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={openDeposit}
+                className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-black text-[11px] font-mono cursor-pointer transition-all"
+              >
+                + Nạp Xu
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  };
 
   // ===== BANNER LIVE 100K STATE =====
   const [bannerLiveUrl, setBannerLiveUrl] = useState('');
@@ -597,9 +660,8 @@ export const CreateCampaignScreen: React.FC<{
       showToast('⚠️ Vui lòng tải lên ảnh banner 1080×1080px!');
       return;
     }
-    if ((user.avaliveCoins || 0) < BANNER_COST_XU) {
-      showToast(`⚠️ Bạn cần ${BANNER_COST_XU.toLocaleString()} Xu để chạy banner! Hiện tại: ${(user.avaliveCoins || 0).toLocaleString()} Xu.`);
-      openDeposit();
+    if (spendableCoinsXu < BANNER_COST_XU) {
+      handleInsufficientCoins(BANNER_COST_XU, 'chạy banner');
       return;
     }
     setIsSubmittingBanner(true);
@@ -646,8 +708,7 @@ export const CreateCampaignScreen: React.FC<{
     }
 
     if (!hasEnoughCoins) {
-      showToast(`❌ Số dư Xu không đủ! Bạn cần ${totalCostXu.toLocaleString()} Xu để kích hoạt.`);
-      openDeposit();
+      handleInsufficientCoins(totalCostXu, 'kích hoạt chiến dịch');
       return;
     }
 
@@ -746,11 +807,11 @@ export const CreateCampaignScreen: React.FC<{
       titleUserEditedRef.current = false;
       setIncludeMarqueeBoost(false);
 
-      // Tự động chuyển toàn bộ video/livestream hiển thị ngay tại ô Lướt Video Kiếm Tiền
+      // Tự động chuyển toàn bộ video/livestream hiển thị ngay tại ô Lướt Video Kiếm Tiền (chế độ xem trước chiến dịch vừa tạo)
       if (selectedTargets.livestream || targetUrl.includes('/live')) {
-        openLiveRunner();
+        openLiveRunner(undefined, { isPreview: true });
       } else {
-        openFeedRunner(0);
+        openFeedRunner(targetUrl || 0, undefined, { isPreview: true });
       }
     }
   };
@@ -763,9 +824,8 @@ export const CreateCampaignScreen: React.FC<{
     const megaCostXu = (megaLiveGoal * basePricePerUnit) + (includeMarqueeBoost ? MARQUEE_FEE : 0);
     const megaCostVND = megaCostXu.toLocaleString('vi-VN') + 'đ';
 
-    if ((user.avaliveCoins || 0) < megaCostXu) {
-      showToast(`⚠️ Bạn cần tối thiểu ${megaCostXu.toLocaleString()} Xu (${megaCostVND}) để kích hoạt gói VIP Doanh Nghiệp này!`);
-      openDeposit();
+    if (spendableCoinsXu < megaCostXu) {
+      handleInsufficientCoins(megaCostXu, `kích hoạt gói ${isMegaLive ? 'Mega Live' : 'Tung Sản Phẩm'}`);
       return;
     }
 
@@ -821,9 +881,9 @@ export const CreateCampaignScreen: React.FC<{
       setIncludeMarqueeBoost(false);
 
       if (isMegaLive) {
-        openLiveRunner();
+        openLiveRunner(undefined, { isPreview: true });
       } else {
-        openFeedRunner(0);
+        openFeedRunner(targetUrl || 0, undefined, { isPreview: true });
       }
     }
   };
@@ -1473,9 +1533,9 @@ export const CreateCampaignScreen: React.FC<{
                         isLocked: false,
                         dailyTierLevel: 1,
                         tags: ['Mắt Xem Thật', 'Xem Thử']
-                      });
+                      }, { isPreview: true });
                     } else {
-                      openFeedRunner(targetUrl || channelHandle);
+                      openFeedRunner(targetUrl || channelHandle, campaignPlatform, { isPreview: true });
                     }
                   }}
                   className="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-rose-600/30 to-purple-600/30 hover:from-rose-600/50 hover:to-purple-600/50 text-rose-200 text-xs font-mono font-bold flex items-center justify-center gap-2 transition-all cursor-pointer border border-rose-500/50 shadow-md text-center"
@@ -1919,6 +1979,9 @@ export const CreateCampaignScreen: React.FC<{
             </label>
           </div>
 
+          {/* Insufficient coins notice */}
+          {renderInsufficientCoinsNotice(totalCostXu)}
+
           {/* Total Row */}
           <div className="pt-3 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
@@ -2339,7 +2402,9 @@ export const CreateCampaignScreen: React.FC<{
             const basePrice = isMegaLive ? 1000 : 500;
             const megaTotalXu = (megaLiveGoal * basePrice) + (includeMarqueeBoost ? MARQUEE_FEE : 0);
             return (
-              <div className="pt-4 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="pt-4 border-t border-white/10 space-y-3">
+                {renderInsufficientCoinsNotice(megaTotalXu)}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <div className="text-slate-400 text-xs font-mono">Tổng ngân sách chiến dịch VIP:</div>
                   <div className="text-2xl font-black text-amber-400 font-mono mt-0.5 flex items-baseline gap-2">
@@ -2359,6 +2424,7 @@ export const CreateCampaignScreen: React.FC<{
                 >
                   🚀 KÍCH HOẠT GÓI {isMegaLive ? 'MEGA LIVE' : 'TUNG SẢN PHẨM'} (-{megaTotalXu.toLocaleString()} XU)
                 </button>
+                </div>
               </div>
             );
           })()}
@@ -2543,20 +2609,11 @@ export const CreateCampaignScreen: React.FC<{
               </div>
               <div className="flex items-center justify-between text-xs">
                 <span className="text-slate-400 font-mono">Số dư hiện tại:</span>
-                <span className={`font-black font-mono ${(user.avaliveCoins || 0) >= BANNER_COST_XU ? 'text-emerald-300' : 'text-rose-400'}`}>
-                  {(user.avaliveCoins || 0).toLocaleString()} Xu
+                <span className={`font-black font-mono ${spendableCoinsXu >= BANNER_COST_XU ? 'text-emerald-300' : 'text-rose-400'}`}>
+                  {spendableCoinsXu.toLocaleString()} Xu
                 </span>
               </div>
-              {(user.avaliveCoins || 0) < BANNER_COST_XU && (
-                <div className="flex items-center gap-2 text-[10px] text-rose-300 font-mono">
-                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    {isGrowthPackagesHidden
-                      ? `Số dư không đủ! Cần tích thêm ${(BANNER_COST_XU - (user.avaliveCoins || 0)).toLocaleString()} Xu từ nhiệm vụ tương tác chéo.`
-                      : `Số dư không đủ! Cần nạp thêm ${(BANNER_COST_XU - (user.avaliveCoins || 0)).toLocaleString()} Xu.`}
-                  </span>
-                </div>
-              )}
+              {renderInsufficientCoinsNotice(BANNER_COST_XU)}
               <button
                 type="button"
                 onClick={handleBannerSubmit}
@@ -2647,7 +2704,7 @@ export const CreateCampaignScreen: React.FC<{
                       if (isLive) {
                         const matchedLive = livestreamTasks.find(l => l.targetUrl === camp.targetUrl || l.channelHandle === camp.channelHandle);
                         if (matchedLive) {
-                          openLiveRunner(matchedLive);
+                          openLiveRunner(matchedLive, { isPreview: true });
                         } else {
                           const mins = camp.livestreamMinutes || 3;
                           const b = calculateLivestreamPayoutBreakdown(getDefaultBuyerPriceForLiveMinutes(mins), mins);
@@ -2671,10 +2728,10 @@ export const CreateCampaignScreen: React.FC<{
                             isLocked: false,
                             dailyTierLevel: 1,
                             tags: ['Mắt Xem Thật', 'Đang Chạy']
-                          });
+                          }, { isPreview: true });
                         }
                       } else {
-                        openFeedRunner(camp.id);
+                        openFeedRunner(camp.id, undefined, { isPreview: true });
                       }
                     }}
                     className="w-20 h-28 sm:w-24 sm:h-32 shrink-0 rounded-xl overflow-hidden border border-white/10 shadow-lg relative bg-black cursor-pointer group hover:border-rose-500/60 transition-colors flex items-center justify-center"
@@ -2721,7 +2778,7 @@ export const CreateCampaignScreen: React.FC<{
                             if (isLive) {
                               const matchedLive = livestreamTasks.find(l => l.targetUrl === camp.targetUrl || l.channelHandle === camp.channelHandle);
                               if (matchedLive) {
-                                openLiveRunner(matchedLive);
+                                openLiveRunner(matchedLive, { isPreview: true });
                               } else {
                                 const mins = camp.livestreamMinutes || 3;
                                 const b = calculateLivestreamPayoutBreakdown(getDefaultBuyerPriceForLiveMinutes(mins), mins);
@@ -2745,10 +2802,10 @@ export const CreateCampaignScreen: React.FC<{
                                   isLocked: false,
                                   dailyTierLevel: 1,
                                   tags: ['Mắt Xem Thật', 'Đang Chạy']
-                                });
+                                }, { isPreview: true });
                               }
                             } else {
-                              openFeedRunner(camp.id);
+                              openFeedRunner(camp.id, undefined, { isPreview: true });
                             }
                           }}
                           className="px-2.5 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600/40 text-rose-300 border border-rose-500/40 text-[10px] font-mono font-bold flex items-center gap-1 cursor-pointer transition-colors"

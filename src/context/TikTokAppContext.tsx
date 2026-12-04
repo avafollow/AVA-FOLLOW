@@ -366,6 +366,7 @@ interface TikTokAppContextType {
   closeRunner: () => void;
   
   isFeedRunnerOpen: boolean;
+  feedRunnerIsPreview: boolean;
   feedRunnerFilter: 'all' | 'cross_follow' | 'community' | 'partner' | 'live';
   feedRunnerPlatform: 'all' | 'tiktok' | 'facebook' | 'youtube';
   feedRunnerTargetId: string | null;
@@ -374,12 +375,13 @@ interface TikTokAppContextType {
   setFeedRunnerTargetId: (id: string | null) => void;
   setFeedRunnerFilter: (filter: 'all' | 'cross_follow' | 'community' | 'partner' | 'live') => void;
   setFeedRunnerPlatform: (platform: 'all' | 'tiktok' | 'facebook' | 'youtube') => void;
-  openFeedRunner: (filterOrId?: 'all' | 'cross_follow' | 'community' | 'partner' | 'live' | string | any, platform?: 'all' | 'tiktok' | 'facebook' | 'youtube') => void;
+  openFeedRunner: (filterOrId?: 'all' | 'cross_follow' | 'community' | 'partner' | 'live' | string | any, platform?: 'all' | 'tiktok' | 'facebook' | 'youtube', options?: { isPreview?: boolean }) => void;
   closeFeedRunner: () => void;
 
   activeLiveTask: LivestreamTaskItem | null;
   isLiveRunnerOpen: boolean;
-  openLiveRunner: (task?: LivestreamTaskItem) => void;
+  liveRunnerIsPreview: boolean;
+  openLiveRunner: (task?: LivestreamTaskItem, options?: { isPreview?: boolean }) => void;
   closeLiveRunner: () => void;
 
   isLuckyWheelOpen: boolean;
@@ -6329,12 +6331,14 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [runnerTask, setRunnerTask] = useState<TikTokTaskItem | null>(null);
   const [isRunnerOpen, setIsRunnerOpen] = useState(false);
   const [isFeedRunnerOpen, setIsFeedRunnerOpen] = useState(false);
+  const [feedRunnerIsPreview, setFeedRunnerIsPreview] = useState(false);
   const [feedRunnerFilter, setFeedRunnerFilter] = useState<'all' | 'cross_follow' | 'community' | 'partner' | 'live'>('all');
   const [feedRunnerPlatform, setFeedRunnerPlatform] = useState<'all' | 'tiktok' | 'facebook' | 'youtube'>('all');
   const [feedRunnerTargetId, setFeedRunnerTargetId] = useState<string | null>(null);
   const [tasksActiveTab, setTasksActiveTab] = useState<"missions" | "watch_feed" | "livestreams" | "enterprise" | "cross_follow">("missions");
   const [activeLiveTask, setActiveLiveTask] = useState<LivestreamTaskItem | null>(null);
   const [isLiveRunnerOpen, setIsLiveRunnerOpen] = useState(false);
+  const [liveRunnerIsPreview, setLiveRunnerIsPreview] = useState(false);
   const [isLuckyWheelOpen, setIsLuckyWheelOpen] = useState(false);
   const [isConnectOpen, setIsConnectOpen] = useState(false);
   const [isWithdrawOpen, setIsWithdrawOpen] = useState(false);
@@ -9613,6 +9617,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const openRunner = (task: TikTokTaskItem) => {
+    if (task.id.startsWith('cross_') && !canAccessFeedOrLive()) {
+      showToast('🔒 Chưa mở khóa TƯƠNG TÁC CHÉO! Hãy ưu tiên hoàn thành hết Nhiệm Vụ Ngày trước khi làm các tương tác chéo.');
+      return;
+    }
     setRunnerTask(task);
     setIsRunnerOpen(true);
   };
@@ -9631,12 +9639,21 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return false;
   };
 
-  const openFeedRunner = (filterOrId?: 'all' | 'cross_follow' | 'community' | 'partner' | 'live' | string | any, platform?: 'all' | 'tiktok' | 'facebook' | 'youtube') => {
-    if (!canAccessFeedOrLive()) {
-      showToast('🔒 Chưa mở khóa LƯỚT FEED! Hoàn thành đủ 3 nhóm nhiệm vụ ngày (40 tương tác) để mở khóa tính năng này.');
+  const openFeedRunner = (
+    filterOrId?: 'all' | 'cross_follow' | 'community' | 'partner' | 'live' | string | any,
+    platform?: 'all' | 'tiktok' | 'facebook' | 'youtube',
+    options?: { isPreview?: boolean }
+  ) => {
+    const isPreview = Boolean(options?.isPreview);
+    // Chỉ khóa Tương Tác Chéo (Follow Chéo) cho đến khi người dùng hoàn thành Nhiệm Vụ Ngày ưu tiên;
+    // Cho phép xem thử chiến dịch & chạy Feed/nhiệm vụ thông thường bất kỳ lúc nào.
+    if (!isPreview && filterOrId === 'cross_follow' && !canAccessFeedOrLive()) {
+      showToast('🔒 Chưa mở khóa TƯƠNG TÁC CHÉO (Follow Chéo)! Hãy ưu tiên hoàn thành đủ 3 nhóm Nhiệm Vụ Ngày trước.');
+      setTasksActiveTab('missions');
       return;
     }
-    setTasksActiveTab('watch_feed');
+    setFeedRunnerIsPreview(isPreview);
+    setTasksActiveTab(filterOrId === 'cross_follow' ? 'cross_follow' : 'watch_feed');
     if (platform) {
       setFeedRunnerPlatform(platform);
     } else {
@@ -9647,6 +9664,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setFeedRunnerFilter(filterOrId as any);
         setFeedRunnerTargetId(null);
       } else {
+        setFeedRunnerFilter('all');
         setFeedRunnerTargetId(filterOrId);
       }
     } else {
@@ -9655,18 +9673,19 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
     setIsFeedRunnerOpen(true);
   };
-  const closeFeedRunner = () => setIsFeedRunnerOpen(false);
+  const closeFeedRunner = () => {
+    setIsFeedRunnerOpen(false);
+    setFeedRunnerIsPreview(false);
+  };
 
-  const openLiveRunner = (task?: LivestreamTaskItem) => {
-    if (!canAccessFeedOrLive()) {
-      showToast('🔒 Chưa mở khóa XEM LIVE! Hoàn thành đủ 3 nhóm nhiệm vụ ngày (40 tương tác) để mở khóa tính năng này.');
-      return;
-    }
+  const openLiveRunner = (task?: LivestreamTaskItem, options?: { isPreview?: boolean }) => {
+    setLiveRunnerIsPreview(Boolean(options?.isPreview));
     setActiveLiveTask(task || livestreamTasks[0] || null);
     setIsLiveRunnerOpen(true);
   };
   const closeLiveRunner = () => {
     setIsLiveRunnerOpen(false);
+    setLiveRunnerIsPreview(false);
     setActiveLiveTask(null);
   };
 
@@ -14073,9 +14092,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     if (totalCampaignSpendable < rawBudget) {
       if (isGrowthPackagesHidden) {
-        showToast(`❌ Số dư Xu khả dụng (${totalCampaignSpendable.toLocaleString()} Xu) chưa đủ (${rawBudget.toLocaleString()} Xu)! Hãy làm thêm nhiệm vụ hoặc mời bạn bè (+20.000 Xu).`);
+        showToast(`⚠️ Bạn đã dùng hết Xu khả dụng (${totalCampaignSpendable.toLocaleString()} Xu / cần ${rawBudget.toLocaleString()} Xu)! Chức năng Mua Gói đang đóng — Vui lòng Làm Nhiệm Vụ để nhận thêm Xu.`);
       } else {
-        showToast(`❌ Tổng Xu khả dụng (${totalCampaignSpendable.toLocaleString()} Xu) chưa đủ chạy chiến dịch (${rawBudget.toLocaleString()} Xu)! Vui lòng nạp thêm vào Ví Xu Nạp.`);
+        showToast(`⚠️ Bạn đã dùng hết Xu khả dụng (${totalCampaignSpendable.toLocaleString()} Xu / cần ${rawBudget.toLocaleString()} Xu)! Vui lòng Mua Gói hoặc Nạp Xu để lên chiến dịch.`);
         setIsDepositOpen(true);
       }
       return false;
@@ -16815,6 +16834,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         openRunner,
         closeRunner,
         isFeedRunnerOpen,
+        feedRunnerIsPreview,
         feedRunnerFilter,
         feedRunnerPlatform,
         feedRunnerTargetId,
@@ -16827,6 +16847,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         closeFeedRunner,
         activeLiveTask,
         isLiveRunnerOpen,
+        liveRunnerIsPreview,
         openLiveRunner,
         closeLiveRunner,
         isLuckyWheelOpen,

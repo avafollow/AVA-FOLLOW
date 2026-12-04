@@ -72,6 +72,7 @@ export const LivestreamRunnerModal: React.FC = () => {
     livestreamTasks,
     openLiveRunner,
     isLiveRunnerOpen, 
+    liveRunnerIsPreview,
     closeLiveRunner, 
     watchLivestreamMinute, 
     completeLivestreamSession,
@@ -516,7 +517,9 @@ export const LivestreamRunnerModal: React.FC = () => {
           const nextStep = watchedStepsRef.current + 1;
           if (nextStep <= totalStepsRequired) {
             watchedStepsRef.current = nextStep;
-            watchLivestreamMinute(activeLiveTask.id, nextStep);
+            if (!liveRunnerIsPreview && !activeLiveTask.id.startsWith('preview_live_')) {
+              watchLivestreamMinute(activeLiveTask.id, nextStep);
+            }
             setTotalMinutesWatched(nextStep);
             if (nextStep >= totalStepsRequired) {
               setIsCompletedMission(true);
@@ -724,6 +727,12 @@ export const LivestreamRunnerModal: React.FC = () => {
     });
     if (!botRes.verified) {
       showToast(`❌ ${botRes.reason}`);
+      return;
+    }
+
+    if (liveRunnerIsPreview || activeLiveTask.id.startsWith('preview_live_')) {
+      showToast('👁️ Hoàn tất mô phỏng Xem Thử Livestream (Chưa cộng/trừ Xu thật)!');
+      closeLiveRunner();
       return;
     }
 
@@ -1225,6 +1234,11 @@ export const LivestreamRunnerModal: React.FC = () => {
 
         {/* BADGE TÀI KHOẢN THỰC HIỆN NHIỆM VỤ THEO NỀN TẢNG (CHỐNG DÙNG SAI TÀI KHOẢN) */}
         <div className="absolute top-[max(env(safe-area-inset-top,0px),3rem)] inset-x-2 z-30 px-3 py-1 rounded-2xl bg-black/85 border border-cyan-500/40 backdrop-blur-md flex items-center justify-between text-xs shadow-lg pointer-events-auto">
+          {(liveRunnerIsPreview || activeLiveTask.id.startsWith('preview_live_')) && (
+            <span className="mr-2 px-2 py-0.5 rounded-full bg-amber-500/25 border border-amber-400/50 text-amber-200 text-[9px] font-mono font-black shrink-0">
+              👁️ XEM THỬ LIVE
+            </span>
+          )}
           <div className="flex items-center gap-1.5 min-w-0">
             <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold tracking-wider uppercase ${
               taskPlatform === 'youtube' ? 'bg-red-600 text-white' :

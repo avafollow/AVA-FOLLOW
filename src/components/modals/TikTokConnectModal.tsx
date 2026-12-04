@@ -269,10 +269,12 @@ export const TikTokConnectModal: React.FC = () => {
               avatar: currentYtAvatar,
               profileUrl: currentYtUrl,
               followers: user.youtubeSubscribers || 0,
-              linkedAt: user.youtubeLastSyncedAt || ''
+              linkedAt: user.youtubeLastSyncedAt || '',
+              ownerEmail: user.email
             }
           ]
-        : []
+        : [],
+    user.email
   );
 
   const currentPlatformAccounts: LinkedSocialAccount[] =
@@ -463,15 +465,26 @@ export const TikTokConnectModal: React.FC = () => {
             </div>
           )}
 
-          {/* Thanh Quản Lý & Đổi Gmail Chính */}
+          {/* Thanh Quản Lý & Đổi Gmail Chính (Hiển thị Avatar Gmail thật + Tên & Gmail đang đồng bộ) */}
           <div className="px-3.5 py-2.5 rounded-2xl bg-white/[0.04] border border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-2 min-w-0 flex-1">
-              <div className="w-7 h-7 rounded-xl bg-rose-500/20 border border-rose-500/35 flex items-center justify-center text-rose-300 shrink-0">
-                <Mail className="w-3.5 h-3.5" />
-              </div>
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              {user.avatar ? (
+                <img
+                  src={user.avatar}
+                  alt={user.name || user.email || 'Gmail'}
+                  referrerPolicy="no-referrer"
+                  className="w-8 h-8 rounded-full object-cover border border-rose-400/50 shrink-0"
+                />
+              ) : (
+                <div className="w-8 h-8 rounded-full bg-rose-500/20 border border-rose-500/35 flex items-center justify-center text-rose-300 shrink-0">
+                  <Mail className="w-3.5 h-3.5" />
+                </div>
+              )}
               <div className="min-w-0">
-                <div className="text-[10px] text-slate-400 font-mono">Tài khoản Gmail đang đồng bộ:</div>
-                <div className="text-xs font-bold text-white truncate font-mono">
+                <div className="text-[10px] text-slate-400 font-mono truncate">
+                  {user.name ? `${user.name} • Gmail đang đồng bộ:` : 'Tài khoản Gmail đang đồng bộ:'}
+                </div>
+                <div className="text-xs font-bold text-cyan-300 truncate font-mono">
                   {user.email || 'Chưa liên kết Gmail'}
                 </div>
               </div>

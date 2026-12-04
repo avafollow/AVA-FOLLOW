@@ -884,7 +884,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             profileUrl: rawYtUrl,
             followers: userConn?.youtubeSubscribers ?? safeParsed.youtubeSubscribers ?? 0,
             linkedAt: new Date().toISOString()
-          }] : [])
+          }] : []),
+          userEmailKey
         );
         const effYt = sanitizedYtList.some(a => normalizePlatformHandle('youtube', a.handle) === normalizePlatformHandle('youtube', rawYt))
           ? rawYt
@@ -949,7 +950,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const effFbAvatar = cleanFbAvGuest || (fbNumericMatchGuest?.[1] ? `https://graph.facebook.com/${fbNumericMatchGuest[1]}/picture?type=large&width=400&height=400` : (effFb ? `https://ui-avatars.com/api/?name=${encodeURIComponent(effFb)}&background=1877F2&color=fff&bold=true` : ''));
 
         const effYt = userConn?.youtubeConnected || '';
-        const effYtTitle = userConn?.youtubeChannelTitle || (typeof window !== 'undefined' ? localStorage.getItem('ava_youtube_title') : '') || effYt;
+        const effYtTitle = userConn?.youtubeChannelTitle || effYt;
         const effYtSubs = userConn?.youtubeSubscribers || 0;
         const effYtAvatar = userConn?.youtubeAvatar || (effYt ? `https://ui-avatars.com/api/?name=${encodeURIComponent((effYtTitle || effYt).replace(/^@/, ''))}&background=FF0000&color=fff&bold=true` : '');
         const effYtUrl = userConn?.youtubeProfileUrl || (effYt ? (effYt.startsWith('http') ? effYt : `https://youtube.com/@${effYt.replace(/^@/, '')}`) : '');
@@ -2208,7 +2209,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   highestCoins
                 );
                 const mergeMultiAccs = (platform: SocialPlatformType, a?: LinkedSocialAccount[], b?: LinkedSocialAccount[]): LinkedSocialAccount[] => {
-                  return sanitizeLinkedAccountList(platform, [...(a || []), ...(b || [])]);
+                  return sanitizeLinkedAccountList(platform, [...(a || []), ...(b || [])], currentEmail);
                 };
 
                 const mergedTtAccs = mergeMultiAccs('tiktok', prev.tiktokAccounts, cloudUser?.tiktokAccounts);
@@ -4039,10 +4040,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         });
       }
       try {
-        localStorage.setItem('ava_youtube_connected', formattedYt);
-        localStorage.setItem('ava_youtube_title', finalTitle);
-        localStorage.setItem('ava_youtube_url', finalUrl);
-        localStorage.setItem('ava_youtube_subs', String(finalSubs));
+        localStorage.removeItem('ava_youtube_connected');
+        localStorage.removeItem('ava_youtube_title');
+        localStorage.removeItem('ava_youtube_url');
+        localStorage.removeItem('ava_youtube_subs');
         localStorage.setItem('ava_user_profile', JSON.stringify(next));
       } catch {}
       syncUserProfileToSupabase(next);
@@ -6738,16 +6739,6 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
       }
 
-      if (session.provider_token) {
-        try {
-          if (effectivePlatform === 'facebook') {
-            localStorage.setItem('ava_facebook_oauth_token', session.provider_token);
-          } else {
-            localStorage.setItem('ava_youtube_oauth_token', session.provider_token);
-          }
-        } catch {}
-      }
-
       const fbSub = meta.provider_id || meta.sub || session.user.id || '';
       const rawSessionEmail = (session.user.email || meta.email || '').toLowerCase().trim();
       // ĐỒNG BỘ TUYỆT ĐỐI THEO ĐÚNG GMAIL NGƯỜI DÙNG VỪA CHỌN:
@@ -6756,7 +6747,19 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         (cachedLinkingPlatform === 'google' || effectivePlatform === 'youtube') && rawSessionEmail
           ? rawSessionEmail
           : (cachedLinkingEmail || rawSessionEmail || (effectivePlatform === 'facebook' ? `fb_${fbSub.slice(0, 12)}@facebook.avafollow.vn` : 'user@avafollow.vn'));
-      const bindEmail = primaryEmail || 'creator@avafollow.vn';
+      const bindEmail = (primaryEmail || 'creator@avafollow.vn').toLowerCase().trim();
+
+      if (session.provider_token) {
+        try {
+          if (effectivePlatform === 'facebook') {
+            localStorage.setItem('ava_facebook_oauth_token', session.provider_token);
+          } else if (rawSessionEmail && rawSessionEmail === bindEmail) {
+            // CÔ LẬP TOKEN YOUTUBE THEO ĐÚNG TỪNG GMAIL — NGHIÊM CẤM DÙNG CHUNG TOKEN GIỮA 2 GMAIL!
+            localStorage.setItem(`ava_youtube_oauth_token_${bindEmail}`, session.provider_token);
+            localStorage.removeItem('ava_youtube_oauth_token');
+          }
+        } catch {}
+      }
 
       // Đóng AuthModal ngay lập tức và đảm bảo vào thẳng giao diện chính của phần mềm
       setIsAuthModalOpen(false);
@@ -6991,9 +6994,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           avatar: googleAvatar || prev.avatar
         }));
 
-        // Hàm lưu & hiển thị Kênh YouTube THẬT (Tên kênh + Logo yt3 thật + Số Subscribe thật + đúng Gmail)
-        const applyVerifiedYouTubeChannel = (
-          channelTitle: string,
+        // Hàm lưu & hiển thị CHÍNH XÁC danh sách Kênh YouTube THẬT của ĐÚNG Gmail `bindEmail` (KHÔNG BAO GIỜ trộn kênh của Gmail khác!)
+        const applyVerifiedYouTubeChannelsForGmail = (
+          channels: LinkedSocialAccount[],
+          activeChannelTitle: string,
           formattedYt: string,
           ytProfileUrl: string,
           avatar: string,
@@ -7001,6 +7005,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           videoCount = 0
         ) => {
           try { localStorage.removeItem(`ava_require_reconnect_${bindEmail}`); } catch {}
+          const scopedChannels = sanitizeLinkedAccountList('youtube', channels, bindEmail);
 
           setUser(prev => {
             const shouldGrant50k = !prev.isNewUserBonusClaimed && !isWelcomeBonusEverClaimed(bindEmail, formattedYt) && !isLegacyResetAccount(bindEmail);
@@ -7011,26 +7016,19 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             const curCross = prev.crossFollowCoins ?? 0;
             const curMission = prev.missionCoins ?? 0;
             const nextCross = curCross + addBonus;
-            const nextYtAccounts = upsertLinkedAccount(prev.youtubeAccounts, {
-              handle: formattedYt,
-              displayName: channelTitle,
-              avatar,
-              profileUrl: ytProfileUrl,
-              followers: subs,
-              linkedAt: new Date().toISOString(),
-              accountType: 'channel',
-              ownerEmail: bindEmail
-            }, 'youtube');
+            const snapMapYt = snapshotActiveWalletIntoMap(prev);
+
             saveConnectionsForUser(bindEmail, {
               youtubeConnected: formattedYt,
-              youtubeChannelTitle: channelTitle,
+              youtubeChannelTitle: activeChannelTitle,
               youtubeProfileUrl: ytProfileUrl,
               youtubeSubscribers: subs,
               youtubeAvatar: avatar,
               isYoutubeVerified: true,
-              youtubeAccounts: nextYtAccounts
+              youtubeAccounts: scopedChannels
             });
-            const next: UserProfileWallet = {
+
+            const withYt: UserProfileWallet = {
               ...prev,
               email: bindEmail,
               isAdmin: isPrimaryAdminEmail,
@@ -7040,22 +7038,20 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               youtubeProfileUrl: ytProfileUrl,
               youtubeSubscribers: subs,
               youtubeAvatar: avatar,
-              youtubeChannelTitle: channelTitle,
+              youtubeChannelTitle: activeChannelTitle,
               youtubeVideoCount: videoCount,
               isYoutubeVerified: true,
-              youtubeAccounts: nextYtAccounts,
+              youtubeAccounts: scopedChannels,
               isNewUserBonusClaimed: true,
               crossFollowCoins: nextCross,
               missionCoins: curMission,
               avaliveCoins: curMission + nextCross,
               youtubeLastSyncedAt: new Date().toISOString()
             };
+            const next = loadPlatformAccountIntoUser(withYt, 'youtube', formattedYt, snapMapYt, true);
             try {
               localStorage.setItem('ava_user_profile', JSON.stringify(next));
-              localStorage.setItem('ava_youtube_connected', formattedYt);
-              localStorage.setItem('ava_youtube_title', channelTitle);
-              localStorage.setItem('ava_youtube_url', ytProfileUrl);
-              localStorage.setItem('ava_youtube_subs', String(subs));
+              localStorage.setItem('ava_user_email', bindEmail);
             } catch {}
             syncUserProfileToSupabase(next);
             return next;
@@ -7065,8 +7061,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             (u.email && u.email.toLowerCase() === bindEmail.toLowerCase())
               ? {
                   ...u,
+                  avatar: googleAvatar || u.avatar,
                   youtubeConnected: formattedYt,
-                  youtubeChannelTitle: channelTitle,
+                  youtubeChannelTitle: activeChannelTitle,
                   youtubeAvatar: avatar,
                   youtubeSubscribers: subs,
                   isYoutubeVerified: true
@@ -7075,7 +7072,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           )));
 
           if (isExplicitSignIn || isFreshOAuthReturn) {
-            showToast(`✅ Đã đồng bộ Kênh YouTube thật: ${channelTitle} (${subs.toLocaleString()} Subscribe) • ${bindEmail}`);
+            showToast(`✅ Đã đồng bộ Kênh YouTube thật của ${bindEmail}: ${activeChannelTitle} (${subs.toLocaleString()} Subscribe)`);
           }
         };
 
@@ -7084,7 +7081,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           (existingSavedProfile?.youtubeConnected && existingSavedProfile.youtubeConnected !== 'Chưa kết nối' && isValidRealLinkedAccount('youtube', { handle: existingSavedProfile.youtubeConnected, displayName: existingSavedProfile.youtubeChannelTitle }))
         );
 
-        const tokenForYt = session.provider_token || localStorage.getItem('ava_youtube_oauth_token') || '';
+        // CHỈ đọc token của CHÍNH GMAIL `bindEmail` (KHÔNG BAO GIỜ đọc token global của Gmail khác!)
+        const perEmailStoredToken = typeof window !== 'undefined' ? (localStorage.getItem(`ava_youtube_oauth_token_${bindEmail}`) || '') : '';
+        const tokenForYt = (rawSessionEmail === bindEmail && session.provider_token) ? session.provider_token : perEmailStoredToken;
         const isExplicitYtConnect = cachedLinkingPlatform === 'youtube' || cachedLinkingPlatform === 'google';
 
         // Hàm từ chối kết nối YouTube khi Gmail KHÔNG có kênh YouTube thật (tuyệt đối KHÔNG đoán mò kênh theo email prefix!)
@@ -7093,6 +7092,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             if ((prev.email || '').toLowerCase().trim() !== bindEmail.toLowerCase().trim()) return prev;
             const cleaned: UserProfileWallet = {
               ...prev,
+              avatar: googleAvatar || prev.avatar,
               youtubeConnected: '',
               youtubeChannelTitle: '',
               youtubeProfileUrl: '',
@@ -7122,33 +7122,50 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         };
 
         if (tokenForYt) {
-          fetch('https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&mine=true', {
+          fetch('https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&mine=true&maxResults=10', {
             headers: { Authorization: `Bearer ${tokenForYt}` }
           })
             .then(async (r) => {
               if (r.ok) {
                 const data = await r.json();
-                const ch = data?.items?.[0];
-                if (ch?.snippet && ch?.id) {
-                  const rawHandle = (ch.snippet.customUrl || ch.snippet.title || ch.id).replace(/^@+/, '');
-                  const formattedYt = `@${rawHandle}`;
-                  const subs = parseInt(ch.statistics?.subscriberCount || '0', 10) || 0;
-                  const avatar =
-                    ch.snippet.thumbnails?.high?.url ||
-                    ch.snippet.thumbnails?.medium?.url ||
-                    ch.snippet.thumbnails?.default?.url ||
-                    googleAvatar;
-                  const ytProfileUrl = ch.snippet.customUrl
-                    ? `https://www.youtube.com/${ch.snippet.customUrl}`
-                    : `https://www.youtube.com/channel/${ch.id}`;
+                const items: any[] = Array.isArray(data?.items) ? data.items : [];
+                const mappedChannels: LinkedSocialAccount[] = items
+                  .filter((ch) => ch?.snippet && ch?.id)
+                  .map((ch) => {
+                    const rawHandle = (ch.snippet.customUrl || ch.snippet.title || ch.id).replace(/^@+/, '');
+                    const formattedYt = `@${rawHandle}`;
+                    const subs = parseInt(ch.statistics?.subscriberCount || '0', 10) || 0;
+                    const avatar =
+                      ch.snippet.thumbnails?.high?.url ||
+                      ch.snippet.thumbnails?.medium?.url ||
+                      ch.snippet.thumbnails?.default?.url ||
+                      '';
+                    const ytProfileUrl = ch.snippet.customUrl
+                      ? `https://www.youtube.com/${ch.snippet.customUrl}`
+                      : `https://www.youtube.com/channel/${ch.id}`;
+                    return {
+                      handle: formattedYt,
+                      displayName: ch.snippet.title || rawHandle,
+                      avatar,
+                      profileUrl: ytProfileUrl,
+                      followers: subs,
+                      linkedAt: new Date().toISOString(),
+                      accountType: 'channel' as const,
+                      ownerEmail: bindEmail,
+                      numericId: String(ch.id)
+                    };
+                  });
 
-                  applyVerifiedYouTubeChannel(
-                    ch.snippet.title || rawHandle,
-                    formattedYt,
-                    ytProfileUrl,
-                    avatar,
-                    subs,
-                    parseInt(ch.statistics?.videoCount || '0', 10) || 0
+                const primaryCh = mappedChannels[0];
+                if (primaryCh) {
+                  applyVerifiedYouTubeChannelsForGmail(
+                    mappedChannels,
+                    primaryCh.displayName,
+                    primaryCh.handle,
+                    primaryCh.profileUrl,
+                    primaryCh.avatar,
+                    primaryCh.followers,
+                    parseInt(items[0]?.statistics?.videoCount || '0', 10) || 0
                   );
                   return;
                 }
@@ -7610,65 +7627,75 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     try {
       try { localStorage.removeItem('ava_logged_out'); } catch {}
       if (forceOAuth || !customYt) {
-        // Nếu thiết bị đã có sẵn token YouTube hợp lệ và user không bấm "+ Thêm TK" -> đồng bộ thẳng không cần chuyển trang!
-        if (!selectAccount) {
-          const cachedYtToken = typeof window !== 'undefined' ? (localStorage.getItem('ava_youtube_oauth_token') || '') : '';
+        // CHỈ dùng lại token của ĐÚNG Gmail `user.email` đang đăng nhập (tuyệt đối KHÔNG dùng key global từ Gmail khác!)
+        const currentEmailKey = (user.email || '').toLowerCase().trim();
+        if (!selectAccount && currentEmailKey) {
+          const cachedYtToken = typeof window !== 'undefined' ? (localStorage.getItem(`ava_youtube_oauth_token_${currentEmailKey}`) || '') : '';
           if (cachedYtToken) {
             try {
-              const r = await fetch('https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&mine=true', {
+              const r = await fetch('https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&mine=true&maxResults=10', {
                 headers: { Authorization: `Bearer ${cachedYtToken}` }
               });
               if (r.ok) {
                 const data = await r.json();
-                const ch = data?.items?.[0];
-                if (ch?.snippet && ch?.id) {
-                  const rawHandle = (ch.snippet.customUrl || ch.snippet.title || ch.id).replace(/^@+/, '');
-                  const formattedYt = `@${rawHandle}`;
-                  const subs = parseInt(ch.statistics?.subscriberCount || '0', 10) || 0;
-                  const avatar =
-                    ch.snippet.thumbnails?.high?.url ||
-                    ch.snippet.thumbnails?.medium?.url ||
-                    ch.snippet.thumbnails?.default?.url ||
-                    '';
-                  const ytProfileUrl = ch.snippet.customUrl
-                    ? `https://www.youtube.com/${ch.snippet.customUrl}`
-                    : `https://www.youtube.com/channel/${ch.id}`;
-                  const bindEmail = (isAuthenticated && user.email) ? user.email : `${rawHandle}@gmail.com`;
-                  setUser(prev => {
-                    const nextYtAccounts = upsertLinkedAccount(prev.youtubeAccounts, {
+                const items: any[] = Array.isArray(data?.items) ? data.items : [];
+                const mappedChannels: LinkedSocialAccount[] = items
+                  .filter((ch) => ch?.snippet && ch?.id)
+                  .map((ch) => {
+                    const rawHandle = (ch.snippet.customUrl || ch.snippet.title || ch.id).replace(/^@+/, '');
+                    const formattedYt = `@${rawHandle}`;
+                    const subs = parseInt(ch.statistics?.subscriberCount || '0', 10) || 0;
+                    const avatar =
+                      ch.snippet.thumbnails?.high?.url ||
+                      ch.snippet.thumbnails?.medium?.url ||
+                      ch.snippet.thumbnails?.default?.url ||
+                      '';
+                    const ytProfileUrl = ch.snippet.customUrl
+                      ? `https://www.youtube.com/${ch.snippet.customUrl}`
+                      : `https://www.youtube.com/channel/${ch.id}`;
+                    return {
                       handle: formattedYt,
                       displayName: ch.snippet.title || rawHandle,
                       avatar,
                       profileUrl: ytProfileUrl,
                       followers: subs,
                       linkedAt: new Date().toISOString(),
-                      accountType: 'channel'
-                    });
-                    saveConnectionsForUser(bindEmail, {
-                      youtubeConnected: formattedYt,
-                      youtubeChannelTitle: ch.snippet.title || rawHandle,
-                      youtubeProfileUrl: ytProfileUrl,
-                      youtubeSubscribers: subs,
-                      youtubeAvatar: avatar,
+                      accountType: 'channel' as const,
+                      ownerEmail: currentEmailKey,
+                      numericId: String(ch.id)
+                    };
+                  });
+                const primaryCh = mappedChannels[0];
+                if (primaryCh) {
+                  const scopedList = sanitizeLinkedAccountList('youtube', mappedChannels, currentEmailKey);
+                  setUser(prev => {
+                    const snapMapYt = snapshotActiveWalletIntoMap(prev);
+                    saveConnectionsForUser(currentEmailKey, {
+                      youtubeConnected: primaryCh.handle,
+                      youtubeChannelTitle: primaryCh.displayName,
+                      youtubeProfileUrl: primaryCh.profileUrl,
+                      youtubeSubscribers: primaryCh.followers,
+                      youtubeAvatar: primaryCh.avatar,
                       isYoutubeVerified: true,
-                      youtubeAccounts: nextYtAccounts
+                      youtubeAccounts: scopedList
                     });
-                    const next: UserProfileWallet = {
+                    const withYt: UserProfileWallet = {
                       ...prev,
-                      youtubeConnected: formattedYt,
-                      youtubeChannelTitle: ch.snippet.title || rawHandle,
-                      youtubeProfileUrl: ytProfileUrl,
-                      youtubeSubscribers: subs,
-                      youtubeAvatar: avatar || prev.youtubeAvatar,
+                      youtubeConnected: primaryCh.handle,
+                      youtubeChannelTitle: primaryCh.displayName,
+                      youtubeProfileUrl: primaryCh.profileUrl,
+                      youtubeSubscribers: primaryCh.followers,
+                      youtubeAvatar: primaryCh.avatar || prev.youtubeAvatar,
                       isYoutubeVerified: true,
-                      youtubeAccounts: nextYtAccounts,
+                      youtubeAccounts: scopedList,
                       youtubeLastSyncedAt: new Date().toISOString()
                     };
+                    const next = loadPlatformAccountIntoUser(withYt, 'youtube', primaryCh.handle, snapMapYt, true);
                     try { localStorage.setItem('ava_user_profile', JSON.stringify(next)); } catch {}
                     syncUserProfileToSupabase(next);
                     return next;
                   });
-                  showToast(`✅ Kết nối trực tiếp YouTube đang đăng nhập trên thiết bị: ${ch.snippet.title} (${subs.toLocaleString()} Sub)`);
+                  showToast(`✅ Đã đồng bộ Kênh YouTube thật của ${currentEmailKey}: ${primaryCh.displayName} (${primaryCh.followers.toLocaleString()} Sub)`);
                   return;
                 }
               }
@@ -7681,9 +7708,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             localStorage.removeItem('ava_oauth_linking_email');
             sessionStorage.removeItem('ava_oauth_linking_email');
             localStorage.removeItem('ava_youtube_oauth_token');
-          } else if (isAuthenticated && user.email) {
-            localStorage.setItem('ava_oauth_linking_email', user.email);
-            sessionStorage.setItem('ava_oauth_linking_email', user.email);
+            if (currentEmailKey) localStorage.removeItem(`ava_youtube_oauth_token_${currentEmailKey}`);
+          } else if (isAuthenticated && currentEmailKey) {
+            localStorage.setItem('ava_oauth_linking_email', currentEmailKey);
+            sessionStorage.setItem('ava_oauth_linking_email', currentEmailKey);
           }
           localStorage.setItem('ava_oauth_linking_platform', 'youtube');
           sessionStorage.setItem('ava_oauth_linking_platform', 'youtube');
@@ -7801,7 +7829,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         };
         try {
           localStorage.setItem('ava_user_profile', JSON.stringify(next));
-          localStorage.setItem('ava_youtube_connected', targetYt);
+          localStorage.removeItem('ava_youtube_connected');
+          localStorage.removeItem('ava_youtube_title');
+          localStorage.removeItem('ava_youtube_url');
+          localStorage.removeItem('ava_youtube_subs');
         } catch {}
         syncUserProfileToSupabase(next);
         return next;
@@ -7920,7 +7951,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         ? storedConn.youtubeAccounts
         : connectedYoutube
           ? [{ handle: connectedYoutube, displayName: youtubeChannelTitle || connectedYoutube, avatar: youtubeAvatar, profileUrl: youtubeProfileUrl, followers: youtubeSubscribers, linkedAt: new Date().toISOString() }]
-          : []
+          : [],
+      userEmailKey
     );
     const safeConnectedTt = restoredTiktokAccounts.some(a => normalizePlatformHandle('tiktok', a.handle) === normalizePlatformHandle('tiktok', connectedTiktok)) ? connectedTiktok : (restoredTiktokAccounts[0]?.handle || '');
     const safeConnectedFb = restoredFacebookAccounts.some(a => normalizePlatformHandle('facebook', a.handle) === normalizePlatformHandle('facebook', connectedFacebook)) ? connectedFacebook : (restoredFacebookAccounts[0]?.handle || '');
@@ -7997,8 +8029,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       else localStorage.removeItem('ava_tiktok_connected');
       if (connectedFacebook) localStorage.setItem('ava_facebook_connected', connectedFacebook);
       else localStorage.removeItem('ava_facebook_connected');
-      if (connectedYoutube) localStorage.setItem('ava_youtube_connected', connectedYoutube);
-      else localStorage.removeItem('ava_youtube_connected');
+      localStorage.removeItem('ava_youtube_connected');
+      localStorage.removeItem('ava_youtube_title');
+      localStorage.removeItem('ava_youtube_url');
+      localStorage.removeItem('ava_youtube_subs');
     } catch {}
 
     // Cập nhật ngay lập tức vào adminUsers theo thời gian thực (Real-time)
@@ -8232,7 +8266,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           ? storedConn.youtubeAccounts
           : effYt
             ? [{ handle: effYt, displayName: effYtTitle || effYt, avatar: effYtAvatar, profileUrl: effYtUrl, followers: effYtSubs, linkedAt: new Date().toISOString() }]
-            : []
+            : [],
+        userEmailKey
       ),
       rankLevel: nextRank,
       hasAllPermissions: isAdmin || !!matchedAdminUser?.hasAllPermissions,
@@ -12270,10 +12305,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setUser(updatedUser);
     try {
       if (typeof window !== 'undefined') {
-        localStorage.setItem('ava_youtube_connected', formattedYt);
-        localStorage.setItem('ava_youtube_title', finalYtTitle);
-        localStorage.setItem('ava_youtube_url', finalYtUrl);
-        localStorage.setItem('ava_youtube_subs', String(finalSubs));
+        localStorage.removeItem('ava_youtube_connected');
+        localStorage.removeItem('ava_youtube_title');
+        localStorage.removeItem('ava_youtube_url');
+        localStorage.removeItem('ava_youtube_subs');
         localStorage.setItem('ava_user_profile', JSON.stringify(updatedUser));
       }
     } catch {}

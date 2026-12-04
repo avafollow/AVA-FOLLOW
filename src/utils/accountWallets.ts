@@ -103,12 +103,17 @@ export function isValidRealLinkedAccount(
 
 export function sanitizeLinkedAccountList(
   platform: SocialPlatformType,
-  list: LinkedSocialAccount[] | undefined
+  list: LinkedSocialAccount[] | undefined,
+  expectedOwnerEmail?: string
 ): LinkedSocialAccount[] {
   if (!Array.isArray(list)) return [];
+  const cleanExpectedEmail = (expectedOwnerEmail || '').toLowerCase().trim();
   const deduped = new Map<string, LinkedSocialAccount>();
   for (const item of list) {
     if (!isValidRealLinkedAccount(platform, item)) continue;
+    if (platform === 'youtube' && cleanExpectedEmail && item.ownerEmail) {
+      if (item.ownerEmail.toLowerCase().trim() !== cleanExpectedEmail) continue;
+    }
     const fbIdMatch = platform === 'facebook' ? String(item.profileUrl || '').match(/facebook\.com\/(\d{6,})/i)?.[1] : undefined;
     const key =
       item.numericId ||

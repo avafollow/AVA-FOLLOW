@@ -50,19 +50,24 @@ export const setCustomYouTubeApiKey = (key: string): void => {
   }
 };
 
-export const getYouTubeOAuthToken = (): string => {
+export const getYouTubeOAuthToken = (email?: string): string => {
   if (typeof window !== 'undefined') {
-    return (localStorage.getItem('ava_youtube_oauth_token') || '').trim();
+    const activeEmail = (email || localStorage.getItem('ava_user_email') || '').toLowerCase().trim();
+    if (!activeEmail) return '';
+    return (localStorage.getItem(`ava_youtube_oauth_token_${activeEmail}`) || '').trim();
   }
   return '';
 };
 
-export const setYouTubeOAuthToken = (token: string): void => {
+export const setYouTubeOAuthToken = (token: string, email?: string): void => {
   if (typeof window !== 'undefined') {
+    const activeEmail = (email || localStorage.getItem('ava_user_email') || '').toLowerCase().trim();
+    localStorage.removeItem('ava_youtube_oauth_token');
+    if (!activeEmail) return;
     if (token.trim()) {
-      localStorage.setItem('ava_youtube_oauth_token', token.trim());
+      localStorage.setItem(`ava_youtube_oauth_token_${activeEmail}`, token.trim());
     } else {
-      localStorage.removeItem('ava_youtube_oauth_token');
+      localStorage.removeItem(`ava_youtube_oauth_token_${activeEmail}`);
     }
   }
 };

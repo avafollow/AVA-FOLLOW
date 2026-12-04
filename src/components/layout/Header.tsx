@@ -520,31 +520,34 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </div>
 
-          {/* User Profile Pill & Dropdown Menu — HIỂN THỊ ĐÚNG TÊN KÊNH & GMAIL KẾT NỐI; CHỈ DUY NHẤT 1 TÀI KHOẢN ADMIN */}
+          {/* User Profile Pill & Dropdown Menu — HIỂN THỊ CHUẨN XÁC AVATAR GMAIL, TÊN GMAIL, KÊNH YOUTUBE/MXH & CHỈ 1 ADMIN GỐC */}
           {(() => {
             const activePlat = user.activeWalletPlatform || 'tiktok';
             const cleanEmail = (user.email || '').toLowerCase().trim();
             // CHỈ DUY NHẤT 1 TÀI KHOẢN ADMIN (quocthiencr90@gmail.com) — tuyệt đối không gắn nhãn ADMIN cho tài khoản/kênh khác!
             const isOnlySystemAdmin = cleanEmail === 'quocthiencr90@gmail.com';
-            const syncedAvatar =
+            // Luôn hiển thị ĐÚNG Avatar Gmail ở góc hồ sơ chính, còn logo kênh MXH hiển thị riêng bên trong menu & thẻ kênh
+            const syncedAvatar = user.avatar;
+            const channelLogo =
               activePlat === 'youtube' && user.youtubeConnected
-                ? (user.youtubeAvatar || user.avatar)
+                ? (user.youtubeAvatar || '')
                 : activePlat === 'facebook' && user.facebookConnected
-                  ? (user.facebookAvatar || user.avatar)
+                  ? (user.facebookAvatar || '')
                   : activePlat === 'tiktok' && user.tiktokConnected
-                    ? (user.tiktokAvatar || user.avatar)
-                    : user.avatar;
-            const syncedName =
+                    ? (user.tiktokAvatar || '')
+                    : '';
+            const syncedName = isOnlySystemAdmin
+              ? 'Nguyễn Quốc Thiện'
+              : (user.name || (cleanEmail ? cleanEmail.split('@')[0] : user.handle));
+            const activeChannelBadge =
               activePlat === 'youtube' && user.youtubeConnected
-                ? (user.youtubeChannelTitle || user.youtubeConnected)
+                ? `${user.youtubeChannelTitle || user.youtubeConnected} (${(user.youtubeSubscribers || 0).toLocaleString()} Sub)`
                 : activePlat === 'facebook' && user.facebookConnected
-                  ? (user.facebookName || user.facebookConnected)
+                  ? `${user.facebookName || user.facebookConnected} (${(user.facebookFollowers || 0).toLocaleString()} FL)`
                   : activePlat === 'tiktok' && user.tiktokConnected
-                    ? (user.tiktokNickname || user.tiktokConnected)
-                    : (user.name || user.handle);
-            const isForeignChannelName = syncedName.toLowerCase().includes('aipro');
-            const showAdminBadge = isOnlySystemAdmin && !isForeignChannelName;
-            // Luôn hiển thị ĐÚNG Gmail đang kết nối cùng tên kênh
+                    ? `${user.tiktokNickname || user.tiktokConnected} (${(user.tiktokFollowers || 0).toLocaleString()} FL)`
+                    : '';
+            const showAdminBadge = isOnlySystemAdmin;
             const syncedSub = cleanEmail || 'Chưa đăng nhập Gmail';
             const isActiveVerified =
               activePlat === 'youtube'
@@ -557,7 +560,7 @@ export const Header: React.FC<HeaderProps> = ({
             <button 
               onClick={() => setIsProfileMenuOpen(!isProfileMenuOpen)}
               className="cursor-pointer flex items-center gap-2 pl-1 sm:pl-2 py-1 pr-1.5 rounded-2xl hover:bg-white/5 border border-transparent hover:border-white/10 transition-all"
-              title={`${syncedName} (${syncedSub})`}
+              title={`${syncedName} (${syncedSub})${activeChannelBadge ? ` • ${activeChannelBadge}` : ''}`}
             >
               <div className="relative">
                 <img
@@ -566,18 +569,25 @@ export const Header: React.FC<HeaderProps> = ({
                   referrerPolicy="no-referrer"
                   className="h-8 w-8 rounded-full object-cover ring-2 ring-rose-500"
                 />
-                {isActiveVerified && (
+                {channelLogo ? (
+                  <img
+                    src={channelLogo}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    className="absolute -bottom-1 -right-1 h-4 w-4 rounded-full object-cover ring-2 ring-[#07090E] bg-black"
+                  />
+                ) : isActiveVerified ? (
                   <CheckCircle2 className="absolute -bottom-1 -right-1 h-3.5 w-3.5 text-cyan-400 bg-black rounded-full" />
-                )}
+                ) : null}
               </div>
               <div className="hidden md:flex flex-col text-left">
-                <div className="text-xs font-black text-white leading-tight flex items-center gap-1 max-w-[155px] truncate">
+                <div className="text-xs font-black text-white leading-tight flex items-center gap-1 max-w-[165px] truncate">
                   <span className="truncate">{syncedName}</span>
                   {showAdminBadge && (
                     <span className="px-1 py-0.2 text-[8px] font-mono font-black bg-rose-500 text-white rounded shrink-0">ADMIN</span>
                   )}
                 </div>
-                <div className="text-[10px] text-slate-400 font-mono leading-tight max-w-[155px] truncate">
+                <div className="text-[10px] text-cyan-300 font-mono leading-tight max-w-[165px] truncate">
                   {syncedSub}
                 </div>
               </div>

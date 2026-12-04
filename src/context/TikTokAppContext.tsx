@@ -789,6 +789,7 @@ export function getConnectionsForUser(userEmail: string): Partial<StoredUserConn
 const TikTokAppContext = createContext<TikTokAppContextType | undefined>(undefined);
 
 export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const lastLocalAccountSwitchAtRef = useRef<number>(0);
   const [user, setUser] = useState<UserProfileWallet>(() => {
     try {
       if (typeof window !== 'undefined' && localStorage.getItem('ava_logged_out') === 'true') {
@@ -800,68 +801,65 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const savedEmail = (typeof window !== 'undefined' ? localStorage.getItem('ava_user_email') : null) || parsed.email;
         if (!savedEmail) return EMPTY_GUEST_USER;
         const userEmailKey = savedEmail.toLowerCase().trim();
+        const isParsedSameEmail = Boolean(parsed?.email && String(parsed.email).toLowerCase().trim() === userEmailKey);
+        const safeParsed = isParsedSameEmail ? parsed : {};
         const userConn = getConnectionsForUser(userEmailKey);
 
-        const savedTiktok = (typeof window !== 'undefined' ? localStorage.getItem('ava_tiktok_connected') : null);
-        const isAdmin = savedEmail === 'quocthiencr90@gmail.com' || parsed.isAdmin;
+        const isAdmin = savedEmail === 'quocthiencr90@gmail.com' || safeParsed.isAdmin;
         // Khử số dư ảo hàng tỷ xu từ dữ liệu test cũ
-        const cleanCoins = (Number(parsed.avaliveCoins) >= 1000000000 || isNaN(Number(parsed.avaliveCoins))) ? 0 : (Number(parsed.avaliveCoins) || 0);
+        const cleanCoins = (Number(safeParsed.avaliveCoins) >= 1000000000 || isNaN(Number(safeParsed.avaliveCoins))) ? 0 : (Number(safeParsed.avaliveCoins) || 0);
 
-        const effTiktok = userConn?.tiktokConnected !== undefined ? userConn.tiktokConnected : (savedTiktok !== null ? savedTiktok : (parsed.tiktokConnected || ''));
-        const effTiktokFollowers = userConn?.tiktokFollowers !== undefined ? userConn.tiktokFollowers : (parsed.tiktokFollowers || 0);
-        const effTiktokAvatar = userConn?.tiktokAvatar || (effTiktok ? `https://ui-avatars.com/api/?name=${encodeURIComponent(effTiktok.replace(/^@/, ''))}&background=010101&color=fff&bold=true` : (parsed.tiktokAvatar || ''));
+        const effTiktok = userConn?.tiktokConnected !== undefined ? userConn.tiktokConnected : (safeParsed.tiktokConnected || '');
+        const effTiktokFollowers = userConn?.tiktokFollowers !== undefined ? userConn.tiktokFollowers : (safeParsed.tiktokFollowers || 0);
+        const effTiktokAvatar = userConn?.tiktokAvatar || (effTiktok ? `https://ui-avatars.com/api/?name=${encodeURIComponent(effTiktok.replace(/^@/, ''))}&background=010101&color=fff&bold=true` : (safeParsed.tiktokAvatar || ''));
 
-        const effFb = userConn?.facebookConnected !== undefined ? userConn.facebookConnected : (parsed.facebookConnected || '');
-        const effFbFollowers = userConn?.facebookFollowers !== undefined ? userConn.facebookFollowers : (parsed.facebookFollowers || 0);
-        const effFbUrl = userConn?.facebookProfileUrl || parsed.facebookProfileUrl || (effFb ? (effFb.startsWith('http') ? effFb : `https://facebook.com/${effFb}`) : '');
+        const effFb = userConn?.facebookConnected !== undefined ? userConn.facebookConnected : (safeParsed.facebookConnected || '');
+        const effFbFollowers = userConn?.facebookFollowers !== undefined ? userConn.facebookFollowers : (safeParsed.facebookFollowers || 0);
+        const effFbUrl = userConn?.facebookProfileUrl || safeParsed.facebookProfileUrl || (effFb ? (effFb.startsWith('http') ? effFb : `https://facebook.com/${effFb}`) : '');
         const fbNumericMatchInit = effFbUrl.match(/facebook\.com\/(\d{6,})(?:\/|\?|#|$)/i) || effFbUrl.match(/[?&]id=(\d{6,})/i);
-        const rawFbAvInit = userConn?.facebookAvatar || parsed.facebookAvatar || '';
+        const rawFbAvInit = userConn?.facebookAvatar || safeParsed.facebookAvatar || '';
         const cleanFbAvInit = (rawFbAvInit && !rawFbAvInit.includes('googleusercontent.com') && !rawFbAvInit.includes('ggpht.com')) ? rawFbAvInit : '';
         const effFbAvatar = cleanFbAvInit || (fbNumericMatchInit?.[1] ? `https://graph.facebook.com/${fbNumericMatchInit[1]}/picture?type=large&width=400&height=400` : (effFb ? `https://ui-avatars.com/api/?name=${encodeURIComponent(effFb)}&background=1877F2&color=fff&bold=true` : ''));
 
-        const savedYt = (typeof window !== 'undefined' ? localStorage.getItem('ava_youtube_connected') : null);
-        const savedYtTitle = (typeof window !== 'undefined' ? localStorage.getItem('ava_youtube_title') : null);
-        const savedYtUrl = (typeof window !== 'undefined' ? localStorage.getItem('ava_youtube_url') : null);
-        const savedYtSubs = (typeof window !== 'undefined' ? localStorage.getItem('ava_youtube_subs') : null);
-        const effYt = userConn?.youtubeConnected !== undefined ? userConn.youtubeConnected : (savedYt !== null ? savedYt : (parsed.youtubeConnected || ''));
-        const effYtTitle = userConn?.youtubeChannelTitle || savedYtTitle || parsed.youtubeChannelTitle || effYt;
-        const effYtSubs = userConn?.youtubeSubscribers !== undefined ? userConn.youtubeSubscribers : (savedYtSubs !== null ? (parseInt(savedYtSubs, 10) || 0) : (parsed.youtubeSubscribers || 0));
-        const effYtAvatar = userConn?.youtubeAvatar || (effYt ? `https://ui-avatars.com/api/?name=${encodeURIComponent((effYtTitle || effYt).replace(/^@/, ''))}&background=FF0000&color=fff&bold=true` : (parsed.youtubeAvatar || ''));
-        const effYtUrl = userConn?.youtubeProfileUrl || parsed.youtubeProfileUrl || savedYtUrl || (effYt ? (effYt.startsWith('http') ? effYt : `https://youtube.com/@${effYt.replace(/^@/, '')}`) : '');
+        const effYt = userConn?.youtubeConnected !== undefined ? userConn.youtubeConnected : (safeParsed.youtubeConnected || '');
+        const effYtTitle = userConn?.youtubeChannelTitle || safeParsed.youtubeChannelTitle || effYt;
+        const effYtSubs = userConn?.youtubeSubscribers !== undefined ? userConn.youtubeSubscribers : (safeParsed.youtubeSubscribers || 0);
+        const effYtAvatar = userConn?.youtubeAvatar || (effYt ? `https://ui-avatars.com/api/?name=${encodeURIComponent((effYtTitle || effYt).replace(/^@/, ''))}&background=FF0000&color=fff&bold=true` : (safeParsed.youtubeAvatar || ''));
+        const effYtUrl = userConn?.youtubeProfileUrl || safeParsed.youtubeProfileUrl || (effYt ? (effYt.startsWith('http') ? effYt : `https://youtube.com/@${effYt.replace(/^@/, '')}`) : '');
 
-        const cleanAvatar = (parsed.avatar && !parsed.avatar.includes('unsplash')) 
-          ? parsed.avatar 
-          : `https://ui-avatars.com/api/?name=${encodeURIComponent(isAdmin ? 'Quoc Thien Admin' : (parsed.name || savedEmail.split('@')[0]))}&background=0284C7&color=fff&bold=true`;
+        const cleanAvatar = (safeParsed.avatar && !safeParsed.avatar.includes('unsplash'))
+          ? safeParsed.avatar
+          : `https://ui-avatars.com/api/?name=${encodeURIComponent(isAdmin ? 'Quoc Thien Admin' : (safeParsed.name || savedEmail.split('@')[0]))}&background=0284C7&color=fff&bold=true`;
 
         return {
           ...USER_PROFILE_WALLET,
-          ...parsed,
+          ...safeParsed,
           avaliveCoins: cleanCoins,
           coinsValueVND: `${cleanCoins.toLocaleString('vi-VN')}đ`,
-          email: savedEmail || parsed.email || '',
+          email: savedEmail || safeParsed.email || '',
           avatar: cleanAvatar,
           tiktokConnected: effTiktok,
-          tiktokNickname: userConn?.tiktokNickname || parsed.tiktokNickname || effTiktok.replace(/^@/, ''),
+          tiktokNickname: userConn?.tiktokNickname || safeParsed.tiktokNickname || effTiktok.replace(/^@/, ''),
           tiktokFollowers: effTiktokFollowers,
           tiktokAvatar: effTiktokAvatar,
           isTikTokVerified: Boolean(effTiktok),
-          tiktokAccounts: userConn?.tiktokAccounts || parsed.tiktokAccounts || (effTiktok ? [{
+          tiktokAccounts: userConn?.tiktokAccounts || safeParsed.tiktokAccounts || (effTiktok ? [{
             handle: effTiktok,
-            displayName: userConn?.tiktokNickname || parsed.tiktokNickname || effTiktok.replace(/^@/, ''),
+            displayName: userConn?.tiktokNickname || safeParsed.tiktokNickname || effTiktok.replace(/^@/, ''),
             avatar: effTiktokAvatar,
-            profileUrl: parsed.tiktokProfileUrl || `https://www.tiktok.com/@${effTiktok.replace(/^@+/, '')}`,
+            profileUrl: safeParsed.tiktokProfileUrl || `https://www.tiktok.com/@${effTiktok.replace(/^@+/, '')}`,
             followers: effTiktokFollowers,
             linkedAt: new Date().toISOString()
           }] : []),
           facebookConnected: effFb,
-          facebookName: userConn?.facebookName || parsed.facebookName || effFb,
+          facebookName: userConn?.facebookName || safeParsed.facebookName || effFb,
           facebookFollowers: effFbFollowers,
           facebookAvatar: effFbAvatar,
           facebookProfileUrl: effFbUrl,
           isFacebookVerified: Boolean(effFb),
-          facebookAccounts: userConn?.facebookAccounts || parsed.facebookAccounts || (effFb ? [{
+          facebookAccounts: userConn?.facebookAccounts || safeParsed.facebookAccounts || (effFb ? [{
             handle: effFb,
-            displayName: userConn?.facebookName || parsed.facebookName || effFb,
+            displayName: userConn?.facebookName || safeParsed.facebookName || effFb,
             avatar: effFbAvatar,
             profileUrl: effFbUrl,
             followers: effFbFollowers,
@@ -873,7 +871,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           youtubeAvatar: effYtAvatar,
           youtubeProfileUrl: effYtUrl,
           isYoutubeVerified: Boolean(effYt),
-          youtubeAccounts: userConn?.youtubeAccounts || parsed.youtubeAccounts || (effYt ? [{
+          youtubeAccounts: userConn?.youtubeAccounts || safeParsed.youtubeAccounts || (effYt ? [{
             handle: effYt,
             displayName: effYtTitle || effYt,
             avatar: effYtAvatar,
@@ -1001,29 +999,69 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return LIVESTREAM_TASKS.filter(l => l.status === 'live');
   });
 
+  // BỘ LỌC NGHIÊM NGẶT: XÓA BỎ 100% CHIẾN DỊCH DEMO / DỮ LIỆU ẢO (facebookapp, rickastleyyt, vtv24news, mock_...)
+  // Chỉ giữ lại & lưu trữ các chiến dịch thật mới nhất do người dùng thật tạo!
+  const isDemoOrMockCampaign = (c: any): boolean => {
+    if (!c) return true;
+    const id = String(c.id || '').toLowerCase();
+    const handle = String(c.channelHandle || '').toLowerCase().replace(/^@+/, '').trim();
+    const name = String(c.channelName || '').toLowerCase().trim();
+    const title = String(c.title || '').toLowerCase();
+    const url = String(c.targetUrl || c.videoPreviewUrl || '').toLowerCase();
+    if (
+      id.startsWith('demo_') ||
+      id.startsWith('mock_') ||
+      id.startsWith('task_') ||
+      id.startsWith('sample_') ||
+      id.startsWith('fake_') ||
+      id.startsWith('qa_')
+    ) {
+      return true;
+    }
+    const DEMO_HANDLES = new Set([
+      'facebookapp',
+      'rickastleyyt',
+      'rickastley',
+      'vtv24news',
+      'vtv24',
+      'milynxi',
+      'giauhuy',
+      'coptrontech',
+      '_tieutiennu',
+      'google'
+    ]);
+    if (DEMO_HANDLES.has(handle) || DEMO_HANDLES.has(name)) return true;
+    if (
+      title.includes('rick astley') ||
+      title.includes('never gonna') ||
+      url.includes('dqw4w9wgxcq') ||
+      url.includes('facebook.com/facebookapp') ||
+      url.includes('vtv24news') ||
+      url.includes('7400000000000000001')
+    ) {
+      return true;
+    }
+    return false;
+  };
+
   const [campaigns, setCampaigns] = useState<CampaignItem[]>(() => {
     try {
       const saved = typeof window !== 'undefined' ? localStorage.getItem('ava_campaigns') : null;
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          const realCampaigns = parsed.filter((c: CampaignItem) => 
-            !c.id.startsWith('demo_') && 
-            !c.id.startsWith('mock_') &&
-            !c.id.startsWith('task_') &&
-            !c.id.startsWith('sample_') &&
-            !c.id.startsWith('fake_') &&
-            c.status !== 'completed' &&
-            c.channelHandle !== '@milynxi' &&
-            c.channelHandle !== '@giauhuy' &&
-            c.channelHandle !== '@coptrontech' &&
-            c.channelHandle !== '@_tieutiennu'
+          const realCampaigns = parsed.filter((c: CampaignItem) =>
+            !isDemoOrMockCampaign(c) &&
+            c.status !== 'completed'
           );
+          if (realCampaigns.length !== parsed.length) {
+            try { localStorage.setItem('ava_campaigns', JSON.stringify(realCampaigns)); } catch {}
+          }
           return realCampaigns;
         }
       }
     } catch {}
-    return ACTIVE_CAMPAIGNS;
+    return ACTIVE_CAMPAIGNS.filter((c) => !isDemoOrMockCampaign(c));
   });
 
   const [growthServices, setGrowthServices] = useState<GrowthServiceItem[]>(() => {
@@ -2029,12 +2067,21 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             return nextList;
           });
 
-          // 2. Đồng bộ chiến dịch
+          // 2. Đồng bộ chiến dịch (chỉ giữ chiến dịch thật mới nhất, loại bỏ 100% dữ liệu demo/ảo)
           if (cloudData && Array.isArray(cloudData.campaigns) && cloudData.campaigns.length > 0) {
             setCampaigns(prev => {
-              const ids = new Set(prev.map(c => c.id));
-              const newItems = cloudData.campaigns.filter((c: any) => c && c.id && !ids.has(c.id));
-              return [...prev, ...newItems];
+              const cleanedPrev = prev.filter(c => !isDemoOrMockCampaign(c));
+              const map = new Map<string, CampaignItem>();
+              cleanedPrev.forEach(c => map.set(c.id, c));
+              cloudData.campaigns
+                .filter((c: any) => c && c.id && !isDemoOrMockCampaign(c))
+                .forEach((c: CampaignItem) => {
+                  const ex = map.get(c.id);
+                  if (!ex || (c.completedQuantity || 0) >= (ex.completedQuantity || 0)) {
+                    map.set(c.id, c);
+                  }
+                });
+              return Array.from(map.values());
             });
           }
 
@@ -2093,8 +2140,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             const cloudUser = (userCloud.success && userCloud.data) ? userCloud.data : null;
             if (isMounted) {
               setUser(prev => {
-                // CHỐNG GHI ĐÈ KHI NGƯỜI DÙNG VỪA ĐỔI GMAIL: nếu email hiện tại đã khác email đang fetch -> bỏ qua bản fetch cũ!
+                // CHỐNG GHI ĐÈ KHI NGƯỜI DÙNG VỪA ĐỔI GMAIL HOẶC VỪA CHUYỂN TÀI KHOẢN MXH TRONG 15 GIÂY GẦN NHẤT!
                 if (prev.email && prev.email.toLowerCase().trim() !== currentEmail.toLowerCase().trim()) {
+                  return prev;
+                }
+                if (Date.now() - lastLocalAccountSwitchAtRef.current < 15000) {
                   return prev;
                 }
                 const highestCoins = Math.max(
@@ -2181,14 +2231,16 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   });
                 }
 
-                const isSameTt = !prev.tiktokConnected || !cloudUser?.tiktokConnected || prev.tiktokConnected.toLowerCase() === cloudUser.tiktokConnected.toLowerCase();
-                const isSameFb = !prev.facebookConnected || !cloudUser?.facebookConnected || prev.facebookConnected.toLowerCase() === cloudUser.facebookConnected.toLowerCase();
-                const isSameYt = !prev.youtubeConnected || !cloudUser?.youtubeConnected || prev.youtubeConnected.toLowerCase() === cloudUser.youtubeConnected.toLowerCase();
+                const isSameTt = !prev.tiktokConnected || !cloudUser?.tiktokConnected || normalizePlatformHandle('tiktok', prev.tiktokConnected) === normalizePlatformHandle('tiktok', cloudUser.tiktokConnected);
+                const isSameFb = !prev.facebookConnected || !cloudUser?.facebookConnected || normalizePlatformHandle('facebook', prev.facebookConnected) === normalizePlatformHandle('facebook', cloudUser.facebookConnected);
+                const isSameYt = !prev.youtubeConnected || !cloudUser?.youtubeConnected || normalizePlatformHandle('youtube', prev.youtubeConnected) === normalizePlatformHandle('youtube', cloudUser.youtubeConnected);
 
                 return {
                   ...prev,
                   ...(cloudUser || {}),
                   email: currentEmail,
+                  name: prev.name || cloudUser?.name || '',
+                  avatar: prev.avatar || cloudUser?.avatar || '',
                   activeWalletPlatform: prev.activeWalletPlatform || cloudUser?.activeWalletPlatform || 'tiktok',
                   avaliveCoins: totalResolvedCoins,
                   depositCoins: resolvedDeposit,
@@ -2486,16 +2538,19 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
       } else if (msg.type === 'CAMPAIGNS_TASKS_SYNC') {
         if (Array.isArray(msg.payload?.campaigns)) {
-          setCampaigns(msg.payload.campaigns);
-          try { localStorage.setItem('ava_campaigns', JSON.stringify(msg.payload.campaigns)); } catch {}
+          const cleanCamps = msg.payload.campaigns.filter((c: any) => !isDemoOrMockCampaign(c));
+          setCampaigns(cleanCamps);
+          try { localStorage.setItem('ava_campaigns', JSON.stringify(cleanCamps)); } catch {}
         }
         if (Array.isArray(msg.payload?.tasks)) {
-          setTasks(msg.payload.tasks);
-          try { localStorage.setItem('ava_tasks', JSON.stringify(msg.payload.tasks)); } catch {}
+          const cleanTasks = msg.payload.tasks.filter((t: any) => !isDemoOrMockCampaign(t));
+          setTasks(cleanTasks);
+          try { localStorage.setItem('ava_tasks', JSON.stringify(cleanTasks)); } catch {}
         }
         if (Array.isArray(msg.payload?.livestreamTasks)) {
-          setLivestreamTasks(msg.payload.livestreamTasks);
-          try { localStorage.setItem('ava_livestream_tasks', JSON.stringify(msg.payload.livestreamTasks)); } catch {}
+          const cleanLive = msg.payload.livestreamTasks.filter((l: any) => !isDemoOrMockCampaign(l));
+          setLivestreamTasks(cleanLive);
+          try { localStorage.setItem('ava_livestream_tasks', JSON.stringify(cleanLive)); } catch {}
         }
       } else if (msg.type === 'COMMISSION_SETTINGS_UPDATED') {
         if (msg.payload?.settings) {
@@ -3784,6 +3839,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const switchActiveWalletPlatform = (platform: SocialPlatformType) => {
+    lastLocalAccountSwitchAtRef.current = Date.now();
     const userEmail = (user.email || '').toLowerCase().trim();
     setUser(prev => {
       const next = loadPlatformAccountIntoUser(prev, platform);
@@ -3802,25 +3858,24 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const switchActiveTikTokAccount = (handle: string) => {
+    lastLocalAccountSwitchAtRef.current = Date.now();
     const cleanHandle = handle.startsWith('@') ? handle : `@${handle}`;
+    const normTarget = normalizePlatformHandle('tiktok', cleanHandle);
     const userEmail = (user.email || '').toLowerCase().trim();
 
-    const matchedAcc = (user.tiktokAccounts || []).find(
-      a => a.handle.replace(/^@+/, '').toLowerCase() === cleanHandle.replace(/^@+/, '').toLowerCase()
-    );
-    const matched = adminUsers.find(u => u.tiktokConnected?.toLowerCase() === cleanHandle.toLowerCase());
-    const finalFollowers = matchedAcc?.followers ?? matched?.tiktokFollowers ?? 0;
-    const finalAvatar = matchedAcc?.avatar || matched?.tiktokAvatar || getTikTokAvatar(cleanHandle.replace(/^@/, ''));
-    const finalNickname = matchedAcc?.displayName || matched?.tiktokNickname || cleanHandle.replace(/^@+/, '');
-    const finalUrl = matchedAcc?.profileUrl || `https://www.tiktok.com/@${cleanHandle.replace(/^@/, '')}`;
-
-    try {
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('ava_tiktok_connected', cleanHandle);
-      }
-    } catch {}
+    let toastNickname = cleanHandle.replace(/^@+/, '');
 
     setUser(prev => {
+      const matchedAcc = (prev.tiktokAccounts || []).find(
+        a => normalizePlatformHandle('tiktok', a.handle) === normTarget
+      );
+      const matched = adminUsers.find(u => normalizePlatformHandle('tiktok', u.tiktokConnected) === normTarget);
+      const finalFollowers = matchedAcc?.followers ?? matched?.tiktokFollowers ?? 0;
+      const finalAvatar = matchedAcc?.avatar || matched?.tiktokAvatar || getTikTokAvatar(normTarget);
+      const finalNickname = matchedAcc?.displayName || matched?.tiktokNickname || normTarget;
+      const finalUrl = matchedAcc?.profileUrl || `https://www.tiktok.com/@${normTarget}`;
+      toastNickname = finalNickname;
+
       const snapMap = snapshotActiveWalletIntoMap(prev);
       const withHandle: UserProfileWallet = {
         ...prev,
@@ -3847,11 +3902,14 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           platformAccountWallets: next.platformAccountWallets
         });
       }
-      try { localStorage.setItem('ava_user_profile', JSON.stringify(next)); } catch {}
+      try {
+        localStorage.setItem('ava_tiktok_connected', cleanHandle);
+        localStorage.setItem('ava_user_profile', JSON.stringify(next));
+      } catch {}
       syncUserProfileToSupabase(next);
       return next;
     });
-    showToast(`⚡ Đã chuyển sang tài khoản TikTok: ${finalNickname} (${cleanHandle}) — Ví Xu độc lập`);
+    showToast(`⚡ Đã chuyển sang tài khoản TikTok: ${toastNickname} (${cleanHandle}) — Ví Xu độc lập`);
   };
 
   const removeAccountFromIp = (handleToRemove: string) => {
@@ -3876,26 +3934,31 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const switchActiveYouTubeAccount = (handle: string) => {
+    lastLocalAccountSwitchAtRef.current = Date.now();
     const clean = handle
       .replace(/^https?:\/\/(www\.)?youtube\.com\/(channel\/|c\/|user\/|@)?/i, '')
       .replace(/^https?:\/\/youtu\.be\//i, '')
-      .replace(/^@/, '')
+      .replace(/^@+/, '')
       .replace(/\?.*$/, '')
       .replace(/\/$/, '')
       .trim();
     const formattedYt = `@${clean}`;
+    const normTarget = normalizePlatformHandle('youtube', formattedYt);
     const userEmail = (user.email || '').toLowerCase().trim();
 
-    const matchedAcc = (user.youtubeAccounts || []).find(
-      a => a.handle.replace(/^@+/, '').toLowerCase() === clean.toLowerCase()
-    );
-    const matched = adminUsers.find(u => u.youtubeConnected?.toLowerCase() === formattedYt.toLowerCase());
-    const finalSubs = matchedAcc?.followers ?? matched?.youtubeSubscribers ?? 0;
-    const finalTitle = matchedAcc?.displayName || matched?.youtubeChannelTitle || formattedYt;
-    const finalAvatar = matchedAcc?.avatar || matched?.youtubeAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(finalTitle || clean)}&background=FF0000&color=fff&bold=true`;
-    const finalUrl = matchedAcc?.profileUrl || `https://youtube.com/@${clean}`;
+    let toastTitle = formattedYt;
 
     setUser(prev => {
+      const matchedAcc = (prev.youtubeAccounts || []).find(
+        a => normalizePlatformHandle('youtube', a.handle) === normTarget
+      );
+      const matched = adminUsers.find(u => normalizePlatformHandle('youtube', u.youtubeConnected) === normTarget);
+      const finalSubs = matchedAcc?.followers ?? matched?.youtubeSubscribers ?? 0;
+      const finalTitle = matchedAcc?.displayName || matched?.youtubeChannelTitle || formattedYt;
+      const finalAvatar = matchedAcc?.avatar || matched?.youtubeAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(finalTitle || clean)}&background=FF0000&color=fff&bold=true`;
+      const finalUrl = matchedAcc?.profileUrl || `https://youtube.com/@${clean}`;
+      toastTitle = finalTitle;
+
       const snapMap = snapshotActiveWalletIntoMap(prev);
       const withHandle: UserProfileWallet = {
         ...prev,
@@ -3931,7 +3994,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return next;
     });
 
-    showToast(`⚡ Đã chuyển hoạt động sang Kênh YouTube: ${finalTitle} — Ví Xu độc lập`);
+    showToast(`⚡ Đã chuyển hoạt động sang Kênh YouTube: ${toastTitle} (${formattedYt}) — Ví Xu độc lập`);
   };
 
   const removeYouTubeAccountFromIp = (handleToRemove: string) => {
@@ -3955,24 +4018,29 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const switchActiveFacebookAccount = (handle: string) => {
+    lastLocalAccountSwitchAtRef.current = Date.now();
     const cleanFb = handle
-      .replace(/^https?:\/\/(www\.)?facebook\.com\//i, '')
-      .replace(/^@/, '')
+      .replace(/^https?:\/\/(www\.)?(facebook\.com|fb\.com)\//i, '')
+      .replace(/^@+/, '')
       .replace(/\?.*$/, '')
       .replace(/\/$/, '')
       .trim();
+    const normTarget = normalizePlatformHandle('facebook', cleanFb);
     const userEmail = (user.email || '').toLowerCase().trim();
 
-    const matchedAcc = (user.facebookAccounts || []).find(
-      a => a.handle.replace(/^@+/, '').toLowerCase() === cleanFb.toLowerCase() || a.displayName.toLowerCase() === cleanFb.toLowerCase()
-    );
-    const matched = adminUsers.find(u => u.facebookConnected?.toLowerCase() === cleanFb.toLowerCase());
-    const finalFollowers = matchedAcc?.followers ?? matched?.facebookFollowers ?? 0;
-    const finalName = matchedAcc?.displayName || matched?.facebookName || cleanFb;
-    const finalAvatar = matchedAcc?.avatar || matched?.facebookAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(finalName)}&background=1877F2&color=fff&bold=true`;
-    const finalUrl = matchedAcc?.profileUrl || `https://facebook.com/${cleanFb}`;
+    let toastName = cleanFb;
 
     setUser(prev => {
+      const matchedAcc = (prev.facebookAccounts || []).find(
+        a => normalizePlatformHandle('facebook', a.handle) === normTarget || a.displayName.toLowerCase() === cleanFb.toLowerCase()
+      );
+      const matched = adminUsers.find(u => normalizePlatformHandle('facebook', u.facebookConnected) === normTarget);
+      const finalFollowers = matchedAcc?.followers ?? matched?.facebookFollowers ?? 0;
+      const finalName = matchedAcc?.displayName || matched?.facebookName || cleanFb;
+      const finalAvatar = matchedAcc?.avatar || matched?.facebookAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(finalName)}&background=1877F2&color=fff&bold=true`;
+      const finalUrl = matchedAcc?.profileUrl || `https://facebook.com/${cleanFb}`;
+      toastName = finalName;
+
       const snapMap = snapshotActiveWalletIntoMap(prev);
       const withHandle: UserProfileWallet = {
         ...prev,
@@ -4004,7 +4072,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       syncUserProfileToSupabase(next);
       return next;
     });
-    showToast(`⚡ Đã chuyển sang tài khoản Facebook: ${finalName} — Ví Xu độc lập`);
+    showToast(`⚡ Đã chuyển sang tài khoản Facebook: ${toastName} — Ví Xu độc lập`);
   };
 
   const removeLinkedSocialAccount = (platform: 'tiktok' | 'facebook' | 'youtube', handle: string) => {
@@ -14747,7 +14815,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           });
           setAdminUsers(healed);
         }
-        if (Array.isArray(cloudRes.data.campaigns)) setCampaigns(cloudRes.data.campaigns);
+        if (Array.isArray(cloudRes.data.campaigns)) {
+          setCampaigns(cloudRes.data.campaigns.filter((c: any) => !isDemoOrMockCampaign(c)));
+        }
         if (cloudRes.data.adminData) setAdminData(cloudRes.data.adminData);
         if (cloudRes.data.affiliateData) setAffiliateData(cloudRes.data.affiliateData);
       }

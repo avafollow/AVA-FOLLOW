@@ -88,25 +88,39 @@ export const DualWalletCards: React.FC<DualWalletCardsProps> = ({
                       </span>
                     )}
                   </div>
-                  <div className="text-[10px] font-mono text-slate-400 truncate mt-0.5">
-                    {item.connected ? item.handle : 'Chưa nối kênh (0 Xu)'}
+                  <div className="text-[10px] font-bold text-white/95 truncate mt-0.5">
+                    {item.connected
+                      ? (item.platform === 'youtube'
+                          ? (user.youtubeChannelTitle || item.handle)
+                          : item.platform === 'facebook'
+                            ? (user.facebookName || item.handle)
+                            : (user.tiktokNickname || item.handle))
+                      : 'Chưa nối kênh (0 Xu)'}
                   </div>
+                  {item.connected && (
+                    <div className="text-[9px] font-mono text-slate-400 truncate">
+                      {item.handle} • {item.platform === 'youtube'
+                        ? `${(user.youtubeSubscribers || 0).toLocaleString()} Sub`
+                        : item.platform === 'facebook'
+                          ? `${(user.facebookFollowers || 0).toLocaleString()} FL`
+                          : `${(user.tiktokFollowers || 0).toLocaleString()} FL`}
+                    </div>
+                  )}
                 </div>
                 <div className="text-right shrink-0">
                   <div className="text-xs font-black font-mono text-amber-300">
                     {item.totalCoins.toLocaleString()} Xu
                   </div>
-                  {!item.connected && (
-                    <span
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        openConnect(item.platform);
-                      }}
-                      className="text-[9px] font-mono text-cyan-400 underline"
-                    >
-                      Kết nối ngay
-                    </span>
-                  )}
+                  <span
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      try { localStorage.setItem('ava_oauth_reopen_tab', item.platform); } catch {}
+                      openConnect(item.platform);
+                    }}
+                    className="text-[9px] font-mono text-cyan-400 underline"
+                  >
+                    {item.connected ? 'Đổi tài khoản' : 'Kết nối ngay'}
+                  </span>
                 </div>
               </button>
             );

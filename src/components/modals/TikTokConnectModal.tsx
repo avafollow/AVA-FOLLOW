@@ -168,11 +168,30 @@ export const TikTokConnectModal: React.FC = () => {
   const currentPlatformAccounts: LinkedSocialAccount[] =
     activeTab === 'tiktok' ? ttAccounts : activeTab === 'facebook' ? fbAccounts : ytAccounts;
 
+  const normHandle = (platform: PlatformTab, val?: string) => {
+    const s = String(val || '').trim().toLowerCase();
+    if (!s) return '';
+    if (platform === 'facebook') {
+      return s
+        .replace(/^https?:\/\/(www\.|m\.|mbasic\.)?(facebook\.com|fb\.com)\//i, '')
+        .replace(/^(fb\.com|facebook\.com)\//i, '')
+        .replace(/^@+/, '')
+        .split(/[/?#]/)[0]
+        .trim();
+    }
+    return s
+      .replace(/^https?:\/\/(www\.|m\.)?(tiktok\.com|youtube\.com)\/(channel\/|c\/|user\/|@)?/i, '')
+      .replace(/^@+/, '')
+      .split(/[/?#]/)[0]
+      .trim();
+  };
+
   const isAccountActive = (accHandle: string): boolean => {
-    const target = accHandle.toLowerCase().trim();
-    if (activeTab === 'tiktok') return (user.tiktokConnected || '').toLowerCase().trim() === target;
-    if (activeTab === 'facebook') return (user.facebookConnected || '').toLowerCase().trim() === target;
-    return (user.youtubeConnected || '').toLowerCase().trim() === target;
+    const target = normHandle(activeTab, accHandle);
+    if (!target) return false;
+    if (activeTab === 'tiktok') return normHandle('tiktok', user.tiktokConnected) === target;
+    if (activeTab === 'facebook') return normHandle('facebook', user.facebookConnected) === target;
+    return normHandle('youtube', user.youtubeConnected) === target;
   };
 
   // Shared instant link connector (used by Quick Form submit + 1-tap Clipboard Paste)
@@ -895,6 +914,7 @@ export const TikTokConnectModal: React.FC = () => {
                               if (activeTab === 'tiktok') switchActiveTikTokAccount(acc.handle);
                               else if (activeTab === 'facebook') switchActiveFacebookAccount(acc.handle);
                               else switchActiveYouTubeAccount(acc.handle);
+                              setSuccessBanner(`✅ Đã chuyển hiển thị & ví làm nhiệm vụ sang ${acc.displayName || acc.handle} (${acc.handle})!`);
                             }}
                             className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-cyan-500/25 border border-white/15 hover:border-cyan-400/50 text-white text-[10px] font-bold cursor-pointer transition-colors shrink-0"
                           >

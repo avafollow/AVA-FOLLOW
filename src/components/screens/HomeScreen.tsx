@@ -997,8 +997,20 @@ export const HomeScreen: React.FC<{
             });
           };
 
-          // 1. Genuine Active Campaigns (Tự động ẩn 100% khi đã làm xong hoặc hết ngân sách)
+          const isDemoEntry = (item: { id?: string; channelHandle?: string; channelName?: string; title?: string; targetUrl?: string }) => {
+            const id = String(item.id || '').toLowerCase();
+            const h = String(item.channelHandle || '').toLowerCase().replace(/^@+/, '').trim();
+            const n = String(item.channelName || '').toLowerCase().trim();
+            const t = String(item.title || '').toLowerCase();
+            const u = String(item.targetUrl || '').toLowerCase();
+            if (id.startsWith('demo_') || id.startsWith('mock_') || id.startsWith('sample_') || id.startsWith('fake_') || id.startsWith('qa_')) return true;
+            if (['facebookapp', 'rickastleyyt', 'rickastley', 'vtv24news', 'vtv24', 'google'].includes(h) || ['facebookapp', 'rick astley', 'vtv24'].includes(n)) return true;
+            return t.includes('rick astley') || t.includes('never gonna') || u.includes('dqw4w9wgxcq') || u.includes('facebookapp') || u.includes('vtv24news');
+          };
+
+          // 1. Genuine Active Campaigns (Tự động ẩn 100% dữ liệu demo/ảo & chiến dịch đã làm xong hoặc hết ngân sách)
           const activeCampaigns = (campaigns || []).filter(c => {
+            if (isDemoEntry(c)) return false;
             if (c.status === 'completed' || c.status === 'paused') return false;
             if ((c.completedQuantity || 0) >= (c.targetQuantity || 100)) return false;
             if (isItemCompletedByUser(c.id, c.channelHandle, c.targetUrl)) return false;
@@ -1013,6 +1025,7 @@ export const HomeScreen: React.FC<{
           });
 
           const uncompletedTasks = tasks.filter(t => {
+            if (isDemoEntry(t)) return false;
             if (t.status === 'completed') return false;
             if (t.remainingSlots !== undefined && t.remainingSlots <= 0) return false;
             if (isItemCompletedByUser(t.id, t.channelHandle, t.targetUrl)) return false;

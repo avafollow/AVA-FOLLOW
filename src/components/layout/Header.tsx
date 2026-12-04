@@ -645,27 +645,33 @@ export const Header: React.FC<HeaderProps> = ({
                     <span>Hồ Sơ Cá Nhân &amp; Ví Xu</span>
                   </button>
 
-                  {/* Kênh TikTok kết nối */}
+                  {/* Các Kênh MXH đang kết nối (Hiển thị đúng tài khoản TikTok • YouTube • Facebook đang dùng) */}
                   <button
                     onClick={() => {
                       setIsProfileMenuOpen(false);
                       openConnect();
                     }}
-                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-slate-200 hover:text-white hover:bg-white/5 transition-all text-left cursor-pointer"
+                    className="w-full flex flex-col gap-1.5 px-3 py-2 rounded-xl text-slate-200 hover:text-white hover:bg-white/5 transition-all text-left cursor-pointer border border-white/5"
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-4 h-4 rounded bg-rose-500/20 border border-rose-500/40 text-rose-400 flex items-center justify-center text-[9px] font-black shrink-0">
-                        ♪
+                    <div className="flex items-center justify-between gap-2 w-full">
+                      <span className="text-[10px] font-mono uppercase text-slate-400 font-bold">
+                        Kênh đang hoạt động ({user.activeWalletPlatform === 'youtube' ? 'YouTube' : user.activeWalletPlatform === 'facebook' ? 'Facebook' : 'TikTok'})
+                      </span>
+                      <span className="px-1.5 py-0.5 text-[9px] font-bold bg-rose-500/20 text-rose-300 rounded font-mono shrink-0">
+                        ĐỔI KÊNH
+                      </span>
+                    </div>
+                    <div className="space-y-1 text-[11px] font-mono w-full">
+                      <div className="flex items-center justify-between gap-1.5 truncate">
+                        <span className="text-cyan-300 truncate">♪ {user.tiktokConnected ? `${user.tiktokNickname || user.tiktokConnected} (${(user.tiktokFollowers || 0).toLocaleString()} FL)` : 'Chưa nối TikTok'}</span>
                       </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="text-xs font-bold truncate">
-                          {user.tiktokConnected ? user.tiktokConnected : 'Chưa nối TikTok'}
-                        </div>
+                      <div className="flex items-center justify-between gap-1.5 truncate">
+                        <span className="text-red-300 truncate">▶ {user.youtubeConnected ? `${user.youtubeChannelTitle || user.youtubeConnected} (${(user.youtubeSubscribers || 0).toLocaleString()} Sub)` : 'Chưa nối YouTube'}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-1.5 truncate">
+                        <span className="text-blue-300 truncate">f {user.facebookConnected ? `${user.facebookName || user.facebookConnected} (${(user.facebookFollowers || 0).toLocaleString()} FL)` : 'Chưa nối Facebook'}</span>
                       </div>
                     </div>
-                    <span className="px-1.5 py-0.5 text-[9px] font-bold bg-rose-500/20 text-rose-300 rounded font-mono shrink-0">
-                      {user.tiktokConnected ? 'ĐỔI' : 'NỐI'}
-                    </span>
                   </button>
 
                   {/* Giới thiệu bạn bè / Tiếp thị liên kết */}

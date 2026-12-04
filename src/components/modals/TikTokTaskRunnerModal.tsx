@@ -484,7 +484,8 @@ export const TikTokTaskRunnerModal: React.FC = () => {
       startUnifiedBotMonitor('follow');
       setPendingFraudAction('follow');
       setPendingActionStartTime(Date.now());
-      window.open(getDestinationUrl(), '_blank', 'noopener,noreferrer');
+      const pop = window.open(getDestinationUrl(), '_blank');
+      actionTabTrackerRef.current.trackExternalPopup(pop);
     }
   };
 
@@ -504,7 +505,8 @@ export const TikTokTaskRunnerModal: React.FC = () => {
       startUnifiedBotMonitor('like');
       setPendingFraudAction('like');
       setPendingActionStartTime(Date.now());
-      window.open(getDestinationUrl(), '_blank', 'noopener,noreferrer');
+      const pop = window.open(getDestinationUrl(), '_blank');
+      actionTabTrackerRef.current.trackExternalPopup(pop);
     }
   };
 

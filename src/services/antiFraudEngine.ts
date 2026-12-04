@@ -24,6 +24,7 @@ export interface ActionProof {
   txHash?: string;
   challengeNonce?: string;
   copiedHashtag?: boolean;
+  hasEvidenceProof?: boolean;
   telemetry?: Partial<AntiFraudTelemetry>;
 }
 
@@ -1263,6 +1264,29 @@ export class TabVisibilityTracker {
   private focusHandler: (() => void) | null = null;
   private pageHideHandler: (() => void) | null = null;
   private pageShowHandler: (() => void) | null = null;
+  private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private externalWindows: Array<{ win: Window; openedAt: number; closedHandled?: boolean }> = [];
+  private externalLaunchCount: number = 0;
+
+  private markHidden = () => {
+    if (this.hiddenAt === null) {
+      this.hiddenAt = Date.now();
+      this.tabLeftCount++;
+    }
+  };
+
+  private markVisible = () => {
+    if (this.hiddenAt !== null) {
+      this.totalHiddenMs += Math.max(0, Date.now() - this.hiddenAt);
+      this.hiddenAt = null;
+    }
+  };
+
+  trackExternalPopup(win: Window | null) {
+    if (!win) return;
+    this.externalLaunchCount += 1;
+    this.externalWindows.push({ win, openedAt: Date.now(), closedHandled: false });
+  }
 
   start() {
     if (this.isTracking || typeof window === 'undefined') return;
@@ -1270,43 +1294,32 @@ export class TabVisibilityTracker {
     this.hiddenAt = null;
     this.totalHiddenMs = 0;
     this.tabLeftCount = 0;
-
-    const onHidden = () => {
-      if (this.hiddenAt === null) {
-        this.hiddenAt = Date.now();
-        this.tabLeftCount++;
-      }
-    };
-
-    const onVisible = () => {
-      if (this.hiddenAt !== null) {
-        this.totalHiddenMs += Math.max(0, Date.now() - this.hiddenAt);
-        this.hiddenAt = null;
-      }
-    };
+    this.externalWindows = [];
+    this.externalLaunchCount = 0;
 
     this.visibilityHandler = () => {
       if (document.hidden) {
-        onHidden();
+        this.markHidden();
       } else {
-        onVisible();
+        this.markVisible();
       }
     };
 
     this.blurHandler = () => {
-      onHidden();
+      if (document.activeElement?.tagName === 'IFRAME') return;
+      this.markHidden();
     };
 
     this.focusHandler = () => {
-      onVisible();
+      this.markVisible();
     };
 
     this.pageHideHandler = () => {
-      onHidden();
+      this.markHidden();
     };
 
     this.pageShowHandler = () => {
-      onVisible();
+      this.markVisible();
     };
 
     document.addEventListener('visibilitychange', this.visibilityHandler);
@@ -1314,6 +1327,35 @@ export class TabVisibilityTracker {
     window.addEventListener('focus', this.focusHandler);
     window.addEventListener('pagehide', this.pageHideHandler);
     window.addEventListener('pageshow', this.pageShowHandler);
+
+    this.pollTimer = setInterval(() => {
+      const isDocHidden = Boolean(document.hidden);
+      const isOtherWindowFocused =
+        typeof document.hasFocus === 'function' &&
+        !document.hasFocus() &&
+        document.activeElement?.tagName !== 'IFRAME';
+
+      if (isDocHidden || isOtherWindowFocused) {
+        this.markHidden();
+      } else if (!isDocHidden && (typeof document.hasFocus !== 'function' || document.hasFocus())) {
+        this.markVisible();
+      }
+
+      for (const entry of this.externalWindows) {
+        if (!entry.closedHandled) {
+          try {
+            if (entry.win.closed) {
+              entry.closedHandled = true;
+              const openDuration = Math.max(0, Date.now() - entry.openedAt);
+              if (this.tabLeftCount === 0 && openDuration >= 3500) {
+                this.tabLeftCount = 1;
+                this.totalHiddenMs = Math.max(this.totalHiddenMs, openDuration);
+              }
+            }
+          } catch {}
+        }
+      }
+    }, 350);
   }
 
   stop(): { totalHiddenMs: number; tabLeftCount: number } {
@@ -1321,6 +1363,10 @@ export class TabVisibilityTracker {
     if (this.hiddenAt !== null) {
       this.totalHiddenMs += Math.max(0, Date.now() - this.hiddenAt);
       this.hiddenAt = null;
+    }
+    if (this.pollTimer) {
+      clearInterval(this.pollTimer);
+      this.pollTimer = null;
     }
     if (typeof window !== 'undefined') {
       if (this.visibilityHandler) document.removeEventListener('visibilitychange', this.visibilityHandler);
@@ -1338,12 +1384,13 @@ export class TabVisibilityTracker {
     return { totalHiddenMs: this.totalHiddenMs, tabLeftCount: this.tabLeftCount };
   }
 
-  getStats(): { totalHiddenMs: number; tabLeftCount: number; currentlyHidden: boolean } {
+  getStats(): { totalHiddenMs: number; tabLeftCount: number; currentlyHidden: boolean; externalLaunchCount: number } {
     const currentHidden = this.hiddenAt !== null ? Math.max(0, Date.now() - this.hiddenAt) : 0;
     return {
       totalHiddenMs: this.totalHiddenMs + currentHidden,
       tabLeftCount: this.tabLeftCount,
-      currentlyHidden: this.hiddenAt !== null
+      currentlyHidden: this.hiddenAt !== null,
+      externalLaunchCount: this.externalLaunchCount
     };
   }
 
@@ -1352,6 +1399,8 @@ export class TabVisibilityTracker {
     this.totalHiddenMs = 0;
     this.tabLeftCount = 0;
     this.hiddenAt = null;
+    this.externalWindows = [];
+    this.externalLaunchCount = 0;
     this.isTracking = false;
   }
 }
@@ -1381,8 +1430,8 @@ export function checkFraudProof(proof: ActionProof): FraudCheckResult {
     };
   }
 
-  // Kiểm tra 2: Chưa hề chuyển tab sang ứng dụng/trang đích
-  if (proof.tabLeftCount === 0) {
+  // Kiểm tra 2: Chưa hề chuyển tab sang ứng dụng/trang đích (trừ khi đã đính kèm ảnh chụp bằng chứng xác thực)
+  if (proof.tabLeftCount === 0 && !proof.hasEvidenceProof) {
     flags.push('NO_TAB_SWITCH');
     const reason = `⚠️ Bot chưa ghi nhận bạn mở sang trang đích. Hãy bấm "Mở lại", thực hiện thao tác thật trên bài đăng/video rồi quay lại bấm Xác Nhận!`;
     return {
@@ -1395,7 +1444,7 @@ export function checkFraudProof(proof: ActionProof): FraudCheckResult {
   }
 
   // Kiểm tra 3: Thoát ra vào lại quá nhanh (< 3.5s ở tab đích) -> Gian lận rõ rệt (Tab Bounce)
-  if (proof.tabTimeSpentMs < 3500) {
+  if (!proof.hasEvidenceProof && proof.tabTimeSpentMs < 3500) {
     flags.push('TAB_BOUNCE_NO_ACTION');
     fraudScore += 60;
     const baseReason = `Bạn vừa mở tab và quay lại ngay (${Math.max(0, Math.round(proof.tabTimeSpentMs / 1000))}s < 4s) nên chưa kịp thực hiện tương tác thật!`;
@@ -1422,7 +1471,7 @@ export function checkFraudProof(proof: ActionProof): FraudCheckResult {
   }
 
   // Kiểm tra 4: Thời gian lưu lại ở trang đích hơi ngắn hơn ngưỡng tối thiểu
-  if (proof.tabTimeSpentMs < minTabMs) {
+  if (!proof.hasEvidenceProof && proof.tabTimeSpentMs < minTabMs) {
     const missingMs = minTabMs - proof.tabTimeSpentMs;
     return {
       allowed: false,

@@ -1173,7 +1173,10 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     tabTrackerRef.current.start();
 
     if (typeof window !== 'undefined') {
-      try { window.open(realChannelUrl, '_blank'); } catch (err) { console.warn('Could not open popup:', err); }
+      try {
+        const pop = window.open(realChannelUrl, '_blank');
+        tabTrackerRef.current.trackExternalPopup(pop);
+      } catch (err) { console.warn('Could not open popup:', err); }
     }
 
     const openedAt = Date.now();
@@ -1259,7 +1262,10 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     tabTrackerRef.current.start();
 
     if (typeof window !== 'undefined') {
-      try { window.open(videoTargetUrl, '_blank'); } catch (err) { console.warn('Could not open video tab:', err); }
+      try {
+        const pop = window.open(videoTargetUrl, '_blank');
+        tabTrackerRef.current.trackExternalPopup(pop);
+      } catch (err) { console.warn('Could not open video tab:', err); }
     }
 
     const openedAt = Date.now();
@@ -1326,7 +1332,8 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       tabLeftCount: tabStats.tabLeftCount,
       fraudFlags: [] as string[],
       isValid: false,
-      fraudScore: 0
+      fraudScore: 0,
+      hasEvidenceProof: Boolean(evidenceProofImage)
     };
 
     // ── KIỂM TRA CHỐNG GIAN LẬN ──
@@ -1565,7 +1572,10 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     tabTrackerRef.current.reset();
     tabTrackerRef.current.start();
     if (typeof window !== 'undefined') {
-      try { window.open(videoTargetUrl, '_blank'); } catch (err) { console.warn('Could not open tab:', err); }
+      try {
+        const pop = window.open(videoTargetUrl, '_blank');
+        tabTrackerRef.current.trackExternalPopup(pop);
+      } catch (err) { console.warn('Could not open tab:', err); }
     }
 
     const openedAt = Date.now();
@@ -1842,7 +1852,8 @@ export const TikTokFeedRunnerModal: React.FC = () => {
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      window.open(pendingVerification.tiktokUrl, '_blank');
+                      const pop = window.open(pendingVerification.tiktokUrl, '_blank');
+                      tabTrackerRef.current.trackExternalPopup(pop);
                     }}
                     className="text-[10px] text-amber-300 hover:text-amber-200 font-bold underline cursor-pointer"
                   >

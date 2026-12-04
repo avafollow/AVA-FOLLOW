@@ -673,7 +673,7 @@ export default async function handler(req, res) {
         reason: `⏳ Bot Kiểm Soát: Vui lòng chờ thêm ${Math.ceil(minServerSeconds - elapsedSec)}s để xác nhận hoàn tất trên ${platform.toUpperCase()}!`
       });
     }
-    if (tabLeftCount < 1 || tabTimeSpentMs < 3500) {
+    if (!hasEvidenceScreenshot && (tabLeftCount < 1 || tabTimeSpentMs < 3500)) {
       return res.status(200).json({
         verified: false,
         fraudDetected: true,

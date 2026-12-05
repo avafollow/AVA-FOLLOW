@@ -52,6 +52,7 @@ import {
   TabVisibilityTracker,
   TelemetryCollector,
   MIN_CONFIRM_SECONDS,
+  MIN_TAB_TIME_MS,
   applyFraudPenalty,
   triggerCascadingTaskLockout,
   getFollowedChannelsByUser
@@ -222,14 +223,17 @@ export const TikTokTaskRunnerModal: React.FC = () => {
   }, [isRunnerOpen, runnerTask, userCompletedActions, isMuted, isYouTube]);
 
   const [isTabInactive, setIsTabInactive] = useState<boolean>(false);
-  const [pendingFraudAction, setPendingFraudAction] = useState<'follow' | 'like' | 'comment' | 'share' | null>(null);
+  const [pendingFraudAction, setPendingFraudAction] = useState<'watch' | 'follow' | 'like' | 'comment' | 'share' | null>(null);
   const [pendingActionStartTime, setPendingActionStartTime] = useState<number>(0);
+  const [pendingRequiredPlatformMs, setPendingRequiredPlatformMs] = useState<number>(3500);
   const [pendingCommentText, setPendingCommentText] = useState<string>('');
-  const [pendingCountdownSec, setPendingCountdownSec] = useState<number>(0);
+  const [pendingCountdownMs, setPendingCountdownMs] = useState<number>(0);
   const [pendingAwaySec, setPendingAwaySec] = useState<number>(0);
   const [pendingTabLeftCount, setPendingTabLeftCount] = useState<number>(0);
   const [pendingVisitCount, setPendingVisitCount] = useState<number>(0);
   const [isPendingVerifying, setIsPendingVerifying] = useState<boolean>(false);
+  const [reconcileWaitSec, setReconcileWaitSec] = useState<number>(0);
+  const [failedAtVisitCount, setFailedAtVisitCount] = useState<number | null>(null);
   const [dualAiConsensus, setDualAiConsensus] = useState<DualAiConsensusResult | null>(null);
   const [liveTargetStatus, setLiveTargetStatus] = useState<LiveTargetActionStatus>({
     followed: false,
@@ -326,46 +330,68 @@ export const TikTokTaskRunnerModal: React.FC = () => {
     return () => { active = false; };
   }, [isRunnerOpen, runnerTask?.id, taskPlatform, user?.email, userCompletedActions, isAccountConnected, claimedActions]);
 
-  // Đồng hồ đếm ngược thời gian chờ xác nhận Bot & AI Agent cho hành động Follow / Like / Comment / Share
+  // Đồng hồ tính thời gian TỪ LÚC CHUYỂN TAB sang nền tảng (Wall-clock chuẩn, KHÔNG tính khi ngồi trên Feed/Modal)
   useEffect(() => {
     if (!pendingFraudAction || !pendingActionStartTime) {
-      setPendingCountdownSec(0);
+      setPendingCountdownMs(0);
       setPendingAwaySec(0);
       setPendingTabLeftCount(0);
       setPendingVisitCount(0);
       setDualAiConsensus(null);
+      setReconcileWaitSec(0);
+      setFailedAtVisitCount(null);
+      actionTabTrackerRef.current.setOnUpdate(null);
       taskTelemetryRef.current.stop();
       return;
     }
     taskTelemetryRef.current.start();
-    const minSec = MIN_CONFIRM_SECONDS[pendingFraudAction] || 5;
     const tick = () => {
-      const elapsedSec = Math.floor((Date.now() - pendingActionStartTime) / 1000);
-      setPendingCountdownSec(Math.max(0, minSec - elapsedSec));
       const stats = actionTabTrackerRef.current.getStats();
+      const remainingMs = stats.tabLeftCount >= 1
+        ? Math.max(0, pendingRequiredPlatformMs - stats.totalHiddenMs)
+        : pendingRequiredPlatformMs;
+      setPendingCountdownMs(remainingMs);
       setPendingAwaySec(Math.round(stats.totalHiddenMs / 1000));
       setPendingTabLeftCount(stats.tabLeftCount);
-      setPendingVisitCount(Math.max(stats.tabLeftCount, stats.externalLaunchCount));
+      setPendingVisitCount(stats.tabLeftCount);
+      if (pendingFraudAction === 'watch') {
+        setTimeLeft(Math.ceil(remainingMs / 1000));
+      }
     };
+    actionTabTrackerRef.current.setOnUpdate(tick);
     tick();
-    const id = setInterval(tick, 400);
+    const id = setInterval(tick, 300);
+    window.addEventListener('focus', tick);
+    document.addEventListener('visibilitychange', tick);
     return () => {
       clearInterval(id);
+      window.removeEventListener('focus', tick);
+      document.removeEventListener('visibilitychange', tick);
+      actionTabTrackerRef.current.setOnUpdate(null);
       taskTelemetryRef.current.stop();
     };
-  }, [pendingFraudAction, pendingActionStartTime]);
+  }, [pendingFraudAction, pendingActionStartTime, pendingRequiredPlatformMs]);
 
   const runTaskDualAiReconcile = async () => {
     if (!pendingFraudAction || !runnerTask || isPendingVerifying) return;
     const currentAction = pendingFraudAction;
-    const minSec = MIN_CONFIRM_SECONDS[currentAction] || 5;
-    const timeSpentAway = Date.now() - pendingActionStartTime;
-    if (timeSpentAway < minSec * 1000) {
-      showToast(`⏳ Đồng hồ đang chạy: chờ thêm ${Math.ceil((minSec * 1000 - timeSpentAway) / 1000)}s nữa để AI Agent & Bot đối soát!`);
+    const tabStatsNow = actionTabTrackerRef.current.getStats();
+    if (tabStatsNow.tabLeftCount < 1) {
+      showToast(`⚠️ Bạn chưa chuyển sang tab ${platformDisplayName}! Hãy bấm mở & chuyển sang tab ${platformDisplayName} để làm nhiệm vụ.`);
+      return;
+    }
+    if (tabStatsNow.totalHiddenMs < pendingRequiredPlatformMs) {
+      const waitMoreSec = Math.ceil((pendingRequiredPlatformMs - tabStatsNow.totalHiddenMs) / 1000);
+      showToast(`⏳ Thời gian trên ${platformDisplayName} mới đạt ${Math.round(tabStatsNow.totalHiddenMs / 1000)}s — cần thêm ${waitMoreSec}s trên nền tảng!`);
       return;
     }
 
     setIsPendingVerifying(true);
+    setReconcileWaitSec(2);
+    const waitTimer = setInterval(() => {
+      setReconcileWaitSec((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 800);
+
     try {
       const tabStats = actionTabTrackerRef.current.getStats();
       if (!pendingBotTokenRef.current && botSnapshotPromiseRef.current) {
@@ -373,69 +399,62 @@ export const TikTokTaskRunnerModal: React.FC = () => {
       }
 
       const coinVal =
-        currentAction === 'follow'
-          ? TASK_ACTION_REWARDS.FOLLOW
-          : currentAction === 'like'
-            ? TASK_ACTION_REWARDS.LIKE
-            : currentAction === 'share'
-              ? TASK_ACTION_REWARDS.SHARE
-              : TASK_ACTION_REWARDS.COMMENT;
+        currentAction === 'watch'
+          ? TASK_ACTION_REWARDS.WATCH_15S
+          : currentAction === 'follow'
+            ? TASK_ACTION_REWARDS.FOLLOW
+            : currentAction === 'like'
+              ? TASK_ACTION_REWARDS.LIKE
+              : currentAction === 'share'
+                ? TASK_ACTION_REWARDS.SHARE
+                : TASK_ACTION_REWARDS.COMMENT;
 
-      const consensus = await runDualAiAndBotVerification({
-        taskId: runnerTask.id,
-        platform: taskPlatform as BotTaskPlatform,
-        action: currentAction as BotTaskAction,
-        userEmail: user?.email || '',
-        performerHandle: performerAccount,
-        targetHandle: runnerTask.channelHandle,
-        targetUrl: runnerTask.targetUrl || getDestinationUrl(),
-        coinsToEarn: coinVal,
-        openedAt: pendingActionStartTime,
-        verificationToken: pendingBotTokenRef.current,
-        commentText: pendingCommentText,
-        facebookHandle: user.facebookConnected || '',
-        tabLeftCount: tabStats.tabLeftCount,
-        tabTimeSpentMs: tabStats.totalHiddenMs,
-        externalLaunchCount: tabStats.externalLaunchCount,
-        telemetryCollector: taskTelemetryRef.current
-      });
+      const [consensus] = await Promise.all([
+        runDualAiAndBotVerification({
+          taskId: runnerTask.id,
+          platform: taskPlatform as BotTaskPlatform,
+          action: currentAction as BotTaskAction,
+          userEmail: user?.email || '',
+          performerHandle: performerAccount,
+          targetHandle: runnerTask.channelHandle,
+          targetUrl: runnerTask.targetUrl || getDestinationUrl(),
+          coinsToEarn: coinVal,
+          openedAt: pendingActionStartTime,
+          verificationToken: pendingBotTokenRef.current,
+          commentText: pendingCommentText,
+          facebookHandle: user.facebookConnected || '',
+          tabLeftCount: tabStats.tabLeftCount,
+          tabTimeSpentMs: tabStats.totalHiddenMs,
+          externalLaunchCount: tabStats.externalLaunchCount,
+          requiredWatchSeconds: currentAction === 'watch' ? 15 : undefined,
+          telemetryCollector: taskTelemetryRef.current
+        }),
+        new Promise((r) => setTimeout(r, 1600))
+      ]);
 
       setDualAiConsensus(consensus);
       if (consensus.consensusApproved) {
+        setFailedAtVisitCount(null);
         refreshAiVerificationLedger();
         setLiveTargetStatus(prev => ({
           ...prev,
           followed: currentAction === 'follow' ? true : prev.followed,
           liked: currentAction === 'like' ? true : prev.liked,
           commented: currentAction === 'comment' ? true : prev.commented,
-          shared: currentAction === 'share' ? true : prev.shared
+          shared: currentAction === 'share' ? true : prev.shared,
+          watched: currentAction === 'watch' ? true : prev.watched
         }));
-        showToast(`✅ AI Agent #1 + #2 & Bot đã xác nhận! Bấm "XÁC NHẬN NHẬN +${coinVal} XU" ngay!`);
+        showToast(`✅ Bot & AI Agent #1 + #2 đã đối soát OK! Số Xu (+${coinVal} Xu) đã được mở khóa!`);
       } else {
+        setFailedAtVisitCount(tabStats.tabLeftCount);
         showToast(consensus.reason);
       }
     } finally {
+      clearInterval(waitTimer);
+      setReconcileWaitSec(0);
       setIsPendingVerifying(false);
     }
   };
-
-  // Tự động chạy đối soát ngay khi user từ YouTube/FB/TikTok quay về tab
-  useEffect(() => {
-    if (!pendingFraudAction || pendingCountdownSec > 0 || isPendingVerifying || dualAiConsensus?.consensusApproved) return;
-    const onReturn = () => {
-      if (typeof document !== 'undefined' && document.hidden) return;
-      const stats = actionTabTrackerRef.current.getStats();
-      if (stats.tabLeftCount >= 1 || stats.externalLaunchCount >= 1) {
-        void runTaskDualAiReconcile();
-      }
-    };
-    window.addEventListener('focus', onReturn);
-    document.addEventListener('visibilitychange', onReturn);
-    return () => {
-      window.removeEventListener('focus', onReturn);
-      document.removeEventListener('visibilitychange', onReturn);
-    };
-  }, [pendingFraudAction, pendingActionStartTime, pendingCountdownSec, isPendingVerifying, dualAiConsensus?.consensusApproved]);
 
   const handleConfirmPendingTaskAction = async () => {
     if (!pendingFraudAction || !runnerTask) return;
@@ -453,38 +472,9 @@ export const TikTokTaskRunnerModal: React.FC = () => {
       showToast(`🎉 Chúc mừng! AI Agent & Bot đã xác thực & cộng +${earned} Xu → Ví!`);
     }
     setDualAiConsensus(null);
+    setFailedAtVisitCount(null);
     setPendingFraudAction(null);
   };
-
-  // 15-second countdown timer (CHỈ ĐÓNG BĂNG KHI TẠM DỪNG, CHƯA KẾT NỐI TÀI KHOẢN, HOẶC RỜI TAB)
-  useEffect(() => {
-    if (!isRunnerOpen || timeLeft <= 0 || !isPlaying || !isAccountConnected) return;
-    const timer = setInterval(() => {
-      const isHidden = typeof document !== 'undefined' && document.hidden;
-      if (isHidden) {
-        setIsTabInactive(true);
-        return;
-      }
-      setIsTabInactive(false);
-      activeWatchSecondsRef.current += 1;
-      idleWatchSecondsRef.current += 1;
-
-      setTimeLeft(prev => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [isRunnerOpen, timeLeft, isPlaying, isAccountConnected]);
-
-  // Bắt buộc click Xem Trên TikTok/YouTube/Facebook để nhận phần thưởng watch
-  useEffect(() => {
-    // Chúng ta KHÔNG auto claim Xu khi đếm lùi về 0 nữa. 
-    // Người dùng phải thực sự chuyển hướng sang ứng dụng.
-  }, []);
 
   if (!isRunnerOpen || !runnerTask) return null;
 
@@ -530,7 +520,7 @@ export const TikTokTaskRunnerModal: React.FC = () => {
   };
 
   // Helper chụp snapshot T0 từ Con Bot Thống Nhất (TikTok / YouTube / Facebook) trước khi mở app
-  const startUnifiedBotMonitor = (action: 'follow' | 'like' | 'comment' | 'share') => {
+  const startUnifiedBotMonitor = (action: 'watch' | 'follow' | 'like' | 'comment' | 'share', startedAt: number, requiredSecs?: number) => {
     pendingBotTokenRef.current = undefined;
     actionTabTrackerRef.current.reset();
     actionTabTrackerRef.current.start();
@@ -540,7 +530,9 @@ export const TikTokTaskRunnerModal: React.FC = () => {
       taskId: runnerTask.id,
       userHandle: performerAccount,
       targetHandle: runnerTask.channelHandle,
-      targetUrl: runnerTask.targetUrl || getDestinationUrl()
+      targetUrl: runnerTask.targetUrl || getDestinationUrl(),
+      requiredSeconds: requiredSecs,
+      clientStartedAt: startedAt
     }).then((snap) => {
       if (snap.ok && snap.verificationToken) {
         pendingBotTokenRef.current = snap.verificationToken;
@@ -548,6 +540,31 @@ export const TikTokTaskRunnerModal: React.FC = () => {
       }
       return undefined;
     });
+  };
+
+  // 0. Xem Video 15s TRÊN CHÍNH NỀN TẢNG (YouTube / Facebook / TikTok) — KHÔNG tính giờ trên Feed!
+  const handleWatchAction = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    watchTapsCountRef.current += 1;
+
+    const platCheck = verifyPlatformAccountForTask(taskPlatform, user);
+    if (!platCheck.canExecute) {
+      showToast(platCheck.reason || `⚠️ BẮT BUỘC ĐĂNG NHẬP ${platformDisplayName.toUpperCase()}: Vui lòng kết nối tài khoản chính chủ của bạn để làm nhiệm vụ & nhận Xu!`);
+      openConnect(taskPlatform);
+      return;
+    }
+
+    if (!claimedActions.watch) {
+      const openedAt = Date.now();
+      setFailedAtVisitCount(null);
+      setPendingRequiredPlatformMs(15000);
+      startUnifiedBotMonitor('watch', openedAt, 15);
+      setPendingFraudAction('watch');
+      setPendingActionStartTime(openedAt);
+      const pop = window.open(getDestinationUrl(), '_blank');
+      actionTabTrackerRef.current.trackExternalPopup(pop, true);
+      showToast(`📺 Đang mở ${platformDisplayName}! Hãy xem đủ 15s trực tiếp trên ${platformDisplayName} rồi quay lại bấm Xác Nhận.`);
+    }
   };
 
   // 1. Follow / Subscribe Kênh (Bắt buộc kết nối tài khoản thật + mở app thật + Bot giám sát)
@@ -563,11 +580,14 @@ export const TikTokTaskRunnerModal: React.FC = () => {
     }
 
     if (!claimedActions.follow) {
-      startUnifiedBotMonitor('follow');
+      const openedAt = Date.now();
+      setFailedAtVisitCount(null);
+      setPendingRequiredPlatformMs(MIN_TAB_TIME_MS['follow'] || 3500);
+      startUnifiedBotMonitor('follow', openedAt);
       setPendingFraudAction('follow');
-      setPendingActionStartTime(Date.now());
+      setPendingActionStartTime(openedAt);
       const pop = window.open(getDestinationUrl(), '_blank');
-      actionTabTrackerRef.current.trackExternalPopup(pop);
+      actionTabTrackerRef.current.trackExternalPopup(pop, true);
     }
   };
 
@@ -584,11 +604,14 @@ export const TikTokTaskRunnerModal: React.FC = () => {
     }
 
     if (!claimedActions.like) {
-      startUnifiedBotMonitor('like');
+      const openedAt = Date.now();
+      setFailedAtVisitCount(null);
+      setPendingRequiredPlatformMs(MIN_TAB_TIME_MS['like'] || 2800);
+      startUnifiedBotMonitor('like', openedAt);
       setPendingFraudAction('like');
-      setPendingActionStartTime(Date.now());
+      setPendingActionStartTime(openedAt);
       const pop = window.open(getDestinationUrl(), '_blank');
-      actionTabTrackerRef.current.trackExternalPopup(pop);
+      actionTabTrackerRef.current.trackExternalPopup(pop, true);
     }
   };
 
@@ -612,20 +635,18 @@ export const TikTokTaskRunnerModal: React.FC = () => {
     
     // ĐÓNG BĂNG 60 LỚP: BẮT BUỘC COPY VÀ MỞ ỨNG DỤNG ĐỂ DÁN
     navigator.clipboard.writeText(cleanText).catch(() => {});
-    startUnifiedBotMonitor('comment');
+    const openedAt = Date.now();
+    setFailedAtVisitCount(null);
+    setPendingRequiredPlatformMs(MIN_TAB_TIME_MS['comment'] || 4500);
+    startUnifiedBotMonitor('comment', openedAt);
     
-    setIsSubmitting(true);
-    setTimeout(() => {
-      setIsSubmitting(false);
-      setShowCommentSheet(false);
-      
-      setPendingCommentText(cleanText);
-      setPendingFraudAction('comment');
-      setPendingActionStartTime(Date.now());
-      showToast(`Đã Copy bình luận! Đang mở ${platformDisplayName}, vui lòng DÁN (Paste) bình luận vào video nhé.`);
-      const pop = window.open(getDestinationUrl(), '_blank');
-      actionTabTrackerRef.current.trackExternalPopup(pop);
-    }, 600);
+    setShowCommentSheet(false);
+    setPendingCommentText(cleanText);
+    setPendingFraudAction('comment');
+    setPendingActionStartTime(openedAt);
+    showToast(`Đã Copy bình luận! Đang mở ${platformDisplayName}, vui lòng DÁN (Paste) bình luận vào video rồi quay lại bấm Xác Nhận.`);
+    const pop = window.open(getDestinationUrl(), '_blank');
+    actionTabTrackerRef.current.trackExternalPopup(pop, true);
   };
 
   // 4. Chia sẻ Video (Bắt buộc nối Facebook + Đẩy thẳng sang Facebook Cá nhân/Hội nhóm cho mọi nền tảng + Bot giám sát)
@@ -649,9 +670,12 @@ export const TikTokTaskRunnerModal: React.FC = () => {
 
     const destUrl = getDestinationUrl();
     if (!claimedActions.share) {
-      startUnifiedBotMonitor('share');
+      const openedAt = Date.now();
+      setFailedAtVisitCount(null);
+      setPendingRequiredPlatformMs(MIN_TAB_TIME_MS['share'] || 3500);
+      startUnifiedBotMonitor('share', openedAt);
       setPendingFraudAction('share');
-      setPendingActionStartTime(Date.now());
+      setPendingActionStartTime(openedAt);
       actionTabTrackerRef.current.trackExternalPopup(null, true);
       openDirectFacebookShareWindow({
         targetUrl: destUrl,
@@ -688,41 +712,12 @@ export const TikTokTaskRunnerModal: React.FC = () => {
     (claimedActions.watch ? TASK_ACTION_REWARDS.WATCH_15S : 0);
 
   const handleCompleteAndClose = async () => {
-    if ((runnerTask.type === 'watch' || !runnerTask.type) && timeLeft > 0) {
-      showToast(`⏳ Vui lòng xem đủ thời lượng video (còn ${timeLeft} giây) để hệ thống đối soát!`);
+    if ((runnerTask.type === 'watch' || !runnerTask.type) && !claimedActions.watch) {
+      showToast(`📺 Vui lòng bấm ô "Xem 15s" để mở & xem đủ 15s trực tiếp trên ${platformDisplayName}, sau đó bấm Xác Nhận trước khi hoàn thành!`);
+      handleWatchAction();
       return;
     }
     setIsSubmitting(true);
-
-    // Nếu là nhiệm vụ Xem Video -> Bắt buộc xác nhận qua Bot kiểm soát chống AFK & thời gian thực
-    if (runnerTask.type === 'watch' || !runnerTask.type) {
-      if (watchTapsCountRef.current < 1) {
-        // Yêu cầu người thật bấm tối thiểu 1 thao tác trên màn hình video hoặc nút Play/Tim (chặn mở treo không làm gì)
-        watchTapsCountRef.current += 1; // Chỉ tính cú chạm này nếu thời gian xem thực đã >= 15s
-        if (activeWatchSecondsRef.current < 14) {
-          setIsSubmitting(false);
-          showToast('🤖 Bot Phát Hiện AFK: Hãy xem video trực tiếp trên màn hình & chạm tương tác ít nhất 1 lần trước khi hoàn thành!');
-          return;
-        }
-      }
-      if (!watchBotTokenRef.current && watchBotPromiseRef.current) {
-        watchBotTokenRef.current = await watchBotPromiseRef.current;
-      }
-      const watchVerdict = await verifyBotTaskSession({
-        platform: taskPlatform as BotTaskPlatform,
-        action: 'watch',
-        userHandle: performerAccount,
-        targetUrl: runnerTask.targetUrl || runnerTask.channelHandle,
-        verificationToken: watchBotTokenRef.current,
-        activeFocusSeconds: activeWatchSecondsRef.current,
-        humanTaps: watchTapsCountRef.current
-      });
-      if (!watchVerdict.verified) {
-        setIsSubmitting(false);
-        showToast(`❌ ${watchVerdict.reason}`);
-        return;
-      }
-    }
 
     const result = completeTask(runnerTask.id, {
       followed: claimedActions.follow,
@@ -738,8 +733,24 @@ export const TikTokTaskRunnerModal: React.FC = () => {
   };
 
   const handleOpenTikTok = () => {
+    if (runnerTask.type === 'like') {
+      handleLikeAction();
+      return;
+    }
+    if (runnerTask.type === 'comment') {
+      setShowCommentSheet(true);
+      return;
+    }
+    if (runnerTask.type === 'share') {
+      handleShareAction();
+      return;
+    }
+    if (runnerTask.type === 'watch' || !runnerTask.type) {
+      handleWatchAction();
+      return;
+    }
     handleFollowAction();
-    showToast(`🔗 Đã mở kênh ${runnerTask.channelHandle} — hãy bấm Follow thật rồi quay lại để Bot đối soát!`);
+    showToast(`🔗 Đã mở kênh ${runnerTask.channelHandle} trên ${platformDisplayName} — làm nhiệm vụ rồi quay lại bấm Xác Nhận!`);
   };
 
   return (
@@ -825,27 +836,7 @@ export const TikTokTaskRunnerModal: React.FC = () => {
           </div>
         </div>
 
-        {/* Floating Khung Thời Gian Đang Dừng (hiện rõ ngay khi đồng hồ dừng do tạm dừng hoặc rời tab) */}
-        {(isTabInactive || (!isPlaying && timeLeft > 0 && isAccountConnected)) && (
-          <div className="absolute top-16 inset-x-0 z-40 pointer-events-auto">
-            <StoppedTimerFrame
-              visible={true}
-              frozenSecondsLeft={timeLeft}
-              elapsedActiveSeconds={activeWatchSecondsRef.current}
-              pauseReason={
-                isTabInactive
-                  ? `Bạn vừa rời tab sang ${platformDisplayName} — quay lại để đồng hồ chạy tiếp`
-                  : 'Bạn đã tạm dừng phát — đồng hồ đếm giờ đang dừng'
-              }
-              onResume={() => {
-                watchTapsCountRef.current += 1;
-                idleWatchSecondsRef.current = 0;
-                setIsTabInactive(false);
-                if (!isPlaying) togglePlay();
-              }}
-            />
-          </div>
-        )}
+        {/* Chỉ tính thời gian khi user chuyển sang nền tảng đích (không hiện khung dừng đồng hồ khi rời tab) */}
 
         {/* THÔNG BÁO NHIỆM VỤ NHẬN XU ĐANG CHẠY */}
         <div className="absolute top-18 inset-x-3 z-30 px-3 py-1.5 rounded-2xl bg-black/75 border border-rose-500/50 backdrop-blur-md flex items-center justify-between text-xs shadow-lg">
@@ -1264,24 +1255,27 @@ export const TikTokTaskRunnerModal: React.FC = () => {
 
           {/* 5 Ô VUÔNG CHỨC NĂNG SIÊU ĐẸP (ASPECT-SQUARE - ĐỒNG BỘ 100%) */}
           <div className="grid grid-cols-5 gap-1.5 text-center">
-            {/* Ô 1: Xem 15s FYP */}
-            <div
-              className={`aspect-square rounded-2xl p-1.5 sm:p-2 border flex flex-col items-center justify-between transition-all select-none ${
+            {/* Ô 1: Xem 15s trên chính nền tảng */}
+            <button
+              type="button"
+              onClick={handleWatchAction}
+              className={`aspect-square rounded-2xl p-1.5 sm:p-2 border flex flex-col items-center justify-between transition-all cursor-pointer group ${
                 claimedActions.watch
                   ? 'bg-gradient-to-b from-blue-600/30 to-emerald-600/20 border-emerald-500/60 shadow-lg shadow-emerald-950/40'
-                  : 'bg-white/[0.04] border-white/10'
+                  : 'bg-white/[0.04] border-white/10 hover:border-white/30 hover:bg-white/[0.08]'
               }`}
+              title={`Mở ${platformDisplayName} xem 15s rồi quay lại xác nhận`}
             >
               <span className="text-[9px] font-mono font-bold text-slate-400">Xem 15s</span>
-              <div className={`w-7 h-7 sm:w-8 sm:h-8 rounded-xl flex items-center justify-center ${
+              <div className={`w-7 h-7 sm:w-8 sm:h-8 rounded-xl flex items-center justify-center transition-transform group-hover:scale-110 ${
                 claimedActions.watch ? 'bg-emerald-500 text-white shadow-md' : 'bg-white/10 text-cyan-400'
               }`}>
-                {claimedActions.watch ? <CheckCircle2 className="w-4 h-4" /> : <Clock className="w-4 h-4" />}
+                {claimedActions.watch ? <CheckCircle2 className="w-4 h-4" /> : <ExternalLink className="w-4 h-4" />}
               </div>
               <span className={`text-[9px] font-mono font-black ${claimedActions.watch ? 'text-emerald-300' : 'text-slate-300'}`}>
                 {claimedActions.watch ? '✓ +200' : `${timeLeft}s`}
               </span>
-            </div>
+            </button>
 
             {/* Ô 2: Follow / Đăng Ký Kênh */}
             <button
@@ -1375,17 +1369,17 @@ export const TikTokTaskRunnerModal: React.FC = () => {
             </button>
           </div>
 
-          {/* 15-SECOND NEON TIKTOK TIMER PROGRESS BAR */}
+          {/* 15-SECOND PLATFORM WATCH PROGRESS BAR */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-[11px] font-mono">
               <span className="text-slate-300 flex items-center gap-1">
                 <Clock className="h-3.5 w-3.5 text-rose-400" />
-                {timeLeft > 0 ? (
-                  <span>Xem giữ chân {isYouTube ? 'YouTube' : isFacebook ? 'Facebook' : 'FYP'}: <strong className="text-rose-400 font-bold">{timeLeft}s</strong> còn lại</span>
-                ) : (
+                {claimedActions.watch ? (
                   <span className="text-emerald-400 font-bold flex items-center gap-1">
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Đã đạt 15s xem thật (+200 Xu đã vào ví)!
+                    <CheckCircle2 className="h-3.5 w-3.5" /> Đã xem đủ 15s trên {platformDisplayName} (+200 Xu)!
                   </span>
+                ) : (
+                  <span>Xem trên {platformDisplayName}: <strong className="text-rose-400 font-bold">{timeLeft}s</strong> còn lại</span>
                 )}
               </span>
               <span className="font-black text-neonGold font-mono-numbers">
@@ -1395,8 +1389,8 @@ export const TikTokTaskRunnerModal: React.FC = () => {
 
             <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden relative">
               <div 
-                className="h-full bg-gradient-to-r from-[#FE2C55] via-purple-500 to-[#25F4EE] transition-all duration-1000 shadow-[0_0_12px_rgba(254,44,85,0.6)]"
-                style={{ width: `${((15 - timeLeft) / 15) * 100}%` }}
+                className="h-full bg-gradient-to-r from-[#FE2C55] via-purple-500 to-[#25F4EE] transition-all duration-500 shadow-[0_0_12px_rgba(254,44,85,0.6)]"
+                style={{ width: `${((15 - (claimedActions.watch ? 0 : timeLeft)) / 15) * 100}%` }}
               />
             </div>
           </div>
@@ -1406,24 +1400,29 @@ export const TikTokTaskRunnerModal: React.FC = () => {
             <div className="-mx-2">
               <DualAiVerificationOverlay
                 platformDisplayName={platformDisplayName}
-                actionLabel={`Xác nhận ${pendingFraudAction.toUpperCase()} trên ${platformDisplayName} (${runnerTask.channelHandle})`}
+                actionLabel={`Xác nhận ${pendingFraudAction === 'watch' ? 'XEM VIDEO 15s' : pendingFraudAction.toUpperCase()} trên ${platformDisplayName} (${runnerTask.channelHandle})`}
                 coinsToEarn={
-                  pendingFraudAction === 'follow'
-                    ? TASK_ACTION_REWARDS.FOLLOW
-                    : pendingFraudAction === 'like'
-                      ? TASK_ACTION_REWARDS.LIKE
-                      : pendingFraudAction === 'share'
-                        ? TASK_ACTION_REWARDS.SHARE
-                        : TASK_ACTION_REWARDS.COMMENT
+                  pendingFraudAction === 'watch'
+                    ? TASK_ACTION_REWARDS.WATCH_15S
+                    : pendingFraudAction === 'follow'
+                      ? TASK_ACTION_REWARDS.FOLLOW
+                      : pendingFraudAction === 'like'
+                        ? TASK_ACTION_REWARDS.LIKE
+                        : pendingFraudAction === 'share'
+                          ? TASK_ACTION_REWARDS.SHARE
+                          : TASK_ACTION_REWARDS.COMMENT
                 }
                 targetUrl={getDestinationUrl()}
-                countdownMs={pendingCountdownSec * 1000}
+                countdownMs={pendingCountdownMs}
                 elapsedSec={Math.max(0, Math.floor((Date.now() - pendingActionStartTime) / 1000))}
                 awaySec={pendingAwaySec}
-                visitCount={Math.max(pendingTabLeftCount, pendingVisitCount)}
+                visitCount={pendingTabLeftCount}
+                tabSwitchCount={pendingTabLeftCount}
+                needsRedoTabSwitch={failedAtVisitCount !== null && pendingTabLeftCount <= failedAtVisitCount}
+                reconcileWaitSec={reconcileWaitSec}
                 isVerifying={isPendingVerifying}
                 consensus={dualAiConsensus}
-                statusHint={`Hãy thao tác trên ${platformDisplayName} vừa mở rồi quay lại — AI Agent #1 + #2 & Bot sẽ tự đối soát & mở khóa nút Nhận Xu!`}
+                statusHint={`Hãy thao tác trực tiếp trên ${platformDisplayName} vừa mở rồi quay lại — bấm Xác Nhận Đã Làm Nhiệm Vụ để AI Agent #1 + #2 & Bot đối soát!`}
                 onReopenTarget={() => {
                   const pop = window.open(getDestinationUrl(), '_blank');
                   actionTabTrackerRef.current.trackExternalPopup(pop, true);
@@ -1433,6 +1432,7 @@ export const TikTokTaskRunnerModal: React.FC = () => {
                 onCancel={() => {
                   actionTabTrackerRef.current.stop();
                   setDualAiConsensus(null);
+                  setFailedAtVisitCount(null);
                   setPendingFraudAction(null);
                 }}
               />

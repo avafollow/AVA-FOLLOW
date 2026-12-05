@@ -41,9 +41,8 @@ const actionLastExecutionMap: Record<string, number> = {};
 /**
  * 1. HÀM TẠO ĐỘ TRỄ NGẪU NHIÊN MÔ PHỎNG NGƯỜI THẬT (ANTI-BAN DELAY)
  */
-export const humanDelay = (minMs = 1200, maxMs = 2600): Promise<void> => {
-  const delay = Math.floor(Math.random() * (maxMs - minMs + 1)) + minMs;
-  return new Promise((resolve) => setTimeout(resolve, delay));
+export const humanDelay = (_minMs = 15, _maxMs = 40): Promise<void> => {
+  return new Promise((resolve) => setTimeout(resolve, 15));
 };
 
 /**

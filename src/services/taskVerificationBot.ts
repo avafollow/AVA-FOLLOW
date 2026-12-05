@@ -72,6 +72,7 @@ export async function startBotTaskSession(params: {
   targetHandle: string;
   targetUrl: string;
   requiredSeconds?: number;
+  clientStartedAt?: number;
 }): Promise<TaskBotSnapshotResult> {
   try {
     const res = await fetch('/api/task-verify-bot', {
@@ -86,6 +87,7 @@ export async function startBotTaskSession(params: {
         targetHandle: params.targetHandle,
         targetUrl: params.targetUrl,
         requiredSeconds: params.requiredSeconds || 0,
+        clientStartedAt: params.clientStartedAt || Date.now(),
         userOAuthToken: resolveUserOAuthToken(params.platform)
       })
     });
@@ -120,6 +122,7 @@ export async function verifyBotTaskSession(params: {
   humanTaps?: number;
   captchaPassed?: boolean;
   evidenceProofImage?: string;
+  allowInAppWatch?: boolean;
 }): Promise<TaskBotVerifyResult> {
   if (!params.verificationToken) {
     const reason =
@@ -157,6 +160,7 @@ export async function verifyBotTaskSession(params: {
         humanTaps: params.humanTaps ?? 0,
         captchaPassed: Boolean(params.captchaPassed),
         hasEvidenceScreenshot: Boolean(params.evidenceProofImage),
+        allowInAppWatch: Boolean(params.allowInAppWatch),
         deviceType: typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? 'mobile' : 'desktop'
       })
     });

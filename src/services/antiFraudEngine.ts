@@ -816,20 +816,20 @@ export const AVA_20_ANTI_FRAUD_STRATEGIES = AVA_60_ANTI_FRAUD_STRATEGIES;
 // ─────────────────────────────────────────────────────────────
 
 export const MIN_CONFIRM_SECONDS: Record<FraudActionType, number> = {
-  follow:      6,
-  like:        5,
-  comment:     7,
-  share:       5,
+  follow:      4,
+  like:        3,
+  comment:     5,
+  share:       4,
   watch_video: 15,
   watch_live:  180,
 };
 
 export const MIN_TAB_TIME_MS: Record<FraudActionType, number> = {
-  follow:      2500,
-  like:        2000,
-  comment:     3000,
-  share:       2000,
-  watch_video: 12000,
+  follow:      3500,
+  like:        2800,
+  comment:     4500,
+  share:       3500,
+  watch_video: 14000,
   watch_live:  150000,
 };
 
@@ -1272,21 +1272,41 @@ export class TabVisibilityTracker {
   private externalWindows: Array<{ win: Window; openedAt: number; closedHandled?: boolean }> = [];
   private externalLaunchCount: number = 0;
   private reopenClickAt: number | null = null;
-  private lastActivityAt: number = 0;
-  private maxSilenceSinceLaunchMs: number = 0;
-  private activityHandler: (() => void) | null = null;
+  private firstSwitchedAt: number | null = null;
+  private lastReturnedAt: number | null = null;
+  private onUpdateCallback: (() => void) | null = null;
+
+  private notifyUpdate() {
+    if (this.onUpdateCallback) {
+      try {
+        this.onUpdateCallback();
+      } catch {}
+    }
+  }
+
+  setOnUpdate(cb: (() => void) | null) {
+    this.onUpdateCallback = cb;
+  }
 
   private markHidden = () => {
+    const now = Date.now();
     if (this.hiddenAt === null) {
-      this.hiddenAt = Date.now();
+      this.hiddenAt = now;
+      if (this.firstSwitchedAt === null) {
+        this.firstSwitchedAt = now;
+      }
       this.tabLeftCount++;
+      this.notifyUpdate();
     }
   };
 
   private markVisible = () => {
+    const now = Date.now();
     if (this.hiddenAt !== null) {
-      this.totalHiddenMs += Math.max(0, Date.now() - this.hiddenAt);
+      this.totalHiddenMs += Math.max(0, now - this.hiddenAt);
       this.hiddenAt = null;
+      this.lastReturnedAt = now;
+      this.notifyUpdate();
     }
   };
 
@@ -1295,12 +1315,11 @@ export class TabVisibilityTracker {
     this.externalLaunchCount += 1;
     if (this.reopenClickAt === null || isExplicitReopen || this.externalLaunchCount >= 1) {
       this.reopenClickAt = this.reopenClickAt ?? now;
-      this.lastActivityAt = now;
-      this.maxSilenceSinceLaunchMs = 0;
     }
     if (win) {
       this.externalWindows.push({ win, openedAt: now, closedHandled: false });
     }
+    this.notifyUpdate();
   }
 
   start() {
@@ -1312,19 +1331,8 @@ export class TabVisibilityTracker {
     this.externalWindows = [];
     this.externalLaunchCount = 0;
     this.reopenClickAt = null;
-    this.lastActivityAt = Date.now();
-    this.maxSilenceSinceLaunchMs = 0;
-
-    this.activityHandler = () => {
-      const now = Date.now();
-      if (this.lastActivityAt > 0) {
-        const gap = now - this.lastActivityAt;
-        if (gap > this.maxSilenceSinceLaunchMs) {
-          this.maxSilenceSinceLaunchMs = gap;
-        }
-      }
-      this.lastActivityAt = now;
-    };
+    this.firstSwitchedAt = null;
+    this.lastReturnedAt = null;
 
     this.visibilityHandler = () => {
       if (document.hidden) {
@@ -1356,9 +1364,6 @@ export class TabVisibilityTracker {
     window.addEventListener('focus', this.focusHandler);
     window.addEventListener('pagehide', this.pageHideHandler);
     window.addEventListener('pageshow', this.pageShowHandler);
-    window.addEventListener('pointerdown', this.activityHandler, { passive: true });
-    window.addEventListener('keydown', this.activityHandler, { passive: true });
-    window.addEventListener('scroll', this.activityHandler, { passive: true });
 
     this.pollTimer = setInterval(() => {
       const isDocHidden = Boolean(document.hidden);
@@ -1379,22 +1384,27 @@ export class TabVisibilityTracker {
             if (entry.win.closed) {
               entry.closedHandled = true;
               const openDuration = Math.max(0, Date.now() - entry.openedAt);
-              if (this.tabLeftCount === 0 && openDuration >= 3500) {
+              if (this.tabLeftCount === 0 && openDuration >= 2500) {
                 this.tabLeftCount = 1;
+                this.firstSwitchedAt = this.firstSwitchedAt ?? entry.openedAt;
+                this.lastReturnedAt = Date.now();
                 this.totalHiddenMs = Math.max(this.totalHiddenMs, openDuration);
+                this.notifyUpdate();
               }
             }
           } catch {}
         }
       }
-    }, 350);
+    }, 300);
   }
 
   stop(): { totalHiddenMs: number; tabLeftCount: number } {
     if (!this.isTracking) return { totalHiddenMs: this.totalHiddenMs, tabLeftCount: this.tabLeftCount };
     if (this.hiddenAt !== null) {
-      this.totalHiddenMs += Math.max(0, Date.now() - this.hiddenAt);
+      const now = Date.now();
+      this.totalHiddenMs += Math.max(0, now - this.hiddenAt);
       this.hiddenAt = null;
+      this.lastReturnedAt = now;
     }
     if (this.pollTimer) {
       clearInterval(this.pollTimer);
@@ -1406,11 +1416,6 @@ export class TabVisibilityTracker {
       if (this.focusHandler) window.removeEventListener('focus', this.focusHandler);
       if (this.pageHideHandler) window.removeEventListener('pagehide', this.pageHideHandler);
       if (this.pageShowHandler) window.removeEventListener('pageshow', this.pageShowHandler);
-      if (this.activityHandler) {
-        window.removeEventListener('pointerdown', this.activityHandler);
-        window.removeEventListener('keydown', this.activityHandler);
-        window.removeEventListener('scroll', this.activityHandler);
-      }
     }
     const finalStats = this.getStats();
     this.visibilityHandler = null;
@@ -1418,34 +1423,29 @@ export class TabVisibilityTracker {
     this.focusHandler = null;
     this.pageHideHandler = null;
     this.pageShowHandler = null;
-    this.activityHandler = null;
     this.isTracking = false;
     return { totalHiddenMs: finalStats.totalHiddenMs, tabLeftCount: finalStats.tabLeftCount };
   }
 
-  getStats(): { totalHiddenMs: number; tabLeftCount: number; currentlyHidden: boolean; externalLaunchCount: number } {
+  getStats(): {
+    totalHiddenMs: number;
+    tabLeftCount: number;
+    currentlyHidden: boolean;
+    externalLaunchCount: number;
+    firstSwitchedAt: number | null;
+    lastReturnedAt: number | null;
+  } {
     const now = Date.now();
     const currentHidden = this.hiddenAt !== null ? Math.max(0, now - this.hiddenAt) : 0;
-    let totalHidden = this.totalHiddenMs + currentHidden;
-    let leftCount = this.tabLeftCount;
-
-    // Fallback WebView / Mobile Safari / Popup Blocker:
-    // Nếu user đã bấm mở sang trang đích (externalLaunchCount >= 1) và không có thao tác giả bên trong trang >= 2.8s -> ghi nhận thao tác ngoài trang
-    if (leftCount === 0 && this.reopenClickAt !== null && this.externalLaunchCount >= 1) {
-      const currentGap = this.lastActivityAt > 0 ? Math.max(0, now - this.lastActivityAt) : 0;
-      const elapsedFromReopen = Math.max(0, now - this.reopenClickAt);
-      const silenceAfterReopen = Math.max(this.maxSilenceSinceLaunchMs, currentGap);
-      if (silenceAfterReopen >= 2500 && elapsedFromReopen >= 2800) {
-        leftCount = 1;
-        totalHidden = Math.max(totalHidden, elapsedFromReopen);
-      }
-    }
+    const totalHidden = this.totalHiddenMs + currentHidden;
 
     return {
       totalHiddenMs: totalHidden,
-      tabLeftCount: leftCount,
+      tabLeftCount: this.tabLeftCount,
       currentlyHidden: this.hiddenAt !== null,
-      externalLaunchCount: this.externalLaunchCount
+      externalLaunchCount: this.externalLaunchCount,
+      firstSwitchedAt: this.firstSwitchedAt,
+      lastReturnedAt: this.lastReturnedAt
     };
   }
 
@@ -1457,8 +1457,8 @@ export class TabVisibilityTracker {
     this.externalWindows = [];
     this.externalLaunchCount = 0;
     this.reopenClickAt = null;
-    this.lastActivityAt = 0;
-    this.maxSilenceSinceLaunchMs = 0;
+    this.firstSwitchedAt = null;
+    this.lastReturnedAt = null;
     this.isTracking = false;
   }
 }
@@ -1475,24 +1475,10 @@ export function checkFraudProof(proof: ActionProof): FraudCheckResult {
   const minMs = MIN_CONFIRM_SECONDS[proof.action] * 1000;
   const minTabMs = MIN_TAB_TIME_MS[proof.action];
 
-  // Kiểm tra 1: Thời gian tối thiểu chưa đủ -> Chỉ yêu cầu đợi thêm, không phạt oan
-  if (elapsedMs < minMs) {
-    const waitMoreMs = minMs - elapsedMs;
-    return {
-      allowed: false,
-      reason: `⏳ Vui lòng đợi thêm ${Math.ceil(waitMoreMs / 1000)}s để Bot hoàn tất đối soát tương tác thật.`,
-      waitMoreMs,
-      fraudScore: 0,
-      flags: ['TOO_FAST'],
-      riskSeverity: 'low'
-    };
-  }
-
-  // Kiểm tra 2: Chưa hề chuyển tab hoặc mở ứng dụng đích
-  const effectiveVisits = Math.max(proof.tabLeftCount, proof.externalLaunchCount || 0);
-  if (effectiveVisits === 0 && !proof.hasEvidenceProof) {
+  // Kiểm tra 1: Chưa hề chuyển tab sang nền tảng đích (chỉ đứng trên Feed) -> CHẶN NGAY
+  if (proof.tabLeftCount < 1 && !proof.hasEvidenceProof) {
     flags.push('NO_TAB_SWITCH');
-    const reason = `⚠️ AI Agent & Bot chưa ghi nhận bạn mở sang trang đích. Hãy bấm "Mở lại", thực hiện thao tác thật rồi quay lại để AI Agent tự xác nhận!`;
+    const reason = `⚠️ Bạn chưa chuyển sang tab nền tảng đích! Thời gian chỉ tính khi bạn thực sự chuyển sang YouTube / Facebook / TikTok để làm nhiệm vụ.`;
     return {
       allowed: false,
       reason,
@@ -1502,14 +1488,14 @@ export function checkFraudProof(proof: ActionProof): FraudCheckResult {
     };
   }
 
-  // Kiểm tra 3: Thoát ra vào lại quá nhanh (< 2.0s ở tab đích) -> Hướng dẫn làm lại trước khi phạt
-  if (!proof.hasEvidenceProof && proof.tabLeftCount > 0 && proof.tabTimeSpentMs > 0 && proof.tabTimeSpentMs < 2000) {
+  // Kiểm tra 2: Thoát ra vào lại quá nhanh (< 1.5s ở tab đích) -> Hướng dẫn làm lại trước khi phạt
+  if (!proof.hasEvidenceProof && proof.tabLeftCount > 0 && proof.tabTimeSpentMs > 0 && proof.tabTimeSpentMs < 1500) {
     flags.push('TAB_BOUNCE_NO_ACTION');
     fraudScore += 45;
     const baseReason = `Bạn vừa mở tab và quay lại quá nhanh (${Math.max(0, Math.round(proof.tabTimeSpentMs / 1000))}s < 2s) nên AI Agent chưa thấy tương tác thật!`;
     const lockout = triggerCascadingTaskLockout(proof.userHandle, baseReason, undefined, 'TAB_BOUNCE_NO_ACTION');
     if (lockout.isWarningOnly) {
-      const warnReason = `⚠️ AI Agent lưu ý lần ${lockout.violationLevel}/6: ${baseReason} Vui lòng mở sang ứng dụng và tương tác tối thiểu 3 giây rồi quay lại.`;
+      const warnReason = `⚠️ AI Agent lưu ý lần ${lockout.violationLevel}/6: ${baseReason} Vui lòng mở sang ứng dụng, thao tác thật rồi quay lại bấm xác nhận.`;
       return {
         allowed: false,
         reason: warnReason,
@@ -1529,16 +1515,29 @@ export function checkFraudProof(proof: ActionProof): FraudCheckResult {
     };
   }
 
-  // Kiểm tra 4: Thời gian lưu lại ở trang đích hơi ngắn hơn ngưỡng tối thiểu
-  const effectiveTabMs = Math.max(proof.tabTimeSpentMs, (proof.externalLaunchCount || 0) > 0 ? elapsedMs : 0);
+  // Kiểm tra 3: Thời gian lưu lại thực tế trên tab nền tảng đích (KHÔNG tính thời gian ngồi trên Feed!)
+  const effectiveTabMs = proof.tabTimeSpentMs;
   if (!proof.hasEvidenceProof && effectiveTabMs < minTabMs) {
     const missingMs = minTabMs - effectiveTabMs;
     return {
       allowed: false,
-      reason: `⏳ Thời gian thao tác bên trang đích mới đạt ${Math.round(effectiveTabMs / 1000)}s (cần thêm ~${Math.ceil(missingMs / 1000)}s). Hãy bấm mở lại xem/tương tác thêm vài giây rồi đối soát!`,
+      reason: `⏳ Thời gian thao tác trên tab nền tảng đích mới đạt ${Math.round(effectiveTabMs / 1000)}s/${Math.ceil(minTabMs / 1000)}s (cần thêm ~${Math.ceil(missingMs / 1000)}s trên nền tảng). Hãy quay lại tab đích làm nhiệm vụ rồi xác nhận lại!`,
       waitMoreMs: missingMs,
       fraudScore: 10,
       flags: ['INSUFFICIENT_TAB_TIME'],
+      riskSeverity: 'low'
+    };
+  }
+
+  // Kiểm tra 4: Tổng thời gian chuẩn từ lúc mở nếu quá ngắn
+  if (!proof.hasEvidenceProof && elapsedMs < minMs && effectiveTabMs < minTabMs) {
+    const waitMoreMs = minMs - elapsedMs;
+    return {
+      allowed: false,
+      reason: `⏳ Vui lòng thao tác thêm ${Math.ceil(waitMoreMs / 1000)}s trên nền tảng đích để Bot hoàn tất đối soát.`,
+      waitMoreMs,
+      fraudScore: 0,
+      flags: ['TOO_FAST'],
       riskSeverity: 'low'
     };
   }

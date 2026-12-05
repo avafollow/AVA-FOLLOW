@@ -138,6 +138,9 @@ export interface DualAiVerificationOverlayProps {
   elapsedSec: number;
   awaySec: number;
   visitCount: number;
+  tabSwitchCount?: number;
+  needsRedoTabSwitch?: boolean;
+  reconcileWaitSec?: number;
   isVerifying: boolean;
   consensus: DualAiConsensusResult | null;
   statusHint?: string;
@@ -151,7 +154,11 @@ export interface DualAiVerificationOverlayProps {
 
 /**
  * Dual AI Agent + Bot verification card.
- * Enforces strictly hiding the "+Xu Nhận Thưởng" button until BOTH AI Agents + Bot approve.
+ * Enforces:
+ * 1. Hiding "Xác nhận đã làm nhiệm vụ" until user actually switches tab to the platform & meets platform time.
+ * 2. Showing a fast reconciliation wait message when confirming.
+ * 3. Hiding "+Xu" reward until Bot + AI Agent #1 + AI Agent #2 + Platform API all approve.
+ * 4. Requiring redo on platform if verification fails.
  */
 export const DualAiVerificationOverlay: React.FC<DualAiVerificationOverlayProps> = ({
   platformDisplayName,
@@ -162,6 +169,9 @@ export const DualAiVerificationOverlay: React.FC<DualAiVerificationOverlayProps>
   elapsedSec,
   awaySec,
   visitCount,
+  tabSwitchCount,
+  needsRedoTabSwitch = false,
+  reconcileWaitSec = 0,
   isVerifying,
   consensus,
   statusHint,
@@ -173,7 +183,11 @@ export const DualAiVerificationOverlay: React.FC<DualAiVerificationOverlayProps>
   onCancel
 }) => {
   const isApproved = Boolean(consensus?.consensusApproved);
-  const canCheckNow = countdownMs <= 0 && !isVerifying;
+  const hasFailedConsensus = Boolean(consensus && !consensus.consensusApproved);
+  const realTabSwitches = tabSwitchCount !== undefined ? tabSwitchCount : visitCount;
+  const hasSwitchedToPlatform = realTabSwitches >= 1 || Boolean(evidenceProofImage);
+  const isPlatformTimeMet = countdownMs <= 0;
+  const canShowConfirmButton = hasSwitchedToPlatform && isPlatformTimeMet && !needsRedoTabSwitch;
 
   return (
     <div
@@ -187,7 +201,9 @@ export const DualAiVerificationOverlay: React.FC<DualAiVerificationOverlayProps>
             className={`p-2 rounded-xl border shrink-0 ${
               isApproved
                 ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
-                : 'bg-cyan-500/15 text-cyan-300 border-cyan-400/40 animate-pulse'
+                : hasFailedConsensus
+                  ? 'bg-rose-500/20 text-rose-300 border-rose-400/50'
+                  : 'bg-cyan-500/15 text-cyan-300 border-cyan-400/40 animate-pulse'
             }`}
           >
             {isApproved ? <ShieldCheck className="w-4 h-4" /> : <Bot className="w-4 h-4" />}
@@ -196,10 +212,16 @@ export const DualAiVerificationOverlay: React.FC<DualAiVerificationOverlayProps>
             <div className="text-xs sm:text-sm font-black text-white font-display flex items-center gap-1.5 flex-wrap">
               <span>
                 {isApproved
-                  ? `✅ 2 AI Agent & Bot Đã Xác Nhận!`
+                  ? `✅ Đối Soát Thành Công — Đã Xác Nhận!`
                   : isVerifying
-                    ? `🔍 AI Agent #1 + #2 & Bot Đang Đối Soát...`
-                    : `🤖 AI Agent & Bot Đang Theo Dõi Phiên`}
+                    ? `⚡ Chờ ${reconcileWaitSec > 0 ? `${reconcileWaitSec}s` : 'giây lát'} — AI Agent #1, #2 & Bot Đang Đối Soát...`
+                    : hasFailedConsensus
+                      ? `⚠️ Chưa Ghi Nhận Hoàn Thành Trên ${platformDisplayName}`
+                      : !hasSwitchedToPlatform
+                        ? `↗️ Vui Lòng Chuyển Sang Tab ${platformDisplayName}`
+                        : countdownMs > 0
+                          ? `⏱️ Đang Tính Thời Gian Trên ${platformDisplayName}`
+                          : `✅ Đã Đủ Thời Gian Trên ${platformDisplayName} — Bấm Xác Nhận!`}
               </span>
             </div>
             <div className="text-[10px] text-slate-300 font-mono truncate">{actionLabel}</div>
@@ -216,43 +238,56 @@ export const DualAiVerificationOverlay: React.FC<DualAiVerificationOverlayProps>
         </button>
       </div>
 
-      {/* Live Stopwatch & Telemetry */}
+      {/* Live Standard Wall-Clock Platform Timer & Tab-Switch Telemetry */}
       <div className="grid grid-cols-3 gap-1.5 p-2 rounded-2xl bg-black/55 border border-white/10 font-mono text-[10px] text-center">
         <div>
-          <div className="text-slate-400">Đồng hồ</div>
-          <div className={`font-black ${countdownMs > 0 ? 'text-amber-300' : 'text-emerald-300'}`}>
-            {countdownMs > 0 ? `Còn ${formatCountdown(countdownMs)}` : `Đạt (${elapsedSec}s)`}
+          <div className="text-slate-400">Giờ trên {platformDisplayName}</div>
+          <div className={`font-black ${!hasSwitchedToPlatform ? 'text-rose-400' : countdownMs > 0 ? 'text-amber-300' : 'text-emerald-300'}`}>
+            {!hasSwitchedToPlatform
+              ? '0s (Chờ chuyển tab)'
+              : countdownMs > 0
+                ? `${awaySec}s (Còn ${formatCountdown(countdownMs)})`
+                : `Đạt (${awaySec}s)`}
           </div>
         </div>
         <div>
-          <div className="text-slate-400">Trên {platformDisplayName}</div>
-          <div className={`font-black ${visitCount > 0 ? 'text-cyan-300' : 'text-amber-300'}`}>
-            {visitCount > 0 ? `${awaySec}s (${visitCount} lượt)` : 'Chưa mở'}
+          <div className="text-slate-400">Chuyển Tab</div>
+          <div className={`font-black ${hasSwitchedToPlatform ? 'text-cyan-300' : 'text-rose-400'}`}>
+            {hasSwitchedToPlatform ? `✓ ${realTabSwitches} lượt (${elapsedSec}s)` : '✗ Chưa chuyển'}
           </div>
         </div>
         <div>
-          <div className="text-slate-400">Trạng thái Xu</div>
+          <div className="text-slate-400">Số Xu Nhận</div>
           <div className={`font-black ${isApproved ? 'text-neonGold' : 'text-slate-400'}`}>
-            {isApproved ? `+${coinsToEarn.toLocaleString()} Xu ✓` : 'Đang khóa 🔒'}
+            {isApproved ? `+${coinsToEarn.toLocaleString()} Xu ✓` : 'Ẩn đến khi OK 🔒'}
           </div>
         </div>
       </div>
 
       {/* Dual AI Agents + Bot Consensus Breakdown */}
       {consensus && (
-        <div className="space-y-1 p-2.5 rounded-2xl bg-white/[0.04] border border-white/10 text-[10px] font-mono">
+        <div className={`space-y-1 p-2.5 rounded-2xl border text-[10px] font-mono ${
+          isApproved
+            ? 'bg-emerald-950/35 border-emerald-500/40'
+            : 'bg-rose-950/35 border-rose-500/50'
+        }`}>
           <div className={`flex items-start gap-1.5 ${consensus.agent1.passed ? 'text-emerald-300' : 'text-amber-300'}`}>
-            <span className="shrink-0">{consensus.agent1.passed ? '✅' : '⏳'}</span>
+            <span className="shrink-0">{consensus.agent1.passed ? '✅' : '⚠️'}</span>
             <span>
               <strong>AI Agent #1:</strong> {consensus.agent1.summary}
             </span>
           </div>
-          <div className={`flex items-start gap-1.5 ${consensus.agent2.passed ? 'text-cyan-300' : 'text-amber-300'}`}>
-            <span className="shrink-0">{consensus.agent2.passed ? '✅' : '⏳'}</span>
+          <div className={`flex items-start gap-1.5 ${consensus.agent2.passed ? 'text-cyan-300' : 'text-rose-300'}`}>
+            <span className="shrink-0">{consensus.agent2.passed ? '✅' : '❌'}</span>
             <span>
               <strong>AI Agent #2:</strong> {consensus.agent2.summary}
             </span>
           </div>
+          {!isApproved && (
+            <div className="pt-1 border-t border-white/10 text-amber-200 font-bold">
+              👉 Yêu cầu: Bấm nút bên dưới để vào lại {platformDisplayName} làm đúng nhiệm vụ trên kênh/video, sau đó bấm xác nhận lại!
+            </div>
+          )}
           {consensus.consensusHash && (
             <div className="text-[9px] text-slate-400 pt-0.5 border-t border-white/5 truncate">
               🔐 Mã đối soát lưu vĩnh viễn: {consensus.consensusHash}
@@ -261,9 +296,17 @@ export const DualAiVerificationOverlay: React.FC<DualAiVerificationOverlayProps>
         </div>
       )}
 
-      {!consensus && statusHint && (
-        <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-400/35 text-[10px] font-mono text-amber-200 leading-relaxed">
-          {statusHint}
+      {!consensus && (statusHint || !hasSwitchedToPlatform || countdownMs > 0) && (
+        <div className={`p-2 rounded-xl border text-[10px] font-mono leading-relaxed ${
+          !hasSwitchedToPlatform
+            ? 'bg-rose-500/10 border-rose-400/40 text-rose-200'
+            : 'bg-amber-500/10 border-amber-400/35 text-amber-200'
+        }`}>
+          {!hasSwitchedToPlatform
+            ? `⚠️ Bạn vẫn đang ở trên Feed! Thời gian chỉ bắt đầu tính khi bạn bấm mở và chuyển sang tab ${platformDisplayName}. Chưa chuyển tab sẽ KHÔNG hiển thị nút xác nhận!`
+            : countdownMs > 0
+              ? `⏱️ Bạn mới ở trên ${platformDisplayName} được ${awaySec}s (cần thêm ${formatCountdown(countdownMs)}). Hãy quay lại tab ${platformDisplayName} thao tác đủ rồi quay về để hiện nút Xác Nhận!`
+              : statusHint}
         </div>
       )}
 
@@ -299,7 +342,11 @@ export const DualAiVerificationOverlay: React.FC<DualAiVerificationOverlayProps>
         </div>
       )}
 
-      {/* Primary Action Gate: ONLY show Claim Xu button once Dual AI + Bot APPROVED! */}
+      {/* Primary Action Gate:
+          1. Not switched tab OR time not met OR failed & needs redo -> ONLY show Open/Redo Platform button (HIDE Confirm & HIDE Xu!)
+          2. Switched tab & time met & not verifying -> show "XÁC NHẬN ĐÃ LÀM NHIỆM VỤ" (HIDE Xu!)
+          3. Verifying -> show "Vui lòng chờ Xs để đối soát..." (HIDE Xu!)
+          4. Approved -> NOW show "+XXX Xu" & Claim button! */}
       <div className="flex gap-2">
         {isApproved ? (
           <button
@@ -308,36 +355,43 @@ export const DualAiVerificationOverlay: React.FC<DualAiVerificationOverlayProps>
             className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-400 hover:brightness-110 text-slate-950 font-black text-xs sm:text-sm font-display uppercase tracking-wide flex items-center justify-center gap-2 shadow-[0_0_24px_rgba(16,185,129,0.5)] cursor-pointer active:scale-[0.98]"
           >
             <Sparkles className="w-4 h-4" />
-            <span>🎉 XÁC NHẬN NHẬN +{coinsToEarn.toLocaleString()} XU</span>
+            <span>🎉 ĐỐI SOÁT OK → NHẬN +{coinsToEarn.toLocaleString()} XU</span>
             <CheckCircle2 className="w-4 h-4" />
+          </button>
+        ) : isVerifying ? (
+          <button
+            type="button"
+            disabled
+            className="w-full py-2.5 px-4 rounded-2xl font-black text-xs flex items-center justify-center gap-2 bg-cyan-950/90 text-cyan-200 border border-cyan-400/50 cursor-wait"
+          >
+            <RefreshCw className="w-3.5 h-3.5 animate-spin text-cyan-300" />
+            <span>
+              ⏳ Chờ {reconcileWaitSec > 0 ? `${reconcileWaitSec}s ` : ''}— Bot, AI Agent #1, #2 &amp; {platformDisplayName} đang đối soát...
+            </span>
+          </button>
+        ) : canShowConfirmButton ? (
+          <button
+            type="button"
+            onClick={onRunReconcile}
+            className="w-full py-2.5 px-4 rounded-2xl font-black text-xs flex items-center justify-center gap-2 transition-all cursor-pointer bg-gradient-to-r from-cyan-500 to-blue-600 hover:brightness-110 text-white shadow-lg active:scale-[0.98]"
+          >
+            <CheckCircle2 className="w-4 h-4" />
+            <span>✅ Xác Nhận Đã Làm Nhiệm Vụ</span>
           </button>
         ) : (
           <button
             type="button"
-            onClick={onRunReconcile}
-            disabled={!canCheckNow}
-            className={`w-full py-2.5 px-4 rounded-2xl font-black text-xs flex items-center justify-center gap-2 transition-all cursor-pointer ${
-              !canCheckNow
-                ? 'bg-slate-800/90 text-slate-400 border border-slate-700 cursor-not-allowed'
-                : 'bg-gradient-to-r from-cyan-500 to-blue-600 hover:brightness-110 text-white shadow-lg'
-            }`}
+            onClick={onReopenTarget}
+            className="w-full py-2.5 px-4 rounded-2xl font-black text-xs flex items-center justify-center gap-2 transition-all cursor-pointer bg-gradient-to-r from-amber-500 to-orange-600 hover:brightness-110 text-slate-950 shadow-lg active:scale-[0.98]"
           >
-            {isVerifying ? (
-              <>
-                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                <span>AI Agent #1 + #2 &amp; Bot đang đối soát...</span>
-              </>
-            ) : countdownMs > 0 ? (
-              <>
-                <Clock className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
-                <span>Chờ đồng hồ chạy xong ({formatCountdown(countdownMs)})</span>
-              </>
-            ) : (
-              <>
-                <Bot className="w-4 h-4" />
-                <span>🔍 Kiểm Tra &amp; Đối Soát Ngay Với {platformDisplayName}</span>
-              </>
-            )}
+            <ExternalLink className="w-4 h-4" />
+            <span>
+              {hasFailedConsensus
+                ? `🔄 Vào ${platformDisplayName} Làm Lại Nhiệm Vụ`
+                : !hasSwitchedToPlatform
+                  ? `🚀 Mở & Chuyển Sang Tab ${platformDisplayName} Để Tính Giờ`
+                  : `↗️ Quay Lại ${platformDisplayName} (Còn ${formatCountdown(countdownMs)})`}
+            </span>
           </button>
         )}
       </div>

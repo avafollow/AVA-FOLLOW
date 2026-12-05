@@ -10555,7 +10555,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return 0;
     }
 
-    const taskObj = tasks.find(t => t.id === taskId) || livestreamTasks.find(l => l.id === taskId);
+    const taskObj =
+      tasks.find(t => t.id === taskId) ||
+      livestreamTasks.find(l => l.id === taskId) ||
+      campaigns.find(c => c.id === taskId);
     const targetChannelHandle = taskObj?.channelHandle || '';
     const taskPlatform = (taskObj && 'platform' in taskObj && taskObj.platform) ? taskObj.platform : 'tiktok';
 

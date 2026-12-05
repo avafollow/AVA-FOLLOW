@@ -414,7 +414,8 @@ export async function verifyYouTubeComment(
   const cleanVideoId = parsed.type === 'video'
     ? parsed.value
     : videoId.replace(/^https?:\/\/(www\.)?youtube\.com\/watch\?v=/, '').replace(/^https?:\/\/youtu\.be\//, '').split('&')[0];
-  const cleanAccount = (userChannelOrAuthorName || '').replace(/^@+/, '').trim();
+  const parsedAuthor = extractYouTubeIdentifier(userChannelOrAuthorName);
+  const cleanAccount = (parsedAuthor.type === 'handle' || parsedAuthor.type === 'custom' ? parsedAuthor.value : (userChannelOrAuthorName || '').replace(/^@+/, '')).trim();
   const apiKey = getYouTubeApiKey();
   const token = getYouTubeOAuthToken();
 

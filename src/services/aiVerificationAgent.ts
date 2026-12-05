@@ -269,68 +269,127 @@ export async function runDualAiAndBotVerification(params: {
   tabTimeSpentMs: number;
   externalLaunchCount?: number;
   activeFocusSeconds?: number;
+  requiredWatchSeconds?: number;
   humanTaps?: number;
   captchaPassed?: boolean;
   evidenceProofImage?: string;
+  allowInAppWatch?: boolean;
   telemetryCollector?: TelemetryCollector | null;
 }): Promise<DualAiConsensusResult> {
   const nowIso = new Date().toISOString();
   const elapsedMs = Math.max(0, Date.now() - params.openedAt);
   const elapsedSec = Math.round(elapsedMs / 1000);
-  const awaySec = Math.max(Math.round(params.tabTimeSpentMs / 1000), (params.externalLaunchCount || 0) > 0 ? elapsedSec : 0);
+  const awaySec = Math.round(params.tabTimeSpentMs / 1000);
 
   const fraudAction: FraudActionType =
     params.action === 'watch' ? 'watch_video' : params.action === 'livestream' ? 'watch_live' : params.action;
 
   const isWatchType = params.action === 'watch' || params.action === 'livestream';
+  const allowInAppWatch = Boolean(params.allowInAppWatch);
+  const reqWatchSecs = Math.max(10, params.requiredWatchSeconds || (params.action === 'livestream' ? 60 : 15));
 
-  if (!isWatchType) {
-    const telemetry = params.telemetryCollector?.snapshot() || undefined;
-    const fraudCheck = checkFraudProof({
-      action: fraudAction,
-      taskId: params.taskId,
-      userHandle: params.performerHandle,
-      tiktokUrl: params.targetUrl,
-      openedAt: params.openedAt,
-      confirmedAt: Date.now(),
-      tabTimeSpentMs: params.tabTimeSpentMs,
-      tabLeftCount: params.tabLeftCount,
-      externalLaunchCount: params.externalLaunchCount,
-      fraudFlags: [],
-      isValid: false,
-      fraudScore: 0,
-      hasEvidenceProof: Boolean(params.evidenceProofImage),
-      telemetry
-    });
+  // Kiểm tra chặt chẽ điều kiện chuyển tab & thời gian chuẩn trên nền tảng (KHÔNG tính thời gian ngồi yên trên Feed)
+  if (!allowInAppWatch) {
+    if (isWatchType) {
+      if (params.tabLeftCount < 1 && !params.evidenceProofImage) {
+        const reason = `⚠️ Nhiệm vụ Xem ${params.action === 'livestream' ? 'Live' : 'Video'} chỉ được tính trên nền tảng ${params.platform.toUpperCase()}! Hãy bấm mở & chuyển tab sang ${params.platform.toUpperCase()} để xem.`;
+        return {
+          consensusApproved: false,
+          fraudDetected: true,
+          reason,
+          consensusHash: '',
+          botVerdict: { verified: false, fraudDetected: true, reason },
+          agent1: {
+            agentName: 'AI Agent #1 (Đối Soát Nền Tảng)',
+            passed: false,
+            confidence: 10,
+            summary: reason,
+            checkedAt: nowIso
+          },
+          agent2: {
+            agentName: 'AI Agent #2 (Kiểm Toán Chéo)',
+            passed: false,
+            confidence: 0,
+            summary: 'Chưa ghi nhận chuyển tab sang nền tảng đích.',
+            checkedAt: nowIso
+          }
+        };
+      }
+      const minWatchMs = Math.round(reqWatchSecs * 1000 * 0.85);
+      if (!params.evidenceProofImage && params.tabTimeSpentMs < minWatchMs) {
+        const waitMoreMs = reqWatchSecs * 1000 - params.tabTimeSpentMs;
+        const reason = `⏳ Thời gian xem trên ${params.platform.toUpperCase()} mới đạt ${awaySec}s/${reqWatchSecs}s. Vui lòng quay lại tab ${params.platform.toUpperCase()} xem thêm ${Math.ceil(waitMoreMs / 1000)}s rồi xác nhận lại!`;
+        return {
+          consensusApproved: false,
+          pendingWaitMs: waitMoreMs,
+          fraudDetected: false,
+          reason,
+          consensusHash: '',
+          botVerdict: { verified: false, fraudDetected: false, reason },
+          agent1: {
+            agentName: 'AI Agent #1 (Đối Soát Nền Tảng)',
+            passed: false,
+            confidence: 35,
+            summary: reason,
+            checkedAt: nowIso
+          },
+          agent2: {
+            agentName: 'AI Agent #2 (Kiểm Toán Chéo)',
+            passed: false,
+            confidence: 0,
+            summary: `Cần đủ ${reqWatchSecs}s trên ${params.platform.toUpperCase()} mới được nghiệm thu.`,
+            checkedAt: nowIso
+          }
+        };
+      }
+    } else {
+      const telemetry = params.telemetryCollector?.snapshot() || undefined;
+      const fraudCheck = checkFraudProof({
+        action: fraudAction,
+        taskId: params.taskId,
+        userHandle: params.performerHandle,
+        tiktokUrl: params.targetUrl,
+        openedAt: params.openedAt,
+        confirmedAt: Date.now(),
+        tabTimeSpentMs: params.tabTimeSpentMs,
+        tabLeftCount: params.tabLeftCount,
+        externalLaunchCount: params.externalLaunchCount,
+        fraudFlags: [],
+        isValid: false,
+        fraudScore: 0,
+        hasEvidenceProof: Boolean(params.evidenceProofImage),
+        telemetry
+      });
 
-    if (!fraudCheck.allowed) {
-      const failBot: TaskBotVerifyResult = {
-        verified: false,
-        fraudDetected: fraudCheck.flags.includes('TAB_BOUNCE_NO_ACTION') || fraudCheck.flags.includes('ZERO_TELEMETRY_CLICK'),
-        reason: fraudCheck.reason
-      };
-      return {
-        consensusApproved: false,
-        pendingWaitMs: fraudCheck.waitMoreMs,
-        fraudDetected: failBot.fraudDetected,
-        reason: fraudCheck.reason,
-        consensusHash: '',
-        botVerdict: failBot,
-        agent1: {
-          agentName: 'AI Agent #1 (Đối Soát Nền Tảng)',
-          passed: false,
-          confidence: 20,
-          summary: fraudCheck.reason,
-          checkedAt: nowIso
-        },
-        agent2: {
-          agentName: 'AI Agent #2 (Kiểm Toán Chéo)',
-          passed: false,
-          confidence: 0,
-          summary: 'Chờ Agent #1 & dữ liệu thao tác hợp lệ để đối soát.',
-          checkedAt: nowIso
-        }
-      };
+      if (!fraudCheck.allowed) {
+        const failBot: TaskBotVerifyResult = {
+          verified: false,
+          fraudDetected: fraudCheck.flags.includes('TAB_BOUNCE_NO_ACTION') || fraudCheck.flags.includes('ZERO_TELEMETRY_CLICK'),
+          reason: fraudCheck.reason
+        };
+        return {
+          consensusApproved: false,
+          pendingWaitMs: fraudCheck.waitMoreMs,
+          fraudDetected: failBot.fraudDetected,
+          reason: fraudCheck.reason,
+          consensusHash: '',
+          botVerdict: failBot,
+          agent1: {
+            agentName: 'AI Agent #1 (Đối Soát Nền Tảng)',
+            passed: false,
+            confidence: 20,
+            summary: fraudCheck.reason,
+            checkedAt: nowIso
+          },
+          agent2: {
+            agentName: 'AI Agent #2 (Kiểm Toán Chéo)',
+            passed: false,
+            confidence: 0,
+            summary: 'Chờ Agent #1 & dữ liệu thao tác chuyển tab hợp lệ để đối soát.',
+            checkedAt: nowIso
+          }
+        };
+      }
     }
   }
 
@@ -344,7 +403,8 @@ export async function runDualAiAndBotVerification(params: {
       userHandle: params.performerHandle,
       targetHandle: params.targetHandle,
       targetUrl: params.targetUrl,
-      requiredSeconds: isWatchType ? Math.max(15, params.activeFocusSeconds || 15) : MIN_CONFIRM_SECONDS[fraudAction]
+      requiredSeconds: isWatchType ? reqWatchSecs : MIN_CONFIRM_SECONDS[fraudAction],
+      clientStartedAt: params.openedAt
     });
     if (!snap.ok || !snap.verificationToken) {
       const errReason = snap.error || 'Không khởi tạo được chữ ký Bot T0.';
@@ -372,7 +432,7 @@ export async function runDualAiAndBotVerification(params: {
     botToken = snap.verificationToken;
   }
 
-  // AI Agent #1 + Server Bot run in parallel
+  // AI Agent #1 + Server Bot run in parallel (Tốc độ ánh sáng)
   const botPromise = verifyBotTaskSession({
     platform: params.platform,
     action: params.action,
@@ -382,26 +442,50 @@ export async function runDualAiAndBotVerification(params: {
     commentText: params.commentText,
     shareDestination: params.action === 'share' ? 'facebook' : undefined,
     facebookHandle: params.facebookHandle || '',
-    tabLeftCount: Math.max(params.tabLeftCount, params.externalLaunchCount || 0),
+    tabLeftCount: params.tabLeftCount,
     tabTimeSpentMs: params.tabTimeSpentMs,
     externalLaunchCount: params.externalLaunchCount || 0,
     activeFocusSeconds: params.activeFocusSeconds,
-    humanTaps: params.humanTaps,
+    humanTaps: Math.max(1, params.humanTaps || 1),
     captchaPassed: params.captchaPassed,
-    evidenceProofImage: params.evidenceProofImage
+    evidenceProofImage: params.evidenceProofImage,
+    allowInAppWatch
   });
 
   const ai1Promise: Promise<AiAgentSubReport> = (async () => {
-    const hasConnectedIdentity = Boolean(params.performerHandle && !params.performerHandle.includes('Chưa'));
-    const hasVisitedExternal = isWatchType || Math.max(params.tabLeftCount, params.externalLaunchCount || 0) >= 1 || Boolean(params.evidenceProofImage);
-    const passed = hasConnectedIdentity && hasVisitedExternal;
+    const hasConnectedIdentity = Boolean(
+      params.performerHandle &&
+      !params.performerHandle.includes('Chưa') &&
+      !params.performerHandle.includes('chưa_kết_nối')
+    );
+    const hasValidTarget = Boolean(
+      (params.targetUrl && params.targetUrl.trim().length > 5) ||
+      (params.targetHandle && params.targetHandle.trim().length > 1)
+    );
+    const hasPlatformTargetMatch =
+      !params.targetUrl ||
+      !params.targetUrl.startsWith('http') ||
+      (params.platform === 'youtube' && (params.targetUrl.includes('youtube.com') || params.targetUrl.includes('youtu.be'))) ||
+      (params.platform === 'facebook' && (params.targetUrl.includes('facebook.com') || params.targetUrl.includes('fb.watch') || params.targetUrl.includes('fb.com'))) ||
+      (params.platform === 'tiktok' && (params.targetUrl.includes('tiktok.com') || params.action === 'share'));
+
+    const hasVisitedPlatform =
+      allowInAppWatch ||
+      params.tabLeftCount >= 1 ||
+      Boolean(params.evidenceProofImage);
+
+    const passed = hasConnectedIdentity && hasValidTarget && hasPlatformTargetMatch && hasVisitedPlatform;
     return {
       agentName: 'AI Agent #1 (Đối Soát Nền Tảng)',
       passed,
-      confidence: passed ? 97 : 25,
+      confidence: passed ? 98 : 20,
       summary: passed
-        ? `Xác nhận tài khoản [${params.performerHandle}] đã tương tác ${params.action.toUpperCase()} trên ${params.platform.toUpperCase()} (${awaySec}s).`
-        : `Thiếu tín hiệu mở trang ${params.platform.toUpperCase()} hoặc tài khoản chưa liên kết.`,
+        ? `Xác nhận tài khoản [${params.performerHandle}] đã chuyển sang đúng ${params.platform.toUpperCase()} (${params.targetHandle || 'kênh đích'}) thực hiện ${params.action.toUpperCase()} trong ${awaySec}s.`
+        : !hasConnectedIdentity
+          ? `Tài khoản ${params.platform.toUpperCase()} chưa liên kết chính chủ.`
+          : !hasVisitedPlatform
+            ? `Chưa ghi nhận chuyển tab sang ${params.platform.toUpperCase()}.`
+            : `Đích chiến dịch không khớp nền tảng ${params.platform.toUpperCase()}.`,
       checkedAt: new Date().toISOString()
     };
   })();
@@ -422,11 +506,11 @@ export async function runDualAiAndBotVerification(params: {
         sharedUrl: params.targetUrl,
         dwellData: {
           openedAt: params.openedAt,
-          targetRequiredSeconds: MIN_CONFIRM_SECONDS[fraudAction] || 5,
-          activeFocusedMs: Math.max((params.activeFocusSeconds || elapsedSec) * 1000, params.tabTimeSpentMs || 0),
+          targetRequiredSeconds: MIN_CONFIRM_SECONDS[fraudAction] || 4,
+          activeFocusedMs: Math.max((params.activeFocusSeconds || 0) * 1000, params.tabTimeSpentMs || 0),
           lastActiveTimestamp: Date.now(),
           isCurrentlyFocused: true,
-          defocusCount: Math.max(params.tabLeftCount, params.externalLaunchCount || 0),
+          defocusCount: params.tabLeftCount,
           totalDefocusMs: params.tabTimeSpentMs
         },
         telemetry: {
@@ -451,7 +535,9 @@ export async function runDualAiAndBotVerification(params: {
     ? 'Hành động này đã được nghiệm thu trong sổ cái trước đó.'
     : !botVerdict.verified
       ? botVerdict.reason
-      : `Kiểm toán chéo hợp lệ: Bot Proof [${botVerdict.botProofHash || 'VERIFIED'}] + Agent #1 đồng thuận 100%${geminiSummary ? ` • ${geminiSummary}` : ''}.`;
+      : !agent1.passed
+        ? agent1.summary
+        : `Kiểm toán chéo hợp lệ: Bot Proof [${botVerdict.botProofHash || 'VERIFIED'}] + Agent #1 đồng thuận 100%${geminiSummary ? ` • ${geminiSummary}` : ''}.`;
 
   const agent2: AiAgentSubReport = {
     agentName: 'AI Agent #2 (Kiểm Toán Chéo)',

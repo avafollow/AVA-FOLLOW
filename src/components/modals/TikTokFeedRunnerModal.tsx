@@ -84,8 +84,9 @@ import {
   type BotTaskAction
 } from '../../services/taskVerificationBot';
 import {
-  runDualAiAndBotVerification,
+  hasPermanentActionCompletion,
   inspectLiveTargetStatus,
+  runDualAiAndBotVerification,
   type DualAiConsensusResult,
   type LiveTargetActionStatus
 } from '../../services/aiVerificationAgent';
@@ -246,13 +247,23 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     watch?: boolean;
   }>>({});
 
-  // 1. Toàn bộ Chiến Dịch Thật Tạo Mới & Đang Chạy (Tự động ẩn khi hoàn thành đủ số lượng đã mua hoặc user đã làm xong)
-  const activeCampaigns = (campaigns || []).filter(c => 
-    c.status !== 'completed' && 
-    (c.completedQuantity || 0) < (c.targetQuantity || 100) &&
-    !userCompletedActions?.[c.id] &&
-    !(c.type === 'follow' && isChannelFollowed(c.channelHandle))
-  );
+  // 1. Toàn bộ Chiến Dịch Thật Tạo Mới & Đang Chạy (Tự động ẩn khi hoàn thành đủ số lượng đã mua hoặc user đã làm xong vĩnh viễn)
+  const activeCampaigns = (campaigns || []).filter(c => {
+    if (c.status === 'completed' || (c.completedQuantity || 0) >= (c.targetQuantity || 100)) return false;
+    if (userCompletedActions?.[c.id]) return false;
+    if (c.type === 'follow' && isChannelFollowed(c.channelHandle)) return false;
+    const cPlat = (c.platform || (c.targetUrl?.toLowerCase().includes('youtube') ? 'youtube' : c.targetUrl?.toLowerCase().includes('facebook') ? 'facebook' : 'tiktok')) as BotTaskPlatform;
+    return !hasPermanentActionCompletion({
+      userEmail: user?.email,
+      performerHandle: cPlat === 'youtube' ? user?.youtubeConnected : cPlat === 'facebook' ? user?.facebookConnected : user?.tiktokConnected,
+      taskId: c.id,
+      platform: cPlat,
+      action: c.type,
+      targetHandle: c.channelHandle,
+      targetUrl: c.targetUrl,
+      userCompletedActions
+    });
+  });
 
   const createdCampaignFeedItems: UnifiedFeedItem[] = activeCampaigns.map((c) => {
     const titleLower = (c.title || '').toLowerCase();
@@ -523,11 +534,26 @@ export const TikTokFeedRunnerModal: React.FC = () => {
   const allRawFeedItems: UnifiedFeedItem[] = allocateTasksFairlyForMember(
     [...paidBaseFeedItems, ...crossFallbackFeedItems].filter(i => {
       const isPinned = pinnedSessionItemId && i.id === pinnedSessionItemId;
+      const itemPlat = (i.platform || 'tiktok') as BotTaskPlatform;
       if (!isPinned && userCompletedActions?.[i.id]) return false;
       if (!isPinned && i.type === 'follow' && isChannelFollowed(i.channelHandle)) return false;
+      if (
+        !isPinned &&
+        hasPermanentActionCompletion({
+          userEmail: user?.email,
+          performerHandle: itemPlat === 'youtube' ? user?.youtubeConnected : itemPlat === 'facebook' ? user?.facebookConnected : user?.tiktokConnected,
+          taskId: i.id,
+          platform: itemPlat,
+          action: i.type,
+          targetHandle: i.channelHandle,
+          targetUrl: i.targetUrl,
+          userCompletedActions
+        })
+      ) {
+        return false;
+      }
       // Lọc nghiêm ngặt đúng chủ đề nền tảng (TikTok chỉ hiện TikTok, Facebook chỉ hiện Facebook, YouTube chỉ hiện YouTube)
       if (feedRunnerPlatform && feedRunnerPlatform !== 'all' && !i.id.startsWith('test_top1_')) {
-        const itemPlat = i.platform || 'tiktok';
         if (itemPlat !== feedRunnerPlatform) return false;
       }
       return true;
@@ -589,7 +615,6 @@ export const TikTokFeedRunnerModal: React.FC = () => {
 
   const safeFeed = combinedFeed.length > 0 ? combinedFeed : allFeedDeduplicated;
   const currentItem = safeFeed[currentIndex] || safeFeed[0] || emptyPlaceholderItem;
-  const currentClaimed = currentItem ? (taskClaimedMap[currentItem.id] || {}) : {};
 
   const currentMediaInfo = parseMediaUrl(currentItem?.targetUrl || currentItem?.videoUrl || '', currentItem?.channelHandle);
   const isLiveItem = currentItem?.kind === 'livestream' || currentItem?.type === 'livestream' || currentMediaInfo.isLive;
@@ -599,6 +624,101 @@ export const TikTokFeedRunnerModal: React.FC = () => {
   const isFacebookItem = Boolean(currentItem?.type === 'facebook' || (currentItem as any)?.platform === 'facebook' || currentMediaInfo?.isFacebook);
   const itemPlatform: 'youtube' | 'facebook' | 'tiktok' = isYouTubeItem ? 'youtube' : isFacebookItem ? 'facebook' : 'tiktok';
   const itemPlatformDisplayName = isYouTubeItem ? 'YouTube' : isFacebookItem ? 'Facebook' : 'TikTok';
+
+  const currentPerformerForClaim = itemPlatform === 'youtube'
+    ? (user.youtubeConnected || '')
+    : itemPlatform === 'facebook'
+      ? (user.facebookConnected || '')
+      : (user.tiktokConnected || '');
+
+  const currentItemBaseId = currentItem ? currentItem.id.replace(/^cross_/, '') : '';
+  const persistedItemHistory = currentItem
+    ? (userCompletedActions?.[currentItem.id] || userCompletedActions?.[currentItemBaseId] || userCompletedActions?.[`cross_${currentItemBaseId}`])
+    : undefined;
+
+  const currentClaimed: {
+    follow?: boolean;
+    like?: boolean;
+    comment?: boolean;
+    share?: boolean;
+    bookmark?: boolean;
+    watch?: boolean;
+  } = currentItem && currentItem.id !== 'empty_campaign_placeholder'
+    ? {
+        follow: Boolean(
+          taskClaimedMap[currentItem.id]?.follow ||
+          persistedItemHistory?.followed ||
+          isChannelFollowed(currentItem.channelHandle) ||
+          hasPermanentActionCompletion({
+            userEmail: user?.email,
+            performerHandle: currentPerformerForClaim,
+            taskId: currentItem.id,
+            platform: itemPlatform,
+            action: 'follow',
+            targetHandle: currentItem.channelHandle,
+            targetUrl: currentItem.targetUrl,
+            userCompletedActions
+          })
+        ),
+        like: Boolean(
+          taskClaimedMap[currentItem.id]?.like ||
+          persistedItemHistory?.liked ||
+          hasPermanentActionCompletion({
+            userEmail: user?.email,
+            performerHandle: currentPerformerForClaim,
+            taskId: currentItem.id,
+            platform: itemPlatform,
+            action: 'like',
+            targetHandle: currentItem.channelHandle,
+            targetUrl: currentItem.targetUrl,
+            userCompletedActions
+          })
+        ),
+        comment: Boolean(
+          taskClaimedMap[currentItem.id]?.comment ||
+          persistedItemHistory?.commented ||
+          hasPermanentActionCompletion({
+            userEmail: user?.email,
+            performerHandle: currentPerformerForClaim,
+            taskId: currentItem.id,
+            platform: itemPlatform,
+            action: 'comment',
+            targetHandle: currentItem.channelHandle,
+            targetUrl: currentItem.targetUrl,
+            userCompletedActions
+          })
+        ),
+        share: Boolean(
+          taskClaimedMap[currentItem.id]?.share ||
+          persistedItemHistory?.shared ||
+          hasPermanentActionCompletion({
+            userEmail: user?.email,
+            performerHandle: currentPerformerForClaim,
+            taskId: currentItem.id,
+            platform: itemPlatform,
+            action: 'share',
+            targetHandle: currentItem.channelHandle,
+            targetUrl: currentItem.targetUrl,
+            userCompletedActions
+          })
+        ),
+        bookmark: Boolean(taskClaimedMap[currentItem.id]?.bookmark),
+        watch: Boolean(
+          taskClaimedMap[currentItem.id]?.watch ||
+          persistedItemHistory?.viewed ||
+          hasPermanentActionCompletion({
+            userEmail: user?.email,
+            performerHandle: currentPerformerForClaim,
+            taskId: currentItem.id,
+            platform: itemPlatform,
+            action: 'watch',
+            targetHandle: currentItem.channelHandle,
+            targetUrl: currentItem.targetUrl,
+            userCompletedActions
+          })
+        )
+      }
+    : {};
 
   // Tự động tra cứu tên kênh thật & logo kênh thật cho item hiện tại trên Feed (YouTube / Facebook / TikTok)
   const cleanCurrentTargetUrl = sanitizeMediaUrl(currentItem?.targetUrl || currentItem?.videoUrl || '');
@@ -877,6 +997,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       action: actionType,
       taskId: currentItem.id,
       userHandle,
+      userEmail: user?.email || '',
       targetHandle: cleanHandle,
       targetUrl: url,
       requiredSeconds: reqSecs,
@@ -1218,6 +1339,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       action: 'follow',
       taskId: currentItem.id,
       userHandle,
+      userEmail: user?.email || '',
       targetHandle: cleanHandle,
       targetUrl: realChannelUrl,
       clientStartedAt: openedAt
@@ -1308,6 +1430,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       action: 'like',
       taskId: currentItem.id,
       userHandle,
+      userEmail: user?.email || '',
       targetHandle: cleanHandle,
       targetUrl: videoTargetUrl,
       clientStartedAt: openedAt
@@ -1367,6 +1490,12 @@ export const TikTokFeedRunnerModal: React.FC = () => {
           ? Math.max(10, Math.round((pv.requiredPlatformMs || 15000) / 1000))
           : undefined;
 
+      const performerAliases = currentPlatform === 'youtube'
+        ? [user.youtubeChannelTitle || '', user.youtubeProfileUrl || '', user.youtubeConnected || '', user.name || ''].filter(Boolean)
+        : currentPlatform === 'facebook'
+          ? [user.facebookConnected || '', user.facebookProfileUrl || '', user.name || ''].filter(Boolean)
+          : [user.tiktokConnected || '', user.tiktokHandle || '', user.name || ''].filter(Boolean);
+
       // Chạy Bot + AI Agent #1 + AI Agent #2 + Nền tảng song song tốc độ ánh sáng, đồng bộ đếm chờ ~1.6s minh bạch
       const [result] = await Promise.all([
         runDualAiAndBotVerification({
@@ -1375,6 +1504,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
           action: pv.action as BotTaskAction,
           userEmail: user?.email || '',
           performerHandle: userHandle,
+          performerAliases,
           targetHandle: currentItem.channelHandle,
           targetUrl: pv.tiktokUrl,
           coinsToEarn: pv.coinsToEarn,
@@ -1537,6 +1667,11 @@ export const TikTokFeedRunnerModal: React.FC = () => {
   const handleCommentAction = async (commentText: string) => {
     const text = commentText.trim();
     if (!text) return;
+    if (currentClaimed.comment) {
+      setShowCommentInput(false);
+      showToast('🔒 Bạn đã hoàn thành bình luận nhiệm vụ này rồi!');
+      return;
+    }
     const cmtValid = validateRealCommentContent(text);
     if (!cmtValid.valid) {
       showToast(`⚠️ ${cmtValid.reason}`);
@@ -1624,6 +1759,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       action: 'comment',
       taskId: currentItem.id,
       userHandle,
+      userEmail: user?.email || '',
       targetHandle: cleanHandle,
       targetUrl: videoTargetUrl,
       clientStartedAt: openedAt
@@ -1664,6 +1800,11 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       return;
     }
 
+    if (currentClaimed.share) {
+      showToast('🔒 Bạn đã hoàn thành chia sẻ nhiệm vụ này rồi!');
+      return;
+    }
+
     const cleanHandle = currentItem.channelHandle.replace(/^@+/, '');
     const targetUrl = currentItem.targetUrl || `https://www.tiktok.com/@${cleanHandle}`;
 
@@ -1683,12 +1824,6 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     });
     tabTrackerRef.current.trackExternalPopup(null, true);
     showToast(`📘 Đã đẩy thẳng sang Facebook của bạn (${user.facebookConnected}) để chia sẻ ${isLiveItem ? 'phiên Live' : 'Video'} ${itemPlatformDisplayName}!`);
-
-    if (currentClaimed.share) {
-      tabTrackerRef.current.stop();
-      showToast('🔗 Bạn đã chia sẻ nội dung này rồi!');
-      return;
-    }
 
     const openedAt = Date.now();
     const requiredPlatformMs = MIN_TAB_TIME_MS['share'] || 3500;
@@ -1710,6 +1845,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       action: 'share',
       taskId: currentItem.id,
       userHandle,
+      userEmail: user?.email || '',
       targetHandle: cleanHandle,
       targetUrl,
       clientStartedAt: openedAt
@@ -1842,6 +1978,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
               }}
               onRunReconcile={() => void runPendingDualAiReconcile()}
               onClaimVerifiedReward={() => void handleConfirmVerification()}
+              onReconnectPlatform={() => openConnect(itemPlatform)}
               onCancel={() => {
                 setDualAiConsensus(null);
                 setFailedAtVisitCount(null);
@@ -2351,14 +2488,15 @@ export const TikTokFeedRunnerModal: React.FC = () => {
                     className="w-12 h-12 rounded-full object-cover border-2 border-white group-hover:border-rose-500 transition-all shadow-xl bg-slate-900"
                   />
                   <button
+                    disabled={Boolean(currentClaimed.follow)}
                     onClick={(e) => {
                       e.stopPropagation();
                       handleFollowAction();
                     }}
-                    className={`absolute -bottom-1 left-1/2 -translate-x-1/2 w-[22px] h-[22px] rounded-full flex items-center justify-center text-white transition-all shadow-lg cursor-pointer ${
+                    className={`absolute -bottom-1 left-1/2 -translate-x-1/2 w-[22px] h-[22px] rounded-full flex items-center justify-center text-white transition-all shadow-lg ${
                       currentClaimed.follow 
-                        ? 'bg-emerald-500 ring-2 ring-emerald-400/60 scale-100' 
-                        : 'bg-[#FE2C55] hover:scale-110 active:scale-95 shadow-red-500/50'
+                        ? 'bg-emerald-500 ring-2 ring-emerald-400/60 scale-100 cursor-not-allowed' 
+                        : 'bg-[#FE2C55] hover:scale-110 active:scale-95 shadow-red-500/50 cursor-pointer'
                     }`}
                     title={currentClaimed.follow ? `Đã ${itemPlatform === 'youtube' ? 'Đăng ký' : itemPlatform === 'facebook' ? 'Theo dõi' : 'Follow'} trên hệ thống` : `Bấm ${itemPlatform === 'youtube' ? 'Đăng Ký' : itemPlatform === 'facebook' ? 'Theo Dõi' : 'Follow'} & nhận +200 Xu`}
                   >
@@ -2374,11 +2512,12 @@ export const TikTokFeedRunnerModal: React.FC = () => {
               {/* Like Button (Hiện khi Like hoặc Combo) */}
               {(targetCampaignAction === 'like' || targetCampaignAction === 'combo' || targetCampaignAction === 'multi_target') && (
                 <button
+                  disabled={Boolean(currentClaimed.like)}
                   onClick={(e) => {
                     e.stopPropagation();
                     handleLikeAction();
                   }}
-                  className="flex flex-col items-center gap-0.5 group cursor-pointer"
+                  className={`flex flex-col items-center gap-0.5 group ${currentClaimed.like ? 'cursor-not-allowed opacity-75' : 'cursor-pointer'}`}
                   title={`${itemPlatform === 'youtube' ? 'Thích video' : itemPlatform === 'facebook' ? 'Thích bài viết' : 'Thả tim video'} nhận +100 Xu`}
                 >
                   <div className={`p-2 rounded-full transition-transform duration-200 active:scale-125 ${
@@ -2395,11 +2534,12 @@ export const TikTokFeedRunnerModal: React.FC = () => {
               {/* Comment Button (Hiện khi Comment hoặc Combo) */}
               {(targetCampaignAction === 'comment' || targetCampaignAction === 'combo' || targetCampaignAction === 'multi_target') && (
                 <button
+                  disabled={Boolean(currentClaimed.comment)}
                   onClick={(e) => {
                     e.stopPropagation();
-                    setShowCommentInput(!showCommentInput);
+                    if (!currentClaimed.comment) setShowCommentInput(!showCommentInput);
                   }}
-                  className="flex flex-col items-center gap-0.5 group cursor-pointer"
+                  className={`flex flex-col items-center gap-0.5 group ${currentClaimed.comment ? 'cursor-not-allowed opacity-75' : 'cursor-pointer'}`}
                   title={`Bình luận ${itemPlatform === 'youtube' ? 'video YouTube' : itemPlatform === 'facebook' ? 'bài viết Facebook' : 'video TikTok'} nhận +200 Xu`}
                 >
                   <div className="p-2 rounded-full text-white/90 hover:text-white transition-transform duration-200 active:scale-125">
@@ -2414,11 +2554,12 @@ export const TikTokFeedRunnerModal: React.FC = () => {
               {/* Share Button (Chỉ hiện khi chiến dịch là Share & nền tảng hỗ trợ: TikTok/Facebook, ẩn trên YouTube) */}
               {targetCampaignAction === 'share' && itemPlatform !== 'youtube' && (
                 <button
+                  disabled={Boolean(currentClaimed.share)}
                   onClick={(e) => {
                     e.stopPropagation();
                     handleShareAction();
                   }}
-                  className="flex flex-col items-center gap-0.5 group cursor-pointer"
+                  className={`flex flex-col items-center gap-0.5 group ${currentClaimed.share ? 'cursor-not-allowed opacity-75' : 'cursor-pointer'}`}
                   title={`Chia sẻ ${itemPlatform === 'facebook' ? 'bài viết Facebook công khai' : 'video TikTok'} nhận +240 Xu`}
                 >
                   <div className="p-2 rounded-full text-white/90 hover:text-white transition-transform duration-200 active:scale-125">
@@ -2513,39 +2654,42 @@ export const TikTokFeedRunnerModal: React.FC = () => {
               <div className="grid grid-cols-3 gap-1.5">
                 <button
                   type="button"
+                  disabled={Boolean(currentClaimed.follow)}
                   onClick={handleFollowAction}
-                  className={`py-2 px-1 rounded-xl flex items-center justify-center gap-1 font-bold text-[10px] transition-all cursor-pointer shadow-md ${
+                  className={`py-2 px-1 rounded-xl flex items-center justify-center gap-1 font-bold text-[10px] transition-all shadow-md ${
                     currentClaimed.follow
-                      ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
-                      : 'bg-gradient-to-r from-rose-600 to-pink-600 text-white hover:opacity-90 active:scale-95'
+                      ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 cursor-not-allowed'
+                      : 'bg-gradient-to-r from-rose-600 to-pink-600 text-white hover:opacity-90 active:scale-95 cursor-pointer'
                   }`}
                 >
                   {currentClaimed.follow ? <Check className="w-3 h-3 stroke-[3]" /> : <Plus className="w-3 h-3 stroke-[3]" />}
-                  <span>{currentClaimed.follow ? (itemPlatform === 'youtube' ? 'Đã Đăng Ký (+200)' : itemPlatform === 'facebook' ? 'Đã Theo Dõi (+200)' : 'Đã Follow (+200)') : (itemPlatform === 'youtube' ? 'Mở & Đăng Ký' : itemPlatform === 'facebook' ? 'Mở & Theo Dõi' : 'Mở & Follow')}</span>
+                  <span>{currentClaimed.follow ? (itemPlatform === 'youtube' ? '🔒 Đã Đăng Ký' : itemPlatform === 'facebook' ? '🔒 Đã Theo Dõi' : '🔒 Đã Follow') : (itemPlatform === 'youtube' ? 'Mở & Đăng Ký' : itemPlatform === 'facebook' ? 'Mở & Theo Dõi' : 'Mở & Follow')}</span>
                 </button>
                 <button
                   type="button"
+                  disabled={Boolean(currentClaimed.like)}
                   onClick={handleLikeAction}
-                  className={`py-2 px-1 rounded-xl flex items-center justify-center gap-1 font-bold text-[10px] transition-all cursor-pointer shadow-md ${
+                  className={`py-2 px-1 rounded-xl flex items-center justify-center gap-1 font-bold text-[10px] transition-all shadow-md ${
                     currentClaimed.like
-                      ? 'bg-pink-500/20 text-pink-400 border border-pink-500/40'
-                      : 'bg-gradient-to-r from-pink-600 to-rose-600 text-white hover:opacity-90 active:scale-95'
+                      ? 'bg-pink-500/20 text-pink-400 border border-pink-500/40 cursor-not-allowed'
+                      : 'bg-gradient-to-r from-pink-600 to-rose-600 text-white hover:opacity-90 active:scale-95 cursor-pointer'
                   }`}
                 >
                   <Heart className={`w-3 h-3 ${currentClaimed.like ? 'fill-pink-400' : ''}`} />
-                  <span>{currentClaimed.like ? (itemPlatform === 'tiktok' ? 'Đã Tim (+100)' : 'Đã Thích (+100)') : (itemPlatform === 'tiktok' ? 'Mở & Thả Tim' : 'Mở & Thích')}</span>
+                  <span>{currentClaimed.like ? (itemPlatform === 'tiktok' ? '🔒 Đã Tim' : '🔒 Đã Thích') : (itemPlatform === 'tiktok' ? 'Mở & Thả Tim' : 'Mở & Thích')}</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => setShowCommentInput(!showCommentInput)}
-                  className={`py-2 px-1 rounded-xl flex items-center justify-center gap-1 font-bold text-[10px] transition-all cursor-pointer shadow-md ${
+                  disabled={Boolean(currentClaimed.comment)}
+                  onClick={() => !currentClaimed.comment && setShowCommentInput(!showCommentInput)}
+                  className={`py-2 px-1 rounded-xl flex items-center justify-center gap-1 font-bold text-[10px] transition-all shadow-md ${
                     currentClaimed.comment
-                      ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/40'
-                      : 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white hover:opacity-90 active:scale-95'
+                      ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/40 cursor-not-allowed'
+                      : 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white hover:opacity-90 active:scale-95 cursor-pointer'
                   }`}
                 >
                   <MessageCircle className="w-3 h-3" />
-                  <span>{currentClaimed.comment ? 'Đã Cmt (+200)' : 'Mở & Bình Luận'}</span>
+                  <span>{currentClaimed.comment ? '🔒 Đã Cmt' : 'Mở & Bình Luận'}</span>
                 </button>
               </div>
             </div>
@@ -2554,77 +2698,82 @@ export const TikTokFeedRunnerModal: React.FC = () => {
           {targetCampaignAction === 'follow' && !(currentItem.title || '').toLowerCase().includes('combo') && (
             <button 
               type="button"
+              disabled={Boolean(currentClaimed.follow)}
               onClick={handleFollowAction} 
-              className={`w-full py-2.5 px-3 rounded-2xl flex items-center justify-center gap-2 font-bold transition-all cursor-pointer select-none text-xs shadow-lg ${
+              className={`w-full py-2.5 px-3 rounded-2xl flex items-center justify-center gap-2 font-bold transition-all select-none text-xs shadow-lg ${
                 currentClaimed.follow 
-                  ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40' 
-                  : 'bg-gradient-to-r from-rose-600 via-pink-600 to-rose-500 hover:opacity-95 text-white active:scale-98'
+                  ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 cursor-not-allowed' 
+                  : 'bg-gradient-to-r from-rose-600 via-pink-600 to-rose-500 hover:opacity-95 text-white active:scale-98 cursor-pointer'
               }`}
             >
               {currentClaimed.follow ? <Check className="w-4 h-4 stroke-[3]" /> : <Plus className="w-4 h-4 stroke-[3]" />}
-              <span>{currentClaimed.follow ? `✓ ĐÃ ${itemPlatform === 'youtube' ? 'ĐĂNG KÝ KÊNH' : itemPlatform === 'facebook' ? 'THEO DÕI TRANG' : 'FOLLOW KÊNH'} (+200 XU VÀO VÍ)` : `MỞ ${itemPlatformDisplayName.toUpperCase()} & ${itemPlatform === 'youtube' ? 'ĐĂNG KÝ KÊNH' : itemPlatform === 'facebook' ? 'THEO DÕI TRANG' : 'FOLLOW KÊNH'} → ĐỐI SOÁT AI`}</span>
+              <span>{currentClaimed.follow ? `🔒 ĐÃ HOÀN THÀNH VĨNH VIỄN (${itemPlatform === 'youtube' ? 'ĐÃ ĐĂNG KÝ KÊNH' : itemPlatform === 'facebook' ? 'ĐÃ THEO DÕI TRANG' : 'ĐÃ FOLLOW KÊNH'})` : `MỞ ${itemPlatformDisplayName.toUpperCase()} & ${itemPlatform === 'youtube' ? 'ĐĂNG KÝ KÊNH' : itemPlatform === 'facebook' ? 'THEO DÕI TRANG' : 'FOLLOW KÊNH'} → ĐỐI SOÁT AI`}</span>
             </button>
           )}
 
           {targetCampaignAction === 'like' && !(currentItem.title || '').toLowerCase().includes('combo') && (
             <button 
               type="button"
+              disabled={Boolean(currentClaimed.like)}
               onClick={handleLikeAction} 
-              className={`w-full py-2.5 px-3 rounded-2xl flex items-center justify-center gap-2 font-bold transition-all cursor-pointer select-none text-xs shadow-lg ${
+              className={`w-full py-2.5 px-3 rounded-2xl flex items-center justify-center gap-2 font-bold transition-all select-none text-xs shadow-lg ${
                 currentClaimed.like 
-                  ? 'bg-pink-500/20 text-pink-400 border border-pink-500/40' 
-                  : 'bg-gradient-to-r from-pink-600 to-rose-600 hover:opacity-95 text-white active:scale-98'
+                  ? 'bg-pink-500/20 text-pink-400 border border-pink-500/40 cursor-not-allowed' 
+                  : 'bg-gradient-to-r from-pink-600 to-rose-600 hover:opacity-95 text-white active:scale-98 cursor-pointer'
               }`}
             >
               <Heart className={`w-4 h-4 ${currentClaimed.like ? 'fill-pink-400 text-pink-400' : ''}`} />
-              <span>{currentClaimed.like ? `✓ ĐÃ ${itemPlatform === 'tiktok' ? 'THẢ TIM VIDEO' : itemPlatform === 'facebook' ? 'THÍCH BÀI VIẾT' : 'THÍCH VIDEO'} (+100 XU VÀO VÍ)` : `MỞ ${itemPlatformDisplayName.toUpperCase()} & ${itemPlatform === 'tiktok' ? 'THẢ TIM VIDEO' : itemPlatform === 'facebook' ? 'THÍCH BÀI VIẾT' : 'THÍCH VIDEO'} → ĐỐI SOÁT AI`}</span>
+              <span>{currentClaimed.like ? `🔒 ĐÃ HOÀN THÀNH VĨNH VIỄN (${itemPlatform === 'tiktok' ? 'ĐÃ THẢ TIM' : 'ĐÃ THÍCH'})` : `MỞ ${itemPlatformDisplayName.toUpperCase()} & ${itemPlatform === 'tiktok' ? 'THẢ TIM VIDEO' : itemPlatform === 'facebook' ? 'THÍCH BÀI VIẾT' : 'THÍCH VIDEO'} → ĐỐI SOÁT AI`}</span>
             </button>
           )}
 
           {targetCampaignAction === 'comment' && !(currentItem.title || '').toLowerCase().includes('combo') && (
             <button 
               type="button"
-              onClick={() => setShowCommentInput(!showCommentInput)} 
-              className={`w-full py-2.5 px-3 rounded-2xl flex items-center justify-center gap-2 font-bold transition-all cursor-pointer select-none text-xs shadow-lg ${
+              disabled={Boolean(currentClaimed.comment)}
+              onClick={() => !currentClaimed.comment && setShowCommentInput(!showCommentInput)} 
+              className={`w-full py-2.5 px-3 rounded-2xl flex items-center justify-center gap-2 font-bold transition-all select-none text-xs shadow-lg ${
                 currentClaimed.comment 
-                  ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/40' 
-                  : 'bg-gradient-to-r from-cyan-600 to-blue-600 hover:opacity-95 text-white active:scale-98'
+                  ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/40 cursor-not-allowed' 
+                  : 'bg-gradient-to-r from-cyan-600 to-blue-600 hover:opacity-95 text-white active:scale-98 cursor-pointer'
               }`}
             >
               <MessageCircle className="w-4 h-4" />
-              <span>{currentClaimed.comment ? `✓ ĐÃ GỬI BÌNH LUẬN (+200 XU VÀO VÍ)` : `MỞ ${itemPlatformDisplayName.toUpperCase()} & BÌNH LUẬN → ĐỐI SOÁT AI`}</span>
+              <span>{currentClaimed.comment ? `🔒 ĐÃ HOÀN THÀNH BÌNH LUẬN VĨNH VIỄN` : `MỞ ${itemPlatformDisplayName.toUpperCase()} & BÌNH LUẬN → ĐỐI SOÁT AI`}</span>
             </button>
           )}
 
           {targetCampaignAction === 'share' && !(currentItem.title || '').toLowerCase().includes('combo') && (
             <button 
               type="button"
+              disabled={Boolean(currentClaimed.share)}
               onClick={handleShareAction} 
-              className={`w-full py-2.5 px-3 rounded-2xl flex items-center justify-center gap-2 font-bold transition-all cursor-pointer select-none text-xs shadow-lg ${
+              className={`w-full py-2.5 px-3 rounded-2xl flex items-center justify-center gap-2 font-bold transition-all select-none text-xs shadow-lg ${
                 currentClaimed.share 
-                  ? 'bg-blue-500/20 text-blue-400 border border-blue-500/40' 
-                  : 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:opacity-95 text-white active:scale-98'
+                  ? 'bg-blue-500/20 text-blue-400 border border-blue-500/40 cursor-not-allowed' 
+                  : 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:opacity-95 text-white active:scale-98 cursor-pointer'
               }`}
             >
               <Share2 className="w-4 h-4" />
-              <span>{currentClaimed.share ? `✓ ĐÃ CHIA SẺ (+240 XU VÀO VÍ)` : `CHIA SẺ ${itemPlatformDisplayName.toUpperCase()} → ĐỐI SOÁT AI`}</span>
+              <span>{currentClaimed.share ? `🔒 ĐÃ HOÀN THÀNH CHIA SẺ VĨNH VIỄN` : `CHIA SẺ ${itemPlatformDisplayName.toUpperCase()} → ĐỐI SOÁT AI`}</span>
             </button>
           )}
 
           {(targetCampaignAction === 'watch' || isLiveItem) && (
             <button
               type="button"
+              disabled={Boolean(currentClaimed.watch)}
               onClick={handleOpenNativeWatch}
-              className={`w-full py-2.5 px-3 rounded-2xl flex items-center justify-center gap-2 font-bold transition-all cursor-pointer select-none text-xs shadow-lg ${
+              className={`w-full py-2.5 px-3 rounded-2xl flex items-center justify-center gap-2 font-bold transition-all select-none text-xs shadow-lg ${
                 currentClaimed.watch
-                  ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
-                  : 'bg-gradient-to-r from-purple-600 via-fuchsia-600 to-rose-600 hover:opacity-95 text-white active:scale-98'
+                  ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 cursor-not-allowed'
+                  : 'bg-gradient-to-r from-purple-600 via-fuchsia-600 to-rose-600 hover:opacity-95 text-white active:scale-98 cursor-pointer'
               }`}
             >
               <ExternalLink className="w-4 h-4" />
               <span>
                 {currentClaimed.watch
-                  ? `✓ ĐÃ XEM ĐỦ TRÊN ${itemPlatformDisplayName.toUpperCase()} & NHẬN XU`
+                  ? `🔒 ĐÃ XEM ĐỦ TRÊN ${itemPlatformDisplayName.toUpperCase()} (KHÓA VĨNH VIỄN)`
                   : isLiveItem
                     ? `MỞ ${itemPlatformDisplayName.toUpperCase()} XEM LIVE (${Math.max(15, resolveRequiredWatchSeconds(currentItem))}s) → ĐỐI SOÁT AI`
                     : `MỞ ${itemPlatformDisplayName.toUpperCase()} XEM VIDEO (${Math.max(15, resolveRequiredWatchSeconds(currentItem))}s) → ĐỐI SOÁT AI`}

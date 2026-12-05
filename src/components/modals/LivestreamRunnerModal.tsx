@@ -66,6 +66,7 @@ import {
   MIN_TAB_TIME_MS
 } from '../../services/antiFraudEngine';
 import {
+  hasPermanentActionCompletion,
   runDualAiAndBotVerification,
   type DualAiConsensusResult
 } from '../../services/aiVerificationAgent';
@@ -92,6 +93,7 @@ export const LivestreamRunnerModal: React.FC = () => {
     showToast,
     openConnect,
     user,
+    userCompletedActions,
     isChannelFollowed,
     triggerImmediateFraudAlert,
     claimTaskAction,
@@ -188,6 +190,7 @@ export const LivestreamRunnerModal: React.FC = () => {
       action: 'follow',
       taskId: activeLiveTask.id,
       userHandle: performerAccount,
+      userEmail: user?.email || '',
       targetHandle: activeLiveTask.channelHandle,
       targetUrl: getLiveTargetUrl(),
       clientStartedAt: openedAt
@@ -266,9 +269,6 @@ export const LivestreamRunnerModal: React.FC = () => {
       setShowRoomSwitcher(false);
       setShowShopProduct(false);
       setIsOpenedOnTikTok(false);
-      setClaimedHeartReward(false);
-      setClaimedCommentReward(false);
-      setClaimedShareReward(false);
       setIsPlaying(true);
 
       if (videoRef.current && !isYouTube) {
@@ -291,6 +291,35 @@ export const LivestreamRunnerModal: React.FC = () => {
       }
     }
   }, [isLiveRunnerOpen, activeLiveTask?.id, isMuted, isYouTube]);
+
+  // Đồng bộ trạng thái đã hoàn thành vĩnh viễn theo tài khoản (không reset khi reload/thoát ra vào lại)
+  useEffect(() => {
+    if (!isLiveRunnerOpen || !activeLiveTask) return;
+    const prev = userCompletedActions?.[activeLiveTask.id];
+    const permBase = {
+      userEmail: user?.email || '',
+      performerHandle: performerAccount,
+      taskId: activeLiveTask.id,
+      platform: taskPlatform as BotTaskPlatform,
+      targetHandle: activeLiveTask.channelHandle,
+      targetUrl: activeLiveTask.targetUrl || '',
+      userCompletedActions
+    };
+    const isFollowDone = Boolean(
+      prev?.followed ||
+      isChannelFollowed(activeLiveTask.channelHandle) ||
+      hasPermanentActionCompletion({ ...permBase, action: 'follow' })
+    );
+    const isHeartDone = Boolean(prev?.liked || hasPermanentActionCompletion({ ...permBase, action: 'like' }));
+    const isCommentDone = Boolean(prev?.commented || hasPermanentActionCompletion({ ...permBase, action: 'comment' }));
+    const isShareDone = Boolean(prev?.shared || hasPermanentActionCompletion({ ...permBase, action: 'share' }));
+    const isLiveDone = Boolean((prev as any)?.completedFullTask || hasPermanentActionCompletion({ ...permBase, action: 'livestream' }));
+    setClaimedFollowReward(isFollowDone);
+    setClaimedHeartReward(isHeartDone);
+    setClaimedCommentReward(isCommentDone);
+    setClaimedShareReward(isShareDone);
+    setIsCompletedMission(isLiveDone);
+  }, [isLiveRunnerOpen, activeLiveTask?.id, user?.email, performerAccount, taskPlatform, userCompletedActions]);
 
   const handleOpenTikTokApp = (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -379,6 +408,7 @@ export const LivestreamRunnerModal: React.FC = () => {
       action: 'livestream',
       taskId: activeLiveTask.id,
       userHandle: performerAccount,
+      userEmail: user?.email || '',
       targetHandle: activeLiveTask.channelHandle,
       targetUrl: activeLiveTask.targetUrl || '',
       requiredSeconds: totalStepsRequired * stepSecondsLength
@@ -468,6 +498,12 @@ export const LivestreamRunnerModal: React.FC = () => {
             ? TASK_ACTION_REWARDS.LIVE_COMMENT
             : TASK_ACTION_REWARDS.LIVE_SHARE;
 
+      const performerAliases = taskPlatform === 'youtube'
+        ? [user.youtubeChannelTitle || '', user.youtubeProfileUrl || '', user.youtubeConnected || '', user.name || ''].filter(Boolean)
+        : taskPlatform === 'facebook'
+          ? [user.facebookConnected || '', user.facebookProfileUrl || '', user.name || ''].filter(Boolean)
+          : [user.tiktokConnected || '', user.tiktokHandle || '', user.name || ''].filter(Boolean);
+
       const [consensus] = await Promise.all([
         runDualAiAndBotVerification({
           taskId: activeLiveTask.id,
@@ -475,6 +511,7 @@ export const LivestreamRunnerModal: React.FC = () => {
           action: currentAct as BotTaskAction,
           userEmail: user?.email || '',
           performerHandle: performerAccount,
+          performerAliases,
           targetHandle: activeLiveTask.channelHandle,
           targetUrl: getLiveTargetUrl(),
           coinsToEarn: coinAmt,
@@ -717,6 +754,7 @@ export const LivestreamRunnerModal: React.FC = () => {
         action: 'comment',
         taskId: activeLiveTask.id,
         userHandle: performerAccount,
+        userEmail: user?.email || '',
         targetHandle: activeLiveTask.channelHandle,
         targetUrl: getLiveTargetUrl(),
         clientStartedAt: openedAt
@@ -754,8 +792,13 @@ export const LivestreamRunnerModal: React.FC = () => {
       return;
     }
 
+    if (claimedShareReward) {
+      showToast('🔒 Bạn đã hoàn thành chia sẻ và nhận thưởng phiên Live này rồi!');
+      return;
+    }
+
     const liveUrl = getLiveTargetUrl();
-    if (!claimedShareReward && activeLiveTask) {
+    if (activeLiveTask) {
       const openedAt = Date.now();
       setLiveFailedAtVisitCount(null);
       actionTabTrackerRef.current.reset();
@@ -765,6 +808,7 @@ export const LivestreamRunnerModal: React.FC = () => {
         action: 'share',
         taskId: activeLiveTask.id,
         userHandle: performerAccount,
+        userEmail: user?.email || '',
         targetHandle: activeLiveTask.channelHandle,
         targetUrl: liveUrl,
         clientStartedAt: openedAt
@@ -792,8 +836,8 @@ export const LivestreamRunnerModal: React.FC = () => {
       openDirectFacebookShareWindow({
         targetUrl: liveUrl,
         platform: taskPlatform as 'tiktok' | 'youtube' | 'facebook',
-        channelHandle: activeLiveTask?.channelHandle,
-        title: activeLiveTask?.roomTitle,
+        channelHandle: undefined,
+        title: undefined,
         isLive: true,
         scope: 'profile',
         facebookProfileUrl: user.facebookConnected
@@ -980,6 +1024,7 @@ export const LivestreamRunnerModal: React.FC = () => {
               }}
               onRunReconcile={() => void runLiveActionDualAiReconcile()}
               onClaimVerifiedReward={handleClaimLiveVerifiedAction}
+              onReconnectPlatform={() => openConnect(taskPlatform)}
               onCancel={() => {
                 actionTabTrackerRef.current.stop();
                 setLiveDualAiConsensus(null);
@@ -1337,14 +1382,15 @@ export const LivestreamRunnerModal: React.FC = () => {
             {/* Nút Follow Kênh Live (1 Lần Duy Nhất) */}
             <button
               type="button"
+              disabled={claimedFollowReward || isChannelFollowed(activeLiveTask.channelHandle)}
               onClick={handleLiveFollow}
-              className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-bold transition-all cursor-pointer shadow ${
+              className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-bold transition-all shadow ${
                 claimedFollowReward || isChannelFollowed(activeLiveTask.channelHandle)
-                  ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
-                  : 'bg-rose-600 hover:bg-rose-500 text-white animate-pulse'
+                  ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 cursor-not-allowed'
+                  : 'bg-rose-600 hover:bg-rose-500 text-white animate-pulse cursor-pointer'
               }`}
             >
-              {claimedFollowReward || isChannelFollowed(activeLiveTask.channelHandle) ? `✓ ${actionFollowName}` : `+ ${actionFollowName} (+200)`}
+              {claimedFollowReward || isChannelFollowed(activeLiveTask.channelHandle) ? `🔒 Đã ${actionFollowName}` : `+ ${actionFollowName} (+200)`}
             </button>
           </div>
 

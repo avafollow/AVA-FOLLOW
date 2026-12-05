@@ -52,7 +52,16 @@ export const setCustomYouTubeApiKey = (key: string): void => {
 
 export const getYouTubeOAuthToken = (email?: string): string => {
   if (typeof window !== 'undefined') {
-    const activeEmail = (email || localStorage.getItem('ava_user_email') || '').toLowerCase().trim();
+    let activeEmail = (email || localStorage.getItem('ava_user_email') || '').toLowerCase().trim();
+    if (!activeEmail) {
+      try {
+        const rawProf = localStorage.getItem('ava_user_profile');
+        if (rawProf) {
+          const parsed = JSON.parse(rawProf);
+          if (parsed?.email) activeEmail = String(parsed.email).toLowerCase().trim();
+        }
+      } catch {}
+    }
     if (!activeEmail) return '';
     return (localStorage.getItem(`ava_youtube_oauth_token_${activeEmail}`) || '').trim();
   }

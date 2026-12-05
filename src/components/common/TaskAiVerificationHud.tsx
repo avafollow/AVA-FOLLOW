@@ -149,6 +149,7 @@ export interface DualAiVerificationOverlayProps {
   onReopenTarget: () => void;
   onRunReconcile: () => void;
   onClaimVerifiedReward: () => void;
+  onReconnectPlatform?: () => void;
   onCancel: () => void;
 }
 
@@ -180,6 +181,7 @@ export const DualAiVerificationOverlay: React.FC<DualAiVerificationOverlayProps>
   onReopenTarget,
   onRunReconcile,
   onClaimVerifiedReward,
+  onReconnectPlatform,
   onCancel
 }) => {
   const isApproved = Boolean(consensus?.consensusApproved);
@@ -287,6 +289,15 @@ export const DualAiVerificationOverlay: React.FC<DualAiVerificationOverlayProps>
             <div className="pt-1 border-t border-white/10 text-amber-200 font-bold">
               👉 Yêu cầu: Bấm nút bên dưới để vào lại {platformDisplayName} làm đúng nhiệm vụ trên kênh/video, sau đó bấm xác nhận lại!
             </div>
+          )}
+          {consensus.needsOAuthReauth && onReconnectPlatform && !isApproved && (
+            <button
+              type="button"
+              onClick={onReconnectPlatform}
+              className="mt-1.5 w-full py-2 px-3 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 hover:brightness-110 text-slate-950 font-black text-[11px] flex items-center justify-center gap-1.5 shadow-md cursor-pointer"
+            >
+              <span>🔑 Cấp Quyền / Kết Nối Lại {platformDisplayName} OAuth</span>
+            </button>
           )}
           {consensus.consensusHash && (
             <div className="text-[9px] text-slate-400 pt-0.5 border-t border-white/5 truncate">

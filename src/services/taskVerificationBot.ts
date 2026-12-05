@@ -18,6 +18,7 @@ export interface TaskBotSnapshotResult {
 export interface TaskBotVerifyResult {
   verified: boolean;
   fraudDetected?: boolean;
+  needsOAuthReauth?: boolean;
   verificationTier?: 'PLATFORM_API_VERIFIED' | 'META_WEBHOOK_VERIFIED' | 'BEHAVIORAL_TELEMETRY_VERIFIED';
   reason: string;
   botProofHash?: string;
@@ -58,8 +59,8 @@ function appendBotAuditLog(entry: BotAuditRecord) {
   } catch {}
 }
 
-function resolveUserOAuthToken(platform: BotTaskPlatform): string {
-  if (platform === 'youtube') return getYouTubeOAuthToken();
+function resolveUserOAuthToken(platform: BotTaskPlatform, userEmail?: string): string {
+  if (platform === 'youtube') return getYouTubeOAuthToken(userEmail);
   if (platform === 'facebook') return getFacebookOAuthToken();
   return '';
 }
@@ -68,6 +69,7 @@ export async function startBotTaskSession(params: {
   platform: BotTaskPlatform;
   action: BotTaskAction;
   taskId: string;
+  userEmail?: string;
   userHandle: string;
   targetHandle: string;
   targetUrl: string;
@@ -88,7 +90,7 @@ export async function startBotTaskSession(params: {
         targetUrl: params.targetUrl,
         requiredSeconds: params.requiredSeconds || 0,
         clientStartedAt: params.clientStartedAt || Date.now(),
-        userOAuthToken: resolveUserOAuthToken(params.platform)
+        userOAuthToken: resolveUserOAuthToken(params.platform, params.userEmail)
       })
     });
     if (!res.ok) {
@@ -109,7 +111,9 @@ export async function startBotTaskSession(params: {
 export async function verifyBotTaskSession(params: {
   platform: BotTaskPlatform;
   action: BotTaskAction;
+  userEmail?: string;
   userHandle: string;
+  performerAliases?: string[];
   targetUrl: string;
   verificationToken?: string;
   commentText?: string;
@@ -149,7 +153,8 @@ export async function verifyBotTaskSession(params: {
         mode: 'verify',
         verificationToken: params.verificationToken,
         commentText: params.commentText || '',
-        userOAuthToken: resolveUserOAuthToken(params.platform),
+        performerAliases: params.performerAliases || [],
+        userOAuthToken: resolveUserOAuthToken(params.platform, params.userEmail),
         facebookOAuthToken: getFacebookOAuthToken(),
         facebookHandle: params.facebookHandle || '',
         shareDestination: params.shareDestination || '',

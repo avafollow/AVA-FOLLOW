@@ -199,7 +199,9 @@ import {
 import {
   AiVerificationAuditEntry,
   getAiVerificationLedger,
+  hasPermanentActionCompletion,
   hydrateAiVerificationLedgerFromCloud,
+  normalizeTargetKey,
   removeAiVerificationRecordExplicitly
 } from '../services/aiVerificationAgent';
 import { SecurityLayerDef, CommunityPostItem, CommunityReactionType, CommunityCommentItem } from '../types';
@@ -6044,16 +6046,26 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           Object.entries(cloudRes.data).forEach(([taskId, cVal]) => {
             if (!cVal || typeof cVal !== 'object') return;
             const p = next[taskId] || ({} as any);
+            const mergedActions = Array.from(
+              new Set([
+                ...(Array.isArray((cVal as any).completedActions) ? (cVal as any).completedActions : []),
+                ...(Array.isArray((p as any).completedActions) ? (p as any).completedActions : [])
+              ])
+            );
             next[taskId] = {
               ...cVal,
               ...p,
+              channelHandle: p.channelHandle || cVal.channelHandle || '',
+              platform: (p as any).platform || (cVal as any).platform,
+              completedActions: mergedActions,
+              completedFullTask: Boolean((p as any).completedFullTask || (cVal as any).completedFullTask),
               viewed: Boolean(p.viewed || cVal.viewed),
               followed: Boolean(p.followed || cVal.followed),
               liked: Boolean(p.liked || cVal.liked),
               commented: Boolean(p.commented || cVal.commented),
               shared: Boolean(p.shared || cVal.shared),
               totalCoinsEarned: Math.max(Number(p.totalCoinsEarned) || 0, Number(cVal.totalCoinsEarned) || 0)
-            };
+            } as any;
           });
           return next;
         });
@@ -6226,13 +6238,41 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const isChannelFollowed = (channelHandle: string): boolean => {
     if (!channelHandle) return false;
-    const userIdentifier = user.id || user.name || 'current_user';
-    const cleanTarget = channelHandle.toLowerCase().replace(/^@+/, '').trim();
-    // 1. Kiểm tra trong sổ cái bất biến followed channels
-    if (isChannelAlreadyFollowedByUser(userIdentifier, cleanTarget)) return true;
+    const cleanTarget = normalizeTargetKey(channelHandle);
+    if (!cleanTarget) return false;
+    const candidateActors = Array.from(
+      new Set(
+        [
+          user.email,
+          user.id,
+          user.name,
+          user.tiktokConnected,
+          user.youtubeConnected,
+          user.facebookConnected
+        ]
+          .map((x) => String(x || '').trim())
+          .filter(Boolean)
+      )
+    );
+    // 1. Kiểm tra trong sổ cái bất biến followed channels theo mọi định danh tài khoản
+    if (candidateActors.some((actor) => isChannelAlreadyFollowedByUser(actor, cleanTarget))) {
+      return true;
+    }
     // 2. Kiểm tra trong userCompletedActions
-    return Object.values(userCompletedActions || {}).some(
-      act => act.followed && act.channelHandle && act.channelHandle.toLowerCase().replace(/^@+/, '').trim() === cleanTarget
+    if (
+      Object.values(userCompletedActions || {}).some(
+        (act) => act.followed && act.channelHandle && normalizeTargetKey(act.channelHandle) === cleanTarget
+      )
+    ) {
+      return true;
+    }
+    // 3. Kiểm tra sổ cái đối soát Dual AI bất biến theo email tài khoản
+    return getAiVerificationLedger(user.email).some(
+      (entry) =>
+        entry.consensusApproved &&
+        entry.action === 'follow' &&
+        (normalizeTargetKey(entry.targetHandle || '') === cleanTarget ||
+          normalizeTargetKey(entry.targetUrl || '') === cleanTarget)
     );
   };
 
@@ -9776,6 +9816,24 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       showToast('🔒 Chưa mở khóa TƯƠNG TÁC CHÉO! Hãy ưu tiên hoàn thành hết Nhiệm Vụ Ngày trước khi làm các tương tác chéo.');
       return;
     }
+    const taskAction = (task.type || 'watch').toLowerCase();
+    const performerHandle = getActiveHandleForPlatform(user, task.platform || 'tiktok');
+    if (
+      (userCompletedActions[task.id] as any)?.completedFullTask ||
+      hasPermanentActionCompletion({
+        userEmail: user.email,
+        performerHandle,
+        taskId: task.id,
+        platform: (task.platform as any) || 'tiktok',
+        action: taskAction === 'watch' ? 'watch' : taskAction,
+        targetHandle: task.channelHandle,
+        targetUrl: task.targetUrl,
+        userCompletedActions
+      })
+    ) {
+      showToast('🔒 Nhiệm vụ này tài khoản của bạn đã hoàn thành vĩnh viễn trước đó — không thể làm lại lần thứ 2!');
+      return;
+    }
     setRunnerTask(task);
     setIsRunnerOpen(true);
   };
@@ -9834,8 +9892,13 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const openLiveRunner = (task?: LivestreamTaskItem, options?: { isPreview?: boolean }) => {
+    const targetLive = task || livestreamTasks[0] || null;
+    if (!options?.isPreview && targetLive && (userCompletedActions[targetLive.id] as any)?.completedFullTask) {
+      showToast('🔒 Phiên Livestream này tài khoản của bạn đã hoàn thành nhận thưởng vĩnh viễn — không thể làm lại!');
+      return;
+    }
     setLiveRunnerIsPreview(Boolean(options?.isPreview));
-    setActiveLiveTask(task || livestreamTasks[0] || null);
+    setActiveLiveTask(targetLive);
     setIsLiveRunnerOpen(true);
   };
   const closeLiveRunner = () => {
@@ -9925,9 +9988,22 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return { coinsEarned: 0, vndEarned: 0 };
     }
 
-    // Chặn hoàn toàn nhận thưởng lặp lại nhiều lần cho cùng 1 taskId
+    // Chặn hoàn toàn nhận thưởng lặp lại nhiều lần cho cùng 1 taskId hoặc cùng target canonical
     const prevRecord = userCompletedActions[taskId];
-    if (prevRecord && (prevRecord as any).completedFullTask) {
+    const performerHandleCompCheck = getActiveHandleForPlatform(user, task.platform || 'tiktok');
+    if (
+      (prevRecord && (prevRecord as any).completedFullTask) ||
+      hasPermanentActionCompletion({
+        userEmail: user.email,
+        performerHandle: performerHandleCompCheck,
+        taskId,
+        platform: (task.platform as any) || 'tiktok',
+        action: (task.type || 'watch').toLowerCase(),
+        targetHandle: task.channelHandle,
+        targetUrl: task.targetUrl,
+        userCompletedActions
+      })
+    ) {
       showToast('⚠️ Bạn đã hoàn thành và nhận đủ Xu cho nhiệm vụ này rồi. Không thể nhận trùng!');
       return { coinsEarned: 0, vndEarned: 0 };
     }
@@ -10039,18 +10115,60 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
 
     // Đánh dấu taskId đã hoàn thành toàn phần để không thể bấm gọi completeTask lần 2
-    setUserCompletedActions(prev => ({
-      ...prev,
-      [taskId]: {
+    const compActors = Array.from(
+      new Set([user.email, user.id || user.name || 'current_user', platCheck.requiredAccountName].map((x) => String(x || '').trim()).filter(Boolean))
+    );
+    const compActionsList = Array.from(
+      new Set(
+        [
+          ...(Array.isArray((prevRecord as any)?.completedActions) ? (prevRecord as any).completedActions : []),
+          actions.followed ? 'follow' : '',
+          actions.liked ? 'like' : '',
+          actions.commented ? 'comment' : '',
+          actions.shared ? 'share' : '',
+          'watch',
+          tType
+        ].filter(Boolean)
+      )
+    );
+    const compNormTarget = task.channelHandle ? normalizeTargetKey(task.channelHandle) : '';
+    const compBaseId = taskId.replace(/^cross_/, '');
+
+    compActors.forEach((actor) => {
+      if (actions.followed && task.channelHandle) {
+        recordChannelFollow(actor, task.channelHandle);
+      }
+      compActionsList.forEach((act) => {
+        recordTaskActionClaimed(actor, taskId, act);
+        if (compBaseId && compBaseId !== taskId) {
+          recordTaskActionClaimed(actor, compBaseId, act);
+        }
+        if (compNormTarget) {
+          recordTaskActionClaimed(actor, `target_${taskPlatform}_${compNormTarget}`, act);
+        }
+      });
+    });
+
+    setUserCompletedActions(prev => {
+      const updated = {
         ...(prev[taskId] || { taskId, timestamp: new Date().toISOString() }),
+        channelHandle: prev[taskId]?.channelHandle || task.channelHandle,
+        targetUrl: (prev[taskId] as any)?.targetUrl || task.targetUrl || '',
+        platform: (prev[taskId] as any)?.platform || taskPlatform,
+        completedActions: compActionsList,
         followed: prev[taskId]?.followed || actions.followed,
         liked: prev[taskId]?.liked || actions.liked,
         commented: prev[taskId]?.commented || actions.commented,
         shared: prev[taskId]?.shared || actions.shared,
         viewed: true,
         completedFullTask: true
-      } as any
-    }));
+      } as any;
+      const next: Record<string, any> = { ...prev, [taskId]: updated };
+      if (compBaseId && compBaseId !== taskId) {
+        next[compBaseId] = { ...updated, taskId: compBaseId };
+      }
+      return next;
+    });
 
     // Bỏ hệ số nhân để chống lạm phát (Chuẩn minh bạch 1:1)
     const totalCoins = baseCoins;
@@ -10555,11 +10673,13 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return 0;
     }
 
+    const baseTaskId = taskId.replace(/^cross_/, '');
     const taskObj =
-      tasks.find(t => t.id === taskId) ||
-      livestreamTasks.find(l => l.id === taskId) ||
-      campaigns.find(c => c.id === taskId);
+      tasks.find(t => t.id === taskId || t.id === baseTaskId) ||
+      livestreamTasks.find(l => l.id === taskId || l.id === baseTaskId) ||
+      campaigns.find(c => c.id === taskId || c.id === baseTaskId);
     const targetChannelHandle = taskObj?.channelHandle || '';
+    const targetActionUrl = (taskObj as any)?.videoUrl || (taskObj as any)?.targetUrl || '';
     const taskPlatform = (taskObj && 'platform' in taskObj && taskObj.platform) ? taskObj.platform : 'tiktok';
 
     const platCheck = verifyPlatformAccountForTask(taskPlatform, user);
@@ -10630,9 +10750,21 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
     }
 
-    // 2. Kiểm tra trong sổ cái bất biến đã nhận Xu action này chưa
-    if (isTaskActionAlreadyClaimed(userIdentifier, taskId, actionType)) {
-      showToast(`Hành động "${actionType}" ở nhiệm vụ này bạn đã nhận thưởng rồi.`);
+    // 2. Kiểm tra trong sổ cái bất biến đã nhận Xu action này chưa (theo email + handle + canonical target + taskId)
+    if (
+      isTaskActionAlreadyClaimed(userIdentifier, taskId, actionType) ||
+      hasPermanentActionCompletion({
+        userEmail: user.email,
+        performerHandle: platCheck.requiredAccountName || userIdentifier,
+        taskId,
+        platform: taskPlatform as any,
+        action: actionType,
+        targetHandle: targetChannelHandle,
+        targetUrl: targetActionUrl,
+        userCompletedActions
+      })
+    ) {
+      showToast(`🔒 Hành động "${actionType}" ở nhiệm vụ này tài khoản của bạn đã hoàn thành vĩnh viễn rồi. Không thể làm lại!`);
       return 0;
     }
 
@@ -10998,43 +11130,72 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       recordMissionProgress('watch', 1); // Thả tim, comment, share cũng tính là 1 lượt xem video
     }
 
-    // Cập nhật lịch sử hành động người dùng (Anti-Fraud & Báo cáo)
-    const task = tasks.find(t => t.id === taskId);
+    // Cập nhật lịch sử hành động người dùng (Anti-Fraud & Báo cáo & Khóa vĩnh viễn)
+    const task = taskObj;
+    const isSingleActionTask =
+      Boolean((task as any)?.type && actionType === (task as any).type) ||
+      taskId.startsWith('cross_');
+    const normChanKey = targetChannelHandle ? normalizeTargetKey(targetChannelHandle) : '';
+    const persistentActors = Array.from(
+      new Set([user.email, userIdentifier, platCheck.requiredAccountName].map((x) => String(x || '').trim()).filter(Boolean))
+    );
+
     setUserCompletedActions(prev => {
-      const current = prev[taskId] || {
+      const current = prev[taskId] || prev[baseTaskId] || {
         taskId,
-        taskTitle: task?.title || 'Nhiệm vụ TikTok',
-        channelName: task?.channelName || '',
-        channelHandle: task?.channelHandle || '',
-        channelAvatar: task?.channelAvatar || '',
+        taskTitle: (task as any)?.title || 'Nhiệm vụ',
+        channelName: (task as any)?.channelName || targetChannelHandle || '',
+        channelHandle: targetChannelHandle,
+        targetUrl: targetActionUrl,
+        platform: taskPlatform,
+        channelAvatar: (task as any)?.channelAvatar || '',
         viewed: false,
         followed: false,
         liked: false,
         commented: false,
         shared: false,
+        completedActions: [] as string[],
+        completedFullTask: false,
         totalCoinsEarned: 0,
         completedAt: 'Vừa xong'
       };
-      return {
-        ...prev,
-        [taskId]: {
-          ...current,
-          viewed: (actionType === 'watch' || actionType === 'like' || actionType === 'comment' || actionType === 'share') ? true : current.viewed,
-          followed: actionType === 'follow' ? true : current.followed,
-          liked: actionType === 'like' ? true : current.liked,
-          commented: actionType === 'comment' ? true : current.commented,
-          shared: actionType === 'share' ? true : current.shared,
-          totalCoinsEarned: current.totalCoinsEarned + finalReward,
-          completedAt: 'Vừa xong'
-        }
+      const nextActions = Array.from(new Set([...(Array.isArray((current as any).completedActions) ? (current as any).completedActions : []), actionType]));
+      const updatedEntry: any = {
+        ...current,
+        taskId,
+        channelHandle: current.channelHandle || targetChannelHandle,
+        targetUrl: (current as any).targetUrl || targetActionUrl,
+        platform: (current as any).platform || taskPlatform,
+        completedActions: nextActions,
+        completedFullTask: Boolean((current as any).completedFullTask || isSingleActionTask),
+        viewed: (actionType === 'watch' || actionType === 'like' || actionType === 'comment' || actionType === 'share') ? true : current.viewed,
+        followed: actionType === 'follow' ? true : current.followed,
+        liked: actionType === 'like' ? true : current.liked,
+        commented: actionType === 'comment' ? true : current.commented,
+        shared: actionType === 'share' ? true : current.shared,
+        totalCoinsEarned: (current.totalCoinsEarned || 0) + finalReward,
+        completedAt: 'Vừa xong'
       };
+      const nextMap: Record<string, any> = { ...prev, [taskId]: updatedEntry };
+      if (baseTaskId && baseTaskId !== taskId) {
+        nextMap[baseTaskId] = { ...updatedEntry, taskId: baseTaskId };
+      }
+      return nextMap;
     });
 
-    // Lưu vào Sổ Cái Bất Biến Chống Trùng Lặp Toàn Sàn
-    if (actionType === 'follow' && targetChannelHandle) {
-      recordChannelFollow(userIdentifier, targetChannelHandle);
-    }
-    recordTaskActionClaimed(userIdentifier, taskId, actionType);
+    // Lưu vào Sổ Cái Bất Biến Chống Trùng Lặp Toàn Sàn cho mọi định danh tài khoản + canonical target
+    persistentActors.forEach((actor) => {
+      if (actionType === 'follow' && targetChannelHandle) {
+        recordChannelFollow(actor, targetChannelHandle);
+      }
+      recordTaskActionClaimed(actor, taskId, actionType);
+      if (baseTaskId && baseTaskId !== taskId) {
+        recordTaskActionClaimed(actor, baseTaskId, actionType);
+      }
+      if (normChanKey) {
+        recordTaskActionClaimed(actor, `target_${taskPlatform}_${normChanKey}`, actionType);
+      }
+    });
 
     // Cập nhật tiến độ giao hàng đồng bộ 100% (Tasks + Campaigns + Đơn hàng người mua + Tự động dừng khi đạt 100%)
     if (!taskId.startsWith('cross_')) {
@@ -11048,7 +11209,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     recordAuditTrailItem({
       taskId,
-      campaignTitle: task?.title || 'Chiến dịch tương tác TikTok',
+      campaignTitle: (task as any)?.title || (task as any)?.roomTitle || 'Chiến dịch tương tác',
       creatorHandle: task?.channelHandle || '@creator',
       workerHandle: user.tiktokHandle || user.tiktokConnected || '@worker',
       actionType: safeActionType,

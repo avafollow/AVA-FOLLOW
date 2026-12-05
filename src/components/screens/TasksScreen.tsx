@@ -40,7 +40,7 @@ import {
   Trash2
 } from "lucide-react";
 import { LiveChannelStatusPills } from "../common/TaskAiVerificationHud";
-import { normalizeTargetKey } from "../../services/aiVerificationAgent";
+import { getAiVerificationLedger, hasPermanentActionCompletion, normalizeTargetKey } from "../../services/aiVerificationAgent";
 import { getFollowedChannelsByUser } from "../../services/antiFraudEngine";
 import { TikTokTaskItem, LivestreamTaskItem, CrossFollowItem } from "../../types";
 import { useTikTokApp } from "../../context/TikTokAppContext";
@@ -222,6 +222,10 @@ export const TasksScreen: React.FC<{
     if (!activated.ready) {
       return;
     }
+    if (isTaskFinishedByUser(task.id, task.type, task.channelHandle, task.targetUrl, taskPlatform)) {
+      showToast('🔒 Nhiệm vụ này tài khoản của bạn đã hoàn thành vĩnh viễn trước đó — không thể làm lại!');
+      return;
+    }
     if (task.id.startsWith('cross_') && !isDailyMissionsCompleted) {
       showToast(`🔒 ƯU TIÊN LÀM NHIỆM VỤ: Bạn còn ${dailyMissions.length - dailyDoneCount} nhiệm vụ ngày chưa hoàn thành! Hãy hoàn thành ở Tab 'Làm Nhiệm Vụ' trước khi vào Tương Tác Chéo.`);
       setActiveTab("missions");
@@ -234,6 +238,10 @@ export const TasksScreen: React.FC<{
     const livePlatform = live.platform || 'tiktok';
     const activated = autoActivatePlatformAccountForTask(livePlatform);
     if (!activated.ready) {
+      return;
+    }
+    if (isTaskFinishedByUser(live.id, 'livestream', live.channelHandle, live.targetUrl, livePlatform)) {
+      showToast('🔒 Phiên Live này tài khoản của bạn đã hoàn thành vĩnh viễn — không thể làm lại!');
       return;
     }
     openLiveRunner(live);
@@ -263,6 +271,10 @@ export const TasksScreen: React.FC<{
     }
     if (item.type === 'follow' && isChannelFollowed(item.channelHandle)) {
       showToast(`ℹ️ Bạn đã từng theo dõi kênh ${item.channelHandle} trên hệ thống rồi.`);
+      return;
+    }
+    if (isTaskFinishedByUser(item.id, item.type, item.channelHandle, item.targetUrl, cfPlatform)) {
+      showToast(`🔒 Nhiệm vụ [${item.channelHandle}] tài khoản của bạn đã hoàn thành vĩnh viễn — không thể làm lại!`);
       return;
     }
 
@@ -299,13 +311,45 @@ export const TasksScreen: React.FC<{
     showToast(`ℹ️ Hạn mức tương tác chéo của Hạng ${user.rankLevel} (${currentTierQuota.dailyLimit} lượt/ngày) sẽ tự động làm mới lúc 00:00 giờ Việt Nam. Hoàn thành nhiệm vụ để nâng cấp hạng và tăng hạn mức ngày!`);
   };
 
-  // Hàm kiểm tra nhiệm vụ đã hoàn thành toàn bộ yêu cầu chưa (Hỗ trợ Combo & Đa hành động & Tự động ẩn khi đã làm)
-  const isTaskFinishedByUser = (taskId: string, type: string, channelHandle?: string) => {
+  // Hàm kiểm tra nhiệm vụ đã hoàn thành toàn bộ yêu cầu chưa (Hỗ trợ Combo & Đa hành động & Sổ Cái Bất Biến & Tự động khóa vĩnh viễn)
+  const isTaskFinishedByUser = (
+    taskId: string,
+    type: string,
+    channelHandle?: string,
+    targetUrl?: string,
+    platform?: 'tiktok' | 'facebook' | 'youtube' | string
+  ) => {
+    const baseId = String(taskId || '').replace(/^cross_/, '');
+    const idCandidates = Array.from(new Set([taskId, baseId, baseId ? `cross_${baseId}` : ''].filter(Boolean)));
     if (channelHandle && isChannelFollowed(channelHandle) && (type === 'follow' || type === 'cross_follow')) {
       return true;
     }
-    const history = userCompletedActions?.[taskId];
+    const checkActionName = type === 'cross_follow' ? 'follow' : (type === 'livestream_viewers' ? 'livestream' : type);
+    const platNorm = (platform === 'youtube' || platform === 'facebook' || platform === 'tiktok') ? platform : undefined;
+    const performerCandidate = platNorm === 'youtube'
+      ? user.youtubeConnected
+      : platNorm === 'facebook'
+        ? user.facebookConnected
+        : user.tiktokConnected;
+
+    if (
+      hasPermanentActionCompletion({
+        userEmail: user.email,
+        performerHandle: performerCandidate || user.id || user.name,
+        taskId,
+        platform: platNorm,
+        action: checkActionName === 'multi_target' ? undefined : checkActionName,
+        targetHandle: channelHandle,
+        targetUrl,
+        userCompletedActions
+      })
+    ) {
+      return true;
+    }
+
+    const history = idCandidates.map((id) => userCompletedActions?.[id]).find(Boolean);
     if (!history) return false;
+    if ((history as any).completedFullTask) return true;
 
     if (type === 'follow') {
       return !!history.followed || (channelHandle ? isChannelFollowed(channelHandle) : false);
@@ -364,8 +408,13 @@ export const TasksScreen: React.FC<{
     Object.values(userCompletedActions || {}).forEach(h => {
       if (h?.channelHandle) s.add(h.channelHandle.toLowerCase().replace(/^@+/, '').trim());
     });
+    getAiVerificationLedger(user.email).forEach(entry => {
+      if (entry.consensusApproved && entry.targetHandle) {
+        s.add(normalizeTargetKey(entry.targetHandle));
+      }
+    });
     return s;
-  }, [userCompletedActions]);
+  }, [userCompletedActions, user.email]);
 
   const sortedPartnerTasks = allocateTasksFairlyForMember(
     [...filteredPartnerTasks].sort((a, b) => {
@@ -556,7 +605,10 @@ export const TasksScreen: React.FC<{
 
   // Map cross follow items to feed cards (Tự động ẩn kênh chéo đã follow / hoàn thành)
   const crossFeedCards = crossFollowItems
-    .filter(cf => !cf.isCompleted && !isTaskFinishedByUser(cf.id, cf.type, cf.channelHandle) && !isChannelFollowed(cf.channelHandle))
+    .filter(cf => {
+      const cfPlat = ((cf as any).platform || (cf.targetUrl?.toLowerCase().includes('youtube') ? 'youtube' : cf.targetUrl?.toLowerCase().includes('facebook') ? 'facebook' : 'tiktok')) as 'tiktok' | 'facebook' | 'youtube';
+      return !cf.isCompleted && !isTaskFinishedByUser(cf.id, cf.type, cf.channelHandle, cf.targetUrl, cfPlat) && !isChannelFollowed(cf.channelHandle);
+    })
     .map(cf => {
       const cfPlat = ((cf as any).platform || (cf.targetUrl?.toLowerCase().includes('youtube') ? 'youtube' : cf.targetUrl?.toLowerCase().includes('facebook') ? 'facebook' : 'tiktok')) as 'tiktok' | 'facebook' | 'youtube';
       return {

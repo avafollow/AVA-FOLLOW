@@ -58,8 +58,9 @@ import {
   getFollowedChannelsByUser
 } from '../../services/antiFraudEngine';
 import {
-  runDualAiAndBotVerification,
+  hasPermanentActionCompletion,
   inspectLiveTargetStatus,
+  runDualAiAndBotVerification,
   type DualAiConsensusResult,
   type LiveTargetActionStatus
 } from '../../services/aiVerificationAgent';
@@ -185,15 +186,37 @@ export const TikTokTaskRunnerModal: React.FC = () => {
 
   useEffect(() => {
     if (isRunnerOpen && runnerTask) {
-      const prev = userCompletedActions[runnerTask.id];
-      setTimeLeft(prev?.viewed ? 0 : 15);
+      const baseTaskId = runnerTask.id.replace(/^cross_/, '');
+      const prev =
+        userCompletedActions[runnerTask.id] ||
+        userCompletedActions[baseTaskId] ||
+        userCompletedActions[`cross_${baseTaskId}`];
+      const permParams = {
+        userEmail: user?.email || '',
+        performerHandle: performerAccount,
+        taskId: runnerTask.id,
+        platform: taskPlatform as BotTaskPlatform,
+        targetHandle: runnerTask.channelHandle,
+        targetUrl: runnerTask.targetUrl || '',
+        userCompletedActions
+      };
+      const isFollowedPerm = Boolean(
+        prev?.followed ||
+        isChannelFollowed(runnerTask.channelHandle) ||
+        hasPermanentActionCompletion({ ...permParams, action: 'follow' })
+      );
+      const isLikedPerm = Boolean(prev?.liked || hasPermanentActionCompletion({ ...permParams, action: 'like' }));
+      const isCommentedPerm = Boolean(prev?.commented || hasPermanentActionCompletion({ ...permParams, action: 'comment' }));
+      const isSharedPerm = Boolean(prev?.shared || hasPermanentActionCompletion({ ...permParams, action: 'share' }));
+      const isWatchedPerm = Boolean(prev?.viewed || hasPermanentActionCompletion({ ...permParams, action: 'watch' }));
+      setTimeLeft(isWatchedPerm ? 0 : 15);
       setIsPlaying(true);
       setClaimedActions({
-        follow: !!prev?.followed,
-        like: !!prev?.liked,
-        comment: !!prev?.commented,
-        share: !!prev?.shared,
-        watch: !!prev?.viewed
+        follow: isFollowedPerm,
+        like: isLikedPerm,
+        comment: isCommentedPerm,
+        share: isSharedPerm,
+        watch: isWatchedPerm
       });
       setSelectedComment('');
       setCustomComment('');
@@ -274,6 +297,7 @@ export const TikTokTaskRunnerModal: React.FC = () => {
       action: 'watch',
       taskId: runnerTask.id,
       userHandle: performerAccount,
+      userEmail: user?.email || '',
       targetHandle: runnerTask.channelHandle,
       targetUrl: runnerTask.targetUrl || '',
       requiredSeconds: 15
@@ -409,6 +433,12 @@ export const TikTokTaskRunnerModal: React.FC = () => {
                 ? TASK_ACTION_REWARDS.SHARE
                 : TASK_ACTION_REWARDS.COMMENT;
 
+      const performerAliases = taskPlatform === 'youtube'
+        ? [user.youtubeChannelTitle || '', user.youtubeProfileUrl || '', user.youtubeConnected || '', user.name || ''].filter(Boolean)
+        : taskPlatform === 'facebook'
+          ? [user.facebookConnected || '', user.facebookProfileUrl || '', user.name || ''].filter(Boolean)
+          : [user.tiktokConnected || '', user.tiktokHandle || '', user.name || ''].filter(Boolean);
+
       const [consensus] = await Promise.all([
         runDualAiAndBotVerification({
           taskId: runnerTask.id,
@@ -416,6 +446,7 @@ export const TikTokTaskRunnerModal: React.FC = () => {
           action: currentAction as BotTaskAction,
           userEmail: user?.email || '',
           performerHandle: performerAccount,
+          performerAliases,
           targetHandle: runnerTask.channelHandle,
           targetUrl: runnerTask.targetUrl || getDestinationUrl(),
           coinsToEarn: coinVal,
@@ -529,6 +560,7 @@ export const TikTokTaskRunnerModal: React.FC = () => {
       action,
       taskId: runnerTask.id,
       userHandle: performerAccount,
+      userEmail: user?.email || '',
       targetHandle: runnerTask.channelHandle,
       targetUrl: runnerTask.targetUrl || getDestinationUrl(),
       requiredSeconds: requiredSecs,
@@ -619,6 +651,11 @@ export const TikTokTaskRunnerModal: React.FC = () => {
   const handleCommentAction = (commentText: string) => {
     const cleanText = commentText.trim();
     if (!cleanText) return;
+    if (claimedActions.comment) {
+      setShowCommentSheet(false);
+      showToast('🔒 Bạn đã hoàn thành bình luận nhiệm vụ này rồi!');
+      return;
+    }
     const cmtCheck = validateRealCommentContent(cleanText);
     if (!cmtCheck.valid) {
       showToast(`⚠️ ${cmtCheck.reason}`);
@@ -1258,11 +1295,12 @@ export const TikTokTaskRunnerModal: React.FC = () => {
             {/* Ô 1: Xem 15s trên chính nền tảng */}
             <button
               type="button"
+              disabled={claimedActions.watch}
               onClick={handleWatchAction}
-              className={`aspect-square rounded-2xl p-1.5 sm:p-2 border flex flex-col items-center justify-between transition-all cursor-pointer group ${
+              className={`aspect-square rounded-2xl p-1.5 sm:p-2 border flex flex-col items-center justify-between transition-all group ${
                 claimedActions.watch
-                  ? 'bg-gradient-to-b from-blue-600/30 to-emerald-600/20 border-emerald-500/60 shadow-lg shadow-emerald-950/40'
-                  : 'bg-white/[0.04] border-white/10 hover:border-white/30 hover:bg-white/[0.08]'
+                  ? 'bg-gradient-to-b from-blue-600/30 to-emerald-600/20 border-emerald-500/60 shadow-lg shadow-emerald-950/40 cursor-not-allowed'
+                  : 'bg-white/[0.04] border-white/10 hover:border-white/30 hover:bg-white/[0.08] cursor-pointer'
               }`}
               title={`Mở ${platformDisplayName} xem 15s rồi quay lại xác nhận`}
             >
@@ -1273,17 +1311,19 @@ export const TikTokTaskRunnerModal: React.FC = () => {
                 {claimedActions.watch ? <CheckCircle2 className="w-4 h-4" /> : <ExternalLink className="w-4 h-4" />}
               </div>
               <span className={`text-[9px] font-mono font-black ${claimedActions.watch ? 'text-emerald-300' : 'text-slate-300'}`}>
-                {claimedActions.watch ? '✓ +200' : `${timeLeft}s`}
+                {claimedActions.watch ? '🔒 Đã xong' : `${timeLeft}s`}
               </span>
             </button>
 
             {/* Ô 2: Follow / Đăng Ký Kênh */}
             <button
+              type="button"
+              disabled={claimedActions.follow}
               onClick={handleFollowAction}
-              className={`aspect-square rounded-2xl p-1.5 sm:p-2 border flex flex-col items-center justify-between transition-all cursor-pointer group ${
+              className={`aspect-square rounded-2xl p-1.5 sm:p-2 border flex flex-col items-center justify-between transition-all group ${
                 claimedActions.follow
-                  ? 'bg-gradient-to-b from-emerald-600/30 to-teal-600/20 border-emerald-500/60 shadow-lg shadow-emerald-950/40'
-                  : 'bg-white/[0.04] border-white/10 hover:border-white/30 hover:bg-white/[0.08]'
+                  ? 'bg-gradient-to-b from-emerald-600/30 to-teal-600/20 border-emerald-500/60 shadow-lg shadow-emerald-950/40 cursor-not-allowed'
+                  : 'bg-white/[0.04] border-white/10 hover:border-white/30 hover:bg-white/[0.08] cursor-pointer'
               }`}
             >
               <span className="text-[9px] font-mono font-bold text-slate-400 truncate w-full px-0.5">
@@ -1295,21 +1335,23 @@ export const TikTokTaskRunnerModal: React.FC = () => {
                 {claimedActions.follow ? <CheckCircle2 className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
               </div>
               <span className={`text-[9px] font-mono font-black ${claimedActions.follow ? 'text-emerald-300' : 'text-slate-300'}`}>
-                {claimedActions.follow ? '✓ +200' : '+200 Xu'}
+                {claimedActions.follow ? '🔒 Đã xong' : '+200 Xu'}
               </span>
             </button>
 
             {/* Ô 3: Thả Tim / Thích Video */}
             <button
+              type="button"
+              disabled={claimedActions.like}
               onClick={(e) => {
                 e.stopPropagation();
                 triggerLikeEffect();
                 handleLikeAction(e);
               }}
-              className={`aspect-square rounded-2xl p-1.5 sm:p-2 border flex flex-col items-center justify-between transition-all cursor-pointer group ${
+              className={`aspect-square rounded-2xl p-1.5 sm:p-2 border flex flex-col items-center justify-between transition-all group ${
                 claimedActions.like
-                  ? 'bg-gradient-to-b from-rose-600/30 to-red-600/20 border-rose-500/60 shadow-lg shadow-rose-950/40'
-                  : 'bg-white/[0.04] border-white/10 hover:border-white/30 hover:bg-white/[0.08]'
+                  ? 'bg-gradient-to-b from-rose-600/30 to-red-600/20 border-rose-500/60 shadow-lg shadow-rose-950/40 cursor-not-allowed'
+                  : 'bg-white/[0.04] border-white/10 hover:border-white/30 hover:bg-white/[0.08] cursor-pointer'
               }`}
             >
               <span className="text-[9px] font-mono font-bold text-slate-400 truncate w-full px-0.5">
@@ -1321,20 +1363,22 @@ export const TikTokTaskRunnerModal: React.FC = () => {
                 <Heart className={`w-4 h-4 ${claimedActions.like ? 'fill-white' : ''}`} />
               </div>
               <span className={`text-[9px] font-mono font-black ${claimedActions.like ? 'text-rose-300' : 'text-slate-300'}`}>
-                {claimedActions.like ? '✓ +100' : '+100 Xu'}
+                {claimedActions.like ? '🔒 Đã xong' : '+100 Xu'}
               </span>
             </button>
 
             {/* Ô 4: Bình Luận */}
             <button
+              type="button"
+              disabled={claimedActions.comment}
               onClick={(e) => {
                 e.stopPropagation();
-                setShowCommentSheet(true);
+                if (!claimedActions.comment) setShowCommentSheet(true);
               }}
-              className={`aspect-square rounded-2xl p-1.5 sm:p-2 border flex flex-col items-center justify-between transition-all cursor-pointer group ${
+              className={`aspect-square rounded-2xl p-1.5 sm:p-2 border flex flex-col items-center justify-between transition-all group ${
                 claimedActions.comment
-                  ? 'bg-gradient-to-b from-cyan-600/30 to-blue-600/20 border-cyan-500/60 shadow-lg shadow-cyan-950/40'
-                  : 'bg-white/[0.04] border-white/10 hover:border-white/30 hover:bg-white/[0.08]'
+                  ? 'bg-gradient-to-b from-cyan-600/30 to-blue-600/20 border-cyan-500/60 shadow-lg shadow-cyan-950/40 cursor-not-allowed'
+                  : 'bg-white/[0.04] border-white/10 hover:border-white/30 hover:bg-white/[0.08] cursor-pointer'
               }`}
             >
               <span className="text-[9px] font-mono font-bold text-slate-400 truncate w-full px-0.5">Bình Luận</span>
@@ -1344,17 +1388,19 @@ export const TikTokTaskRunnerModal: React.FC = () => {
                 {claimedActions.comment ? <CheckCircle2 className="w-4 h-4" /> : <MessageSquare className="w-4 h-4" />}
               </div>
               <span className={`text-[9px] font-mono font-black ${claimedActions.comment ? 'text-cyan-300' : 'text-slate-300'}`}>
-                {claimedActions.comment ? '✓ +200' : '+200 Xu'}
+                {claimedActions.comment ? '🔒 Đã xong' : '+200 Xu'}
               </span>
             </button>
 
             {/* Ô 5: Chia Sẻ */}
             <button
+              type="button"
+              disabled={claimedActions.share}
               onClick={handleShareAction}
-              className={`aspect-square rounded-2xl p-1.5 sm:p-2 border flex flex-col items-center justify-between transition-all cursor-pointer group ${
+              className={`aspect-square rounded-2xl p-1.5 sm:p-2 border flex flex-col items-center justify-between transition-all group ${
                 claimedActions.share
-                  ? 'bg-gradient-to-b from-blue-600/30 to-indigo-600/20 border-blue-500/60 shadow-lg shadow-blue-950/40'
-                  : 'bg-white/[0.04] border-white/10 hover:border-white/30 hover:bg-white/[0.08]'
+                  ? 'bg-gradient-to-b from-blue-600/30 to-indigo-600/20 border-blue-500/60 shadow-lg shadow-blue-950/40 cursor-not-allowed'
+                  : 'bg-white/[0.04] border-white/10 hover:border-white/30 hover:bg-white/[0.08] cursor-pointer'
               }`}
             >
               <span className="text-[9px] font-mono font-bold text-slate-400 truncate w-full px-0.5">Chia Sẻ</span>
@@ -1364,7 +1410,7 @@ export const TikTokTaskRunnerModal: React.FC = () => {
                 {claimedActions.share ? <CheckCircle2 className="w-4 h-4" /> : <Share2 className="w-4 h-4" />}
               </div>
               <span className={`text-[9px] font-mono font-black ${claimedActions.share ? 'text-blue-300' : 'text-slate-300'}`}>
-                {claimedActions.share ? '✓ +240' : '+240 Xu'}
+                {claimedActions.share ? '🔒 Đã xong' : '+240 Xu'}
               </span>
             </button>
           </div>
@@ -1429,6 +1475,7 @@ export const TikTokTaskRunnerModal: React.FC = () => {
                 }}
                 onRunReconcile={() => void runTaskDualAiReconcile()}
                 onClaimVerifiedReward={() => void handleConfirmPendingTaskAction()}
+                onReconnectPlatform={() => openConnect(taskPlatform)}
                 onCancel={() => {
                   actionTabTrackerRef.current.stop();
                   setDualAiConsensus(null);

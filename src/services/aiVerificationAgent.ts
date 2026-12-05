@@ -63,6 +63,7 @@ export interface DualAiConsensusResult {
   consensusApproved: boolean;
   pendingWaitMs?: number;
   fraudDetected?: boolean;
+  needsOAuthReauth?: boolean;
   reason: string;
   consensusHash: string;
   agent1: AiAgentSubReport;
@@ -137,6 +138,95 @@ export function appendAiVerificationRecord(entry: AiVerificationAuditEntry): AiV
   const merged = mergeAiVerificationLedger([entry]);
   void appendAiVerificationRecordToSupabase(entry);
   return merged;
+}
+
+/**
+ * Checks permanent account-level completion across userCompletedActions,
+ * antiFraud local claimed registry, and the immutable AI audit ledger
+ * (including canonical targetUrl/targetHandle matching so cross_ vs feed IDs cannot bypass).
+ */
+export function hasPermanentActionCompletion(params: {
+  userEmail?: string;
+  performerHandle?: string;
+  taskId?: string;
+  platform?: BotTaskPlatform;
+  action?: string;
+  targetHandle?: string;
+  targetUrl?: string;
+  userCompletedActions?: Record<string, any>;
+}): boolean {
+  const rawId = String(params.taskId || '').trim();
+  const baseId = rawId.replace(/^cross_/, '');
+  const idVariants = Array.from(new Set([rawId, baseId, baseId ? `cross_${baseId}` : ''].filter(Boolean)));
+  const normAction = String(params.action || '').toLowerCase();
+  const normTargetHandle = normalizeTargetKey(params.targetHandle || '');
+  const normTargetUrl = normalizeTargetKey(params.targetUrl || '');
+
+  // 1. Account-synced Supabase + local userCompletedActions map
+  if (params.userCompletedActions) {
+    for (const id of idVariants) {
+      const rec = params.userCompletedActions[id];
+      if (!rec) continue;
+      if (rec.completedFullTask) return true;
+      if (normAction && Array.isArray(rec.completedActions) && rec.completedActions.includes(normAction)) {
+        return true;
+      }
+      if (
+        normAction === 'watch' &&
+        Array.isArray(rec.completedActions) &&
+        (rec.completedActions.includes('watch') || rec.completedActions.includes('watch_video'))
+      ) {
+        return true;
+      }
+    }
+    if (normTargetHandle || normTargetUrl) {
+      for (const rec of Object.values(params.userCompletedActions)) {
+        if (!rec || typeof rec !== 'object') continue;
+        if (params.platform && rec.platform && String(rec.platform).toLowerCase() !== params.platform) continue;
+        const recTarget = normalizeTargetKey((rec as any).channelHandle || (rec as any).targetUrl || '');
+        if (!recTarget) continue;
+        const sameTarget = (normTargetHandle && recTarget === normTargetHandle) || (normTargetUrl && recTarget === normTargetUrl);
+        if (!sameTarget) continue;
+        if (normAction && Array.isArray(rec.completedActions) && rec.completedActions.includes(normAction)) {
+          return true;
+        }
+        if ((rec as any).completedFullTask && (!normAction || normAction === 'follow')) {
+          return true;
+        }
+      }
+    }
+  }
+
+  // 2. Anti-fraud permanent claimed registry across email + performerHandle
+  const identities = Array.from(
+    new Set([params.userEmail, params.performerHandle].map((x) => String(x || '').trim()).filter(Boolean))
+  );
+  if (normAction) {
+    for (const actor of identities) {
+      for (const id of idVariants) {
+        if (isTaskActionAlreadyClaimed(actor, id, normAction)) return true;
+      }
+      if (normTargetHandle && isTaskActionAlreadyClaimed(actor, `target_${params.platform || 'any'}_${normTargetHandle}`, normAction)) {
+        return true;
+      }
+    }
+  }
+
+  // 3. Immutable Dual AI Audit Ledger (synced with Supabase ai_audit_ledger)
+  const ledger = getAiVerificationLedger(params.userEmail);
+  return ledger.some((entry) => {
+    if (!entry.consensusApproved) return false;
+    if (normAction && String(entry.action || '').toLowerCase() !== normAction) return false;
+    if (params.platform && String(entry.platform || '').toLowerCase() !== params.platform) return false;
+    const sameTask = idVariants.some((id) => entry.taskId === id);
+    const eTargetHandle = normalizeTargetKey(entry.targetHandle || '');
+    const eTargetUrl = normalizeTargetKey(entry.targetUrl || '');
+    const sameTarget = Boolean(
+      (normTargetHandle && (eTargetHandle === normTargetHandle || eTargetUrl === normTargetHandle)) ||
+      (normTargetUrl && (eTargetUrl === normTargetUrl || eTargetHandle === normTargetUrl))
+    );
+    return sameTask || sameTarget;
+  });
 }
 
 export async function removeAiVerificationRecordExplicitly(
@@ -258,6 +348,7 @@ export async function runDualAiAndBotVerification(params: {
   action: BotTaskAction;
   userEmail: string;
   performerHandle: string;
+  performerAliases?: string[];
   targetHandle: string;
   targetUrl: string;
   coinsToEarn: number;
@@ -401,6 +492,7 @@ export async function runDualAiAndBotVerification(params: {
       action: params.action,
       taskId: params.taskId,
       userHandle: params.performerHandle,
+      userEmail: params.userEmail,
       targetHandle: params.targetHandle,
       targetUrl: params.targetUrl,
       requiredSeconds: isWatchType ? reqWatchSecs : MIN_CONFIRM_SECONDS[fraudAction],
@@ -437,6 +529,8 @@ export async function runDualAiAndBotVerification(params: {
     platform: params.platform,
     action: params.action,
     userHandle: params.performerHandle,
+    userEmail: params.userEmail,
+    performerAliases: params.performerAliases,
     targetUrl: params.targetUrl,
     verificationToken: botToken,
     commentText: params.commentText,
@@ -493,7 +587,15 @@ export async function runDualAiAndBotVerification(params: {
   const [botVerdict, agent1] = await Promise.all([botPromise, ai1Promise]);
 
   // AI Agent #2: Cross-audit Bot verdict + Agent #1 + Duplicate Ledger + optional Gemini Brain
-  const alreadyClaimedBefore = isTaskActionAlreadyClaimed(params.performerHandle, params.taskId, params.action);
+  const alreadyClaimedBefore = hasPermanentActionCompletion({
+    userEmail: params.userEmail,
+    performerHandle: params.performerHandle,
+    taskId: params.taskId,
+    platform: params.platform,
+    action: params.action,
+    targetHandle: params.targetHandle,
+    targetUrl: params.targetUrl
+  });
   let geminiSummary = '';
   if (isGeminiAiConnected()) {
     try {
@@ -581,6 +683,7 @@ export async function runDualAiAndBotVerification(params: {
   return {
     consensusApproved,
     fraudDetected: botVerdict.fraudDetected,
+    needsOAuthReauth: Boolean(botVerdict.needsOAuthReauth),
     reason: consensusApproved ? botVerdict.reason : agent2.summary,
     consensusHash,
     agent1,

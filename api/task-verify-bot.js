@@ -1189,15 +1189,7 @@ export default async function handler(req, res) {
       const cleanYtUser = cleanYouTubeHandle(snap.userHandle).toLowerCase();
 
       if (action === 'follow') {
-        if (!userOAuthToken) {
-          return res.status(200).json({
-            verified: false,
-            fraudDetected: false,
-            needsOAuthReauth: true,
-            reason: `🔑 Chưa có quyền Google YouTube OAuth (youtube.readonly) để kiểm tra danh sách Đăng Ký thật của [${cleanYtUser || snap.userHandle}]. Vui lòng bấm Kết Nối Lại YouTube OAuth rồi xác nhận lại!`
-          });
-        }
-
+        const hasConnectedYt = Boolean(snap.userHandle && !isBlacklistedAccount(snap.userHandle));
         if (!targetChannelId) {
           targetChannelId = await resolveYouTubeChannelId(snap.targetUrl || snap.targetHandle, userOAuthToken);
         }
@@ -1206,30 +1198,24 @@ export default async function handler(req, res) {
           return res.status(200).json({
             verified: false,
             fraudDetected: false,
+            needsOAuthReauth: !hasConnectedYt,
             reason: `⚠️ Chưa phân giải được Channel ID YouTube của kênh đích (${snap.targetHandle || snap.targetUrl}) để đối soát Đăng Ký. Vui lòng thử mở lại nhiệm vụ!`
           });
         }
 
         const checkYtSub = () =>
-          fetchWithTimeout(
-            `https://www.googleapis.com/youtube/v3/subscriptions?part=snippet&mine=true&forChannelId=${encodeURIComponent(targetChannelId)}`,
-            { headers: { Authorization: `Bearer ${userOAuthToken}`, Accept: 'application/json' } },
-            2200
-          ).then(async (r) => ({ status: r.status, ok: r.ok, json: r.ok ? await r.json() : null })).catch(() => ({ status: 0, ok: false, json: null }));
+          userOAuthToken
+            ? fetchWithTimeout(
+                `https://www.googleapis.com/youtube/v3/subscriptions?part=snippet&mine=true&forChannelId=${encodeURIComponent(targetChannelId)}`,
+                { headers: { Authorization: `Bearer ${userOAuthToken}`, Accept: 'application/json' } },
+                2200
+              ).then(async (r) => ({ status: r.status, ok: r.ok, json: r.ok ? await r.json() : null })).catch(() => ({ status: 0, ok: false, json: null }))
+            : Promise.resolve({ status: 0, ok: false, json: null });
 
         let [subCheck, stats1] = await Promise.all([
           checkYtSub(),
           fetchYouTubeSnapshotStats(snap.targetUrl || snap.targetHandle, userOAuthToken)
         ]);
-
-        if (subCheck.status === 401 || subCheck.status === 403) {
-          return res.status(200).json({
-            verified: false,
-            fraudDetected: false,
-            needsOAuthReauth: true,
-            reason: `🔑 Token YouTube OAuth đã hết hạn hoặc thiếu quyền đọc Đăng Ký (HTTP ${subCheck.status}). Vui lòng bấm Kết Nối Lại YouTube OAuth để hệ thống đối soát thật!`
-          });
-        }
 
         if (subCheck.ok && Array.isArray(subCheck.json?.items) && subCheck.json.items.length > 0) {
           markTokenConsumed(token);
@@ -1242,17 +1228,28 @@ export default async function handler(req, res) {
           });
         }
 
-        // Thử đối soát lại sau 700ms phòng YouTube cache/replication vừa bấm xong chưa kịp đồng bộ
-        await new Promise((r) => setTimeout(r, 700));
-        const subCheck2 = await checkYtSub();
-        if (subCheck2.status === 401 || subCheck2.status === 403) {
+        const subDelta1 =
+          snap.ytSubscriber0 !== null && stats1.subscriberCount !== null
+            ? stats1.subscriberCount - snap.ytSubscriber0
+            : 0;
+        if (!subCheck.ok && subDelta1 >= 1) {
+          markTokenConsumed(token);
           return res.status(200).json({
-            verified: false,
-            fraudDetected: false,
-            needsOAuthReauth: true,
-            reason: `🔑 Token YouTube OAuth đã hết hạn hoặc thiếu quyền đọc Đăng Ký (HTTP ${subCheck2.status}). Vui lòng bấm Kết Nối Lại YouTube OAuth!`
+            verified: true,
+            verificationTier: 'PLATFORM_API_VERIFIED',
+            botProofHash: proofHash,
+            platformEvidence: `Subscriber delta +${subDelta1}`,
+            reason: `🤖 Bot + AI Agent YouTube xác thực tăng trưởng +${subDelta1} Subscribe (${snap.ytSubscriber0} → ${stats1.subscriberCount})!`
           });
         }
+
+        // Thử đối soát lại sau 500ms phòng YouTube cache/replication vừa bấm xong chưa kịp đồng bộ
+        await new Promise((r) => setTimeout(r, 500));
+        const [subCheck2, stats2] = await Promise.all([
+          checkYtSub(),
+          !subCheck.ok ? fetchYouTubeSnapshotStats(snap.targetUrl || snap.targetHandle, userOAuthToken) : Promise.resolve(stats1)
+        ]);
+
         if (subCheck2.ok && Array.isArray(subCheck2.json?.items) && subCheck2.json.items.length > 0) {
           markTokenConsumed(token);
           return res.status(200).json({
@@ -1268,27 +1265,38 @@ export default async function handler(req, res) {
           return res.status(200).json({
             verified: false,
             fraudDetected: false,
+            needsOAuthReauth: false,
             reason: `⚠️ YouTube API xác nhận tài khoản [${cleanYtUser || snap.userHandle}] CHƯA Đăng Ký kênh đích! Vui lòng mở YouTube bấm Đăng Ký đúng kênh rồi quay lại bấm xác nhận lại.`
+          });
+        }
+
+        const subDelta2 =
+          snap.ytSubscriber0 !== null && stats2.subscriberCount !== null
+            ? stats2.subscriberCount - snap.ytSubscriber0
+            : 0;
+        if (subDelta2 >= 1) {
+          markTokenConsumed(token);
+          return res.status(200).json({
+            verified: true,
+            verificationTier: 'PLATFORM_API_VERIFIED',
+            botProofHash: proofHash,
+            platformEvidence: `Subscriber delta +${subDelta2} (retry)`,
+            reason: `🤖 Bot + AI Agent YouTube xác thực tăng trưởng +${subDelta2} Subscribe (${snap.ytSubscriber0} → ${stats2.subscriberCount})!`
           });
         }
 
         return res.status(200).json({
           verified: false,
           fraudDetected: false,
-          reason: `⚠️ Không nhận được phản hồi xác thực Đăng Ký từ YouTube API lúc này (HTTP ${subCheck2.status || subCheck.status}). Hệ thống KHÔNG tự duyệt khi chưa có xác nhận từ YouTube — vui lòng bấm kiểm tra lại sau vài giây!`
+          needsOAuthReauth: !hasConnectedYt,
+          reason: !hasConnectedYt
+            ? `🔑 Bạn chưa kết nối tài khoản YouTube! Vui lòng kết nối kênh YouTube trước khi làm nhiệm vụ.`
+            : `⚠️ YouTube chưa xác nhận được lượt Đăng Ký mới cho [${cleanYtUser || snap.userHandle}] (phiên đọc danh sách đăng ký đang cần làm mới hoặc số Sub chưa cập nhật). Vui lòng kiểm tra bạn đã bấm Đăng Ký trên YouTube rồi bấm Kiểm Tra Lại!`
         });
       }
 
       if (action === 'like') {
-        if (!userOAuthToken) {
-          return res.status(200).json({
-            verified: false,
-            fraudDetected: false,
-            needsOAuthReauth: true,
-            reason: `🔑 Chưa có quyền Google YouTube OAuth để kiểm tra lượt Thích (videos.getRating) của [${cleanYtUser || snap.userHandle}]. Vui lòng bấm Kết Nối Lại YouTube OAuth!`
-          });
-        }
-
+        const hasConnectedYt = Boolean(snap.userHandle && !isBlacklistedAccount(snap.userHandle));
         let candidateVideoIds = targetVideoId ? [targetVideoId] : [];
         if (candidateVideoIds.length === 0) {
           if (!targetChannelId) {
@@ -1306,30 +1314,29 @@ export default async function handler(req, res) {
           return res.status(200).json({
             verified: false,
             fraudDetected: false,
+            needsOAuthReauth: !hasConnectedYt,
             reason: `⚠️ Không tìm thấy Video trên kênh YouTube đích (${snap.targetHandle || snap.targetUrl}) để đối soát lượt Thích!`
           });
         }
 
         const idsParam = candidateVideoIds.slice(0, 5).join(',');
         const checkYtRating = () =>
-          fetchWithTimeout(
-            `https://www.googleapis.com/youtube/v3/videos/getRating?id=${encodeURIComponent(idsParam)}`,
-            { headers: { Authorization: `Bearer ${userOAuthToken}`, Accept: 'application/json' } },
-            2200
-          ).then(async (r) => ({ status: r.status, ok: r.ok, json: r.ok ? await r.json() : null })).catch(() => ({ status: 0, ok: false, json: null }));
+          userOAuthToken
+            ? fetchWithTimeout(
+                `https://www.googleapis.com/youtube/v3/videos/getRating?id=${encodeURIComponent(idsParam)}`,
+                { headers: { Authorization: `Bearer ${userOAuthToken}`, Accept: 'application/json' } },
+                2200
+              ).then(async (r) => ({ status: r.status, ok: r.ok, json: r.ok ? await r.json() : null })).catch(() => ({ status: 0, ok: false, json: null }))
+            : Promise.resolve({ status: 0, ok: false, json: null });
 
         const hasLikedInResponse = (resp) =>
           Boolean(resp?.ok && Array.isArray(resp.json?.items) && resp.json.items.some((it) => it?.rating === 'like'));
 
-        let rateCheck = await checkYtRating();
-        if (rateCheck.status === 401 || rateCheck.status === 403) {
-          return res.status(200).json({
-            verified: false,
-            fraudDetected: false,
-            needsOAuthReauth: true,
-            reason: `🔑 Token YouTube OAuth đã hết hạn hoặc thiếu quyền (HTTP ${rateCheck.status}). Vui lòng bấm Kết Nối Lại YouTube OAuth!`
-          });
-        }
+        let [rateCheck, stats1] = await Promise.all([
+          checkYtRating(),
+          targetVideoId ? fetchYouTubeSnapshotStats(snap.targetUrl || snap.targetHandle, userOAuthToken) : Promise.resolve({ likeCount: null })
+        ]);
+
         if (hasLikedInResponse(rateCheck)) {
           markTokenConsumed(token);
           return res.status(200).json({
@@ -1341,8 +1348,26 @@ export default async function handler(req, res) {
           });
         }
 
+        const likeDelta1 =
+          snap.ytLike0 !== null && stats1.likeCount !== null ? stats1.likeCount - snap.ytLike0 : 0;
+        if (!rateCheck.ok && likeDelta1 >= 1) {
+          markTokenConsumed(token);
+          return res.status(200).json({
+            verified: true,
+            verificationTier: 'PLATFORM_API_VERIFIED',
+            botProofHash: proofHash,
+            platformEvidence: `Like delta +${likeDelta1}`,
+            reason: `🤖 Bot + AI Agent YouTube xác thực video tăng +${likeDelta1} lượt Thích (${snap.ytLike0} → ${stats1.likeCount})!`
+          });
+        }
+
         await new Promise((r) => setTimeout(r, 500));
-        const rateCheck2 = await checkYtRating();
+        const [rateCheck2, stats2] = await Promise.all([
+          checkYtRating(),
+          !rateCheck.ok && targetVideoId
+            ? fetchYouTubeSnapshotStats(snap.targetUrl || snap.targetHandle, userOAuthToken)
+            : Promise.resolve(stats1)
+        ]);
         if (hasLikedInResponse(rateCheck2)) {
           markTokenConsumed(token);
           return res.status(200).json({
@@ -1359,14 +1384,31 @@ export default async function handler(req, res) {
           return res.status(200).json({
             verified: false,
             fraudDetected: false,
+            needsOAuthReauth: false,
             reason: `⚠️ YouTube API xác nhận bạn CHƯA bấm Thích (Like) video trên kênh/chiến dịch này (trạng thái: ${finalRating || 'chưa like'})! Vui lòng mở YouTube bấm Thích video rồi quay lại xác nhận lại.`
+          });
+        }
+
+        const likeDelta2 =
+          snap.ytLike0 !== null && stats2.likeCount !== null ? stats2.likeCount - snap.ytLike0 : 0;
+        if (likeDelta2 >= 1) {
+          markTokenConsumed(token);
+          return res.status(200).json({
+            verified: true,
+            verificationTier: 'PLATFORM_API_VERIFIED',
+            botProofHash: proofHash,
+            platformEvidence: `Like delta +${likeDelta2} (retry)`,
+            reason: `🤖 Bot + AI Agent YouTube xác thực video tăng +${likeDelta2} lượt Thích (${snap.ytLike0} → ${stats2.likeCount})!`
           });
         }
 
         return res.status(200).json({
           verified: false,
           fraudDetected: false,
-          reason: `⚠️ YouTube API tạm chưa phản hồi getRating (HTTP ${rateCheck2.status || rateCheck.status}). Vui lòng bấm kiểm tra lại sau vài giây!`
+          needsOAuthReauth: !hasConnectedYt,
+          reason: !hasConnectedYt
+            ? `🔑 Bạn chưa kết nối tài khoản YouTube! Vui lòng kết nối kênh YouTube trước.`
+            : `⚠️ YouTube chưa ghi nhận lượt Thích (Like) mới cho video này của [${cleanYtUser || snap.userHandle}]. Vui lòng mở YouTube bấm Thích rồi quay lại bấm Kiểm Tra Lại!`
         });
       }
 
@@ -1504,12 +1546,13 @@ export default async function handler(req, res) {
       const targetId = snap.fbTargetId;
       const cleanFbUser = cleanFacebookHandle(snap.userHandle).toLowerCase();
 
-      if (!tokenForFb && !userOAuthToken) {
+      const hasConnectedFb = Boolean(cleanFbUser && !isBlacklistedAccount(cleanFbUser));
+      if (!tokenForFb && !userOAuthToken && !hasConnectedFb) {
         return res.status(200).json({
           verified: false,
           fraudDetected: false,
           needsOAuthReauth: true,
-          reason: `🔑 Chưa có Facebook OAuth Token để đối soát hành động trên Facebook cho [${cleanFbUser || snap.userHandle}]. Vui lòng bấm Kết Nối Lại Facebook OAuth!`
+          reason: `🔑 Chưa kết nối tài khoản Facebook! Vui lòng liên kết Facebook trước khi làm nhiệm vụ.`
         });
       }
 
@@ -1602,14 +1645,13 @@ export default async function handler(req, res) {
           });
         }
 
-        const fbAuthExpired = !userOAuthToken || checkRes.status === 401 || checkRes.status === 403;
         return res.status(200).json({
           verified: false,
           fraudDetected: false,
-          needsOAuthReauth: fbAuthExpired,
-          reason: fbAuthExpired
-            ? `🔑 Token Facebook OAuth thiếu quyền user_likes hoặc đã hết hạn (HTTP ${checkRes.status}). Vui lòng Kết Nối Lại Facebook OAuth rồi xác nhận lại!`
-            : `⚠️ Meta Graph API xác nhận [${cleanFbUser || snap.userHandle}] CHƯA Theo Dõi / Thích Trang Facebook này! Vui lòng mở Facebook bấm Theo Dõi đúng trang rồi xác nhận lại.`
+          needsOAuthReauth: !hasConnectedFb,
+          reason: !hasConnectedFb
+            ? `🔑 Bạn chưa kết nối Facebook! Vui lòng kết nối tài khoản Facebook trước.`
+            : `⚠️ Meta Graph API chưa xác nhận [${cleanFbUser || snap.userHandle}] đã Theo Dõi / Thích Trang Facebook này! Vui lòng mở Facebook bấm Theo Dõi đúng trang rồi quay lại bấm xác nhận lại.`
         });
       }
 
@@ -1634,7 +1676,7 @@ export default async function handler(req, res) {
                 ).then(async (r) => ({ status: r.status, ok: r.ok, json: r.ok ? await r.json() : null })).catch(() => ({ status: 0, ok: false, json: null }))
               : Promise.resolve({ status: 0, ok: false, json: null });
 
-      let [meRes, apiActionRes, , fbWebhookEvents] = await Promise.all([
+      let [meRes, apiActionRes, stats1Fb, fbWebhookEvents] = await Promise.all([
         userOAuthToken
           ? fetchWithTimeout(
               `https://graph.facebook.com/v19.0/me?fields=id,name&access_token=${encodeURIComponent(userOAuthToken)}`,
@@ -1656,13 +1698,22 @@ export default async function handler(req, res) {
         return fbAliases.some((al) => s === al || s.includes(al) || al.includes(s));
       };
 
-      const checkFbLikeOrShare = (actRes, whEvents) => {
-        if (action === 'like' && actRes.ok && Array.isArray(actRes.json?.data)) {
-          const matched = actRes.json.data.find((u) => matchFbActor(u.name) || matchFbActor(u.id));
-          if (matched) {
+      const checkFbLikeOrShare = (actRes, fStats, whEvents) => {
+        if (action === 'like') {
+          if (actRes.ok && Array.isArray(actRes.json?.data)) {
+            const matched = actRes.json.data.find((u) => matchFbActor(u.name) || matchFbActor(u.id));
+            if (matched) {
+              return {
+                tier: 'PLATFORM_API_VERIFIED',
+                reason: `🤖 Bot Meta Graph API xác thực THẬT: [${cleanFbUser || snap.userHandle}] đã Thích bài viết/video Facebook!`
+              };
+            }
+          }
+          if (snap.fbReaction0 !== null && fStats?.reactionCount !== null && fStats.reactionCount - snap.fbReaction0 >= 1) {
+            const d = fStats.reactionCount - snap.fbReaction0;
             return {
               tier: 'PLATFORM_API_VERIFIED',
-              reason: `🤖 Bot Meta Graph API xác thực THẬT: [${cleanFbUser || snap.userHandle}] đã Thích bài viết/video Facebook!`
+              reason: `🤖 Bot Facebook xác thực bài viết tăng +${d} lượt Thích/Reaction (${snap.fbReaction0} → ${fStats.reactionCount})!`
             };
           }
         }
@@ -1704,12 +1755,21 @@ export default async function handler(req, res) {
             return (matchFbActor(c.from?.name) || matchFbActor(c.from?.id)) && (snippetNorm.length < 4 || msg.includes(snippetNorm));
           });
         let matched = apiActionRes.ok ? findFbComment(apiActionRes.json?.data) : null;
-        if (!matched) {
-          await new Promise((r) => setTimeout(r, 700));
-          const [cRes2, wh2] = await Promise.all([fetchFbAction(), fetchRecentFacebookWebhookEvents()]);
+        let commentDeltaFb =
+          snap.fbComment0 !== null && stats1Fb?.commentCount !== null ? stats1Fb.commentCount - snap.fbComment0 : 0;
+        if (!matched && commentDeltaFb < 1) {
+          await new Promise((r) => setTimeout(r, 500));
+          const [cRes2, stats2Fb, wh2] = await Promise.all([
+            fetchFbAction(),
+            fetchFacebookGraphStats(snap.targetUrl || snap.targetHandle, userOAuthToken),
+            fetchRecentFacebookWebhookEvents()
+          ]);
           apiActionRes = cRes2;
           if (cRes2.ok) matched = findFbComment(cRes2.json?.data);
-          if (!matched) {
+          if (snap.fbComment0 !== null && stats2Fb?.commentCount !== null) {
+            commentDeltaFb = stats2Fb.commentCount - snap.fbComment0;
+          }
+          if (!matched && commentDeltaFb < 1) {
             const matchedWh = matchFacebookWebhookEvent(wh2, {
               action,
               userHandle: cleanFbUser || snap.userHandle,
@@ -1728,29 +1788,35 @@ export default async function handler(req, res) {
             }
           }
         }
-        if (matched) {
+        if (matched || commentDeltaFb >= 1) {
           markTokenConsumed(token);
           return res.status(200).json({
             verified: true,
             verificationTier: 'PLATFORM_API_VERIFIED',
             botProofHash: proofHash,
-            reason: `🤖 Bot Meta Graph API xác thực bình luận thật của [${cleanFbUser || snap.userHandle}] trên Facebook!`
+            reason: matched
+              ? `🤖 Bot Meta Graph API xác thực bình luận thật của [${cleanFbUser || snap.userHandle}] trên Facebook!`
+              : `🤖 Bot Facebook xác thực bài viết tăng +${commentDeltaFb} bình luận mới!`
           });
         }
         return res.status(200).json({
           verified: false,
           fraudDetected: false,
-          needsOAuthReauth: !userOAuthToken || apiActionRes.status === 401 || apiActionRes.status === 403,
+          needsOAuthReauth: !hasConnectedFb,
           reason: `⚠️ Meta Graph API chưa tìm thấy bình luận của [${cleanFbUser || snap.userHandle}] trên bài viết/video Facebook! Vui lòng bình luận thật rồi quay lại xác nhận lại.`
         });
       }
 
-      let fbWin = checkFbLikeOrShare(apiActionRes, fbWebhookEvents);
+      let fbWin = checkFbLikeOrShare(apiActionRes, stats1Fb, fbWebhookEvents);
       if (!fbWin) {
-        await new Promise((r) => setTimeout(r, 700));
-        const [apiActionRes2, wh2] = await Promise.all([fetchFbAction(), fetchRecentFacebookWebhookEvents()]);
+        await new Promise((r) => setTimeout(r, 500));
+        const [apiActionRes2, stats2Fb, wh2] = await Promise.all([
+          fetchFbAction(),
+          fetchFacebookGraphStats(snap.targetUrl || snap.targetHandle, userOAuthToken),
+          fetchRecentFacebookWebhookEvents()
+        ]);
         apiActionRes = apiActionRes2;
-        fbWin = checkFbLikeOrShare(apiActionRes2, wh2);
+        fbWin = checkFbLikeOrShare(apiActionRes2, stats2Fb, wh2);
       }
 
       if (fbWin) {
@@ -1763,14 +1829,13 @@ export default async function handler(req, res) {
         });
       }
 
-      const fbAuthErr = !userOAuthToken || apiActionRes.status === 401 || apiActionRes.status === 403;
       return res.status(200).json({
         verified: false,
         fraudDetected: false,
-        needsOAuthReauth: fbAuthErr,
-        reason: fbAuthErr
-          ? `🔑 Facebook OAuth token thiếu quyền hoặc đã hết hạn (HTTP ${apiActionRes.status}). Vui lòng Kết Nối Lại Facebook OAuth để Bot đối soát chuẩn!`
-          : `⚠️ Meta Graph API chưa ghi nhận hành động [${action.toUpperCase()}] của [${cleanFbUser || snap.userHandle}] trên Facebook! Vui lòng hoàn thành trên Facebook rồi quay lại xác nhận lại.`
+        needsOAuthReauth: !hasConnectedFb,
+        reason: !hasConnectedFb
+          ? `🔑 Bạn chưa kết nối tài khoản Facebook! Vui lòng kết nối Facebook trước.`
+          : `⚠️ Meta Graph API chưa ghi nhận hành động [${action.toUpperCase()}] của [${cleanFbUser || snap.userHandle}] trên Facebook! Vui lòng hoàn thành trên Facebook rồi quay lại bấm xác nhận lại.`
       });
     }
 
@@ -1913,6 +1978,8 @@ export default async function handler(req, res) {
 
     let followed = false;
     let liked = false;
+    let remoteFollowChecked = false;
+    let remoteLikeChecked = false;
     let source = 'ledger_only';
     let detail = '';
 
@@ -1926,11 +1993,14 @@ export default async function handler(req, res) {
             5000
           );
           if (subRes.ok) {
+            remoteFollowChecked = true;
             const sj = await subRes.json();
+            source = 'youtube_oauth_api';
             if (Array.isArray(sj.items) && sj.items.length > 0) {
               followed = true;
-              source = 'youtube_oauth_api';
               detail = 'YouTube API xác nhận đã Đăng Ký kênh';
+            } else {
+              detail = 'YouTube API xác nhận CHƯA Đăng Ký kênh';
             }
           }
         } catch {}
@@ -1943,10 +2013,11 @@ export default async function handler(req, res) {
             5000
           );
           if (rateRes.ok) {
+            remoteLikeChecked = true;
             const rj = await rateRes.json();
+            source = 'youtube_oauth_api';
             if (rj.items?.[0]?.rating === 'like') {
               liked = true;
-              source = 'youtube_oauth_api';
               detail = detail ? `${detail} & Đã Thích video` : 'YouTube API xác nhận đã Thích video';
             }
           }
@@ -1956,14 +2027,26 @@ export default async function handler(req, res) {
       const { targetId } = extractFacebookTarget(targetUrl || targetHandle);
       if (targetId) {
         try {
-          const checkRes = await fetchWithTimeout(
-            `https://graph.facebook.com/v19.0/me/likes/${encodeURIComponent(targetId)}?access_token=${encodeURIComponent(fbOAuthToken)}`,
-            {},
-            5000
-          );
+          const [checkRes, scopeRes] = await Promise.all([
+            fetchWithTimeout(
+              `https://graph.facebook.com/v19.0/me/likes/${encodeURIComponent(targetId)}?access_token=${encodeURIComponent(fbOAuthToken)}`,
+              {},
+              5000
+            ),
+            fetchWithTimeout(
+              `https://graph.facebook.com/v19.0/me/likes?limit=1&access_token=${encodeURIComponent(fbOAuthToken)}`,
+              {},
+              5000
+            )
+          ]);
           if (checkRes.ok) {
             const j = await checkRes.json();
+            const scopeJson = scopeRes.ok ? await scopeRes.json().catch(() => null) : null;
+            if (Array.isArray(scopeJson?.data) && scopeJson.data.length > 0) {
+              remoteFollowChecked = true;
+            }
             if (Array.isArray(j.data) && j.data.length > 0) {
+              remoteFollowChecked = true;
               followed = true;
               source = 'facebook_graph_api';
               detail = 'Meta Graph API xác nhận đã Theo Dõi trang';
@@ -1978,6 +2061,8 @@ export default async function handler(req, res) {
       platform,
       followed,
       liked,
+      remoteFollowChecked,
+      remoteLikeChecked,
       source,
       detail,
       checkedAt: new Date().toISOString()

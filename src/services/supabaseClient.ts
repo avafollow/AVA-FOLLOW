@@ -298,7 +298,7 @@ export async function registerUserToSupabase(user: {
 /**
  * 6. KẾT NỐI ĐĂNG NHẬP OAUTH CÁC NỀN TẢNG QUA SUPABASE & DIRECT LOGIN
  */
-export async function signInWithGoogleOAuth(includeYouTubeScopes = false, selectAccount = false) {
+export async function signInWithGoogleOAuth(includeYouTubeScopes = true, selectAccount = false) {
   const redirectOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://avafollowpro.vercel.app';
   try {
     // Khi kết nối YouTube (includeYouTubeScopes = true): BẮT BUỘC xin quyền `youtube.readonly`

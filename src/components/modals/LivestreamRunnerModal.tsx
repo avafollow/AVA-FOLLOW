@@ -67,6 +67,7 @@ import {
 } from '../../services/antiFraudEngine';
 import {
   hasPermanentActionCompletion,
+  inspectLiveTargetStatus,
   runDualAiAndBotVerification,
   type DualAiConsensusResult
 } from '../../services/aiVerificationAgent';
@@ -318,7 +319,25 @@ export const LivestreamRunnerModal: React.FC = () => {
     setClaimedCommentReward(isCommentDone);
     setClaimedShareReward(isShareDone);
     setIsCompletedMission(isLiveDone);
-  }, [isLiveRunnerOpen, activeLiveTask?.id, user?.email, performerAccount, taskPlatform, userCompletedActions]);
+
+    let active = true;
+    inspectLiveTargetStatus({
+      taskId: activeLiveTask.id,
+      platform: taskPlatform as BotTaskPlatform,
+      targetHandle: activeLiveTask.channelHandle,
+      targetUrl: activeLiveTask.targetUrl || '',
+      userEmail: user?.email,
+      userCompletedActions: userCompletedActions || {},
+      followedChannels: [],
+      queryRemoteApi: isAccountConnected
+    }).then((st) => {
+      if (!active) return;
+      if (st.remoteFollowChecked && st.remoteFollowed === false) {
+        setClaimedFollowReward(false);
+      }
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [isLiveRunnerOpen, activeLiveTask?.id, user?.email, performerAccount, taskPlatform, userCompletedActions, isAccountConnected]);
 
   const handleOpenTikTokApp = (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -773,11 +792,13 @@ export const LivestreamRunnerModal: React.FC = () => {
     setIdleSeconds(0);
     setTapsCount((prev) => prev + 1);
 
-    const fbCheck = verifyPlatformAccountForTask('facebook', user);
-    if (!fbCheck.canExecute) {
-      showToast('📘 Vui lòng kết nối tài khoản Facebook cá nhân để hệ thống đẩy phiên Live chia sẻ trực tiếp lên trang của bạn!');
-      openConnect('facebook');
-      return;
+    if (taskPlatform === 'facebook') {
+      const fbCheck = verifyPlatformAccountForTask('facebook', user);
+      if (!fbCheck.canExecute) {
+        showToast('📘 Vui lòng kết nối tài khoản Facebook cá nhân để thực hiện nhiệm vụ Facebook!');
+        openConnect('facebook');
+        return;
+      }
     }
 
     const platCheck = verifyPlatformAccountForTask(taskPlatform, user);
@@ -1019,7 +1040,7 @@ export const LivestreamRunnerModal: React.FC = () => {
               }}
               onRunReconcile={() => void runLiveActionDualAiReconcile()}
               onClaimVerifiedReward={handleClaimLiveVerifiedAction}
-              onReconnectPlatform={() => openConnect(taskPlatform)}
+              onReconnectPlatform={isAccountConnected ? undefined : () => openConnect(taskPlatform)}
               onCancel={() => {
                 actionTabTrackerRef.current.stop();
                 setLiveDualAiConsensus(null);

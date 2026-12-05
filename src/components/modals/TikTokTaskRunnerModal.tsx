@@ -343,10 +343,19 @@ export const TikTokTaskRunnerModal: React.FC = () => {
       queryRemoteApi: isAccountConnected
     }).then((st) => {
       if (!active) return;
+      const unlockFollow = st.remoteFollowChecked && st.remoteFollowed === false;
+      const unlockLike = st.remoteLikeChecked && st.remoteLiked === false;
+      if (unlockFollow || unlockLike) {
+        setClaimedActions(prev => ({
+          ...prev,
+          follow: unlockFollow ? false : prev.follow,
+          like: unlockLike ? false : prev.like
+        }));
+      }
       setLiveTargetStatus({
         ...st,
-        followed: Boolean(st.followed || claimedActions.follow),
-        liked: Boolean(st.liked || claimedActions.like),
+        followed: unlockFollow ? false : Boolean(st.followed || claimedActions.follow),
+        liked: unlockLike ? false : Boolean(st.liked || claimedActions.like),
         commented: Boolean(st.commented || claimedActions.comment),
         shared: Boolean(st.shared || claimedActions.share),
         watched: Boolean(st.watched || claimedActions.watch)
@@ -689,16 +698,18 @@ export const TikTokTaskRunnerModal: React.FC = () => {
     showToast(`Đã Copy bình luận! Đang mở ${platformDisplayName}, vui lòng DÁN (Paste) bình luận vào video rồi quay lại bấm Xác Nhận.`);
   };
 
-  // 4. Chia sẻ Video (Bắt buộc nối Facebook + Đẩy thẳng sang Facebook Cá nhân/Hội nhóm cho mọi nền tảng + Bot giám sát)
+  // 4. Chia sẻ Video (Bắt buộc nối tài khoản đúng nền tảng + hỗ trợ đẩy sang Facebook + Bot giám sát)
   const handleShareAction = (e?: React.MouseEvent) => {
     e?.stopPropagation();
     watchTapsCountRef.current += 1;
 
-    const fbCheck = verifyPlatformAccountForTask('facebook', user);
-    if (!fbCheck.canExecute) {
-      showToast('📘 Vui lòng kết nối tài khoản Facebook cá nhân để hệ thống đẩy bài chia sẻ trực tiếp lên trang của bạn!');
-      openConnect('facebook');
-      return;
+    if (taskPlatform === 'facebook') {
+      const fbCheck = verifyPlatformAccountForTask('facebook', user);
+      if (!fbCheck.canExecute) {
+        showToast('📘 Vui lòng kết nối tài khoản Facebook cá nhân để làm nhiệm vụ Facebook!');
+        openConnect('facebook');
+        return;
+      }
     }
 
     const platCheck = verifyPlatformAccountForTask(taskPlatform, user);
@@ -1478,7 +1489,7 @@ export const TikTokTaskRunnerModal: React.FC = () => {
                 }}
                 onRunReconcile={() => void runTaskDualAiReconcile()}
                 onClaimVerifiedReward={() => void handleConfirmPendingTaskAction()}
-                onReconnectPlatform={() => openConnect(taskPlatform)}
+                onReconnectPlatform={isAccountConnected ? undefined : () => openConnect(taskPlatform)}
                 onCancel={() => {
                   actionTabTrackerRef.current.stop();
                   setDualAiConsensus(null);

@@ -261,9 +261,22 @@ export const DualAiVerificationOverlay: React.FC<DualAiVerificationOverlayProps>
         <div>
           <div className="text-slate-400">Số Xu Nhận</div>
           <div className={`font-black ${isApproved ? 'text-neonGold' : 'text-slate-400'}`}>
-            {isApproved ? `+${coinsToEarn.toLocaleString()} Xu ✓` : 'Ẩn đến khi OK 🔒'}
+            {isApproved ? `+${coinsToEarn.toLocaleString()} Xu ✓` : `+${coinsToEarn.toLocaleString()} 🔒`}
           </div>
         </div>
+      </div>
+
+      {/* Live 3-Step AI Process Audit Strip */}
+      <div className="flex items-center justify-between gap-1 px-2 py-1 rounded-xl bg-white/[0.04] border border-white/10 text-[9px] font-mono">
+        <span className="text-emerald-300 font-bold truncate">① {platformDisplayName} OK</span>
+        <span className="text-slate-600">→</span>
+        <span className={hasSwitchedToPlatform ? 'text-cyan-300 font-bold truncate' : 'text-amber-300 font-bold truncate'}>
+          {hasSwitchedToPlatform ? '② Đã mở nền tảng' : '② Chờ mở tab'}
+        </span>
+        <span className="text-slate-600">→</span>
+        <span className={isApproved ? 'text-emerald-300 font-bold truncate' : isVerifying ? 'text-cyan-300 font-bold truncate' : 'text-slate-300 font-bold truncate'}>
+          {isApproved ? '③ API & AI OK' : isVerifying ? '③ Đang đối soát' : '③ Chờ xác nhận'}
+        </span>
       </div>
 
       {/* Dual AI Agents + Bot Consensus Breakdown */}

@@ -6039,6 +6039,13 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (mounted) setAiVerificationRecords(merged);
     });
     if (cleanEmail) {
+      if (user?.facebookConnected && typeof window !== 'undefined' && !localStorage.getItem('ava_facebook_oauth_token')) {
+        void checkFacebookSDKSilentSession().then((fbSil) => {
+          if (fbSil?.connected && fbSil.accessToken) {
+            try { localStorage.setItem('ava_facebook_oauth_token', fbSil.accessToken); } catch {}
+          }
+        }).catch(() => {});
+      }
       void fetchUserCompletedActionsFromSupabase(cleanEmail).then((cloudRes) => {
         if (!mounted || !cloudRes.success || !cloudRes.data) return;
         setUserCompletedActions((prev) => {
@@ -7111,6 +7118,20 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   : provider === 'facebook'
                     ? 'facebook'
                     : '';
+
+      const rawSessionEmailEarly = (session.user.email || meta.email || '').toLowerCase().trim();
+      const existingActiveEmailEarly = (typeof localStorage !== 'undefined' ? (localStorage.getItem('ava_user_email') || '') : '').toLowerCase().trim();
+      const tokenBindEmailEarly = rawSessionEmailEarly || existingActiveEmailEarly;
+      if (session.provider_token) {
+        try {
+          if (effectivePlatform === 'facebook') {
+            localStorage.setItem('ava_facebook_oauth_token', session.provider_token);
+          } else if (tokenBindEmailEarly) {
+            localStorage.setItem(`ava_youtube_oauth_token_${tokenBindEmailEarly}`, session.provider_token);
+            localStorage.removeItem('ava_youtube_oauth_token');
+          }
+        } catch {}
+      }
 
       // Nếu là sự kiện SIGNED_IN mới hoặc vừa quay về từ OAuth -> BẮT BUỘC xóa cờ ava_logged_out để vào thẳng App!
       if (isExplicitSignIn || isFreshOAuthReturn) {

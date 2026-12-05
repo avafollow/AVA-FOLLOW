@@ -62,12 +62,28 @@ export function validateRealAccountName(input: string): { isValid: boolean; reas
     return { isValid: false, reason: 'Tên tài khoản hoặc liên kết quá ngắn.' };
   }
 
-  const fakeBlacklist = [
-    'test', 'demo', 'fake', 'ao', 'clone', 'nikao', 'nickao', 'spam', 'dummy', 
-    '123456', 'aaaaaa', 'chua_ket_noi', 'null', 'undefined', 'anonymous'
-  ];
+  // Chỉ chặn đúng từ/handle thử nghiệm độc lập hoặc cụm danh tính giả — KHÔNG chặn substring như "ao" trong tên Việt (Thảo, Bảo, Đào, Tạo...)
+  const normalizedSlug = clean
+    .replace(/^https?:\/\/(www\.|m\.)?(tiktok\.com|facebook\.com|fb\.com|youtube\.com)\/(channel\/|c\/|user\/|profile\.php\?id=|@)?/i, '')
+    .replace(/^@+/, '')
+    .split(/[/?#]/)[0]
+    .trim();
 
-  if (fakeBlacklist.some(b => clean === b || clean.includes(b))) {
+  const exactFakeTokens = new Set([
+    'test', 'demo', 'fake', 'ao', 'clone', 'nikao', 'nickao', 'spam', 'dummy',
+    '123456', 'aaaaaa', 'chua_ket_noi', 'chưa_kết_nối', 'null', 'undefined', 'anonymous',
+    'nick_ao', 'tai_khoan_ao', 'taikhoanao', 'user', 'creator'
+  ]);
+
+  if (
+    exactFakeTokens.has(clean) ||
+    exactFakeTokens.has(normalizedSlug) ||
+    /^(test|demo|fake|clone|dummy|nickao|nick_ao)[_-]?\d*$/i.test(normalizedSlug) ||
+    clean.includes('chua_ket_noi') ||
+    clean.includes('chưa_kết_nối') ||
+    clean.includes('nickao') ||
+    clean.includes('nick_ao')
+  ) {
     return { 
       isValid: false, 
       reason: 'Hệ thống phát hiện đây là tài khoản thử nghiệm / nick ảo. Vui lòng kết nối tài khoản thật chính chủ!' 

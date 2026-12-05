@@ -78,6 +78,10 @@ export interface LiveTargetActionStatus {
   commented: boolean;
   shared: boolean;
   watched: boolean;
+  remoteFollowChecked?: boolean;
+  remoteFollowed?: boolean;
+  remoteLikeChecked?: boolean;
+  remoteLiked?: boolean;
   sourceLabel: string;
   checkedAt: string;
 }
@@ -246,12 +250,19 @@ export function hasPermanentActionCompletion(params: {
     }
   }
 
-  // 3. Immutable Dual AI Audit Ledger (strictly scoped to userEmail)
+  // 3. Immutable Dual AI Audit Ledger (strictly scoped to userEmail, ignore legacy pre-fix telemetry-only records for interactive actions)
   if (!params.userEmail) return false;
   const ledger = getAiVerificationLedger(params.userEmail);
   return ledger.some((entry) => {
     if (!entry.consensusApproved) return false;
-    if (normAction && normAction !== 'combo' && normAction !== 'multi_target' && String(entry.action || '').toLowerCase() !== normAction) {
+    const entryAction = String(entry.action || '').toLowerCase();
+    if (
+      entry.verificationTier === 'BEHAVIORAL_TELEMETRY_VERIFIED' &&
+      (entryAction === 'follow' || entryAction === 'like' || entryAction === 'comment' || entryAction === 'share')
+    ) {
+      return false;
+    }
+    if (normAction && normAction !== 'combo' && normAction !== 'multi_target' && entryAction !== normAction) {
       return false;
     }
     if (params.platform && String(entry.platform || '').toLowerCase() !== params.platform) return false;
@@ -333,20 +344,32 @@ export async function inspectLiveTargetStatus(params: {
   const ledger = getAiVerificationLedger(params.userEmail);
   ledger.forEach((entry) => {
     if (!entry.consensusApproved) return;
+    if (
+      entry.verificationTier === 'BEHAVIORAL_TELEMETRY_VERIFIED' &&
+      (entry.action === 'follow' || entry.action === 'like' || entry.action === 'comment' || entry.action === 'share')
+    ) {
+      return;
+    }
     const eTask = entry.taskId === params.taskId;
     const eHandle = cleanHandle && normalizeTargetKey(entry.targetHandle) === cleanHandle;
     const eUrl = cleanUrl && normalizeTargetKey(entry.targetUrl) === cleanUrl;
     if (eHandle && entry.action === 'follow') followed = true;
-    if ((eTask || eUrl) && entry.action === 'like') liked = true;
-    if ((eTask || eUrl) && entry.action === 'comment') commented = true;
-    if ((eTask || eUrl) && entry.action === 'share') shared = true;
-    if ((eTask || eUrl) && (entry.action === 'watch' || entry.action === 'livestream')) watched = true;
+    if ((eTask || (isContentSpecificUrl(params.targetUrl) && eUrl)) && entry.action === 'like') liked = true;
+    if ((eTask || (isContentSpecificUrl(params.targetUrl) && eUrl)) && entry.action === 'comment') commented = true;
+    if ((eTask || (isContentSpecificUrl(params.targetUrl) && eUrl)) && entry.action === 'share') shared = true;
+    if ((eTask || (isContentSpecificUrl(params.targetUrl) && eUrl)) && (entry.action === 'watch' || entry.action === 'livestream')) watched = true;
   });
 
   let sourceLabel = 'Sổ Cái AI & Lịch Sử Hệ Thống';
+  let remoteFollowChecked = false;
+  let remoteFollowed: boolean | undefined;
+  let remoteLikeChecked = false;
+  let remoteLiked: boolean | undefined;
 
   if (params.queryRemoteApi && (params.platform === 'youtube' || params.platform === 'facebook')) {
     try {
+      const ytToken = params.platform === 'youtube' ? getYouTubeOAuthToken(params.userEmail) : '';
+      const fbToken = getFacebookOAuthToken();
       const res = await fetch('/api/task-verify-bot', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -355,15 +378,28 @@ export async function inspectLiveTargetStatus(params: {
           platform: params.platform,
           targetHandle: params.targetHandle,
           targetUrl: params.targetUrl,
-          userOAuthToken: params.platform === 'youtube' ? getYouTubeOAuthToken() : getFacebookOAuthToken(),
-          facebookOAuthToken: getFacebookOAuthToken()
+          userOAuthToken: params.platform === 'youtube' ? ytToken : fbToken,
+          facebookOAuthToken: fbToken
         })
       });
       if (res.ok) {
         const j = await res.json();
-        if (j.followed) followed = true;
-        if (j.liked) liked = true;
-        if (j.followed || j.liked) {
+        if (j.remoteFollowChecked) {
+          remoteFollowChecked = true;
+          remoteFollowed = Boolean(j.followed);
+          // Nếu API trực tiếp của YouTube/Facebook xác nhận tài khoản CHƯA đăng ký kênh -> mở khóa nút Đăng Ký ngay!
+          followed = Boolean(j.followed);
+        } else if (j.followed) {
+          followed = true;
+        }
+        if (j.remoteLikeChecked) {
+          remoteLikeChecked = true;
+          remoteLiked = Boolean(j.liked);
+          liked = Boolean(j.liked);
+        } else if (j.liked) {
+          liked = true;
+        }
+        if (j.remoteFollowChecked || j.remoteLikeChecked || j.followed || j.liked) {
           sourceLabel = j.detail || `API ${params.platform.toUpperCase()} Trực Tiếp`;
         }
       }
@@ -376,6 +412,10 @@ export async function inspectLiveTargetStatus(params: {
     commented,
     shared,
     watched,
+    remoteFollowChecked,
+    remoteFollowed,
+    remoteLikeChecked,
+    remoteLiked,
     sourceLabel,
     checkedAt: new Date().toISOString()
   };

@@ -304,7 +304,9 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     const displayName = cachedMeta?.channelName || c.channelName || (!isGenericPlaceholderHandle(c.channelHandle) ? c.channelHandle : parsedInfo.channelName);
     const displayHandle = cachedMeta?.channelHandle || (!isGenericPlaceholderHandle(c.channelHandle) ? c.channelHandle : displayName);
     const avatar = cachedMeta?.channelAvatar || c.channelAvatar || getPlatformAvatar(itemPlatformResolved, displayHandle);
-    const reward = isMulti ? 400 : (isLive ? 400 : (isFollow ? 200 : (isLike ? 100 : (isComment ? 200 : (isShare ? 240 : 200)))));
+    const reward = isMulti
+      ? (TASK_ACTION_REWARDS.FOLLOW + TASK_ACTION_REWARDS.LIKE + TASK_ACTION_REWARDS.COMMENT)
+      : (isLive ? 400 : (isFollow ? 200 : (isLike ? 100 : (isComment ? 200 : (isShare ? 240 : 200)))));
 
     return {
       id: c.id,
@@ -663,35 +665,39 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     watch?: boolean;
   } = currentItem && currentItem.id !== 'empty_campaign_placeholder'
     ? {
-        follow: Boolean(
-          taskClaimedMap[currentItem.id]?.follow ||
-          persistedItemHistory?.followed ||
-          isChannelFollowed(currentItem.channelHandle) ||
-          hasPermanentActionCompletion({
-            userEmail: user?.email,
-            performerHandle: currentPerformerForClaim,
-            taskId: currentItem.id,
-            platform: itemPlatform,
-            action: 'follow',
-            targetHandle: currentItem.channelHandle,
-            targetUrl: currentItem.targetUrl,
-            userCompletedActions
-          })
-        ),
-        like: Boolean(
-          taskClaimedMap[currentItem.id]?.like ||
-          persistedItemHistory?.liked ||
-          hasPermanentActionCompletion({
-            userEmail: user?.email,
-            performerHandle: currentPerformerForClaim,
-            taskId: currentItem.id,
-            platform: itemPlatform,
-            action: 'like',
-            targetHandle: currentItem.channelHandle,
-            targetUrl: currentItem.targetUrl,
-            userCompletedActions
-          })
-        ),
+        follow: (liveTargetStatus.remoteFollowChecked && liveTargetStatus.remoteFollowed === false && !taskClaimedMap[currentItem.id]?.follow)
+          ? false
+          : Boolean(
+              taskClaimedMap[currentItem.id]?.follow ||
+              persistedItemHistory?.followed ||
+              isChannelFollowed(currentItem.channelHandle) ||
+              hasPermanentActionCompletion({
+                userEmail: user?.email,
+                performerHandle: currentPerformerForClaim,
+                taskId: currentItem.id,
+                platform: itemPlatform,
+                action: 'follow',
+                targetHandle: currentItem.channelHandle,
+                targetUrl: currentItem.targetUrl,
+                userCompletedActions
+              })
+            ),
+        like: (liveTargetStatus.remoteLikeChecked && liveTargetStatus.remoteLiked === false && !taskClaimedMap[currentItem.id]?.like)
+          ? false
+          : Boolean(
+              taskClaimedMap[currentItem.id]?.like ||
+              persistedItemHistory?.liked ||
+              hasPermanentActionCompletion({
+                userEmail: user?.email,
+                performerHandle: currentPerformerForClaim,
+                taskId: currentItem.id,
+                platform: itemPlatform,
+                action: 'like',
+                targetHandle: currentItem.channelHandle,
+                targetUrl: currentItem.targetUrl,
+                userCompletedActions
+              })
+            ),
         comment: Boolean(
           taskClaimedMap[currentItem.id]?.comment ||
           persistedItemHistory?.commented ||
@@ -937,10 +943,12 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       queryRemoteApi: isItemAccountConnected
     }).then((status) => {
       if (!active) return;
+      const followUnlockedByRemote = status.remoteFollowChecked && status.remoteFollowed === false;
+      const likeUnlockedByRemote = status.remoteLikeChecked && status.remoteLiked === false;
       setLiveTargetStatus({
         ...status,
-        followed: Boolean(status.followed || baseClaimed.follow),
-        liked: Boolean(status.liked || baseClaimed.like),
+        followed: followUnlockedByRemote ? Boolean(baseClaimed.follow) : Boolean(status.followed || baseClaimed.follow),
+        liked: likeUnlockedByRemote ? Boolean(baseClaimed.like) : Boolean(status.liked || baseClaimed.like),
         commented: Boolean(status.commented || baseClaimed.comment),
         shared: Boolean(status.shared || baseClaimed.share),
         watched: Boolean(status.watched || baseClaimed.watch)
@@ -1317,7 +1325,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       return;
     }
 
-    if (isChannelFollowed(currentItem.channelHandle)) {
+    if (!(liveTargetStatus.remoteFollowChecked && liveTargetStatus.remoteFollowed === false) && isChannelFollowed(currentItem.channelHandle)) {
       showToast(`ℹ️ Bạn đã từng theo dõi kênh ${currentItem.channelHandle} rồi. Tự động chuyển video tiếp theo!`);
       handleNextItem();
       return;
@@ -1772,12 +1780,13 @@ export const TikTokFeedRunnerModal: React.FC = () => {
   const handleShareAction = async (e?: React.MouseEvent) => {
     e?.stopPropagation();
 
-    // Bắt buộc người dùng đã kết nối tài khoản Facebook để đẩy thẳng bài chia sẻ về trang của họ
-    const fbCheck = verifyPlatformAccountForTask('facebook', user);
-    if (!fbCheck.canExecute) {
-      showToast('📘 Vui lòng kết nối tài khoản Facebook cá nhân để hệ thống đẩy bài chia sẻ trực tiếp lên trang của bạn!');
-      autoActivatePlatformAccountForTask('facebook');
-      return;
+    if (itemPlatform === 'facebook') {
+      const fbCheck = verifyPlatformAccountForTask('facebook', user);
+      if (!fbCheck.canExecute) {
+        showToast('📘 Vui lòng kết nối tài khoản Facebook cá nhân để thực hiện nhiệm vụ Facebook!');
+        autoActivatePlatformAccountForTask('facebook');
+        return;
+      }
     }
 
     const platCheck = verifyPlatformAccountForTask(itemPlatform, user);
@@ -1971,7 +1980,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
               }}
               onRunReconcile={() => void runPendingDualAiReconcile()}
               onClaimVerifiedReward={() => void handleConfirmVerification()}
-              onReconnectPlatform={() => openConnect(itemPlatform)}
+              onReconnectPlatform={isItemAccountConnected ? undefined : () => openConnect(itemPlatform)}
               onCancel={() => {
                 setDualAiConsensus(null);
                 setFailedAtVisitCount(null);

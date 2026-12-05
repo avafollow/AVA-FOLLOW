@@ -185,7 +185,7 @@ export const AuthModal: React.FC = () => {
           {/* 1. Header */}
           <div className="text-center space-y-2.5 pt-1">
             <div className="flex justify-center">
-              <BrandLogo size="sm" showSubtitle={false} />
+              <BrandLogo size="md" showSubtitle={true} />
             </div>
 
             <div className="space-y-1">

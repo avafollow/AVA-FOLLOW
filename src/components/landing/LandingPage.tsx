@@ -1349,7 +1349,10 @@ const LandingPageCore: React.FC = () => {
 
           {/* COPYRIGHT & CERTIFICATIONS STRIP */}
           <div className="pt-6 pb-20 sm:pb-6 border-t border-white/5 flex flex-col sm:flex-row items-center justify-between gap-4 text-[10px] text-slate-500 font-mono">
-            <div className="space-y-1.5 text-center sm:text-left">
+            <div className="space-y-3 text-center sm:text-left">
+              <div className="flex justify-center sm:justify-start">
+                <BrandLogo size="md" showSubtitle={true} />
+              </div>
               <div>
                 © 2026 AVA FOLLOW Ecosystem. Toàn bộ quyền sở hữu trí tuệ được bảo lưu theo Pháp luật Nước CHXHCN Việt Nam. 100% Người Thật Tương Tác.
               </div>

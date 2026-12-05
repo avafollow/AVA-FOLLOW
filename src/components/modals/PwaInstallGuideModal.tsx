@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, Smartphone, Apple, Sparkles, CheckCircle2, Share2, PlusSquare, Download, Layers, ShieldCheck } from 'lucide-react';
+import { BrandLogo } from '../common/BrandLogo';
 
 interface PwaInstallGuideModalProps {
   isOpen: boolean;
@@ -57,10 +58,8 @@ export const PwaInstallGuideModal: React.FC<PwaInstallGuideModalProps> = ({ isOp
       <div className="relative w-full max-w-lg rounded-3xl bg-[#0D111E] border border-cyan-500/30 shadow-2xl overflow-hidden text-white flex flex-col max-h-[92vh]">
         {/* Header */}
         <div className="p-4 sm:p-5 bg-gradient-to-r from-cyan-950/60 via-purple-950/60 to-rose-950/60 border-b border-white/10 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-cyan-500 to-rose-500 p-0.5 shadow-lg shadow-cyan-500/20">
-              <img src="/ava-full-logo.png" alt="AVA FOLLOW Logo" className="w-full h-full object-cover rounded-2xl" />
-            </div>
+          <div className="flex items-center gap-3">
+            <BrandLogo size="sm" showText={false} />
             <div>
               <div className="flex items-center gap-1.5">
                 <h3 className="text-base font-black text-white font-display">Cài Đặt Ứng Dụng AVA FOLLOW</h3>

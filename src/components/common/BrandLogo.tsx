@@ -41,43 +41,43 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   // Size config
   const sizeMap = {
     xs: {
-      wrapper: "h-7 w-7",
-      img: "h-6 w-6",
+      wrapper: "h-9 w-9",
+      img: "h-8 w-8",
       title: "text-sm",
       sub: "text-[8px]",
       badge: "text-[8px] px-1 py-0.1"
     },
     sm: {
-      wrapper: "h-9 w-9",
-      img: "h-8 w-8",
+      wrapper: "h-10 w-10",
+      img: "h-9 w-9",
       title: "text-base",
       sub: "text-[9px]",
       badge: "text-[9px] px-1.5 py-0.2"
     },
     md: {
-      wrapper: "h-11 w-11",
-      img: "h-10 w-10",
+      wrapper: "h-12 w-12",
+      img: "h-11 w-11",
       title: "text-lg sm:text-xl",
       sub: "text-[10px]",
       badge: "text-[10px] px-2 py-0.5"
     },
     lg: {
-      wrapper: "h-14 w-14",
-      img: "h-13 w-13",
+      wrapper: "h-16 w-16",
+      img: "h-15 w-15",
       title: "text-2xl sm:text-3xl",
       sub: "text-xs",
       badge: "text-xs px-2.5 py-0.5"
     },
     xl: {
-      wrapper: "h-20 w-20",
-      img: "h-18 w-18",
+      wrapper: "h-24 w-24",
+      img: "h-22 w-22",
       title: "text-3xl sm:text-4xl",
       sub: "text-sm",
       badge: "text-xs px-3 py-1"
     },
     "2xl": {
-      wrapper: "h-28 w-28",
-      img: "h-26 w-26",
+      wrapper: "h-32 w-32",
+      img: "h-30 w-30",
       title: "text-4xl sm:text-5xl",
       sub: "text-base",
       badge: "text-sm px-3.5 py-1"
@@ -89,20 +89,27 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   return (
     <div
       onClick={handleLogoClick}
-      className={`inline-flex items-center gap-2.5 sm:gap-3 select-none cursor-pointer hover:opacity-95 transition-opacity ${className}`}
+      className={`inline-flex items-center gap-2.5 sm:gap-3 select-none cursor-pointer group ${className}`}
     >
-      {/* 3D Circular Emblem with Multi-Layer Neon Glowing Aura */}
-      <div className="relative shrink-0 flex items-center justify-center group">
-        {/* Ambient Outer Neon Breathing Blur */}
-        <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-amber-400 via-[#FF0050] to-[#00F2FE] blur-md opacity-75 group-hover:opacity-100 transition-opacity animate-pulse" />
-        
-        {/* Gold & Neon Border Ring */}
-        <div className={`relative ${currentSize.wrapper} rounded-full p-[2px] bg-gradient-to-tr from-[#FFD700] via-[#FF007A] to-[#00F2FE] shadow-[0_0_20px_rgba(0,242,254,0.5),0_0_12px_rgba(255,215,0,0.4)] ring-1 ring-amber-300/60 overflow-hidden flex items-center justify-center`}>
-          <img
-            src="/ava-full-logo.png"
-            alt="AVA FOLLOW Logo"
-            className="w-full h-full object-cover rounded-full group-hover:scale-105 transition-transform duration-300"
-          />
+      {/* Ultra-Luxury 3D Circular Emblem with Metallic Gold & Neon Halo */}
+      <div className="relative shrink-0 flex items-center justify-center">
+        {/* Ambient Outer Gold-Cyan-Magenta Breathing Glow */}
+        <div className="absolute -inset-1 rounded-full bg-gradient-to-tr from-[#FFD700] via-[#FF007A] to-[#00F2FE] blur-md opacity-70 group-hover:opacity-100 transition-opacity duration-300 animate-pulse pointer-events-none" />
+
+        {/* Metallic Luxury Gradient Bezel Ring */}
+        <div
+          className={`relative ${currentSize.wrapper} rounded-full p-[2.5px] bg-gradient-to-tr from-[#FFE259] via-[#FF007A] to-[#00F2FE] shadow-[0_0_24px_rgba(0,242,254,0.55),0_0_14px_rgba(255,215,0,0.45)] ring-1 ring-amber-200/70 overflow-hidden flex items-center justify-center`}
+        >
+          {/* Inner Obsidian Framing Circle for Sharp Luxury Contrast */}
+          <div className="relative w-full h-full rounded-full p-[1.5px] bg-[#070B14] overflow-hidden flex items-center justify-center">
+            <img
+              src="/ava-full-logo.png?v=20261205"
+              alt="AVA FOLLOW Logo"
+              className="w-full h-full object-cover object-center rounded-full scale-[1.03] group-hover:scale-110 transition-transform duration-300"
+            />
+            {/* Subtle Crystal Glass Sheen */}
+            <div className="pointer-events-none absolute inset-0 rounded-full bg-gradient-to-br from-white/20 via-transparent to-transparent" />
+          </div>
         </div>
       </div>
 

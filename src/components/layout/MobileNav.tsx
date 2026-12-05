@@ -25,6 +25,7 @@ import { ScreenId } from '../../types';
 import { useTikTokApp } from '../../context/TikTokAppContext';
 import { MARKETPLACE_APPS } from '../../data/appMarketplaceData';
 import { preloadScreen } from '../../utils/screenPreloader';
+import { BrandLogo } from '../common/BrandLogo';
 
 interface MobileNavProps {
   currentScreen: ScreenId;
@@ -182,7 +183,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({
             {/* Drawer Header */}
             <div className="p-4 bg-gradient-to-r from-rose-950/60 via-purple-950/60 to-slate-950/80 border-b border-white/10 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2.5">
-                <img src="/ava-full-logo.png" alt="" className="w-8 h-8 rounded-xl object-cover" />
+                <BrandLogo size="sm" showText={false} />
                 <div>
                   <h3 className="text-sm font-black text-white font-display uppercase tracking-wide">
                     Tất Cả Chức Năng Hệ Thống

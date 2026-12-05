@@ -718,19 +718,23 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     }
   }, [isFeedRunnerOpen, feedRunnerTargetId, combinedFeed.length]);
 
-  // Reset timer on item change or open (Mặc định video có gói view là 40 giây trung bình, live theo số phút chiến dịch)
+  const resolveRequiredWatchSeconds = (item: UnifiedFeedItem | undefined): number => {
+    if (!item) return 0;
+    if (item.kind === 'livestream') {
+      return item.targetMinutes ? Math.max(10, Math.round(item.targetMinutes * 60)) : 180;
+    }
+    if (item.type === 'watch' && item.requiresWatch === true && !item.title?.toLowerCase().includes('tặng')) {
+      return 45;
+    }
+    return 0;
+  };
+
+  // Reset timer on item change or open (đồng bộ 100% với Server Bot requiredSeconds)
   useEffect(() => {
     if (isFeedRunnerOpen && currentItem) {
-      if (currentItem.kind === 'livestream') {
-        const liveSecs = currentItem.targetMinutes ? Math.round(currentItem.targetMinutes * 60) : 180;
-        setTimeLeft(liveSecs);
-      } else if (currentItem.type === 'watch' && currentItem.requiresWatch === true && !currentItem.title?.toLowerCase().includes('tặng')) {
-        // GÓI MUA XEM VIEW CHUYÊN DỤNG: Cố định 45s - 60s (mặc định 45s) để tối ưu chỉ số giữ chân retention
-        setTimeLeft(45);
-      } else {
-        // GÓI TẶNG KÈM LƯỢT XEM HOẶC NHIỆM VỤ KHÁC: View tự nhiên, không bắt buộc xem giây
-        setTimeLeft(0);
-      }
+      verifyingWatchIdRef.current = null;
+      setReadyWatchClaim(null);
+      setTimeLeft(resolveRequiredWatchSeconds(currentItem));
       setIsPlaying(true);
       setShowCommentInput(false);
       setCustomComment('');
@@ -750,7 +754,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
         }
       }
     }
-  }, [isFeedRunnerOpen, currentIndex, filterMode, isMuted, currentItem?.id]);
+  }, [isFeedRunnerOpen, currentIndex, filterMode, currentItem?.id]);
 
   // Tự động chuyển đổi chế độ phát video phù hợp từng loại chiến dịch
   useEffect(() => {
@@ -830,9 +834,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
   // Khởi tạo Bot kiểm soát T0 cho các nhiệm vụ Xem Video / Xem Live trên Feed
   useEffect(() => {
     if (!isFeedRunnerOpen || !currentItem || !isWatchRequired || !isItemAccountConnected) return;
-    const reqSecs = currentItem.kind === 'livestream'
-      ? (currentItem.targetMinutes ? Math.round(currentItem.targetMinutes * 60) : 180)
-      : 45;
+    const reqSecs = Math.max(10, resolveRequiredWatchSeconds(currentItem));
     activeFeedWatchSecRef.current = 0;
     feedHumanTapsRef.current = 0;
     feedIdleSecRef.current = 0;
@@ -1003,7 +1005,8 @@ export const TikTokFeedRunnerModal: React.FC = () => {
 
         if (!consensus.consensusApproved) {
           verifyingWatchIdRef.current = null;
-          setTimeLeft(3);
+          const reqTarget = Math.max(10, resolveRequiredWatchSeconds(currentItem));
+          setTimeLeft(Math.max(5, reqTarget - activeFeedWatchSecRef.current));
           showToast(consensus.reason);
           return;
         }
@@ -2256,8 +2259,8 @@ export const TikTokFeedRunnerModal: React.FC = () => {
             />
           )}
 
-          {/* Play/Pause Center Interactive Button (Dừng phát -> Đóng băng đồng hồ!) */}
-          {!isPlaying && isItemAccountConnected && (
+          {/* Play/Pause Center Interactive Button cho video thường không đếm giờ (Watch/Live đã dùng StoppedTimerFrame phía trên) */}
+          {!isPlaying && isItemAccountConnected && !(isWatchRequired && timeLeft > 0) && (
             <div 
               onClick={togglePlay}
               className="absolute z-30 flex flex-col items-center justify-center p-4 cursor-pointer pointer-events-auto bg-black/70 backdrop-blur-sm rounded-3xl border-2 border-amber-400/70 shadow-2xl"
@@ -2266,10 +2269,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
                 <Play className="h-10 w-10 fill-white ml-1" />
               </div>
               <span className="mt-2.5 px-3 py-1 rounded-full bg-amber-500/25 text-amber-200 text-[10px] font-mono font-black tracking-wide border border-amber-400/50 shadow-lg">
-                ⏸️ ĐANG TẠM DỪNG — ĐỒNG HỒ ĐÃ DỪNG
-              </span>
-              <span className="mt-1 text-[10px] text-slate-300 font-mono">
-                ▶️ Bấm để tiếp tục phát &amp; tính thời gian nhận Xu
+                ⏸️ ĐANG TẠM DỪNG PHÁT
               </span>
             </div>
           )}

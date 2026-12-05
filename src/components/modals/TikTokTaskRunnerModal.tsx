@@ -72,6 +72,7 @@ import {
 import { PlatformConnectGuardBanner } from '../common/PlatformConnectGuardBanner';
 import { getContextualComments, validateRealCommentContent } from '../../utils/smartComments';
 import { openDirectFacebookShareWindow } from '../../utils/facebookShareHelper';
+import { launchPlatformExternalTab, resolvePlatformActionUrl } from '../../utils/platformNavigation';
 
 export const TikTokTaskRunnerModal: React.FC = () => {
   const { 
@@ -510,17 +511,13 @@ export const TikTokTaskRunnerModal: React.FC = () => {
   if (!isRunnerOpen || !runnerTask) return null;
 
   // Helper resolve destination URL
-  const getDestinationUrl = () => {
-    if (runnerTask.targetUrl && runnerTask.targetUrl.trim()) return runnerTask.targetUrl;
-    if (isYouTube) {
-      const cleanHandle = (runnerTask.channelHandle || '').replace(/^@+/, '');
-      return cleanHandle ? `https://www.youtube.com/@${cleanHandle}` : 'https://www.youtube.com';
-    }
-    if (isFacebook) {
-      return runnerTask.channelHandle ? `https://www.facebook.com/${runnerTask.channelHandle}` : 'https://www.facebook.com';
-    }
-    return `https://www.tiktok.com/@${(runnerTask.channelHandle || '').replace(/^@/, '')}`;
-  };
+  const getDestinationUrl = (actionOverride?: string) =>
+    resolvePlatformActionUrl({
+      platform: (isYouTube ? 'youtube' : isFacebook ? 'facebook' : 'tiktok'),
+      action: actionOverride || runnerTask.type,
+      targetUrl: runnerTask.targetUrl,
+      channelHandle: runnerTask.channelHandle
+    });
 
   // Visual hearts effect on screen (Không cộng Xu trực tiếp để chống auto click/macro)
   const triggerLikeEffect = (clientX?: number, clientY?: number) => {
@@ -588,12 +585,13 @@ export const TikTokTaskRunnerModal: React.FC = () => {
 
     if (!claimedActions.watch) {
       const openedAt = Date.now();
+      const destUrl = getDestinationUrl('watch');
       setFailedAtVisitCount(null);
       setPendingRequiredPlatformMs(15000);
       startUnifiedBotMonitor('watch', openedAt, 15);
       setPendingFraudAction('watch');
       setPendingActionStartTime(openedAt);
-      const pop = window.open(getDestinationUrl(), '_blank');
+      const pop = launchPlatformExternalTab(destUrl);
       actionTabTrackerRef.current.trackExternalPopup(pop, true);
       showToast(`📺 Đang mở ${platformDisplayName}! Hãy xem đủ 15s trực tiếp trên ${platformDisplayName} rồi quay lại bấm Xác Nhận.`);
     }
@@ -613,12 +611,13 @@ export const TikTokTaskRunnerModal: React.FC = () => {
 
     if (!claimedActions.follow) {
       const openedAt = Date.now();
+      const destUrl = getDestinationUrl('follow');
       setFailedAtVisitCount(null);
       setPendingRequiredPlatformMs(MIN_TAB_TIME_MS['follow'] || 3500);
       startUnifiedBotMonitor('follow', openedAt);
       setPendingFraudAction('follow');
       setPendingActionStartTime(openedAt);
-      const pop = window.open(getDestinationUrl(), '_blank');
+      const pop = launchPlatformExternalTab(destUrl);
       actionTabTrackerRef.current.trackExternalPopup(pop, true);
     }
   };
@@ -637,12 +636,13 @@ export const TikTokTaskRunnerModal: React.FC = () => {
 
     if (!claimedActions.like) {
       const openedAt = Date.now();
+      const destUrl = getDestinationUrl('like');
       setFailedAtVisitCount(null);
       setPendingRequiredPlatformMs(MIN_TAB_TIME_MS['like'] || 2800);
       startUnifiedBotMonitor('like', openedAt);
       setPendingFraudAction('like');
       setPendingActionStartTime(openedAt);
-      const pop = window.open(getDestinationUrl(), '_blank');
+      const pop = launchPlatformExternalTab(destUrl);
       actionTabTrackerRef.current.trackExternalPopup(pop, true);
     }
   };
@@ -670,20 +670,23 @@ export const TikTokTaskRunnerModal: React.FC = () => {
       return;
     }
     
-    // ĐÓNG BĂNG 60 LỚP: BẮT BUỘC COPY VÀ MỞ ỨNG DỤNG ĐỂ DÁN
-    navigator.clipboard.writeText(cleanText).catch(() => {});
+    // Mở nền tảng NGAY TRONG CLICK EVENT rồi copy clipboard (tránh popup blocker)
+    const destUrl = getDestinationUrl('comment');
     const openedAt = Date.now();
     setFailedAtVisitCount(null);
     setPendingRequiredPlatformMs(MIN_TAB_TIME_MS['comment'] || 4500);
     startUnifiedBotMonitor('comment', openedAt);
+    const pop = launchPlatformExternalTab(destUrl);
+    actionTabTrackerRef.current.trackExternalPopup(pop, true);
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(cleanText).catch(() => {});
+    }
     
     setShowCommentSheet(false);
     setPendingCommentText(cleanText);
     setPendingFraudAction('comment');
     setPendingActionStartTime(openedAt);
     showToast(`Đã Copy bình luận! Đang mở ${platformDisplayName}, vui lòng DÁN (Paste) bình luận vào video rồi quay lại bấm Xác Nhận.`);
-    const pop = window.open(getDestinationUrl(), '_blank');
-    actionTabTrackerRef.current.trackExternalPopup(pop, true);
   };
 
   // 4. Chia sẻ Video (Bắt buộc nối Facebook + Đẩy thẳng sang Facebook Cá nhân/Hội nhóm cho mọi nền tảng + Bot giám sát)
@@ -1469,8 +1472,8 @@ export const TikTokTaskRunnerModal: React.FC = () => {
                 isVerifying={isPendingVerifying}
                 consensus={dualAiConsensus}
                 statusHint={`Hãy thao tác trực tiếp trên ${platformDisplayName} vừa mở rồi quay lại — bấm Xác Nhận Đã Làm Nhiệm Vụ để AI Agent #1 + #2 & Bot đối soát!`}
-                onReopenTarget={() => {
-                  const pop = window.open(getDestinationUrl(), '_blank');
+                onReopenTarget={(openedByLink) => {
+                  const pop = openedByLink ? null : launchPlatformExternalTab(getDestinationUrl(pendingFraudAction || undefined));
                   actionTabTrackerRef.current.trackExternalPopup(pop, true);
                 }}
                 onRunReconcile={() => void runTaskDualAiReconcile()}

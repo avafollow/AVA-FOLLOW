@@ -101,7 +101,7 @@ export function getAiVerificationLedger(userEmail?: string): AiVerificationAudit
     if (!Array.isArray(list)) return [];
     if (!userEmail) return list;
     const clean = userEmail.toLowerCase().trim();
-    return list.filter((x) => !x.userEmail || x.userEmail.toLowerCase().trim() === clean);
+    return list.filter((x) => Boolean(x.userEmail) && x.userEmail.toLowerCase().trim() === clean);
   } catch {
     return [];
   }
@@ -140,10 +140,28 @@ export function appendAiVerificationRecord(entry: AiVerificationAuditEntry): AiV
   return merged;
 }
 
+function isContentSpecificUrl(rawUrl: string): boolean {
+  const low = String(rawUrl || '').toLowerCase();
+  return (
+    low.includes('v=') ||
+    low.includes('youtu.be/') ||
+    low.includes('/shorts/') ||
+    low.includes('/video/') ||
+    low.includes('/videos/') ||
+    low.includes('/reel/') ||
+    low.includes('/posts/') ||
+    low.includes('/live/') ||
+    low.includes('/watch/')
+  );
+}
+
 /**
  * Checks permanent account-level completion across userCompletedActions,
- * antiFraud local claimed registry, and the immutable AI audit ledger
- * (including canonical targetUrl/targetHandle matching so cross_ vs feed IDs cannot bypass).
+ * antiFraud local claimed registry, and the immutable AI audit ledger.
+ *
+ * Rules:
+ * - `follow` is permanently unique per account + channel (`targetHandle` or `taskId`).
+ * - `like` / `comment` / `share` / `watch` / `livestream` are permanently unique per account + (`taskId` OR content-specific video/post URL).
  */
 export function hasPermanentActionCompletion(params: {
   userEmail?: string;
@@ -159,38 +177,54 @@ export function hasPermanentActionCompletion(params: {
   const baseId = rawId.replace(/^cross_/, '');
   const idVariants = Array.from(new Set([rawId, baseId, baseId ? `cross_${baseId}` : ''].filter(Boolean)));
   const normAction = String(params.action || '').toLowerCase();
+
+  if (normAction === 'combo' || normAction === 'multi_target') {
+    return (
+      hasPermanentActionCompletion({ ...params, action: 'follow' }) &&
+      hasPermanentActionCompletion({ ...params, action: 'like' }) &&
+      hasPermanentActionCompletion({ ...params, action: 'comment' })
+    );
+  }
+
+  const isFollowAction = normAction === 'follow' || normAction === 'cross_follow';
   const normTargetHandle = normalizeTargetKey(params.targetHandle || '');
   const normTargetUrl = normalizeTargetKey(params.targetUrl || '');
+  const hasSpecificVideoUrl = isContentSpecificUrl(params.targetUrl || '');
+
+  const checkRecHasAction = (rec: any, act: string): boolean => {
+    if (!rec || typeof rec !== 'object') return false;
+    if (!act) return Boolean(rec.completedFullTask);
+    if (act === 'follow' || act === 'cross_follow') return Boolean(rec.followed || rec.completedActions?.includes('follow'));
+    if (act === 'like') return Boolean(rec.liked || rec.completedActions?.includes('like'));
+    if (act === 'comment') return Boolean(rec.commented || rec.completedActions?.includes('comment'));
+    if (act === 'share') return Boolean(rec.shared || rec.completedActions?.includes('share'));
+    if (act === 'watch' || act === 'watch_video') {
+      return Boolean(rec.viewed || rec.completedActions?.includes('watch') || rec.completedActions?.includes('watch_video'));
+    }
+    if (act === 'livestream' || act === 'livestream_viewers') {
+      return Boolean(rec.completedFullTask || rec.completedActions?.includes('livestream'));
+    }
+    if (act === 'combo' || act === 'multi_target') {
+      return Boolean(rec.completedFullTask || (rec.followed && rec.liked && rec.commented));
+    }
+    return Boolean(Array.isArray(rec.completedActions) && rec.completedActions.includes(act));
+  };
 
   // 1. Account-synced Supabase + local userCompletedActions map
   if (params.userCompletedActions) {
     for (const id of idVariants) {
       const rec = params.userCompletedActions[id];
       if (!rec) continue;
-      if (rec.completedFullTask) return true;
-      if (normAction && Array.isArray(rec.completedActions) && rec.completedActions.includes(normAction)) {
-        return true;
-      }
-      if (
-        normAction === 'watch' &&
-        Array.isArray(rec.completedActions) &&
-        (rec.completedActions.includes('watch') || rec.completedActions.includes('watch_video'))
-      ) {
+      if (checkRecHasAction(rec, normAction)) {
         return true;
       }
     }
-    if (normTargetHandle || normTargetUrl) {
+    if (isFollowAction && normTargetHandle) {
       for (const rec of Object.values(params.userCompletedActions)) {
         if (!rec || typeof rec !== 'object') continue;
         if (params.platform && rec.platform && String(rec.platform).toLowerCase() !== params.platform) continue;
-        const recTarget = normalizeTargetKey((rec as any).channelHandle || (rec as any).targetUrl || '');
-        if (!recTarget) continue;
-        const sameTarget = (normTargetHandle && recTarget === normTargetHandle) || (normTargetUrl && recTarget === normTargetUrl);
-        if (!sameTarget) continue;
-        if (normAction && Array.isArray(rec.completedActions) && rec.completedActions.includes(normAction)) {
-          return true;
-        }
-        if ((rec as any).completedFullTask && (!normAction || normAction === 'follow')) {
+        const recHandle = normalizeTargetKey((rec as any).channelHandle || '');
+        if (recHandle && recHandle === normTargetHandle && checkRecHasAction(rec, 'follow')) {
           return true;
         }
       }
@@ -201,31 +235,39 @@ export function hasPermanentActionCompletion(params: {
   const identities = Array.from(
     new Set([params.userEmail, params.performerHandle].map((x) => String(x || '').trim()).filter(Boolean))
   );
-  if (normAction) {
+  if (normAction && normAction !== 'combo' && normAction !== 'multi_target') {
     for (const actor of identities) {
       for (const id of idVariants) {
         if (isTaskActionAlreadyClaimed(actor, id, normAction)) return true;
       }
-      if (normTargetHandle && isTaskActionAlreadyClaimed(actor, `target_${params.platform || 'any'}_${normTargetHandle}`, normAction)) {
+      if (isFollowAction && normTargetHandle && isTaskActionAlreadyClaimed(actor, `target_${params.platform || 'any'}_${normTargetHandle}`, 'follow')) {
         return true;
       }
     }
   }
 
-  // 3. Immutable Dual AI Audit Ledger (synced with Supabase ai_audit_ledger)
+  // 3. Immutable Dual AI Audit Ledger (strictly scoped to userEmail)
+  if (!params.userEmail) return false;
   const ledger = getAiVerificationLedger(params.userEmail);
   return ledger.some((entry) => {
     if (!entry.consensusApproved) return false;
-    if (normAction && String(entry.action || '').toLowerCase() !== normAction) return false;
+    if (normAction && normAction !== 'combo' && normAction !== 'multi_target' && String(entry.action || '').toLowerCase() !== normAction) {
+      return false;
+    }
     if (params.platform && String(entry.platform || '').toLowerCase() !== params.platform) return false;
     const sameTask = idVariants.some((id) => entry.taskId === id);
+    if (sameTask) return true;
+
     const eTargetHandle = normalizeTargetKey(entry.targetHandle || '');
     const eTargetUrl = normalizeTargetKey(entry.targetUrl || '');
-    const sameTarget = Boolean(
-      (normTargetHandle && (eTargetHandle === normTargetHandle || eTargetUrl === normTargetHandle)) ||
-      (normTargetUrl && (eTargetUrl === normTargetUrl || eTargetHandle === normTargetUrl))
-    );
-    return sameTask || sameTarget;
+    if (isFollowAction) {
+      return Boolean(normTargetHandle && (eTargetHandle === normTargetHandle || eTargetUrl === normTargetHandle));
+    }
+    // For like/comment/share/watch: ONLY lock across tasks if BOTH point to the exact same specific video/post URL
+    if (hasSpecificVideoUrl && isContentSpecificUrl(entry.targetUrl || '')) {
+      return Boolean(normTargetUrl && eTargetUrl === normTargetUrl);
+    }
+    return false;
   });
 }
 

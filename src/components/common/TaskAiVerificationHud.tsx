@@ -146,7 +146,7 @@ export interface DualAiVerificationOverlayProps {
   statusHint?: string;
   evidenceProofImage?: string | null;
   onAttachEvidence?: (dataUrl: string) => void;
-  onReopenTarget: () => void;
+  onReopenTarget: (openedByLink?: boolean) => void;
   onRunReconcile: () => void;
   onClaimVerifiedReward: () => void;
   onReconnectPlatform?: () => void;
@@ -324,14 +324,22 @@ export const DualAiVerificationOverlay: React.FC<DualAiVerificationOverlayProps>
       {/* Reopen & Evidence row */}
       {!isApproved && (
         <div className="flex items-center justify-between gap-2 text-[10px] font-mono pt-0.5">
-          <button
-            type="button"
-            onClick={onReopenTarget}
+          <a
+            href={targetUrl || '#'}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => {
+              const hasHttp = Boolean(targetUrl && /^https?:\/\//i.test(targetUrl));
+              if (!hasHttp) {
+                e.preventDefault();
+              }
+              onReopenTarget(hasHttp);
+            }}
             className="text-amber-300 hover:text-amber-200 font-bold underline flex items-center gap-1 cursor-pointer"
           >
             <ExternalLink className="w-3 h-3" />
             <span>Mở lại {platformDisplayName}</span>
-          </button>
+          </a>
 
           {onAttachEvidence && (
             <label className="text-cyan-300 hover:text-cyan-200 underline cursor-pointer">
@@ -390,9 +398,17 @@ export const DualAiVerificationOverlay: React.FC<DualAiVerificationOverlayProps>
             <span>✅ Xác Nhận Đã Làm Nhiệm Vụ</span>
           </button>
         ) : (
-          <button
-            type="button"
-            onClick={onReopenTarget}
+          <a
+            href={targetUrl || '#'}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => {
+              const hasHttp = Boolean(targetUrl && /^https?:\/\//i.test(targetUrl));
+              if (!hasHttp) {
+                e.preventDefault();
+              }
+              onReopenTarget(hasHttp);
+            }}
             className="w-full py-2.5 px-4 rounded-2xl font-black text-xs flex items-center justify-center gap-2 transition-all cursor-pointer bg-gradient-to-r from-amber-500 to-orange-600 hover:brightness-110 text-slate-950 shadow-lg active:scale-[0.98]"
           >
             <ExternalLink className="w-4 h-4" />
@@ -403,7 +419,7 @@ export const DualAiVerificationOverlay: React.FC<DualAiVerificationOverlayProps>
                   ? `🚀 Mở & Chuyển Sang Tab ${platformDisplayName} Để Tính Giờ`
                   : `↗️ Quay Lại ${platformDisplayName} (Còn ${formatCountdown(countdownMs)})`}
             </span>
-          </button>
+          </a>
         )}
       </div>
 

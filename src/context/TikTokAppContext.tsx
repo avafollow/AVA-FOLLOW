@@ -10143,7 +10143,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         if (compBaseId && compBaseId !== taskId) {
           recordTaskActionClaimed(actor, compBaseId, act);
         }
-        if (compNormTarget) {
+        if (act === 'follow' && compNormTarget) {
           recordTaskActionClaimed(actor, `target_${taskPlatform}_${compNormTarget}`, act);
         }
       });
@@ -11192,7 +11192,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (baseTaskId && baseTaskId !== taskId) {
         recordTaskActionClaimed(actor, baseTaskId, actionType);
       }
-      if (normChanKey) {
+      if (actionType === 'follow' && normChanKey) {
         recordTaskActionClaimed(actor, `target_${taskPlatform}_${normChanKey}`, actionType);
       }
     });

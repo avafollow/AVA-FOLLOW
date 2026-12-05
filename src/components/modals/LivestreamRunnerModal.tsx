@@ -77,6 +77,7 @@ import {
 import { PlatformConnectGuardBanner } from '../common/PlatformConnectGuardBanner';
 import { getContextualComments, validateRealCommentContent } from '../../utils/smartComments';
 import { openDirectFacebookShareWindow } from '../../utils/facebookShareHelper';
+import { launchPlatformExternalTab, resolvePlatformActionUrl } from '../../utils/platformNavigation';
 
 export const LivestreamRunnerModal: React.FC = () => {
   const { 
@@ -203,7 +204,7 @@ export const LivestreamRunnerModal: React.FC = () => {
     });
     setPendingFraudAction('follow');
     setPendingActionStartTime(openedAt);
-    const pop = window.open(getLiveTargetUrl(), '_blank');
+    const pop = launchPlatformExternalTab(getLiveTargetUrl());
     actionTabTrackerRef.current.trackExternalPopup(pop, true);
     showToast(`🌐 Đã mở ${platformDisplayName}! Hãy bấm ${actionFollowName} thật trên kênh rồi quay lại bấm Xác Nhận!`);
   };
@@ -222,9 +223,7 @@ export const LivestreamRunnerModal: React.FC = () => {
     setIsNativeWatching(true);
     nativeWatchStartedAtRef.current = Date.now();
     const liveUrl = getLiveTargetUrl();
-    if (typeof window !== 'undefined') {
-      window.open(liveUrl, '_blank');
-    }
+    launchPlatformExternalTab(liveUrl);
     showToast(`🔴 Đã mở Live trên ${platformDisplayName}! Thời gian xem trên ${platformDisplayName} được tính chuẩn theo đồng hồ thực.`);
   };
 
@@ -707,17 +706,13 @@ export const LivestreamRunnerModal: React.FC = () => {
     }, 1500);
   };
 
-  const getLiveTargetUrl = () => {
-    if (activeLiveTask?.targetUrl && activeLiveTask.targetUrl.trim()) return activeLiveTask.targetUrl;
-    if (isYouTube) {
-      const cleanHandle = (activeLiveTask?.channelHandle || '').replace(/^@+/, '');
-      return cleanHandle ? `https://www.youtube.com/@${cleanHandle}/live` : 'https://www.youtube.com';
-    }
-    if (isFacebook) {
-      return activeLiveTask?.channelHandle ? `https://www.facebook.com/${activeLiveTask.channelHandle}` : 'https://www.facebook.com';
-    }
-    return `https://www.tiktok.com/@${(activeLiveTask?.channelHandle || '').replace(/^@/, '')}/live`;
-  };
+  const getLiveTargetUrl = () =>
+    resolvePlatformActionUrl({
+      platform: (isYouTube ? 'youtube' : isFacebook ? 'facebook' : 'tiktok'),
+      action: 'livestream',
+      targetUrl: activeLiveTask?.targetUrl,
+      channelHandle: activeLiveTask?.channelHandle
+    });
 
   const handleSendChat = (e: React.FormEvent) => {
     e.preventDefault();
@@ -767,9 +762,9 @@ export const LivestreamRunnerModal: React.FC = () => {
       });
       setPendingFraudAction('comment');
       setPendingActionStartTime(openedAt);
-      showToast(`Đã Copy bình luận! Đang mở ${platformDisplayName}, vui lòng DÁN (Paste) bình luận vào phiên LIVE rồi quay lại bấm Xác Nhận.`);
-      const pop = window.open(getLiveTargetUrl(), '_blank');
+      const pop = launchPlatformExternalTab(getLiveTargetUrl());
       actionTabTrackerRef.current.trackExternalPopup(pop, true);
+      showToast(`Đã Copy bình luận! Đang mở ${platformDisplayName}, vui lòng DÁN (Paste) bình luận vào phiên LIVE rồi quay lại bấm Xác Nhận.`);
     }
   };
 
@@ -1018,8 +1013,8 @@ export const LivestreamRunnerModal: React.FC = () => {
               isVerifying={isLiveActionVerifying}
               consensus={liveDualAiConsensus}
               statusHint={`Hãy thao tác trên ${platformDisplayName} rồi quay lại — bấm Xác Nhận Đã Làm Nhiệm Vụ để AI Agent #1 + #2 & Bot đối soát!`}
-              onReopenTarget={() => {
-                const pop = window.open(getLiveTargetUrl(), '_blank');
+              onReopenTarget={(openedByLink) => {
+                const pop = openedByLink ? null : launchPlatformExternalTab(getLiveTargetUrl());
                 actionTabTrackerRef.current.trackExternalPopup(pop, true);
               }}
               onRunReconcile={() => void runLiveActionDualAiReconcile()}

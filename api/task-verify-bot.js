@@ -330,7 +330,13 @@ async function resolveYouTubeChannelIdFromHtml(targetUrlOrHandle) {
   try {
     const res = await fetchWithTimeout(
       fetchUrl,
-      { headers: { 'User-Agent': DESKTOP_UA, 'Accept-Language': 'en-US,en;q=0.9' } },
+      {
+        headers: {
+          'User-Agent': DESKTOP_UA,
+          'Accept-Language': 'en-US,en;q=0.9',
+          Cookie: 'CONSENT=YES+cb'
+        }
+      },
       2000
     );
     if (!res.ok) return null;
@@ -343,6 +349,78 @@ async function resolveYouTubeChannelIdFromHtml(targetUrlOrHandle) {
   } catch {
     return null;
   }
+}
+
+async function resolveYouTubeChannelId(targetUrlOrHandle, oauthToken) {
+  const { channelId, handle } = extractYouTubeIds(targetUrlOrHandle);
+  if (channelId) return channelId;
+  const apiKey = getServerYouTubeKey();
+  const headers = { Accept: 'application/json' };
+  if (oauthToken) headers.Authorization = `Bearer ${oauthToken}`;
+  const keyParam = apiKey ? `&key=${encodeURIComponent(apiKey)}` : '';
+
+  const apiPromise = (handle && (oauthToken || apiKey))
+    ? fetchWithTimeout(
+        `https://www.googleapis.com/youtube/v3/channels?part=id&forHandle=${encodeURIComponent(handle)}${keyParam}`,
+        { headers },
+        2000
+      ).then(async (r) => (r.ok ? (await r.json())?.items?.[0]?.id || null : null)).catch(() => null)
+    : Promise.resolve(null);
+
+  const [apiCid, htmlCid] = await Promise.all([
+    apiPromise,
+    resolveYouTubeChannelIdFromHtml(targetUrlOrHandle)
+  ]);
+  return apiCid || htmlCid || null;
+}
+
+async function fetchYouTubeChannelRecentVideoIds(channelId, oauthToken, apiKey, fallbackUrlOrHandle) {
+  const ids = [];
+  const uploadsPlaylistId = channelId && channelId.startsWith('UC') && channelId.length >= 20
+    ? `UU${channelId.slice(2)}`
+    : null;
+  const headers = { Accept: 'application/json' };
+  if (oauthToken) headers.Authorization = `Bearer ${oauthToken}`;
+  const keyParam = apiKey ? `&key=${encodeURIComponent(apiKey)}` : '';
+
+  if (uploadsPlaylistId && (oauthToken || apiKey)) {
+    try {
+      const pRes = await fetchWithTimeout(
+        `https://www.googleapis.com/youtube/v3/playlistItems?part=contentDetails&playlistId=${encodeURIComponent(uploadsPlaylistId)}&maxResults=5${keyParam}`,
+        { headers },
+        2000
+      );
+      if (pRes.ok) {
+        const pJson = await pRes.json();
+        (pJson?.items || []).forEach((it) => {
+          const vid = it?.contentDetails?.videoId;
+          if (vid && !ids.includes(vid)) ids.push(vid);
+        });
+      }
+    } catch {}
+  }
+
+  if (ids.length === 0 && fallbackUrlOrHandle) {
+    try {
+      const url = String(fallbackUrlOrHandle).startsWith('http')
+        ? `${String(fallbackUrlOrHandle).replace(/\/+$/, '')}/videos`
+        : `https://www.youtube.com/@${encodeURIComponent(String(fallbackUrlOrHandle).replace(/^@+/, ''))}/videos`;
+      const htmlRes = await fetchWithTimeout(
+        url,
+        { headers: { 'User-Agent': DESKTOP_UA, Cookie: 'CONSENT=YES+cb' } },
+        2000
+      );
+      if (htmlRes.ok) {
+        const html = await htmlRes.text();
+        const matches = html.matchAll(/"videoId":"([a-zA-Z0-9_-]{11})"/g);
+        for (const m of matches) {
+          if (m[1] && !ids.includes(m[1])) ids.push(m[1]);
+          if (ids.length >= 5) break;
+        }
+      }
+    } catch {}
+  }
+  return ids.slice(0, 5);
 }
 
 async function fetchYouTubeSnapshotStats(targetUrlOrHandle, oauthToken) {
@@ -1121,7 +1199,7 @@ export default async function handler(req, res) {
         }
 
         if (!targetChannelId) {
-          targetChannelId = await resolveYouTubeChannelIdFromHtml(snap.targetUrl || snap.targetHandle);
+          targetChannelId = await resolveYouTubeChannelId(snap.targetUrl || snap.targetHandle, userOAuthToken);
         }
 
         if (!targetChannelId) {
@@ -1210,20 +1288,38 @@ export default async function handler(req, res) {
             reason: `🔑 Chưa có quyền Google YouTube OAuth để kiểm tra lượt Thích (videos.getRating) của [${cleanYtUser || snap.userHandle}]. Vui lòng bấm Kết Nối Lại YouTube OAuth!`
           });
         }
-        if (!targetVideoId) {
+
+        let candidateVideoIds = targetVideoId ? [targetVideoId] : [];
+        if (candidateVideoIds.length === 0) {
+          if (!targetChannelId) {
+            targetChannelId = await resolveYouTubeChannelId(snap.targetUrl || snap.targetHandle, userOAuthToken);
+          }
+          candidateVideoIds = await fetchYouTubeChannelRecentVideoIds(
+            targetChannelId,
+            userOAuthToken,
+            apiKey,
+            snap.targetUrl || snap.targetHandle
+          );
+        }
+
+        if (candidateVideoIds.length === 0) {
           return res.status(200).json({
             verified: false,
             fraudDetected: false,
-            reason: `⚠️ Không xác định được Video ID YouTube đích để đối soát lượt Thích!`
+            reason: `⚠️ Không tìm thấy Video trên kênh YouTube đích (${snap.targetHandle || snap.targetUrl}) để đối soát lượt Thích!`
           });
         }
 
+        const idsParam = candidateVideoIds.slice(0, 5).join(',');
         const checkYtRating = () =>
           fetchWithTimeout(
-            `https://www.googleapis.com/youtube/v3/videos/getRating?id=${encodeURIComponent(targetVideoId)}`,
+            `https://www.googleapis.com/youtube/v3/videos/getRating?id=${encodeURIComponent(idsParam)}`,
             { headers: { Authorization: `Bearer ${userOAuthToken}`, Accept: 'application/json' } },
             2200
           ).then(async (r) => ({ status: r.status, ok: r.ok, json: r.ok ? await r.json() : null })).catch(() => ({ status: 0, ok: false, json: null }));
+
+        const hasLikedInResponse = (resp) =>
+          Boolean(resp?.ok && Array.isArray(resp.json?.items) && resp.json.items.some((it) => it?.rating === 'like'));
 
         let rateCheck = await checkYtRating();
         if (rateCheck.status === 401 || rateCheck.status === 403) {
@@ -1234,7 +1330,7 @@ export default async function handler(req, res) {
             reason: `🔑 Token YouTube OAuth đã hết hạn hoặc thiếu quyền (HTTP ${rateCheck.status}). Vui lòng bấm Kết Nối Lại YouTube OAuth!`
           });
         }
-        if (rateCheck.ok && rateCheck.json?.items?.[0]?.rating === 'like') {
+        if (hasLikedInResponse(rateCheck)) {
           markTokenConsumed(token);
           return res.status(200).json({
             verified: true,
@@ -1245,9 +1341,9 @@ export default async function handler(req, res) {
           });
         }
 
-        await new Promise((r) => setTimeout(r, 700));
+        await new Promise((r) => setTimeout(r, 500));
         const rateCheck2 = await checkYtRating();
-        if (rateCheck2.ok && rateCheck2.json?.items?.[0]?.rating === 'like') {
+        if (hasLikedInResponse(rateCheck2)) {
           markTokenConsumed(token);
           return res.status(200).json({
             verified: true,
@@ -1263,7 +1359,7 @@ export default async function handler(req, res) {
           return res.status(200).json({
             verified: false,
             fraudDetected: false,
-            reason: `⚠️ YouTube API xác nhận bạn CHƯA bấm Thích (Like) đúng video chiến dịch (trạng thái: ${finalRating || 'chưa like'})! Vui lòng mở YouTube bấm Thích rồi quay lại xác nhận lại.`
+            reason: `⚠️ YouTube API xác nhận bạn CHƯA bấm Thích (Like) video trên kênh/chiến dịch này (trạng thái: ${finalRating || 'chưa like'})! Vui lòng mở YouTube bấm Thích video rồi quay lại xác nhận lại.`
           });
         }
 
@@ -1275,19 +1371,33 @@ export default async function handler(req, res) {
       }
 
       if (action === 'comment') {
-        if (!targetVideoId) {
-          return res.status(200).json({
-            verified: false,
-            fraudDetected: false,
-            reason: '⚠️ Không xác định được Video ID YouTube đích để đối soát bình luận!'
-          });
-        }
         if (!apiKey && !userOAuthToken) {
           return res.status(200).json({
             verified: false,
             fraudDetected: false,
             needsOAuthReauth: true,
             reason: '🔑 Thiếu YouTube API key và Google OAuth token để đọc bình luận video. Vui lòng Kết Nối Lại YouTube OAuth!'
+          });
+        }
+
+        let commentVideoIds = targetVideoId ? [targetVideoId] : [];
+        if (commentVideoIds.length === 0) {
+          if (!targetChannelId) {
+            targetChannelId = await resolveYouTubeChannelId(snap.targetUrl || snap.targetHandle, userOAuthToken);
+          }
+          commentVideoIds = (await fetchYouTubeChannelRecentVideoIds(
+            targetChannelId,
+            userOAuthToken,
+            apiKey,
+            snap.targetUrl || snap.targetHandle
+          )).slice(0, 3);
+        }
+
+        if (commentVideoIds.length === 0) {
+          return res.status(200).json({
+            verified: false,
+            fraudDetected: false,
+            reason: '⚠️ Không tìm thấy Video trên kênh YouTube đích để đối soát bình luận!'
           });
         }
 
@@ -1303,14 +1413,23 @@ export default async function handler(req, res) {
             ).then(async (r) => (r.ok ? await r.json() : null)).catch(() => null)
           : Promise.resolve(null);
 
-        const fetchYtComments = () =>
-          fetchWithTimeout(
-            `https://www.googleapis.com/youtube/v3/commentThreads?part=snippet&videoId=${encodeURIComponent(targetVideoId)}&maxResults=100&order=time${keyParam}`,
-            { headers },
-            2200
-          ).then(async (r) => ({ status: r.status, ok: r.ok, json: r.ok ? await r.json() : null })).catch(() => ({ status: 0, ok: false, json: null }));
+        const fetchYtCommentsBatch = async () => {
+          const responses = await Promise.all(
+            commentVideoIds.map((vid) =>
+              fetchWithTimeout(
+                `https://www.googleapis.com/youtube/v3/commentThreads?part=snippet&videoId=${encodeURIComponent(vid)}&maxResults=100&order=time${keyParam}`,
+                { headers },
+                2200
+              ).then(async (r) => ({ status: r.status, ok: r.ok, json: r.ok ? await r.json() : null })).catch(() => ({ status: 0, ok: false, json: null }))
+            )
+          );
+          const okItems = responses.filter((r) => r.ok).flatMap((r) => r.json?.items || []);
+          const anyOk = responses.some((r) => r.ok);
+          const lastStatus = responses.find((r) => r.status)?.status || 0;
+          return { ok: anyOk, status: lastStatus, items: okItems };
+        };
 
-        const [myChanJson, cRes1] = await Promise.all([myChannelPromise, fetchYtComments()]);
+        const [myChanJson, cRes1] = await Promise.all([myChannelPromise, fetchYtCommentsBatch()]);
         const myChannelId = myChanJson?.items?.[0]?.id || '';
         const myCustomUrl = cleanYouTubeHandle(myChanJson?.items?.[0]?.snippet?.customUrl || '').toLowerCase();
         const myTitle = (myChanJson?.items?.[0]?.snippet?.title || '').toLowerCase().trim();
@@ -1324,9 +1443,9 @@ export default async function handler(req, res) {
           ].filter((x) => x && x.length >= 2))
         );
 
-        const findCommentMatch = (cJson) => {
+        const findCommentMatch = (items) => {
           const snippetNorm = commentText.toLowerCase().slice(0, 8);
-          return (cJson?.items || []).find((it) => {
+          return (items || []).find((it) => {
             const top = it.snippet?.topLevelComment?.snippet;
             const author = cleanYouTubeHandle(top?.authorDisplayName || '').toLowerCase();
             const authorRaw = (top?.authorDisplayName || '').toLowerCase().replace(/^@/, '').trim();
@@ -1340,12 +1459,12 @@ export default async function handler(req, res) {
 
         let lastStatus = cRes1.status;
         if (cRes1.ok) {
-          let matched = findCommentMatch(cRes1.json);
+          let matched = findCommentMatch(cRes1.items);
           if (!matched) {
-            await new Promise((r) => setTimeout(r, 700));
-            const cRes2 = await fetchYtComments();
+            await new Promise((r) => setTimeout(r, 500));
+            const cRes2 = await fetchYtCommentsBatch();
             lastStatus = cRes2.status || lastStatus;
-            if (cRes2.ok) matched = findCommentMatch(cRes2.json);
+            if (cRes2.ok) matched = findCommentMatch(cRes2.items);
           }
           if (matched) {
             markTokenConsumed(token);
@@ -1359,7 +1478,7 @@ export default async function handler(req, res) {
           return res.status(200).json({
             verified: false,
             fraudDetected: false,
-            reason: `⚠️ YouTube API chưa tìm thấy bình luận của [${cleanYtUser || snap.userHandle}] trên đúng video này! Vui lòng mở YouTube dán & gửi bình luận vào đúng video rồi quay lại bấm xác nhận lại.`
+            reason: `⚠️ YouTube API chưa tìm thấy bình luận của [${cleanYtUser || snap.userHandle}] trên video chiến dịch! Vui lòng mở YouTube dán & gửi bình luận vào video trên kênh rồi quay lại bấm xác nhận lại.`
           });
         }
 

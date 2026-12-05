@@ -98,6 +98,7 @@ import {
 import { PlatformConnectGuardBanner } from '../common/PlatformConnectGuardBanner';
 import { getContextualComments, validateRealCommentContent } from '../../utils/smartComments';
 import { openDirectFacebookShareWindow } from '../../utils/facebookShareHelper';
+import { launchPlatformExternalTab, resolvePlatformActionUrl } from '../../utils/platformNavigation';
 
 
 interface UnifiedFeedItem {
@@ -250,12 +251,21 @@ export const TikTokFeedRunnerModal: React.FC = () => {
   // 1. Toàn bộ Chiến Dịch Thật Tạo Mới & Đang Chạy (Tự động ẩn khi hoàn thành đủ số lượng đã mua hoặc user đã làm xong vĩnh viễn)
   const activeCampaigns = (campaigns || []).filter(c => {
     if (c.status === 'completed' || (c.completedQuantity || 0) >= (c.targetQuantity || 100)) return false;
-    if (userCompletedActions?.[c.id]) return false;
-    if (c.type === 'follow' && isChannelFollowed(c.channelHandle)) return false;
+    if ((userCompletedActions?.[c.id] as any)?.completedFullTask) return false;
+    const isMulti = c.type === 'multi_target' || (c.title || '').toLowerCase().includes('combo');
+    if (!isMulti && userCompletedActions?.[c.id]) return false;
+    if (!isMulti && c.type === 'follow' && isChannelFollowed(c.channelHandle)) return false;
     const cPlat = (c.platform || (c.targetUrl?.toLowerCase().includes('youtube') ? 'youtube' : c.targetUrl?.toLowerCase().includes('facebook') ? 'facebook' : 'tiktok')) as BotTaskPlatform;
+    const perfHandle = cPlat === 'youtube' ? user?.youtubeConnected : cPlat === 'facebook' ? user?.facebookConnected : user?.tiktokConnected;
+    if (isMulti) {
+      const doneFollow = Boolean(isChannelFollowed(c.channelHandle) || hasPermanentActionCompletion({ userEmail: user?.email, performerHandle: perfHandle, taskId: c.id, platform: cPlat, action: 'follow', targetHandle: c.channelHandle, targetUrl: c.targetUrl, userCompletedActions }));
+      const doneLike = hasPermanentActionCompletion({ userEmail: user?.email, performerHandle: perfHandle, taskId: c.id, platform: cPlat, action: 'like', targetHandle: c.channelHandle, targetUrl: c.targetUrl, userCompletedActions });
+      const doneComment = hasPermanentActionCompletion({ userEmail: user?.email, performerHandle: perfHandle, taskId: c.id, platform: cPlat, action: 'comment', targetHandle: c.channelHandle, targetUrl: c.targetUrl, userCompletedActions });
+      return !(doneFollow && doneLike && doneComment);
+    }
     return !hasPermanentActionCompletion({
       userEmail: user?.email,
-      performerHandle: cPlat === 'youtube' ? user?.youtubeConnected : cPlat === 'facebook' ? user?.facebookConnected : user?.tiktokConnected,
+      performerHandle: perfHandle,
       taskId: c.id,
       platform: cPlat,
       action: c.type,
@@ -535,13 +545,21 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     [...paidBaseFeedItems, ...crossFallbackFeedItems].filter(i => {
       const isPinned = pinnedSessionItemId && i.id === pinnedSessionItemId;
       const itemPlat = (i.platform || 'tiktok') as BotTaskPlatform;
-      if (!isPinned && userCompletedActions?.[i.id]) return false;
+      const isCombo = i.type === 'combo' || i.type === 'multi_target' || (i.title || '').toLowerCase().includes('combo');
+      const perfHandle = itemPlat === 'youtube' ? user?.youtubeConnected : itemPlat === 'facebook' ? user?.facebookConnected : user?.tiktokConnected;
+      if (!isPinned && (userCompletedActions?.[i.id] as any)?.completedFullTask) return false;
+      if (!isPinned && !isCombo && userCompletedActions?.[i.id]) return false;
       if (!isPinned && i.type === 'follow' && isChannelFollowed(i.channelHandle)) return false;
-      if (
+      if (!isPinned && isCombo) {
+        const doneFollow = Boolean(isChannelFollowed(i.channelHandle) || hasPermanentActionCompletion({ userEmail: user?.email, performerHandle: perfHandle, taskId: i.id, platform: itemPlat, action: 'follow', targetHandle: i.channelHandle, targetUrl: i.targetUrl, userCompletedActions }));
+        const doneLike = hasPermanentActionCompletion({ userEmail: user?.email, performerHandle: perfHandle, taskId: i.id, platform: itemPlat, action: 'like', targetHandle: i.channelHandle, targetUrl: i.targetUrl, userCompletedActions });
+        const doneComment = hasPermanentActionCompletion({ userEmail: user?.email, performerHandle: perfHandle, taskId: i.id, platform: itemPlat, action: 'comment', targetHandle: i.channelHandle, targetUrl: i.targetUrl, userCompletedActions });
+        if (doneFollow && doneLike && doneComment) return false;
+      } else if (
         !isPinned &&
         hasPermanentActionCompletion({
           userEmail: user?.email,
-          performerHandle: itemPlat === 'youtube' ? user?.youtubeConnected : itemPlat === 'facebook' ? user?.facebookConnected : user?.tiktokConnected,
+          performerHandle: perfHandle,
           taskId: i.id,
           platform: itemPlat,
           action: i.type,
@@ -705,7 +723,9 @@ export const TikTokFeedRunnerModal: React.FC = () => {
         bookmark: Boolean(taskClaimedMap[currentItem.id]?.bookmark),
         watch: Boolean(
           taskClaimedMap[currentItem.id]?.watch ||
-          persistedItemHistory?.viewed ||
+          (Array.isArray((persistedItemHistory as any)?.completedActions) && (persistedItemHistory as any).completedActions.length > 0
+            ? (persistedItemHistory as any).completedActions.includes('watch')
+            : persistedItemHistory?.viewed) ||
           hasPermanentActionCompletion({
             userEmail: user?.email,
             performerHandle: currentPerformerForClaim,
@@ -957,20 +977,19 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     }
 
     const cleanHandle = (currentItem.channelHandle || '').replace(/^@+/, '');
-    const url = currentItem.targetUrl && currentItem.targetUrl.startsWith('http')
-      ? currentItem.targetUrl
-      : (itemPlatform === 'youtube'
-          ? `https://www.youtube.com/@${cleanHandle}`
-          : itemPlatform === 'facebook'
-            ? `https://www.facebook.com/${cleanHandle}`
-            : `https://www.tiktok.com/@${cleanHandle}`);
+    const url = resolvePlatformActionUrl({
+      platform: itemPlatform,
+      action: currentItem.kind === 'livestream' ? 'livestream' : 'watch',
+      targetUrl: currentItem.targetUrl,
+      channelHandle: currentItem.channelHandle
+    });
 
     const reqSecs = Math.max(15, resolveRequiredWatchSeconds(currentItem));
     const requiredPlatformMs = reqSecs * 1000;
 
     tabTrackerRef.current.reset();
     tabTrackerRef.current.start();
-    const pop = window.open(url, '_blank');
+    const pop = launchPlatformExternalTab(url);
     tabTrackerRef.current.trackExternalPopup(pop, true);
 
     const openedAt = Date.now();
@@ -1224,7 +1243,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
   const handleOpenTikTokApp = (e?: React.MouseEvent) => {
     e?.stopPropagation();
     if (pendingVerification) {
-      const pop = window.open(pendingVerification.tiktokUrl, '_blank');
+      const pop = launchPlatformExternalTab(pendingVerification.tiktokUrl);
       tabTrackerRef.current.trackExternalPopup(pop, true);
       showToast(`🌐 Đang mở lại ${itemPlatformDisplayName}! Thao tác thật trên nền tảng rồi quay lại xác nhận.`);
       return;
@@ -1244,6 +1263,29 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     }
     if (targetCampaignAction === 'share') {
       void handleShareAction();
+      return;
+    }
+    if (targetCampaignAction === 'combo' || targetCampaignAction === 'multi_target') {
+      if (!currentClaimed.follow) {
+        void handleFollowAction();
+        return;
+      }
+      if (!currentClaimed.like) {
+        void handleLikeAction();
+        return;
+      }
+      if (!currentClaimed.comment) {
+        setShowCommentInput(true);
+        showToast(`💬 Chọn hoặc nhập bình luận bên dưới để mở ${itemPlatformDisplayName}!`);
+        return;
+      }
+      const fallbackUrl = resolvePlatformActionUrl({
+        platform: itemPlatform,
+        action: 'watch',
+        targetUrl: currentItem?.targetUrl,
+        channelHandle: currentItem?.channelHandle
+      });
+      launchPlatformExternalTab(fallbackUrl);
       return;
     }
     handleOpenNativeWatch();
@@ -1282,39 +1324,19 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     }
 
     const cleanHandle = (currentItem.channelHandle || '').replace(/^@+/, '');
-    let realChannelUrl = currentItem.targetUrl || '';
-    if (itemPlatform === 'youtube') {
-      if (currentItem.targetUrl && (currentItem.targetUrl.includes('youtube.com') || currentItem.targetUrl.includes('youtu.be'))) {
-        realChannelUrl = currentItem.targetUrl;
-      } else if (cleanHandle && !cleanHandle.includes('user') && !cleanHandle.includes('creator')) {
-        realChannelUrl = `https://www.youtube.com/@${cleanHandle}`;
-      } else {
-        realChannelUrl = 'https://www.youtube.com';
-      }
-    } else if (itemPlatform === 'facebook') {
-      if (currentItem.targetUrl && (currentItem.targetUrl.includes('facebook.com') || currentItem.targetUrl.includes('fb.watch'))) {
-        realChannelUrl = currentItem.targetUrl;
-      } else if (cleanHandle) {
-        realChannelUrl = `https://www.facebook.com/${cleanHandle}`;
-      } else {
-        realChannelUrl = 'https://www.facebook.com';
-      }
-    } else {
-      realChannelUrl = currentItem.targetUrl && currentItem.targetUrl.includes('tiktok.com/@')
-        ? currentItem.targetUrl
-        : `https://www.tiktok.com/@${cleanHandle}`;
-    }
+    const realChannelUrl = resolvePlatformActionUrl({
+      platform: itemPlatform,
+      action: 'follow',
+      targetUrl: currentItem.targetUrl,
+      channelHandle: currentItem.channelHandle
+    });
 
-    // ── Bắt đầu theo dõi tab (chỉ tính giờ khi thực sự chuyển sang tab nền tảng) ──
+    // ── Bắt đầu theo dõi tab & mở ngay trong sự kiện click (không bị popup blocker chặn) ──
     tabTrackerRef.current.reset();
     tabTrackerRef.current.start();
 
-    if (typeof window !== 'undefined') {
-      try {
-        const pop = window.open(realChannelUrl, '_blank');
-        tabTrackerRef.current.trackExternalPopup(pop, true);
-      } catch (err) { console.warn('Could not open popup:', err); }
-    }
+    const pop = launchPlatformExternalTab(realChannelUrl);
+    tabTrackerRef.current.trackExternalPopup(pop, true);
 
     const openedAt = Date.now();
     const requiredPlatformMs = MIN_TAB_TIME_MS['follow'] || 3500;
@@ -1381,34 +1403,20 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       return;
     }
 
-    const itemMedia = parseMediaUrl(currentItem.targetUrl || currentItem.videoUrl || '', currentItem.channelHandle);
     const cleanHandle = currentItem.channelHandle.replace(/^@+/, '');
-    
-    let videoTargetUrl = currentItem.targetUrl || '';
-    if (itemPlatform === 'youtube') {
-      videoTargetUrl = (itemMedia.isYouTube && itemMedia.youtubeId)
-        ? `https://www.youtube.com/watch?v=${itemMedia.youtubeId}`
-        : (currentItem.targetUrl || 'https://www.youtube.com');
-    } else if (itemPlatform === 'facebook') {
-      videoTargetUrl = currentItem.targetUrl || (currentItem.channelHandle ? `https://www.facebook.com/${currentItem.channelHandle}` : 'https://www.facebook.com');
-    } else {
-      videoTargetUrl = (currentItem.targetUrl && currentItem.targetUrl.includes('tiktok.com'))
-        ? currentItem.targetUrl
-        : (itemMedia.videoId && /^\d{18,21}$/.test(itemMedia.videoId))
-          ? `https://www.tiktok.com/@${cleanHandle}/video/${itemMedia.videoId}`
-          : `https://www.tiktok.com/@${cleanHandle}`;
-    }
+    const videoTargetUrl = resolvePlatformActionUrl({
+      platform: itemPlatform,
+      action: 'like',
+      targetUrl: currentItem.targetUrl,
+      channelHandle: currentItem.channelHandle
+    });
 
-    // Bắt đầu Tab Tracker trước khi mở ứng dụng
+    // Bắt đầu Tab Tracker & mở ngay trong click event
     tabTrackerRef.current.reset();
     tabTrackerRef.current.start();
 
-    if (typeof window !== 'undefined') {
-      try {
-        const pop = window.open(videoTargetUrl, '_blank');
-        tabTrackerRef.current.trackExternalPopup(pop, true);
-      } catch (err) { console.warn('Could not open video tab:', err); }
-    }
+    const pop = launchPlatformExternalTab(videoTargetUrl);
+    tabTrackerRef.current.trackExternalPopup(pop, true);
 
     const openedAt = Date.now();
     const requiredPlatformMs = MIN_TAB_TIME_MS['like'] || 2800;
@@ -1695,47 +1703,32 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     setCustomComment('');
     setShowCommentInput(false);
 
-    const itemMedia = parseMediaUrl(currentItem.targetUrl || currentItem.videoUrl || '', currentItem.channelHandle);
     const cleanHandle = currentItem.channelHandle.replace(/^@+/, '');
-    
-    let videoTargetUrl = currentItem.targetUrl || '';
-    if (itemPlatform === 'youtube') {
-      videoTargetUrl = (itemMedia.isYouTube && itemMedia.youtubeId)
-        ? `https://www.youtube.com/watch?v=${itemMedia.youtubeId}`
-        : (currentItem.targetUrl || 'https://www.youtube.com');
-    } else if (itemPlatform === 'facebook') {
-      videoTargetUrl = currentItem.targetUrl || (currentItem.channelHandle ? `https://www.facebook.com/${currentItem.channelHandle}` : 'https://www.facebook.com');
-    } else {
-      videoTargetUrl = (currentItem.targetUrl && currentItem.targetUrl.includes('tiktok.com'))
-        ? currentItem.targetUrl
-        : (itemMedia.videoId && /^\d{18,21}$/.test(itemMedia.videoId))
-          ? `https://www.tiktok.com/@${cleanHandle}/video/${itemMedia.videoId}`
-          : `https://www.tiktok.com/@${cleanHandle}`;
-    }
+    const videoTargetUrl = resolvePlatformActionUrl({
+      platform: itemPlatform,
+      action: 'comment',
+      targetUrl: currentItem.targetUrl,
+      channelHandle: currentItem.channelHandle
+    });
 
     // 1. Tự động đính kèm Hashtag Sàn #AVALIVE + Hashtag Chiến Dịch để xác thực nguồn tương tác thật
     const cleanHandleTag = cleanHandle.replace(/[^a-zA-Z0-9_]/g, '');
     const requiredHashtags = `#AVALIVE #${cleanHandleTag}`;
     const fullCommentText = text.includes('#AVALIVE') ? text : `${text} ${requiredHashtags}`;
 
-    // 2. Copy bình luận hoàn chỉnh kèm hashtag vào clipboard để user dán thẳng trên ứng dụng
-    try {
-      if (navigator.clipboard) {
-        await navigator.clipboard.writeText(fullCommentText);
-        showToast(`📋 Đã sao chép bình luận & Hashtag xác thực! Đang mở ${itemPlatformDisplayName} để dán...`);
-      }
-    } catch {
-      showToast('📋 Hãy dán bình luận: "' + fullCommentText.slice(0, 30) + '..."');
-    }
-
-    // 3. Bắt đầu Tab Tracker + Mở ứng dụng
+    // 2. Mở nền tảng ĐỒNG BỘ TRƯỚC mọi lệnh async để KHÔNG bị trình duyệt/Safari chặn popup!
     tabTrackerRef.current.reset();
     tabTrackerRef.current.start();
-    if (typeof window !== 'undefined') {
-      try {
-        const pop = window.open(videoTargetUrl, '_blank');
-        tabTrackerRef.current.trackExternalPopup(pop, true);
-      } catch (err) { console.warn('Could not open tab:', err); }
+    const pop = launchPlatformExternalTab(videoTargetUrl);
+    tabTrackerRef.current.trackExternalPopup(pop, true);
+
+    // 3. Copy bình luận hoàn chỉnh vào clipboard nền (fire-and-forget)
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard.writeText(fullCommentText)
+        .then(() => showToast(`📋 Đã sao chép bình luận & mở ${itemPlatformDisplayName} để dán!`))
+        .catch(() => showToast('📋 Hãy dán bình luận: "' + fullCommentText.slice(0, 30) + '..."'));
+    } else {
+      showToast(`🌐 Đã mở ${itemPlatformDisplayName}! Vui lòng bình luận rồi quay lại xác nhận.`);
     }
 
     const openedAt = Date.now();
@@ -1972,8 +1965,8 @@ export const TikTokFeedRunnerModal: React.FC = () => {
               }
               evidenceProofImage={evidenceProofImage}
               onAttachEvidence={(dataUrl) => setEvidenceProofImage(dataUrl)}
-              onReopenTarget={() => {
-                const pop = window.open(pendingVerification.tiktokUrl, '_blank');
+              onReopenTarget={(openedByLink) => {
+                const pop = openedByLink ? null : launchPlatformExternalTab(pendingVerification.tiktokUrl);
                 tabTrackerRef.current.trackExternalPopup(pop, true);
               }}
               onRunReconcile={() => void runPendingDualAiReconcile()}

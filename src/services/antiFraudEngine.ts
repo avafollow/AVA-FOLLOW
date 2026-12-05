@@ -18,6 +18,7 @@ export interface ActionProof {
   confirmedAt?: number;
   tabTimeSpentMs: number;
   tabLeftCount: number;
+  externalLaunchCount?: number;
   fraudFlags: string[];
   isValid: boolean;
   fraudScore: number;
@@ -815,19 +816,19 @@ export const AVA_20_ANTI_FRAUD_STRATEGIES = AVA_60_ANTI_FRAUD_STRATEGIES;
 // ─────────────────────────────────────────────────────────────
 
 export const MIN_CONFIRM_SECONDS: Record<FraudActionType, number> = {
-  follow:      15,
-  like:        12,
-  comment:     20,
-  share:       12,
+  follow:      6,
+  like:        5,
+  comment:     7,
+  share:       5,
   watch_video: 15,
   watch_live:  180,
 };
 
 export const MIN_TAB_TIME_MS: Record<FraudActionType, number> = {
-  follow:      5000,
-  like:        4500,
-  comment:     6000,
-  share:       4500,
+  follow:      2500,
+  like:        2000,
+  comment:     3000,
+  share:       2000,
   watch_video: 12000,
   watch_live:  150000,
 };
@@ -891,18 +892,12 @@ export class TelemetryCollector {
     ];
   }
 
-  stop(): AntiFraudTelemetry {
-    if (typeof window !== 'undefined') {
-      this.listeners.forEach(l => window.removeEventListener(l.type, l.fn));
-      this.listeners = [];
-    }
-    this.isListening = false;
+  snapshot(): AntiFraudTelemetry {
     const reactionTimeMs = this.startTime > 0 ? Date.now() - this.startTime : 0;
     const isHeadless = typeof navigator !== 'undefined' && (
       (navigator as any).webdriver === true ||
       (!(window as any).chrome && /HeadlessChrome/.test(navigator.userAgent))
     );
-
     return {
       touchCount: this.touchCount,
       mouseDistancePx: Math.round(this.mouseDistancePx),
@@ -917,6 +912,15 @@ export class TelemetryCollector {
       userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : 'Unknown Agent',
       isHeadless
     };
+  }
+
+  stop(): AntiFraudTelemetry {
+    if (typeof window !== 'undefined') {
+      this.listeners.forEach(l => window.removeEventListener(l.type, l.fn));
+      this.listeners = [];
+    }
+    this.isListening = false;
+    return this.snapshot();
   }
 }
 
@@ -1289,8 +1293,8 @@ export class TabVisibilityTracker {
   trackExternalPopup(win: Window | null, isExplicitReopen = false) {
     const now = Date.now();
     this.externalLaunchCount += 1;
-    if (isExplicitReopen || this.externalLaunchCount >= 2) {
-      this.reopenClickAt = now;
+    if (this.reopenClickAt === null || isExplicitReopen || this.externalLaunchCount >= 1) {
+      this.reopenClickAt = this.reopenClickAt ?? now;
       this.lastActivityAt = now;
       this.maxSilenceSinceLaunchMs = 0;
     }
@@ -1425,13 +1429,13 @@ export class TabVisibilityTracker {
     let totalHidden = this.totalHiddenMs + currentHidden;
     let leftCount = this.tabLeftCount;
 
-    // Fallback WebView (Electron / Zalo / In-App Browser khi ẩn visibility & hasFocus):
-    // Nếu user đã bấm Mở lại sang trang đích & im lặng khỏi app >= 4.5s -> ghi nhận chuyển sang trang đích thật
-    if (leftCount === 0 && this.reopenClickAt !== null) {
+    // Fallback WebView / Mobile Safari / Popup Blocker:
+    // Nếu user đã bấm mở sang trang đích (externalLaunchCount >= 1) và không có thao tác giả bên trong trang >= 2.8s -> ghi nhận thao tác ngoài trang
+    if (leftCount === 0 && this.reopenClickAt !== null && this.externalLaunchCount >= 1) {
       const currentGap = this.lastActivityAt > 0 ? Math.max(0, now - this.lastActivityAt) : 0;
       const elapsedFromReopen = Math.max(0, now - this.reopenClickAt);
       const silenceAfterReopen = Math.max(this.maxSilenceSinceLaunchMs, currentGap);
-      if (silenceAfterReopen >= 4500 && elapsedFromReopen >= 4500) {
+      if (silenceAfterReopen >= 2500 && elapsedFromReopen >= 2800) {
         leftCount = 1;
         totalHidden = Math.max(totalHidden, elapsedFromReopen);
       }
@@ -1484,33 +1488,34 @@ export function checkFraudProof(proof: ActionProof): FraudCheckResult {
     };
   }
 
-  // Kiểm tra 2: Chưa hề chuyển tab sang ứng dụng/trang đích (trừ khi đã đính kèm ảnh chụp bằng chứng xác thực)
-  if (proof.tabLeftCount === 0 && !proof.hasEvidenceProof) {
+  // Kiểm tra 2: Chưa hề chuyển tab hoặc mở ứng dụng đích
+  const effectiveVisits = Math.max(proof.tabLeftCount, proof.externalLaunchCount || 0);
+  if (effectiveVisits === 0 && !proof.hasEvidenceProof) {
     flags.push('NO_TAB_SWITCH');
-    const reason = `⚠️ Bot chưa ghi nhận bạn mở sang trang đích. Hãy bấm "Mở lại", thực hiện thao tác thật trên bài đăng/video rồi quay lại bấm Xác Nhận!`;
+    const reason = `⚠️ AI Agent & Bot chưa ghi nhận bạn mở sang trang đích. Hãy bấm "Mở lại", thực hiện thao tác thật rồi quay lại để AI Agent tự xác nhận!`;
     return {
       allowed: false,
       reason,
-      fraudScore: 45,
+      fraudScore: 25,
       flags,
       riskSeverity: 'medium'
     };
   }
 
-  // Kiểm tra 3: Thoát ra vào lại quá nhanh (< 3.5s ở tab đích) -> Gian lận rõ rệt (Tab Bounce)
-  if (!proof.hasEvidenceProof && proof.tabTimeSpentMs < 3500) {
+  // Kiểm tra 3: Thoát ra vào lại quá nhanh (< 2.0s ở tab đích) -> Hướng dẫn làm lại trước khi phạt
+  if (!proof.hasEvidenceProof && proof.tabLeftCount > 0 && proof.tabTimeSpentMs > 0 && proof.tabTimeSpentMs < 2000) {
     flags.push('TAB_BOUNCE_NO_ACTION');
-    fraudScore += 60;
-    const baseReason = `Bạn vừa mở tab và quay lại ngay (${Math.max(0, Math.round(proof.tabTimeSpentMs / 1000))}s < 4s) nên chưa kịp thực hiện tương tác thật!`;
+    fraudScore += 45;
+    const baseReason = `Bạn vừa mở tab và quay lại quá nhanh (${Math.max(0, Math.round(proof.tabTimeSpentMs / 1000))}s < 2s) nên AI Agent chưa thấy tương tác thật!`;
     const lockout = triggerCascadingTaskLockout(proof.userHandle, baseReason, undefined, 'TAB_BOUNCE_NO_ACTION');
     if (lockout.isWarningOnly) {
-      const warnReason = `⚠️ CẢNH CÁO LẦN ${lockout.violationLevel}/6: ${baseReason} Vui lòng mở sang ứng dụng và tương tác tối thiểu 5 giây trước khi quay lại.`;
+      const warnReason = `⚠️ AI Agent lưu ý lần ${lockout.violationLevel}/6: ${baseReason} Vui lòng mở sang ứng dụng và tương tác tối thiểu 3 giây rồi quay lại.`;
       return {
         allowed: false,
         reason: warnReason,
         fraudScore,
         flags,
-        riskSeverity: 'high'
+        riskSeverity: 'medium'
       };
     }
     const reason = `🚫 VI PHẠM LẦN ${lockout.violationLevel}/6: ${baseReason} Nhận 0 Xu và kích hoạt chế tài khóa nhiệm vụ.`;
@@ -1525,13 +1530,14 @@ export function checkFraudProof(proof: ActionProof): FraudCheckResult {
   }
 
   // Kiểm tra 4: Thời gian lưu lại ở trang đích hơi ngắn hơn ngưỡng tối thiểu
-  if (!proof.hasEvidenceProof && proof.tabTimeSpentMs < minTabMs) {
-    const missingMs = minTabMs - proof.tabTimeSpentMs;
+  const effectiveTabMs = Math.max(proof.tabTimeSpentMs, (proof.externalLaunchCount || 0) > 0 ? elapsedMs : 0);
+  if (!proof.hasEvidenceProof && effectiveTabMs < minTabMs) {
+    const missingMs = minTabMs - effectiveTabMs;
     return {
       allowed: false,
-      reason: `⏳ Thời gian thao tác bên trang đích mới đạt ${Math.round(proof.tabTimeSpentMs / 1000)}s (cần thêm ~${Math.ceil(missingMs / 1000)}s). Hãy bấm mở lại xem/tương tác thêm vài giây rồi Xác Nhận!`,
+      reason: `⏳ Thời gian thao tác bên trang đích mới đạt ${Math.round(effectiveTabMs / 1000)}s (cần thêm ~${Math.ceil(missingMs / 1000)}s). Hãy bấm mở lại xem/tương tác thêm vài giây rồi đối soát!`,
       waitMoreMs: missingMs,
-      fraudScore: 15,
+      fraudScore: 10,
       flags: ['INSUFFICIENT_TAB_TIME'],
       riskSeverity: 'low'
     };

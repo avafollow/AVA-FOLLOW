@@ -60,8 +60,18 @@ import {
   type BotTaskAction
 } from '../../services/taskVerificationBot';
 import {
-  TabVisibilityTracker
+  TabVisibilityTracker,
+  TelemetryCollector,
+  MIN_CONFIRM_SECONDS
 } from '../../services/antiFraudEngine';
+import {
+  runDualAiAndBotVerification,
+  type DualAiConsensusResult
+} from '../../services/aiVerificationAgent';
+import {
+  StoppedTimerFrame,
+  DualAiVerificationOverlay
+} from '../common/TaskAiVerificationHud';
 import { PlatformConnectGuardBanner } from '../common/PlatformConnectGuardBanner';
 import { getContextualComments, validateRealCommentContent } from '../../utils/smartComments';
 import { openDirectFacebookShareWindow } from '../../utils/facebookShareHelper';
@@ -83,7 +93,8 @@ export const LivestreamRunnerModal: React.FC = () => {
     user,
     isChannelFollowed,
     triggerImmediateFraudAlert,
-    claimTaskAction
+    claimTaskAction,
+    refreshAiVerificationLedger
   } = useTikTokApp();
 
   const quota = getUserLiveQuota();
@@ -185,8 +196,9 @@ export const LivestreamRunnerModal: React.FC = () => {
     });
     setPendingFraudAction('follow');
     setPendingActionStartTime(Date.now());
-    window.open(getLiveTargetUrl(), '_blank', 'noopener,noreferrer');
-    showToast(`🌐 Đã mở ${platformDisplayName}! Hãy bấm ${actionFollowName} thật trên kênh rồi quay lại để Bot đối soát.`);
+    const pop = window.open(getLiveTargetUrl(), '_blank');
+    actionTabTrackerRef.current.trackExternalPopup(pop);
+    showToast(`🌐 Đã mở ${platformDisplayName}! Hãy bấm ${actionFollowName} thật trên kênh rồi quay lại để AI Agent #1 + #2 & Bot đối soát!`);
   };
 
   // MỞ PHÒNG LIVE TRỰC TIẾP TRÊN ỨNG DỤNG / TAB GỐC (KHÔNG CỘNG MIỄN PHÍ KHI RỜI TAB — ĐỒNG HỒ CHỈ TÍNH KHI XEM THẬT TRONG AVA FOLLOW)
@@ -336,9 +348,15 @@ export const LivestreamRunnerModal: React.FC = () => {
   const [pendingFraudAction, setPendingFraudAction] = useState<'follow' | 'comment' | 'share' | 'eye' | null>(null);
   const [pendingActionStartTime, setPendingActionStartTime] = useState<number>(0);
   const [pendingCommentText, setPendingCommentText] = useState<string>('');
+  const [liveActionCountdownMs, setLiveActionCountdownMs] = useState<number>(0);
+  const [liveActionAwaySec, setLiveActionAwaySec] = useState<number>(0);
+  const [liveActionVisits, setLiveActionVisits] = useState<number>(0);
+  const [isLiveActionVerifying, setIsLiveActionVerifying] = useState<boolean>(false);
+  const [liveDualAiConsensus, setLiveDualAiConsensus] = useState<DualAiConsensusResult | null>(null);
   const pendingActionBotTokenRef = useRef<string | undefined>(undefined);
   const pendingActionBotPromiseRef = useRef<Promise<string | undefined> | null>(null);
   const actionTabTrackerRef = useRef<TabVisibilityTracker>(new TabVisibilityTracker());
+  const liveTelemetryRef = useRef<TelemetryCollector>(new TelemetryCollector());
   const liveSessionBotTokenRef = useRef<string | undefined>(undefined);
   const liveSessionBotPromiseRef = useRef<Promise<string | undefined> | null>(null);
   const activeLiveSecondsRef = useRef<number>(0);
@@ -365,101 +383,137 @@ export const LivestreamRunnerModal: React.FC = () => {
     });
   }, [isLiveRunnerOpen, activeLiveTask?.id, isAccountConnected, taskPlatform, performerAccount, totalStepsRequired, stepSecondsLength]);
 
-  // Đóng băng 100% khi chuyển tab & đối soát mọi hành động (Follow / Comment / Share) qua Bot Thống Nhất
+  // Đồng hồ đếm chờ xác nhận Follow / Comment / Share trong phiên Live + Telemetry
+  useEffect(() => {
+    if (!pendingFraudAction || !pendingActionStartTime) {
+      setLiveActionCountdownMs(0);
+      setLiveActionAwaySec(0);
+      setLiveActionVisits(0);
+      setLiveDualAiConsensus(null);
+      liveTelemetryRef.current.stop();
+      return;
+    }
+    liveTelemetryRef.current.start();
+    const minSec =
+      pendingFraudAction === 'comment'
+        ? MIN_CONFIRM_SECONDS.comment
+        : pendingFraudAction === 'share'
+          ? MIN_CONFIRM_SECONDS.share
+          : MIN_CONFIRM_SECONDS.follow;
+    const tick = () => {
+      const elapsedMs = Math.max(0, Date.now() - pendingActionStartTime);
+      setLiveActionCountdownMs(Math.max(0, minSec * 1000 - elapsedMs));
+      const stats = actionTabTrackerRef.current.getStats();
+      setLiveActionAwaySec(Math.round(stats.totalHiddenMs / 1000));
+      setLiveActionVisits(Math.max(stats.tabLeftCount, stats.externalLaunchCount));
+    };
+    tick();
+    const id = setInterval(tick, 400);
+    return () => {
+      clearInterval(id);
+      liveTelemetryRef.current.stop();
+    };
+  }, [pendingFraudAction, pendingActionStartTime]);
+
+  const runLiveActionDualAiReconcile = async () => {
+    if (!pendingFraudAction || !activeLiveTask || isLiveActionVerifying) return;
+    if (liveActionCountdownMs > 0) {
+      showToast(`⏳ Đồng hồ đang chạy: chờ thêm ${Math.ceil(liveActionCountdownMs / 1000)}s để AI Agent đối soát!`);
+      return;
+    }
+
+    const currentAct = pendingFraudAction;
+    if (currentAct === 'eye') return;
+
+    setIsLiveActionVerifying(true);
+    try {
+      const tabStats = actionTabTrackerRef.current.getStats();
+      if (!pendingActionBotTokenRef.current && pendingActionBotPromiseRef.current) {
+        pendingActionBotTokenRef.current = await pendingActionBotPromiseRef.current;
+      }
+
+      const coinAmt =
+        currentAct === 'follow'
+          ? TASK_ACTION_REWARDS.FOLLOW
+          : currentAct === 'comment'
+            ? TASK_ACTION_REWARDS.LIVE_COMMENT
+            : TASK_ACTION_REWARDS.LIVE_SHARE;
+
+      const consensus = await runDualAiAndBotVerification({
+        taskId: activeLiveTask.id,
+        platform: taskPlatform as BotTaskPlatform,
+        action: currentAct as BotTaskAction,
+        userEmail: user?.email || '',
+        performerHandle: performerAccount,
+        targetHandle: activeLiveTask.channelHandle,
+        targetUrl: getLiveTargetUrl(),
+        coinsToEarn: coinAmt,
+        openedAt: pendingActionStartTime,
+        verificationToken: pendingActionBotTokenRef.current,
+        commentText: pendingCommentText,
+        facebookHandle: user.facebookConnected || '',
+        tabLeftCount: tabStats.tabLeftCount,
+        tabTimeSpentMs: tabStats.totalHiddenMs,
+        externalLaunchCount: tabStats.externalLaunchCount,
+        telemetryCollector: liveTelemetryRef.current
+      });
+
+      setLiveDualAiConsensus(consensus);
+      if (consensus.consensusApproved) {
+        refreshAiVerificationLedger();
+        showToast(`✅ AI Agent #1 + #2 & Bot đã xác nhận ${currentAct.toUpperCase()} — bấm "XÁC NHẬN NHẬN XU"!`);
+      } else {
+        showToast(consensus.reason);
+      }
+    } finally {
+      setIsLiveActionVerifying(false);
+    }
+  };
+
+  const handleClaimLiveVerifiedAction = () => {
+    if (!pendingFraudAction || !activeLiveTask || !liveDualAiConsensus?.consensusApproved) return;
+    const currentAct = pendingFraudAction;
+    actionTabTrackerRef.current.stop();
+    pendingActionBotTokenRef.current = undefined;
+    pendingActionBotPromiseRef.current = null;
+
+    if (currentAct === 'follow' && !claimedFollowReward) {
+      const reward = claimTaskAction(activeLiveTask.id, 'follow');
+      setClaimedFollowReward(true);
+      showToast(`🎉 Chúc mừng! Đã cộng +${reward || TASK_ACTION_REWARDS.FOLLOW} Xu ${actionFollowName}!`);
+    } else if (currentAct === 'comment' && !claimedCommentReward) {
+      setClaimedCommentReward(true);
+      interactWithLiveBroadcast(activeLiveTask.id, 'comment');
+      showToast(`🎉 Chúc mừng! Đã cộng +${TASK_ACTION_REWARDS.LIVE_COMMENT} Xu Bình luận Live!`);
+    } else if (currentAct === 'share' && !claimedShareReward) {
+      setClaimedShareReward(true);
+      interactWithLiveBroadcast(activeLiveTask.id, 'share');
+      showToast(`🎉 Chúc mừng! Đã cộng +${TASK_ACTION_REWARDS.LIVE_SHARE} Xu Chia sẻ Live!`);
+    }
+    setLiveDualAiConsensus(null);
+    setPendingFraudAction(null);
+  };
+
+  // Đóng băng 100% khi rời tab & tự động chạy 2 AI Agent + Bot khi quay về từ TikTok/YouTube/Facebook
   useEffect(() => {
     if (!isLiveRunnerOpen || !activeLiveTask) return;
-    const handleVisibilityChange = async () => {
+    const handleVisibilityChange = () => {
       const isHidden = typeof document !== 'undefined' && document.hidden;
       setIsTabInactive(isHidden);
-      
-      if (!isHidden && pendingFraudAction && activeLiveTask) {
-        const currentAct = pendingFraudAction;
-        const tabStats = actionTabTrackerRef.current.getStats();
-        const timeSpentAway = Date.now() - pendingActionStartTime;
-        let requiredTime = 10000;
-        let actionName = actionFollowName;
-        if (currentAct === 'comment') { requiredTime = 15000; actionName = 'Bình luận'; }
-        if (currentAct === 'share') { requiredTime = 10000; actionName = 'Chia sẻ'; }
-        if (currentAct === 'follow') { requiredTime = 12000; actionName = actionFollowName; }
-        
-        if (tabStats.tabLeftCount < 1 || tabStats.totalHiddenMs < 3500) {
-          triggerImmediateFraudAlert({
-            title: '🤖 BOT PHÁT HIỆN THOÁT RA QUAY LẠI QUÁ NHANH',
-            reason: `Bạn chỉ ở trang ${platformDisplayName} ${Math.round(tabStats.totalHiddenMs / 1000)}s (< 4s). Phải MỞ ${platformDisplayName.toUpperCase()} bằng tài khoản [${performerAccount}] và ${actionName} thật mới được nhận Xu!`,
-            anomalyType: 'BOT_SPEED_DETECTED',
-            channelHandle: activeLiveTask.channelHandle,
-            penaltyPoints: 15
-          });
-          actionTabTrackerRef.current.stop();
-          setPendingFraudAction(null);
-          return;
+      if (!isHidden && pendingFraudAction && liveActionCountdownMs <= 0 && !isLiveActionVerifying && !liveDualAiConsensus?.consensusApproved) {
+        const stats = actionTabTrackerRef.current.getStats();
+        if (stats.tabLeftCount >= 1 || stats.externalLaunchCount >= 1) {
+          void runLiveActionDualAiReconcile();
         }
-        if (timeSpentAway < requiredTime) {
-          showToast(`⏳ Vui lòng đợi thêm ${Math.ceil((requiredTime - timeSpentAway) / 1000)}s để Bot hoàn tất đối soát ${actionName}!`);
-          return;
-        }
-        actionTabTrackerRef.current.stop();
-
-        if (!pendingActionBotTokenRef.current && pendingActionBotPromiseRef.current) {
-          pendingActionBotTokenRef.current = await pendingActionBotPromiseRef.current;
-        }
-
-        const botVerdict = await verifyBotTaskSession({
-          platform: taskPlatform as BotTaskPlatform,
-          action: currentAct as BotTaskAction,
-          userHandle: performerAccount,
-          targetUrl: getLiveTargetUrl(),
-          verificationToken: pendingActionBotTokenRef.current,
-          commentText: pendingCommentText,
-          shareDestination: currentAct === 'share' ? 'facebook' : undefined,
-          facebookHandle: user.facebookConnected || '',
-          tabLeftCount: tabStats.tabLeftCount,
-          tabTimeSpentMs: tabStats.totalHiddenMs
-        });
-        pendingActionBotTokenRef.current = undefined;
-        pendingActionBotPromiseRef.current = null;
-
-        if (!botVerdict.verified) {
-          if (botVerdict.fraudDetected) {
-            triggerImmediateFraudAlert({
-              title: `🤖 BOT KIỂM SOÁT TỪ CHỐI (${platformDisplayName.toUpperCase()})`,
-              reason: botVerdict.reason,
-              anomalyType: 'BOT_SPEED_DETECTED',
-              channelHandle: activeLiveTask.channelHandle,
-              penaltyPoints: 15
-            });
-          } else {
-            showToast(`❌ ${botVerdict.reason}`);
-          }
-          setPendingFraudAction(null);
-          return;
-        }
-
-        if (currentAct === 'follow' && !claimedFollowReward) {
-          const reward = claimTaskAction(activeLiveTask.id, 'follow');
-          if (reward > 0) {
-            setClaimedFollowReward(true);
-            showToast(`🎉 ${botVerdict.reason} (+${reward} Xu)`);
-          }
-        } else if (currentAct === 'comment' && !claimedCommentReward) {
-          setClaimedCommentReward(true);
-          interactWithLiveBroadcast(activeLiveTask.id, 'comment');
-        } else if (currentAct === 'share' && !claimedShareReward) {
-          setClaimedShareReward(true);
-          interactWithLiveBroadcast(activeLiveTask.id, 'share');
-        }
-        setPendingFraudAction(null);
       }
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('blur', handleVisibilityChange);
     window.addEventListener('focus', handleVisibilityChange);
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.removeEventListener('blur', handleVisibilityChange);
       window.removeEventListener('focus', handleVisibilityChange);
     };
-  }, [isLiveRunnerOpen, pendingFraudAction, pendingActionStartTime, pendingCommentText, activeLiveTask, claimedCommentReward, claimedShareReward, interactWithLiveBroadcast, triggerImmediateFraudAlert, platformDisplayName, taskPlatform, performerAccount, user.youtubeConnected, user.facebookConnected]);
+  }, [isLiveRunnerOpen, activeLiveTask, pendingFraudAction, liveActionCountdownMs, isLiveActionVerifying, liveDualAiConsensus?.consensusApproved]);
 
 
   // Main tick loop (ĐÓNG BĂNG 100% KHI BẤM TẠM DỪNG, CHƯA KẾT NỐI TÀI KHOẢN, HOẶC RỜI TAB)
@@ -616,8 +670,9 @@ export const LivestreamRunnerModal: React.FC = () => {
       });
       setPendingFraudAction('comment');
       setPendingActionStartTime(Date.now());
-      showToast(`Đã Copy bình luận! Đang mở ${platformDisplayName}, vui lòng DÁN (Paste) bình luận vào phiên LIVE rồi quay lại để Bot xác thực.`);
-      window.open(getLiveTargetUrl(), '_blank', 'noopener,noreferrer');
+      showToast(`Đã Copy bình luận! Đang mở ${platformDisplayName}, vui lòng DÁN (Paste) bình luận vào phiên LIVE rồi quay lại để AI Agent đối soát.`);
+      const pop = window.open(getLiveTargetUrl(), '_blank');
+      actionTabTrackerRef.current.trackExternalPopup(pop);
     }
   };
 
@@ -660,6 +715,7 @@ export const LivestreamRunnerModal: React.FC = () => {
       });
       setPendingFraudAction('share');
       setPendingActionStartTime(Date.now());
+      actionTabTrackerRef.current.trackExternalPopup(null, true);
       openDirectFacebookShareWindow({
         targetUrl: liveUrl,
         platform: taskPlatform as 'tiktok' | 'youtube' | 'facebook',
@@ -721,20 +777,29 @@ export const LivestreamRunnerModal: React.FC = () => {
     if (!liveSessionBotTokenRef.current && liveSessionBotPromiseRef.current) {
       liveSessionBotTokenRef.current = await liveSessionBotPromiseRef.current;
     }
-    const botRes = await verifyBotTaskSession({
+    const consensus = await runDualAiAndBotVerification({
+      taskId: activeLiveTask.id,
       platform: taskPlatform as BotTaskPlatform,
       action: 'livestream',
-      userHandle: performerAccount,
+      userEmail: user?.email || '',
+      performerHandle: performerAccount,
+      targetHandle: activeLiveTask.channelHandle,
       targetUrl: getLiveTargetUrl(),
+      coinsToEarn: currentEarnedCoins || minuteEarnedCoins || baseRewardPerMinute,
+      openedAt: Date.now() - Math.max(15000, activeLiveSecondsRef.current * 1000),
       verificationToken: liveSessionBotTokenRef.current,
+      tabLeftCount: 1,
+      tabTimeSpentMs: activeLiveSecondsRef.current * 1000,
       activeFocusSeconds: activeLiveSecondsRef.current,
       humanTaps: Math.max(tapsCount, passedCaptcha ? 1 : 0),
-      captchaPassed: passedCaptcha
+      captchaPassed: passedCaptcha,
+      telemetryCollector: liveTelemetryRef.current
     });
-    if (!botRes.verified) {
-      showToast(`❌ ${botRes.reason}`);
+    if (!consensus.consensusApproved) {
+      showToast(`❌ ${consensus.reason}`);
       return;
     }
+    refreshAiVerificationLedger();
 
     if (liveRunnerIsPreview || activeLiveTask.id.startsWith('preview_live_')) {
       showToast('👁️ Hoàn tất mô phỏng Xem Thử Livestream (Chưa cộng/trừ Xu thật)!');
@@ -797,36 +862,63 @@ export const LivestreamRunnerModal: React.FC = () => {
           />
         )}
 
-        {/* CẢNH BÁO TẠM DỪNG PHÁT -> ĐỒNG HỒ DỪNG NGAY LẬP TỨC */}
-        {!isPlaying && isAccountConnected && !isCompletedMission && (
-          <div
-            onClick={(e) => { e.stopPropagation(); togglePlayLive(e); }}
-            className="absolute inset-x-4 top-28 z-40 p-4 rounded-3xl bg-black/90 border-2 border-amber-400/80 shadow-2xl text-center space-y-2.5 cursor-pointer backdrop-blur-xl animate-in zoom-in-95"
-          >
-            <div className="w-12 h-12 mx-auto rounded-full bg-amber-500/20 border border-amber-400 flex items-center justify-center text-amber-300">
-              <Play className="w-6 h-6 fill-amber-300 ml-0.5" />
-            </div>
-            <div className="text-xs font-black text-amber-300 font-mono uppercase">
-              ⏸️ ĐANG TẠM DỪNG XEM LIVE — ĐỒNG HỒ ĐÃ DỪNG
-            </div>
-            <p className="text-[11px] text-slate-300">
-              Hệ thống chỉ tính thời gian khi phiên Live đang phát. Bấm để tiếp tục xem &amp; cộng Xu!
-            </p>
+        {/* KHUNG THỜI GIAN ĐANG DỪNG (hiển thị nổi bật ngay khi Tạm Dừng, Rời Tab hoặc Chờ Captcha) */}
+        {((!isPlaying || (isTabInactive && !isNativeWatching) || showCaptcha) && isAccountConnected && !isCompletedMission) && (
+          <div className="absolute inset-x-0 top-20 z-40 pointer-events-auto">
+            <StoppedTimerFrame
+              visible={true}
+              frozenSecondsLeft={secondsInMinute}
+              elapsedActiveSeconds={activeLiveSecondsRef.current}
+              pauseReason={
+                showCaptcha
+                  ? 'Đang tạm dừng đồng hồ để chờ xác thực Captcha người thật'
+                  : isTabInactive
+                    ? `Rời tab khi chưa bấm "Xem Trên ${platformDisplayName}" — quay lại để đếm tiếp`
+                    : 'Bạn đã bấm Dừng phiên Live — đồng hồ đã dừng'
+              }
+              onResume={showCaptcha ? undefined : (e?: React.MouseEvent) => {
+                setIdleSeconds(0);
+                setIsTabInactive(false);
+                if (!isPlaying) togglePlayLive(e as any);
+              }}
+              actionLabel="Tiếp tục xem Live & chạy đồng hồ"
+            />
           </div>
         )}
 
-        {/* Floating Inactive Tab Pause Alert Banner */}
-        {isTabInactive && !isNativeWatching && (
-          <div className="absolute top-20 inset-x-3 z-40 p-3 rounded-2xl bg-amber-950/95 border-2 border-amber-500 shadow-2xl flex items-center gap-3 animate-pulse pointer-events-auto backdrop-blur-xl">
-            <div className="p-2 rounded-xl bg-amber-500/20 text-amber-300 shrink-0">
-              <Clock className="w-5 h-5 animate-spin" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="text-white font-black text-xs">⏸️ BỘ ĐẾM LIVE TẠM DỪNG (RỜI TAB)</div>
-              <div className="text-[10px] text-amber-200 mt-0.5 leading-tight">
-                Thời gian xem live chỉ được tính khi bạn mở trực tiếp trên màn hình hoặc bấm nút "Xem Trên {platformDisplayName}".
-              </div>
-            </div>
+        {/* DUAL AI AGENT + BOT VERIFICATION OVERLAY CHO FOLLOW / COMMENT / SHARE TRONG LIVE */}
+        {pendingFraudAction && (
+          <div className="absolute inset-x-0 bottom-20 z-50 pointer-events-auto">
+            <DualAiVerificationOverlay
+              platformDisplayName={platformDisplayName}
+              actionLabel={`Xác nhận ${pendingFraudAction === 'follow' ? actionFollowName : pendingFraudAction === 'comment' ? 'Bình luận Live' : 'Chia sẻ Live'} (${activeLiveTask.channelHandle})`}
+              coinsToEarn={
+                pendingFraudAction === 'follow'
+                  ? TASK_ACTION_REWARDS.FOLLOW
+                  : pendingFraudAction === 'comment'
+                    ? TASK_ACTION_REWARDS.LIVE_COMMENT
+                    : TASK_ACTION_REWARDS.LIVE_SHARE
+              }
+              targetUrl={getLiveTargetUrl()}
+              countdownMs={liveActionCountdownMs}
+              elapsedSec={Math.max(0, Math.floor((Date.now() - pendingActionStartTime) / 1000))}
+              awaySec={liveActionAwaySec}
+              visitCount={liveActionVisits}
+              isVerifying={isLiveActionVerifying}
+              consensus={liveDualAiConsensus}
+              statusHint={`Hãy thao tác trên ${platformDisplayName} rồi quay lại — AI Agent #1 + #2 & Bot sẽ tự động đối soát & mở khóa nút Nhận Xu!`}
+              onReopenTarget={() => {
+                const pop = window.open(getLiveTargetUrl(), '_blank');
+                actionTabTrackerRef.current.trackExternalPopup(pop, true);
+              }}
+              onRunReconcile={() => void runLiveActionDualAiReconcile()}
+              onClaimVerifiedReward={handleClaimLiveVerifiedAction}
+              onCancel={() => {
+                actionTabTrackerRef.current.stop();
+                setLiveDualAiConsensus(null);
+                setPendingFraudAction(null);
+              }}
+            />
           </div>
         )}
 

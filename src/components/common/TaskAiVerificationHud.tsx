@@ -1,0 +1,352 @@
+import React from 'react';
+import {
+  Clock,
+  PauseCircle,
+  Play,
+  ShieldCheck,
+  CheckCircle2,
+  Bot,
+  ExternalLink,
+  RefreshCw,
+  Sparkles,
+  X
+} from 'lucide-react';
+import { DualAiConsensusResult, LiveTargetActionStatus } from '../../services/aiVerificationAgent';
+import { formatCountdown } from '../../services/antiFraudEngine';
+
+export interface StoppedTimerFrameProps {
+  visible: boolean;
+  frozenSecondsLeft: number;
+  elapsedActiveSeconds: number;
+  pauseReason: string;
+  onResume?: () => void;
+  actionLabel?: string;
+}
+
+/**
+ * High-contrast floating frame shown whenever the task/watch/live clock stops or pauses.
+ */
+export const StoppedTimerFrame: React.FC<StoppedTimerFrameProps> = ({
+  visible,
+  frozenSecondsLeft,
+  elapsedActiveSeconds,
+  pauseReason,
+  onResume,
+  actionLabel = 'Tiếp tục chạy đồng hồ'
+}) => {
+  if (!visible) return null;
+
+  return (
+    <div
+      onClick={(e) => e.stopPropagation()}
+      className="mx-3 p-3.5 rounded-2xl bg-[#1A1006]/95 border-2 border-amber-400/90 shadow-[0_0_28px_rgba(251,191,36,0.35)] backdrop-blur-xl text-left space-y-2 animate-in fade-in duration-200"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="p-1.5 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-400/40 shrink-0">
+            <PauseCircle className="w-4 h-4 animate-pulse" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-xs font-black text-amber-300 font-display uppercase tracking-wide truncate">
+              ⏸️ KHUNG THỜI GIAN ĐANG DỪNG
+            </div>
+            <div className="text-[10px] font-mono text-amber-100/90 truncate">
+              {pauseReason}
+            </div>
+          </div>
+        </div>
+        <div className="px-2.5 py-1 rounded-xl bg-black/70 border border-amber-400/50 text-right shrink-0 font-mono">
+          <div className="text-xs font-black text-amber-300">
+            Dừng tại: {frozenSecondsLeft}s
+          </div>
+          <div className="text-[9px] text-slate-300">
+            Đã chạy: {elapsedActiveSeconds}s
+          </div>
+        </div>
+      </div>
+
+      {onResume && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onResume();
+          }}
+          className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:brightness-110 text-slate-950 font-black text-xs font-mono flex items-center justify-center gap-1.5 shadow-lg cursor-pointer active:scale-[0.98]"
+        >
+          <Play className="w-3.5 h-3.5 fill-slate-950" />
+          <span>{actionLabel}</span>
+        </button>
+      )}
+    </div>
+  );
+};
+
+export interface LiveChannelStatusPillsProps {
+  platform: string;
+  status: LiveTargetActionStatus;
+  compact?: boolean;
+}
+
+/**
+ * Displays live per-channel & per-video completion state synced across AI Agent, Bot & Platform.
+ */
+export const LiveChannelStatusPills: React.FC<LiveChannelStatusPillsProps> = ({
+  platform,
+  status,
+  compact = false
+}) => {
+  const followLabel =
+    platform === 'youtube' ? 'Đăng Ký' : platform === 'facebook' ? 'Theo Dõi' : 'Follow';
+  const likeLabel = platform === 'tiktok' ? 'Thả Tim' : 'Thích';
+
+  const pills = [
+    { key: 'follow', label: followLabel, done: status.followed },
+    { key: 'like', label: likeLabel, done: status.liked },
+    { key: 'comment', label: 'Bình Luận', done: status.commented },
+    ...(platform !== 'youtube' ? [{ key: 'share', label: 'Chia Sẻ', done: status.shared }] : [])
+  ];
+
+  return (
+    <div
+      className={`flex flex-wrap items-center gap-1 font-mono ${compact ? 'text-[9px]' : 'text-[10px]'}`}
+      title={`Nguồn đối soát: ${status.sourceLabel}`}
+    >
+      {pills.map((p) => (
+        <span
+          key={p.key}
+          className={`px-2 py-0.5 rounded-full border font-bold inline-flex items-center gap-1 transition-colors ${
+            p.done
+              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/45'
+              : 'bg-black/60 text-slate-300 border-white/15'
+          }`}
+        >
+          <span>{p.done ? '✓ Đã' : '○ Chưa'}</span>
+          <span>{p.label}</span>
+        </span>
+      ))}
+    </div>
+  );
+};
+
+export interface DualAiVerificationOverlayProps {
+  platformDisplayName: string;
+  actionLabel: string;
+  coinsToEarn: number;
+  targetUrl: string;
+  countdownMs: number;
+  elapsedSec: number;
+  awaySec: number;
+  visitCount: number;
+  isVerifying: boolean;
+  consensus: DualAiConsensusResult | null;
+  statusHint?: string;
+  evidenceProofImage?: string | null;
+  onAttachEvidence?: (dataUrl: string) => void;
+  onReopenTarget: () => void;
+  onRunReconcile: () => void;
+  onClaimVerifiedReward: () => void;
+  onCancel: () => void;
+}
+
+/**
+ * Dual AI Agent + Bot verification card.
+ * Enforces strictly hiding the "+Xu Nhận Thưởng" button until BOTH AI Agents + Bot approve.
+ */
+export const DualAiVerificationOverlay: React.FC<DualAiVerificationOverlayProps> = ({
+  platformDisplayName,
+  actionLabel,
+  coinsToEarn,
+  targetUrl,
+  countdownMs,
+  elapsedSec,
+  awaySec,
+  visitCount,
+  isVerifying,
+  consensus,
+  statusHint,
+  evidenceProofImage,
+  onAttachEvidence,
+  onReopenTarget,
+  onRunReconcile,
+  onClaimVerifiedReward,
+  onCancel
+}) => {
+  const isApproved = Boolean(consensus?.consensusApproved);
+  const canCheckNow = countdownMs <= 0 && !isVerifying;
+
+  return (
+    <div
+      onClick={(e) => e.stopPropagation()}
+      className="mx-2 mb-2 p-3.5 sm:p-4 rounded-3xl bg-gradient-to-b from-[#0C1426] to-[#060912] border-2 border-cyan-400/65 shadow-[0_0_36px_rgba(34,211,238,0.28)] backdrop-blur-xl space-y-2.5 text-left animate-in slide-in-from-bottom duration-200"
+    >
+      {/* Header */}
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div
+            className={`p-2 rounded-xl border shrink-0 ${
+              isApproved
+                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
+                : 'bg-cyan-500/15 text-cyan-300 border-cyan-400/40 animate-pulse'
+            }`}
+          >
+            {isApproved ? <ShieldCheck className="w-4 h-4" /> : <Bot className="w-4 h-4" />}
+          </div>
+          <div className="min-w-0">
+            <div className="text-xs sm:text-sm font-black text-white font-display flex items-center gap-1.5 flex-wrap">
+              <span>
+                {isApproved
+                  ? `✅ 2 AI Agent & Bot Đã Xác Nhận!`
+                  : isVerifying
+                    ? `🔍 AI Agent #1 + #2 & Bot Đang Đối Soát...`
+                    : `🤖 AI Agent & Bot Đang Theo Dõi Phiên`}
+              </span>
+            </div>
+            <div className="text-[10px] text-slate-300 font-mono truncate">{actionLabel}</div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={onCancel}
+          className="p-1.5 rounded-lg bg-white/5 hover:bg-white/15 text-slate-400 hover:text-white cursor-pointer shrink-0"
+          title="Đóng"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      {/* Live Stopwatch & Telemetry */}
+      <div className="grid grid-cols-3 gap-1.5 p-2 rounded-2xl bg-black/55 border border-white/10 font-mono text-[10px] text-center">
+        <div>
+          <div className="text-slate-400">Đồng hồ</div>
+          <div className={`font-black ${countdownMs > 0 ? 'text-amber-300' : 'text-emerald-300'}`}>
+            {countdownMs > 0 ? `Còn ${formatCountdown(countdownMs)}` : `Đạt (${elapsedSec}s)`}
+          </div>
+        </div>
+        <div>
+          <div className="text-slate-400">Trên {platformDisplayName}</div>
+          <div className={`font-black ${visitCount > 0 ? 'text-cyan-300' : 'text-amber-300'}`}>
+            {visitCount > 0 ? `${awaySec}s (${visitCount} lượt)` : 'Chưa mở'}
+          </div>
+        </div>
+        <div>
+          <div className="text-slate-400">Trạng thái Xu</div>
+          <div className={`font-black ${isApproved ? 'text-neonGold' : 'text-slate-400'}`}>
+            {isApproved ? `+${coinsToEarn.toLocaleString()} Xu ✓` : 'Đang khóa 🔒'}
+          </div>
+        </div>
+      </div>
+
+      {/* Dual AI Agents + Bot Consensus Breakdown */}
+      {consensus && (
+        <div className="space-y-1 p-2.5 rounded-2xl bg-white/[0.04] border border-white/10 text-[10px] font-mono">
+          <div className={`flex items-start gap-1.5 ${consensus.agent1.passed ? 'text-emerald-300' : 'text-amber-300'}`}>
+            <span className="shrink-0">{consensus.agent1.passed ? '✅' : '⏳'}</span>
+            <span>
+              <strong>AI Agent #1:</strong> {consensus.agent1.summary}
+            </span>
+          </div>
+          <div className={`flex items-start gap-1.5 ${consensus.agent2.passed ? 'text-cyan-300' : 'text-amber-300'}`}>
+            <span className="shrink-0">{consensus.agent2.passed ? '✅' : '⏳'}</span>
+            <span>
+              <strong>AI Agent #2:</strong> {consensus.agent2.summary}
+            </span>
+          </div>
+          {consensus.consensusHash && (
+            <div className="text-[9px] text-slate-400 pt-0.5 border-t border-white/5 truncate">
+              🔐 Mã đối soát lưu vĩnh viễn: {consensus.consensusHash}
+            </div>
+          )}
+        </div>
+      )}
+
+      {!consensus && statusHint && (
+        <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-400/35 text-[10px] font-mono text-amber-200 leading-relaxed">
+          {statusHint}
+        </div>
+      )}
+
+      {/* Reopen & Evidence row */}
+      {!isApproved && (
+        <div className="flex items-center justify-between gap-2 text-[10px] font-mono pt-0.5">
+          <button
+            type="button"
+            onClick={onReopenTarget}
+            className="text-amber-300 hover:text-amber-200 font-bold underline flex items-center gap-1 cursor-pointer"
+          >
+            <ExternalLink className="w-3 h-3" />
+            <span>Mở lại {platformDisplayName}</span>
+          </button>
+
+          {onAttachEvidence && (
+            <label className="text-cyan-300 hover:text-cyan-200 underline cursor-pointer">
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  const r = new FileReader();
+                  r.onload = () => onAttachEvidence(typeof r.result === 'string' ? r.result : 'attached');
+                  r.readAsDataURL(f);
+                }}
+              />
+              <span>{evidenceProofImage ? '✅ Đã đính kèm ảnh' : '📷 Đính kèm ảnh (Tuỳ chọn)'}</span>
+            </label>
+          )}
+        </div>
+      )}
+
+      {/* Primary Action Gate: ONLY show Claim Xu button once Dual AI + Bot APPROVED! */}
+      <div className="flex gap-2">
+        {isApproved ? (
+          <button
+            type="button"
+            onClick={onClaimVerifiedReward}
+            className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-400 hover:brightness-110 text-slate-950 font-black text-xs sm:text-sm font-display uppercase tracking-wide flex items-center justify-center gap-2 shadow-[0_0_24px_rgba(16,185,129,0.5)] cursor-pointer active:scale-[0.98]"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>🎉 XÁC NHẬN NHẬN +{coinsToEarn.toLocaleString()} XU</span>
+            <CheckCircle2 className="w-4 h-4" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onRunReconcile}
+            disabled={!canCheckNow}
+            className={`w-full py-2.5 px-4 rounded-2xl font-black text-xs flex items-center justify-center gap-2 transition-all cursor-pointer ${
+              !canCheckNow
+                ? 'bg-slate-800/90 text-slate-400 border border-slate-700 cursor-not-allowed'
+                : 'bg-gradient-to-r from-cyan-500 to-blue-600 hover:brightness-110 text-white shadow-lg'
+            }`}
+          >
+            {isVerifying ? (
+              <>
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                <span>AI Agent #1 + #2 &amp; Bot đang đối soát...</span>
+              </>
+            ) : countdownMs > 0 ? (
+              <>
+                <Clock className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
+                <span>Chờ đồng hồ chạy xong ({formatCountdown(countdownMs)})</span>
+              </>
+            ) : (
+              <>
+                <Bot className="w-4 h-4" />
+                <span>🔍 Kiểm Tra &amp; Đối Soát Ngay Với {platformDisplayName}</span>
+              </>
+            )}
+          </button>
+        )}
+      </div>
+
+      {targetUrl && (
+        <div className="text-[9px] font-mono text-slate-500 truncate text-center">
+          🔗 Đích đối soát: {targetUrl.replace(/^https?:\/\//, '')}
+        </div>
+      )}
+    </div>
+  );
+};

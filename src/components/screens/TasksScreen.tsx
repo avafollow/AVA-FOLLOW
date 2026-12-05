@@ -35,8 +35,13 @@ import {
   Tv,
   Film,
   PlusCircle,
-  History
+  History,
+  Bot,
+  Trash2
 } from "lucide-react";
+import { LiveChannelStatusPills } from "../common/TaskAiVerificationHud";
+import { normalizeTargetKey } from "../../services/aiVerificationAgent";
+import { getFollowedChannelsByUser } from "../../services/antiFraudEngine";
 import { TikTokTaskItem, LivestreamTaskItem, CrossFollowItem } from "../../types";
 import { useTikTokApp } from "../../context/TikTokAppContext";
 import { FeatureGuideTooltip } from "../common/FeatureGuideTooltip";
@@ -88,6 +93,8 @@ export const TasksScreen: React.FC<{
     claimTaskAction,
     dailyBundle,
     claimDailyBundle,
+    aiVerificationRecords,
+    deleteAiVerificationRecord,
     paidCashSurgeActive,
     solvencyReport,
     openTaskDetail,
@@ -1891,21 +1898,44 @@ export const TasksScreen: React.FC<{
                   const taskLabel = typeLabels[card.taskType] || '⚡ Làm Nhiệm Vụ';
                   const isHorizontal = card.targetUrl?.includes('youtube.com/watch') || (card.targetUrl?.includes('youtu.be') && !card.targetUrl?.includes('/shorts/'));
 
-                  const actionButtonText = completed 
-                    ? "Đã Xong" 
-                    : card.taskType === 'follow' 
-                      ? (cardPlat === 'youtube' ? "Đăng Ký & Nhận Xu" : cardPlat === 'facebook' ? "Theo Dõi & Nhận Xu" : "Follow & Nhận Xu")
-                      : card.taskType === 'like' 
-                        ? (cardPlat === 'youtube' ? "Thích & Nhận Xu" : cardPlat === 'facebook' ? "Thích & Nhận Xu" : "Thả Tim & Nhận Xu")
-                        : card.taskType === 'comment' 
-                          ? (cardPlat === 'youtube' ? "Bình Luận YouTube" : cardPlat === 'facebook' ? "Bình Luận Facebook" : "Bình Luận & Nhận Xu")
-                          : card.taskType === 'share' 
-                            ? (cardPlat === 'youtube' ? "Chia Sẻ YouTube" : cardPlat === 'facebook' ? "Chia Sẻ Facebook" : "Chia Sẻ & Nhận Xu")
-                            : card.taskType === 'livestream' || card.taskType === 'livestream_viewers' 
-                              ? "Vào Live & Nhận Xu" 
-                              : card.taskType === 'multi_target' 
-                                ? "Làm Combo & Nhận Xu" 
-                                : (cardPlat === 'youtube' ? "Xem YouTube" : cardPlat === 'facebook' ? "Xem Facebook" : "Xem & Nhận Xu");
+                  const cardNormHandle = normalizeTargetKey(card.channelHandle);
+                  const cardNormUrl = normalizeTargetKey(card.targetUrl || '');
+                  const matchingAiEntries = (aiVerificationRecords || []).filter(
+                    (e) =>
+                      e.consensusApproved &&
+                      (e.taskId === card.id ||
+                        (cardNormHandle && normalizeTargetKey(e.targetHandle) === cardNormHandle) ||
+                        (cardNormUrl && normalizeTargetKey(e.targetUrl) === cardNormUrl))
+                  );
+                  const cardFollowedList = getFollowedChannelsByUser(
+                    cardPlat === 'youtube' ? (user?.youtubeConnected || '') : cardPlat === 'facebook' ? (user?.facebookConnected || '') : (user?.tiktokConnected || '')
+                  );
+                  const isCardFollowed = Boolean(
+                    completed?.followed ||
+                      matchingAiEntries.some((e) => e.action === 'follow') ||
+                      cardFollowedList.some((ch: string) => normalizeTargetKey(ch) === cardNormHandle)
+                  );
+                  const isCardLiked = Boolean(completed?.liked || matchingAiEntries.some((e) => e.action === 'like'));
+                  const isCardCommented = Boolean(completed?.commented || matchingAiEntries.some((e) => e.action === 'comment'));
+                  const isCardShared = Boolean(completed?.shared || matchingAiEntries.some((e) => e.action === 'share'));
+                  const isCardWatched = Boolean(completed?.viewed || matchingAiEntries.some((e) => e.action === 'watch' || e.action === 'livestream'));
+                  const isAnyDone = Boolean(isCardFollowed || isCardLiked || isCardCommented || isCardShared || isCardWatched);
+
+                  const actionButtonText = isAnyDone
+                    ? "Đã Xong ✓"
+                    : card.taskType === 'follow'
+                      ? (cardPlat === 'youtube' ? "Mở Đăng Ký Kênh" : cardPlat === 'facebook' ? "Mở Theo Dõi Trang" : "Mở Follow Kênh")
+                      : card.taskType === 'like'
+                        ? (cardPlat === 'youtube' ? "Mở Thích Video" : cardPlat === 'facebook' ? "Mở Thích Bài" : "Mở Thả Tim")
+                        : card.taskType === 'comment'
+                          ? (cardPlat === 'youtube' ? "Mở Bình Luận YT" : cardPlat === 'facebook' ? "Mở Bình Luận FB" : "Mở Bình Luận")
+                          : card.taskType === 'share'
+                            ? "Mở Chia Sẻ"
+                            : card.taskType === 'livestream' || card.taskType === 'livestream_viewers'
+                              ? "Mở Xem Live"
+                              : card.taskType === 'multi_target'
+                                ? "Mở Làm Combo"
+                                : "Mở Làm Nhiệm Vụ";
 
                   return (
                     <div
@@ -1934,9 +1964,13 @@ export const TasksScreen: React.FC<{
                             <div className="px-1 py-0.2 rounded bg-rose-600 text-white font-mono text-[8px] font-black text-center truncate">
                               TOP 1
                             </div>
+                          ) : isAnyDone ? (
+                            <div className="px-1 py-0.2 rounded bg-emerald-600 text-white font-mono text-[8px] font-black text-center truncate">
+                              +{card.rewardXu.toLocaleString()} XU ✓
+                            </div>
                           ) : (
-                            <div className="px-1 py-0.2 rounded bg-rose-600 text-white font-mono text-[8px] font-black text-center truncate">
-                              +{card.rewardXu.toLocaleString()} XU
+                            <div className="px-1 py-0.2 rounded bg-slate-900/90 text-cyan-300 font-mono text-[8px] font-bold text-center truncate border border-cyan-500/40">
+                              🔒 AI ĐỐI SOÁT
                             </div>
                           )}
                         </div>
@@ -1993,21 +2027,34 @@ export const TasksScreen: React.FC<{
                               </div>
                             );
                           })()}
+                          <LiveChannelStatusPills
+                            platform={cardPlat}
+                            status={{
+                              followed: isCardFollowed,
+                              liked: isCardLiked,
+                              commented: isCardCommented,
+                              shared: isCardShared,
+                              watched: isCardWatched,
+                              sourceLabel: 'Sổ cái AI Agent #1 + #2 & Bot',
+                              checkedAt: ''
+                            }}
+                            compact
+                          />
                         </div>
 
                         <div className="pt-1.5 border-t border-white/5 flex items-center justify-between gap-2">
-                          <span className="text-[10px] font-mono font-black text-amber-400">
-                            +{card.rewardXu.toLocaleString()} Xu
+                          <span className={`text-[10px] font-mono font-black ${isAnyDone ? 'text-emerald-400' : 'text-cyan-300'}`}>
+                            {isAnyDone ? `+${card.rewardXu.toLocaleString()} Xu ✓` : '🔒 Mở Xu sau AI đối soát'}
                           </span>
                           <button
                             onClick={(e) => { e.stopPropagation(); handleOpenFeedRunner(card.id); }}
                             className={`px-3 py-1.5 rounded-xl text-[10px] font-mono font-bold flex items-center gap-1 transition-all cursor-pointer ${
-                              completed
+                              isAnyDone
                                 ? "bg-emerald-600/30 text-emerald-300 border border-emerald-500/40"
                                 : "bg-cyan-500 hover:bg-cyan-400 text-black font-black shadow-md"
                             }`}
                           >
-                            {completed ? <Check className="w-3 h-3" /> : <Play className="w-3 h-3 fill-current" />}
+                            {isAnyDone ? <Check className="w-3 h-3" /> : <Play className="w-3 h-3 fill-current" />}
                             <span>{actionButtonText}</span>
                           </button>
                         </div>
@@ -2714,6 +2761,72 @@ export const TasksScreen: React.FC<{
                       ))}
                     </div>
                   )}
+
+                  {/* SỔ CÁI ĐỐI SOÁT 2 AI AGENT + BOT LƯU VĨNH VIỄN (CHỈ USER HOẶC ADMIN ĐƯỢC XÓA) */}
+                  <div className="pt-3 border-t border-white/10 space-y-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-1.5 text-xs font-black text-cyan-300 font-display">
+                        <Bot className="w-4 h-4 text-cyan-400" />
+                        <span>Sổ Cái Đối Soát 2 AI Agent + Bot ({(aiVerificationRecords || []).length} bản ghi vĩnh viễn)</span>
+                      </div>
+                      <span className="text-[10px] font-mono text-slate-400">
+                        🔒 Không bao giờ tự mất khi tải lại / chạy lại code
+                      </span>
+                    </div>
+                    {(aiVerificationRecords || []).length === 0 ? (
+                      <div className="py-3 text-center text-[11px] font-mono text-slate-500 bg-black/30 rounded-xl border border-white/5">
+                        Chưa có bản ghi đối soát 2 AI Agent nào. Hoàn thành nhiệm vụ để AI Agent #1 + #2 &amp; Bot lưu bằng chứng tại đây!
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+                        {(aiVerificationRecords || []).slice(0, 50).map((rec) => {
+                          const canDelete =
+                            Boolean(user?.isAdmin || user?.hasAllPermissions) ||
+                            (user?.email && rec.userEmail?.toLowerCase().trim() === user.email.toLowerCase().trim());
+                          return (
+                            <div
+                              key={rec.id}
+                              className="p-2.5 rounded-xl bg-black/45 border border-cyan-500/20 flex items-center justify-between gap-2 text-[10px] font-mono"
+                            >
+                              <div className="min-w-0 flex-1 space-y-0.5">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 font-bold uppercase">
+                                    {rec.platform}
+                                  </span>
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold uppercase">
+                                    {rec.action}
+                                  </span>
+                                  <span className="text-white font-bold truncate">{rec.targetHandle}</span>
+                                  <span className="text-slate-400">({rec.performerHandle})</span>
+                                </div>
+                                <div className="text-slate-300 truncate">
+                                  ✅ Agent #1 + Agent #2 đồng thuận • 🔐 {rec.consensusHash} • ⏱️ {rec.durationSec}s
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <span className="text-emerald-400 font-black">+{rec.coinsAwarded} Xu</span>
+                                {canDelete && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      void deleteAiVerificationRecord(rec.id).then((ok) => {
+                                        if (ok) showToast('🗑️ Đã xóa bản ghi đối soát theo yêu cầu của bạn.');
+                                      });
+                                    }}
+                                    className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 cursor-pointer"
+                                    title="Xóa bản ghi này (chỉ chủ sở hữu hoặc Admin mới xóa được)"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
             </div>

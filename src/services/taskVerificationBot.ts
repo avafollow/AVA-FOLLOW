@@ -115,6 +115,7 @@ export async function verifyBotTaskSession(params: {
   facebookHandle?: string;
   tabLeftCount?: number;
   tabTimeSpentMs?: number;
+  externalLaunchCount?: number;
   activeFocusSeconds?: number;
   humanTaps?: number;
   captchaPassed?: boolean;
@@ -151,6 +152,7 @@ export async function verifyBotTaskSession(params: {
         shareDestination: params.shareDestination || '',
         tabLeftCount: params.tabLeftCount ?? 0,
         tabTimeSpentMs: params.tabTimeSpentMs ?? 0,
+        externalLaunchCount: params.externalLaunchCount ?? 0,
         activeFocusSeconds: params.activeFocusSeconds ?? 0,
         humanTaps: params.humanTaps ?? 0,
         captchaPassed: Boolean(params.captchaPassed),

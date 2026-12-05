@@ -1830,3 +1830,127 @@ export async function fetchWithdrawalsFromSupabase(): Promise<{ success: boolean
   }
 }
 
+const AI_VERIFICATION_LEDGER_PATH = 'ai_agent/immutable_verification_ledger.json';
+const COMPLETED_ACTIONS_DIR = 'completed_actions';
+
+function sanitizeEmailPathSegment(email: string): string {
+  return (email || '').toLowerCase().trim().replace(/[^a-z0-9._-]/g, '_');
+}
+
+export async function appendAiVerificationRecordToSupabase(entry: any): Promise<{ success: boolean }> {
+  try {
+    if (!entry || !entry.id) return { success: false };
+    const existing = await downloadJsonFromSyncBucket<{ records?: any[] }>(AI_VERIFICATION_LEDGER_PATH);
+    const prevList = Array.isArray(existing?.records) ? existing.records : [];
+    if (prevList.some((r: any) => r && r.id === entry.id)) {
+      return { success: true };
+    }
+    const merged = [entry, ...prevList].slice(0, 2000);
+    await supabaseAdmin.storage
+      .from('ava_data_sync')
+      .upload(AI_VERIFICATION_LEDGER_PATH, JSON.stringify({ records: merged, updatedAt: new Date().toISOString() }), {
+        contentType: 'application/json',
+        upsert: true
+      });
+    return { success: true };
+  } catch {
+    return { success: false };
+  }
+}
+
+export async function fetchAiVerificationLedgerFromSupabase(): Promise<{ success: boolean; data: any[] }> {
+  return withFetchTimeout(
+    (async () => {
+      try {
+        const parsed = await downloadJsonFromSyncBucket<{ records?: any[] }>(AI_VERIFICATION_LEDGER_PATH);
+        if (parsed && Array.isArray(parsed.records)) return { success: true, data: parsed.records };
+        return { success: false, data: [] };
+      } catch {
+        return { success: false, data: [] };
+      }
+    })(),
+    4000,
+    { success: false, data: [] }
+  );
+}
+
+export async function deleteAiVerificationRecordFromSupabase(recordId: string, actorEmail: string, isAdmin: boolean): Promise<{ success: boolean }> {
+  try {
+    if (!recordId) return { success: false };
+    const existing = await downloadJsonFromSyncBucket<{ records?: any[] }>(AI_VERIFICATION_LEDGER_PATH);
+    const prevList = Array.isArray(existing?.records) ? existing.records : [];
+    const cleanActor = (actorEmail || '').toLowerCase().trim();
+    const filtered = prevList.filter((r: any) => {
+      if (!r || r.id !== recordId) return true;
+      const owner = String(r.userEmail || '').toLowerCase().trim();
+      if (isAdmin || (cleanActor && owner === cleanActor)) return false;
+      return true;
+    });
+    await supabaseAdmin.storage
+      .from('ava_data_sync')
+      .upload(AI_VERIFICATION_LEDGER_PATH, JSON.stringify({ records: filtered, updatedAt: new Date().toISOString() }), {
+        contentType: 'application/json',
+        upsert: true
+      });
+    return { success: true };
+  } catch {
+    return { success: false };
+  }
+}
+
+export async function syncUserCompletedActionsToSupabase(email: string, actionsMap: Record<string, any>): Promise<{ success: boolean }> {
+  try {
+    const seg = sanitizeEmailPathSegment(email);
+    if (!seg || !actionsMap || typeof actionsMap !== 'object') return { success: false };
+    const path = `${COMPLETED_ACTIONS_DIR}/${seg}.json`;
+    // Merge-only: keep existing cloud completed records unless replaced by newer/fuller history for same taskId
+    const existing = await downloadJsonFromSyncBucket<{ actions?: Record<string, any> }>(path);
+    const merged: Record<string, any> = { ...(existing?.actions || {}) };
+    Object.entries(actionsMap).forEach(([taskId, val]) => {
+      if (!val || typeof val !== 'object') return;
+      const prev = merged[taskId] || {};
+      merged[taskId] = {
+        ...prev,
+        ...val,
+        viewed: Boolean(prev.viewed || val.viewed),
+        followed: Boolean(prev.followed || val.followed),
+        liked: Boolean(prev.liked || val.liked),
+        commented: Boolean(prev.commented || val.commented),
+        shared: Boolean(prev.shared || val.shared),
+        bookmarked: Boolean(prev.bookmarked || val.bookmarked),
+        completedFullTask: Boolean(prev.completedFullTask || val.completedFullTask),
+        coinsEarned: Math.max(Number(prev.coinsEarned) || 0, Number(val.coinsEarned) || 0)
+      };
+    });
+    await supabaseAdmin.storage
+      .from('ava_data_sync')
+      .upload(path, JSON.stringify({ actions: merged, updatedAt: new Date().toISOString() }), {
+        contentType: 'application/json',
+        upsert: true
+      });
+    return { success: true };
+  } catch {
+    return { success: false };
+  }
+}
+
+export async function fetchUserCompletedActionsFromSupabase(email: string): Promise<{ success: boolean; data: Record<string, any> }> {
+  return withFetchTimeout(
+    (async () => {
+      try {
+        const seg = sanitizeEmailPathSegment(email);
+        if (!seg) return { success: false, data: {} };
+        const parsed = await downloadJsonFromSyncBucket<{ actions?: Record<string, any> }>(`${COMPLETED_ACTIONS_DIR}/${seg}.json`);
+        if (parsed && parsed.actions && typeof parsed.actions === 'object') {
+          return { success: true, data: parsed.actions };
+        }
+        return { success: false, data: {} };
+      } catch {
+        return { success: false, data: {} };
+      }
+    })(),
+    4000,
+    { success: false, data: {} }
+  );
+}
+

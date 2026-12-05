@@ -189,11 +189,19 @@ import {
   fetchSoftwareAppsCatalogFromSupabase,
   syncWithdrawalsToSupabase,
   fetchWithdrawalsFromSupabase,
+  syncUserCompletedActionsToSupabase,
+  fetchUserCompletedActionsFromSupabase,
   broadcastRealtimeEvent,
   subscribeToRealtimeEvents,
   initSupabaseRealtimeListener,
   RealtimeMessage
 } from '../services/supabaseClient';
+import {
+  AiVerificationAuditEntry,
+  getAiVerificationLedger,
+  hydrateAiVerificationLedgerFromCloud,
+  removeAiVerificationRecordExplicitly
+} from '../services/aiVerificationAgent';
 import { SecurityLayerDef, CommunityPostItem, CommunityReactionType, CommunityCommentItem } from '../types';
 import {
   cachedDedupedFetch,
@@ -621,6 +629,10 @@ interface TikTokAppContextType {
   userCompletedActions: Record<string, UserTaskActionHistory>;
   isChannelFollowed: (channelHandle: string) => boolean;
   triggerImmediateFraudAlert: (alertData: Omit<FraudAlertData, 'isOpen'>) => void;
+  // Sổ cái đối soát 2 AI Agent + Bot (lưu vĩnh viễn trên Supabase + Local, chỉ User/Admin được xóa)
+  aiVerificationRecords: AiVerificationAuditEntry[];
+  refreshAiVerificationLedger: () => void;
+  deleteAiVerificationRecord: (recordId: string) => Promise<boolean>;
 
   // Khóa chuỗi nhiệm vụ tiếp theo (Cascading Task Lockout)
   isUserTaskLocked: boolean;
@@ -5994,9 +6006,63 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         if (!cleanEmail) return; // Không ghi đè lúc đã đăng xuất thành khách!
         localStorage.setItem(`ava_user_completed_actions_${cleanEmail}`, JSON.stringify(userCompletedActions));
         localStorage.setItem('ava_user_completed_actions', JSON.stringify(userCompletedActions));
+        if (Object.keys(userCompletedActions).length > 0) {
+          void syncUserCompletedActionsToSupabase(cleanEmail, userCompletedActions);
+        }
       }
     } catch {}
   }, [userCompletedActions, user?.email]);
+
+  // Sổ cái 2 AI Agent + Bot lưu vĩnh viễn trên Cloud & Local (không bao giờ mất khi chạy lại code)
+  const [aiVerificationRecords, setAiVerificationRecords] = useState<AiVerificationAuditEntry[]>(() =>
+    getAiVerificationLedger()
+  );
+
+  const refreshAiVerificationLedger = () => {
+    setAiVerificationRecords(getAiVerificationLedger());
+  };
+
+  const deleteAiVerificationRecord = async (recordId: string): Promise<boolean> => {
+    const actorEmail = (user?.email || '').toLowerCase().trim();
+    const isAdminActor = Boolean(user?.isAdmin || user?.hasAllPermissions || actorEmail === 'quocthiencr90@gmail.com');
+    const res = await removeAiVerificationRecordExplicitly(recordId, actorEmail, isAdminActor);
+    setAiVerificationRecords(res.records);
+    return res.success;
+  };
+
+  useEffect(() => {
+    let mounted = true;
+    const cleanEmail = (user?.email || '').toLowerCase().trim();
+    void hydrateAiVerificationLedgerFromCloud().then((merged) => {
+      if (mounted) setAiVerificationRecords(merged);
+    });
+    if (cleanEmail) {
+      void fetchUserCompletedActionsFromSupabase(cleanEmail).then((cloudRes) => {
+        if (!mounted || !cloudRes.success || !cloudRes.data) return;
+        setUserCompletedActions((prev) => {
+          const next: Record<string, UserTaskActionHistory> = { ...prev };
+          Object.entries(cloudRes.data).forEach(([taskId, cVal]) => {
+            if (!cVal || typeof cVal !== 'object') return;
+            const p = next[taskId] || ({} as any);
+            next[taskId] = {
+              ...cVal,
+              ...p,
+              viewed: Boolean(p.viewed || cVal.viewed),
+              followed: Boolean(p.followed || cVal.followed),
+              liked: Boolean(p.liked || cVal.liked),
+              commented: Boolean(p.commented || cVal.commented),
+              shared: Boolean(p.shared || cVal.shared),
+              totalCoinsEarned: Math.max(Number(p.totalCoinsEarned) || 0, Number(cVal.totalCoinsEarned) || 0)
+            };
+          });
+          return next;
+        });
+      });
+    }
+    return () => {
+      mounted = false;
+    };
+  }, [user?.email]);
 
   // Immediate Fraud Alert Modal State
   const [fraudAlertModalData, setFraudAlertModalData] = useState<FraudAlertData | null>(null);
@@ -17157,6 +17223,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         sendChatMessage,
         // Lịch sử nhiệm vụ & Chống trùng lặp
         userCompletedActions,
+        aiVerificationRecords,
+        refreshAiVerificationLedger,
+        deleteAiVerificationRecord,
         // Thông báo tài khoản người dùng
         userNotifications,
         unreadNotificationsCount,

@@ -981,7 +981,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
           watchBotTokenRef.current = await watchBotPromiseRef.current;
         }
 
-        const expectedCoins = currentItem.kind === 'livestream' ? (currentItem.rewardCoins || 400) : (currentItem.rewardCoins || 200);
+        const expectedCoins = currentItem.kind === 'livestream' ? (currentItem.rewardCoins || TASK_ACTION_REWARDS.LIVE_EYE_SESSION) : TASK_ACTION_REWARDS.WATCH_40S;
         const consensus = await runDualAiAndBotVerification({
           taskId: currentItem.id,
           platform: itemPlatform as BotTaskPlatform,
@@ -1269,7 +1269,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       itemId: currentItem.id,
       tiktokUrl: realChannelUrl,
       platform: itemPlatform,
-      coinsToEarn: 200,
+      coinsToEarn: TASK_ACTION_REWARDS.FOLLOW,
       label: `${itemPlatform === 'youtube' ? 'Đăng Ký Kênh' : itemPlatform === 'facebook' ? 'Theo Dõi Kênh' : 'Follow Kênh'} @${cleanHandle} trên ${itemPlatformDisplayName}`,
       openedAt,
       minConfirmAt
@@ -1356,7 +1356,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       itemId: currentItem.id,
       tiktokUrl: videoTargetUrl,
       platform: itemPlatform,
-      coinsToEarn: 100,
+      coinsToEarn: TASK_ACTION_REWARDS.LIKE,
       label: `Thích / Thả ❤️ video @${cleanHandle} trên ${itemPlatformDisplayName}`,
       openedAt,
       minConfirmAt: openedAt + MIN_CONFIRM_SECONDS['like'] * 1000
@@ -1660,7 +1660,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       tiktokUrl: videoTargetUrl,
       commentText: text,
       platform: itemPlatform,
-      coinsToEarn: 200,
+      coinsToEarn: TASK_ACTION_REWARDS.COMMENT,
       label: `Bình luận thật trên ${itemPlatformDisplayName} @${cleanHandle}`,
       openedAt,
       minConfirmAt: openedAt + MIN_CONFIRM_SECONDS['comment'] * 1000
@@ -1741,7 +1741,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       itemId: currentItem.id,
       tiktokUrl: targetUrl,
       platform: itemPlatform,
-      coinsToEarn: 240,
+      coinsToEarn: TASK_ACTION_REWARDS.SHARE,
       label: `Chia sẻ nội dung ${itemPlatformDisplayName} @${cleanHandle}`,
       openedAt,
       minConfirmAt: openedAt + MIN_CONFIRM_SECONDS['share'] * 1000
@@ -2287,37 +2287,37 @@ export const TikTokFeedRunnerModal: React.FC = () => {
               ) : currentItem.type === 'follow' ? (
                 <>
                   <UserPlus className="w-3.5 h-3.5 text-rose-400" />
-                  <span className="text-[10px] font-mono font-black text-neonGold uppercase">Nhiệm vụ: {itemPlatform === 'youtube' ? 'Đăng Ký Kênh' : itemPlatform === 'facebook' ? 'Theo Dõi Kênh' : 'Follow Kênh'} (+200 Xu)</span>
+                  <span className="text-[10px] font-mono font-black text-neonGold uppercase">Nhiệm vụ: {itemPlatform === 'youtube' ? 'Đăng Ký Kênh' : itemPlatform === 'facebook' ? 'Theo Dõi Kênh' : 'Follow Kênh'}</span>
                 </>
               ) : currentItem.type === 'watch' ? (
                 <>
                   <Clock className="w-3.5 h-3.5 text-cyan-400" />
-                  <span className="text-[10px] font-mono font-black text-cyan-300 uppercase">Nhiệm vụ: {itemPlatform === 'youtube' ? 'Xem Video YouTube' : itemPlatform === 'facebook' ? 'Xem Video Facebook' : 'Xem Đủ 15s'} (+200 Xu)</span>
+                  <span className="text-[10px] font-mono font-black text-cyan-300 uppercase">Nhiệm vụ: {itemPlatform === 'youtube' ? 'Xem Video YouTube' : itemPlatform === 'facebook' ? 'Xem Video Facebook' : 'Xem Đủ Thời Lượng'}</span>
                 </>
               ) : currentItem.type === 'like' ? (
                 <>
                   <Heart className="w-3.5 h-3.5 text-pink-400 fill-pink-400" />
-                  <span className="text-[10px] font-mono font-black text-pink-300 uppercase">Nhiệm vụ: {itemPlatform === 'youtube' ? 'Thích Video' : itemPlatform === 'facebook' ? 'Thích Bài Viết' : 'Thả Tim Video'} (+100 Xu)</span>
+                  <span className="text-[10px] font-mono font-black text-pink-300 uppercase">Nhiệm vụ: {itemPlatform === 'youtube' ? 'Thích Video' : itemPlatform === 'facebook' ? 'Thích Bài Viết' : 'Thả Tim Video'}</span>
                 </>
               ) : currentItem.type === 'comment' ? (
                 <>
                   <MessageCircle className="w-3.5 h-3.5 text-purple-400" />
-                  <span className="text-[10px] font-mono font-black text-purple-300 uppercase">Nhiệm vụ: {itemPlatform === 'youtube' ? 'Bình Luận YouTube' : itemPlatform === 'facebook' ? 'Bình Luận Facebook' : 'Viết Bình Luận'} (+200 Xu)</span>
+                  <span className="text-[10px] font-mono font-black text-purple-300 uppercase">Nhiệm vụ: {itemPlatform === 'youtube' ? 'Bình Luận YouTube' : itemPlatform === 'facebook' ? 'Bình Luận Facebook' : 'Viết Bình Luận'}</span>
                 </>
               ) : currentItem.type === 'share' ? (
                 <>
                   <Share2 className="w-3.5 h-3.5 text-blue-400" />
-                  <span className="text-[10px] font-mono font-black text-blue-300 uppercase">Nhiệm vụ: {itemPlatform === 'youtube' ? 'Chia Sẻ YouTube' : itemPlatform === 'facebook' ? 'Chia Sẻ Facebook' : 'Chia Sẻ Video'} (+240 Xu)</span>
+                  <span className="text-[10px] font-mono font-black text-blue-300 uppercase">Nhiệm vụ: {itemPlatform === 'youtube' ? 'Chia Sẻ YouTube' : itemPlatform === 'facebook' ? 'Chia Sẻ Facebook' : 'Chia Sẻ Video'}</span>
                 </>
               ) : isLiveItem ? (
                 <>
                   <Radio className="w-3.5 h-3.5 text-rose-400 animate-pulse" />
-                  <span className="text-[10px] font-mono font-black text-rose-300 uppercase">Nhiệm vụ: Xem Live Giữ Mắt (+400 Xu)</span>
+                  <span className="text-[10px] font-mono font-black text-rose-300 uppercase">Nhiệm vụ: Xem Live Giữ Mắt</span>
                 </>
               ) : (
                 <>
                   <Sparkles className="w-3.5 h-3.5 text-neonGold" />
-                  <span className="text-[10px] font-mono font-black text-neonGold uppercase">Nhiệm vụ: Tương Tác Thật (+200 Xu)</span>
+                  <span className="text-[10px] font-mono font-black text-neonGold uppercase">Nhiệm vụ: Tương Tác Thật</span>
                 </>
               )}
             </div>

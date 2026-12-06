@@ -1631,7 +1631,11 @@ export const TikTokFeedRunnerModal: React.FC = () => {
           tabLeftCount: tabStats.tabLeftCount,
           tabTimeSpentMs: tabStats.totalHiddenMs,
           externalLaunchCount: tabStats.externalLaunchCount,
-          evidenceProofImage: evidenceProofImage || undefined
+          evidenceProofImage: evidenceProofImage || undefined,
+          actionTelemetry: {
+            buttonClicked: pv.label || 'Combo nhiệm vụ',
+            watchSeconds: Math.round((tabStats.totalHiddenMs || 0) / 1000)
+          }
         }),
         new Promise((r) => setTimeout(r, 1500))
       ]);
@@ -1697,8 +1701,19 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       if (reward > 0) {
         totalCredited += reward;
         newlyDoneMap[actKey] = true;
-        if (act === 'follow') {
-          createFollowCommitment(userHandle, currentItem.channelHandle.replace(/^@+/, ''), reward, outcome?.consensusHash || 'AI2_BATCH_FOLLOW');
+        if (act === 'follow' || act === 'like') {
+          createFollowCommitment(
+            userHandle,
+            currentItem.channelHandle.replace(/^@+/, ''),
+            reward,
+            outcome?.consensusHash || `AI2_BATCH_${act.toUpperCase()}`,
+            {
+              platform: currentPlatform,
+              action: act,
+              taskId: pv.itemId,
+              targetUrl: pv.tiktokUrl
+            }
+          );
         }
       }
     }
@@ -1824,7 +1839,11 @@ export const TikTokFeedRunnerModal: React.FC = () => {
           externalLaunchCount: tabStats.externalLaunchCount,
           requiredWatchSeconds: reqWatchSecs,
           evidenceProofImage: evidenceProofImage || undefined,
-          telemetryCollector: telemetryRef.current
+          telemetryCollector: telemetryRef.current,
+          actionTelemetry: {
+            buttonClicked: pv.label || pv.action,
+            watchSeconds: Math.round((tabStats.totalHiddenMs || 0) / 1000)
+          }
         }),
         new Promise((r) => setTimeout(r, 1600))
       ]);
@@ -1920,9 +1939,20 @@ export const TikTokFeedRunnerModal: React.FC = () => {
           ...prev,
           [pv.itemId]: { ...(prev[pv.itemId] || {}), [actionKey]: true }
         }));
-        if (pv.action === 'follow') {
+        if (pv.action === 'follow' || pv.action === 'like') {
           const cleanChannel = currentItem.channelHandle.replace(/^@+/, '');
-          createFollowCommitment(userHandle, cleanChannel, earned, dualAiConsensus.consensusHash || `${currentPlatform.toUpperCase()}_FOLLOW`);
+          createFollowCommitment(
+            userHandle,
+            cleanChannel,
+            earned,
+            dualAiConsensus.consensusHash || `${currentPlatform.toUpperCase()}_${pv.action.toUpperCase()}`,
+            {
+              platform: currentPlatform,
+              action: pv.action,
+              taskId: pv.itemId,
+              targetUrl: pv.tiktokUrl
+            }
+          );
         }
         applySuccessReward(userHandle);
         const trustProfile = getTrustProfile(userHandle);
@@ -2309,7 +2339,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
               onRunBatchReconcile={pendingVerification.action === 'combo' ? () => void runPendingDualAiBatchReconcile() : undefined}
               onClaimVerifiedReward={() => void handleConfirmVerification()}
               onClaimBatchRewards={pendingVerification.action === 'combo' ? () => void handleClaimBatchVerifiedRewards() : undefined}
-              onReconnectPlatform={isItemAccountConnected ? undefined : () => openConnect(itemPlatform)}
+              onReconnectPlatform={() => openConnect(itemPlatform)}
               onCancel={() => {
                 setDualAiConsensus(null);
                 setDualAiBatchReport(null);

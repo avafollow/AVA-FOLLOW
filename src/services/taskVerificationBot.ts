@@ -15,10 +15,12 @@ export interface TaskBotBatchVerifyResult {
   tabLeftCount?: number;
   tabTimeSpentMs?: number;
   fraudDetected?: boolean;
+  oauthRecommended?: boolean;
   verifiedActions: string[];
   failedActions: string[];
   results: Record<string, TaskBotVerifyResult>;
   nextVerificationToken?: string;
+  detectedUserActivity?: Record<string, any>;
   reason: string;
 }
 
@@ -33,9 +35,11 @@ export interface TaskBotVerifyResult {
   verified: boolean;
   fraudDetected?: boolean;
   needsOAuthReauth?: boolean;
+  oauthRecommended?: boolean;
   verificationTier?: 'PLATFORM_API_VERIFIED' | 'META_WEBHOOK_VERIFIED' | 'BEHAVIORAL_TELEMETRY_VERIFIED';
   reason: string;
   botProofHash?: string;
+  detectedUserActivity?: Record<string, any>;
   delta?: Record<string, any>;
 }
 
@@ -141,6 +145,7 @@ export async function verifyBotTaskSession(params: {
   captchaPassed?: boolean;
   evidenceProofImage?: string;
   allowInAppWatch?: boolean;
+  actionTelemetry?: Record<string, any>;
 }): Promise<TaskBotVerifyResult> {
   if (!params.verificationToken) {
     const reason =
@@ -180,6 +185,7 @@ export async function verifyBotTaskSession(params: {
         captchaPassed: Boolean(params.captchaPassed),
         hasEvidenceScreenshot: Boolean(params.evidenceProofImage),
         allowInAppWatch: Boolean(params.allowInAppWatch),
+        actionTelemetry: params.actionTelemetry || undefined,
         deviceType: typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? 'mobile' : 'desktop'
       })
     });
@@ -230,6 +236,7 @@ export async function verifyBotBatchSession(params: {
   captchaPassed?: boolean;
   evidenceProofImage?: string;
   allowInAppWatch?: boolean;
+  actionTelemetry?: Record<string, any>;
 }): Promise<TaskBotBatchVerifyResult> {
   if (!params.verificationToken) {
     return {
@@ -266,6 +273,7 @@ export async function verifyBotBatchSession(params: {
         captchaPassed: Boolean(params.captchaPassed),
         hasEvidenceScreenshot: Boolean(params.evidenceProofImage),
         allowInAppWatch: Boolean(params.allowInAppWatch),
+        actionTelemetry: params.actionTelemetry || undefined,
         deviceType: typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? 'mobile' : 'desktop'
       })
     });
@@ -319,14 +327,17 @@ export interface BotRetentionAuditResult {
   currentFollowingCount?: number | null;
   expectedMinFollowing?: number;
   breachedTargets?: string[];
+  breachedLikeTargets?: string[];
   reason: string;
 }
 
 export async function auditBotFollowRetention(params: {
   platform: BotTaskPlatform;
+  userEmail?: string;
   userHandle: string;
   expectedMinFollowing: number;
   activeFollowTargets?: string[];
+  activeLikeTargets?: string[];
 }): Promise<BotRetentionAuditResult> {
   try {
     const res = await fetch('/api/task-verify-bot', {
@@ -338,7 +349,8 @@ export async function auditBotFollowRetention(params: {
         userHandle: params.userHandle,
         expectedMinFollowing: params.expectedMinFollowing,
         activeFollowTargets: params.activeFollowTargets || [],
-        userOAuthToken: resolveUserOAuthToken(params.platform)
+        activeLikeTargets: params.activeLikeTargets || [],
+        userOAuthToken: resolveUserOAuthToken(params.platform, params.userEmail)
       })
     });
     if (!res.ok) {

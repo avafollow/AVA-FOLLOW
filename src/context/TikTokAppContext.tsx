@@ -259,7 +259,9 @@ import {
   markDeviceWelcomeBonusClaimed,
   isSelfReferralOrDeviceAbuse,
   registerSponsorDeviceIdentity,
-  getPersistentDeviceId
+  getPersistentDeviceId,
+  getFollowCommitments,
+  reportUnfollowViolation
 } from '../services/antiFraudEngine';
 
 interface TaskActionDetails {
@@ -4768,10 +4770,18 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const matchedEntries = pendingHoldEntries.filter((e) => {
       if (e.status !== 'holding') return false;
       const eHandle = (e.channelHandle || '').toLowerCase().replace(/^@+/, '').trim();
-      return e.taskId === taskIdOrHandle || (cleanNeedle && eHandle === cleanNeedle);
+      const eUrl = (e.targetUrl || '').toLowerCase().trim();
+      return e.taskId === taskIdOrHandle || (cleanNeedle && (eHandle === cleanNeedle || eUrl === cleanNeedle || eUrl.includes(cleanNeedle)));
     });
 
-    const fallbackAction = userCompletedActions?.[taskIdOrHandle];
+    const fallbackKey = Object.keys(userCompletedActions || {}).find((k) => {
+      if (k === taskIdOrHandle) return true;
+      const it = userCompletedActions[k];
+      const h = (it?.channelHandle || '').toLowerCase().replace(/^@+/, '').trim();
+      const u = ((it as any)?.targetUrl || '').toLowerCase().trim();
+      return Boolean(cleanNeedle && (h === cleanNeedle || u === cleanNeedle || u.includes(cleanNeedle)));
+    });
+    const fallbackAction = fallbackKey ? userCompletedActions?.[fallbackKey] : undefined;
     let reclaimTaskCoins = matchedEntries.reduce((s, e) => s + (e.coinsHeld || 0), 0);
     let reclaimGiftCoins = matchedEntries.reduce((s, e) => s + (e.giftCoinsHeld || 0), 0);
     if (reclaimTaskCoins === 0 && fallbackAction && !fallbackAction.revoked) {
@@ -4888,10 +4898,12 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       Object.keys(next).forEach((k) => {
         const item = next[k];
         const normH = (item.channelHandle || '').toLowerCase().replace(/^@+/, '').trim();
-        if (k === taskIdOrHandle || (cleanNeedle && normH === cleanNeedle)) {
+        const normU = ((item as any).targetUrl || '').toLowerCase().trim();
+        if (k === taskIdOrHandle || (fallbackKey && k === fallbackKey) || (cleanNeedle && (normH === cleanNeedle || normU === cleanNeedle || normU.includes(cleanNeedle)))) {
           next[k] = {
             ...item,
             followed: canceledAction === 'follow' ? false : item.followed,
+            liked: canceledAction === 'like' ? false : item.liked,
             revoked: true,
             revokedAt: exactTime,
             revokedReason: reasonText
@@ -5016,36 +5028,85 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
     }
 
-    // Con Bot Thượng Thừa: Hậu kiểm nền chống tự ý hủy Follow / Unsubscribe (nếu có ledger expectedFollowingCount)
-    const activePlatForAudit = user.activeWalletPlatform || 'tiktok';
-    const activeHandleForAudit =
-      activePlatForAudit === 'youtube' ? user.youtubeConnected : activePlatForAudit === 'facebook' ? user.facebookConnected : user.tiktokConnected;
-    const activeKeyForAudit = getAccountWalletKey(activePlatForAudit, activeHandleForAudit || '');
-    const activeLedger = (user.platformAccountWallets || {})[activeKeyForAudit];
-    const activeFollowTargets = pendingHoldEntries
-      .filter((e) => e.status === 'holding' && e.actionType === 'follow' && e.platform === activePlatForAudit)
-      .map((e) => e.targetUrl || e.channelHandle)
-      .filter(Boolean);
+    void runPostClaimRetentionAudit(false);
+    return { releasedCount, clawedBackCount };
+  };
 
-    if (activeHandleForAudit && ((activeLedger?.expectedFollowingCount || 0) > 0 || activeFollowTargets.length > 0)) {
-      auditBotFollowRetention({
-        platform: activePlatForAudit,
-        userHandle: activeHandleForAudit,
-        expectedMinFollowing: activeLedger?.expectedFollowingCount || 0,
-        activeFollowTargets
-      }).then((auditRes) => {
+  const lastPostClaimAuditRef = useRef<number>(0);
+
+  const runPostClaimRetentionAudit = async (force = false): Promise<number> => {
+    const now = Date.now();
+    if (!force && now - lastPostClaimAuditRef.current < 90000) return 0;
+    lastPostClaimAuditRef.current = now;
+
+    const platHandles: Array<{ platform: 'tiktok' | 'youtube' | 'facebook'; handle: string }> = [
+      { platform: 'tiktok' as const, handle: user.tiktokConnected || '' },
+      { platform: 'youtube' as const, handle: user.youtubeConnected || '' },
+      { platform: 'facebook' as const, handle: user.facebookConnected || '' }
+    ].filter((x) => Boolean(x.handle));
+
+    let totalBreaches = 0;
+    for (const { platform: plat, handle } of platHandles) {
+      const key = getAccountWalletKey(plat, handle);
+      const ledger = (user.platformAccountWallets || {})[key];
+      const commitments = getFollowCommitments(handle).filter(
+        (c) => c.status === 'active' && (!c.platform || c.platform === plat)
+      );
+      const holdFollowTargets = pendingHoldEntries
+        .filter((e) => e.status === 'holding' && e.actionType === 'follow' && e.platform === plat)
+        .map((e) => e.targetUrl || e.channelHandle)
+        .filter(Boolean);
+      const activeFollowTargets = Array.from(
+        new Set([
+          ...holdFollowTargets,
+          ...commitments.filter((c) => !c.action || c.action === 'follow').map((c) => c.targetUrl || c.targetHandle).filter(Boolean)
+        ])
+      );
+      const activeLikeTargets = Array.from(
+        new Set(
+          commitments.filter((c) => c.action === 'like').map((c) => c.targetUrl || c.targetHandle).filter(Boolean)
+        )
+      );
+
+      if ((ledger?.expectedFollowingCount || 0) <= 0 && activeFollowTargets.length === 0 && activeLikeTargets.length === 0) {
+        continue;
+      }
+
+      try {
+        const auditRes = await auditBotFollowRetention({
+          platform: plat,
+          userEmail: user.email || '',
+          userHandle: handle,
+          expectedMinFollowing: ledger?.expectedFollowingCount || 0,
+          activeFollowTargets,
+          activeLikeTargets
+        });
+
         if (auditRes.breachDetected) {
+          const breachedFollows = auditRes.breachedTargets || [];
+          const breachedLikes = auditRes.breachedLikeTargets || [];
+          totalBreaches += Math.max(1, breachedFollows.length + breachedLikes.length);
+
+          for (const tgt of breachedFollows) {
+            revokeCanceledTaskAction(tgt, 'follow', auditRes.reason);
+            reportUnfollowViolation(handle, tgt, 'follow');
+          }
+          for (const tgt of breachedLikes) {
+            revokeCanceledTaskAction(tgt, 'like', auditRes.reason);
+            reportUnfollowViolation(handle, tgt, 'like');
+          }
           triggerImmediateFraudAlert({
-            title: '🤖 BOT THƯỢNG THỪA BẮT HỦY FOLLOW',
+            title: '🤖 BOT HẬU KIỂM PHÁT HIỆN HỦY FOLLOW / UNLIKE SAU NHẬN XU',
             reason: auditRes.reason,
-            anomalyType: 'UNFOLLOW_BREACH_30D',
-            channelHandle: activeHandleForAudit
+            anomalyType: breachedLikes.length > 0 && breachedFollows.length === 0 ? 'UNLIKE_BREACH_30D' : 'UNFOLLOW_BREACH_30D',
+            channelHandle: handle
           });
         }
-      }).catch(() => {});
+      } catch {
+        // Bỏ qua lỗi mạng tạm thời trong chu kỳ hậu kiểm
+      }
     }
-
-    return { releasedCount, clawedBackCount };
+    return totalBreaches;
   };
 
   // Tự động chạy đối soát Ví Tạm Giữ 7 Ngày mỗi 45 giây (dùng ref tránh lỗi stale-closure trả trùng mỗi 45s!)
@@ -9851,6 +9912,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
     setRunnerTask(task);
     setIsRunnerOpen(true);
+    void runPostClaimRetentionAudit(false);
   };
   const closeRunner = () => {
     setIsRunnerOpen(false);
@@ -9900,6 +9962,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setFeedRunnerTargetId(null);
     }
     setIsFeedRunnerOpen(true);
+    if (!isPreview) void runPostClaimRetentionAudit(false);
   };
   const closeFeedRunner = () => {
     setIsFeedRunnerOpen(false);
@@ -9915,6 +9978,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setLiveRunnerIsPreview(Boolean(options?.isPreview));
     setActiveLiveTask(targetLive);
     setIsLiveRunnerOpen(true);
+    if (!options?.isPreview) void runPostClaimRetentionAudit(false);
   };
   const closeLiveRunner = () => {
     setIsLiveRunnerOpen(false);
@@ -13395,6 +13459,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   // Withdraw từ Ví Xu Làm Nhiệm Vụ (CHỈ RÚT TỪ missionCoins • TUYỆT ĐỐI KHÔNG RÚT TỪ Ví Xu Nạp depositCoins hay Ví Follow Chéo!)
   const withdraw = (amountVND: number, bankInfo: BankAccountInfo): boolean => {
+    void runPostClaimRetentionAudit(true);
     if (!Number.isFinite(amountVND) || amountVND <= 0) {
       showToast('❌ Số tiền rút không hợp lệ!');
       return false;

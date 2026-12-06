@@ -59,6 +59,10 @@ export interface FollowCommitment {
   txHash: string;
   status: 'active' | 'expired' | 'violated';
   violatedAt?: string;
+  platform?: 'tiktok' | 'youtube' | 'facebook';
+  action?: 'follow' | 'like' | 'share';
+  taskId?: string;
+  targetUrl?: string;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -1696,26 +1700,51 @@ export function isUserBlocked(userHandle: string): { blocked: boolean; isFrozen?
 // 9. FOLLOW COMMITMENT - 30 NGÀY (LỚP 7)
 // ─────────────────────────────────────────────────────────────
 
-export function createFollowCommitment(userHandle: string, targetHandle: string, coinsEarned: number, txHash: string): FollowCommitment {
+export function createFollowCommitment(
+  userHandle: string,
+  targetHandle: string,
+  coinsEarned: number,
+  txHash: string,
+  meta?: {
+    platform?: 'tiktok' | 'youtube' | 'facebook';
+    action?: 'follow' | 'like' | 'share';
+    taskId?: string;
+    targetUrl?: string;
+  }
+): FollowCommitment {
   const clean = userHandle.replace(/^@+/, '');
   const cleanTarget = targetHandle.replace(/^@+/, '');
   const now = new Date();
   const expiry = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
   const commitment: FollowCommitment = {
-    targetHandle: `@${cleanTarget}`, 
+    targetHandle: cleanTarget ? `@${cleanTarget}` : '',
     userHandle: `@${clean}`,
-    followedAt: now.toISOString(), 
+    followedAt: now.toISOString(),
     commitExpiresAt: expiry.toISOString(),
-    coinsEarned, 
-    txHash, 
-    status: 'active'
+    coinsEarned,
+    txHash,
+    status: 'active',
+    platform: meta?.platform,
+    action: meta?.action || 'follow',
+    taskId: meta?.taskId,
+    targetUrl: meta?.targetUrl
   };
   if (typeof window !== 'undefined') {
     try {
       const key = FOLLOW_COMMITMENTS_KEY(clean);
       const existing: FollowCommitment[] = JSON.parse(localStorage.getItem(key) || '[]');
-      existing.push(commitment);
-      localStorage.setItem(key, JSON.stringify(existing));
+      const dupIdx = existing.findIndex(
+        (c) =>
+          c.status === 'active' &&
+          (c.action || 'follow') === (commitment.action || 'follow') &&
+          ((commitment.taskId && c.taskId === commitment.taskId) ||
+            (commitment.targetUrl && c.targetUrl === commitment.targetUrl) ||
+            (commitment.targetHandle && c.targetHandle === commitment.targetHandle && c.platform === commitment.platform))
+      );
+      if (dupIdx === -1) {
+        existing.push(commitment);
+        localStorage.setItem(key, JSON.stringify(existing.slice(-200)));
+      }
     } catch { /**/ }
   }
   return commitment;
@@ -1728,22 +1757,36 @@ export function getFollowCommitments(userHandle: string): FollowCommitment[] {
   catch { return []; }
 }
 
-export function reportUnfollowViolation(userHandle: string, targetHandle: string): { violated: boolean; coinsDeducted: number; message: string } {
+export function reportUnfollowViolation(
+  userHandle: string,
+  targetHandleOrUrl: string,
+  actionType: 'follow' | 'like' | 'share' = 'follow'
+): { violated: boolean; coinsDeducted: number; taskId?: string; message: string } {
   const clean = userHandle.replace(/^@+/, '');
-  const cleanTarget = targetHandle.replace(/^@+/, '');
+  const cleanTarget = targetHandleOrUrl.replace(/^@+/, '').toLowerCase().trim();
   const commitments = getFollowCommitments(clean);
-  const idx = commitments.findIndex(c => c.targetHandle === `@${cleanTarget}` && c.status === 'active');
+  const idx = commitments.findIndex((c) => {
+    if (c.status !== 'active') return false;
+    if ((c.action || 'follow') !== actionType) return false;
+    const h = (c.targetHandle || '').replace(/^@+/, '').toLowerCase().trim();
+    const u = (c.targetUrl || '').toLowerCase().trim();
+    const tid = (c.taskId || '').toLowerCase().trim();
+    return Boolean((h && h === cleanTarget) || (u && (u === cleanTarget || u.includes(cleanTarget))) || (tid && tid === cleanTarget));
+  });
   if (idx === -1) return { violated: false, coinsDeducted: 0, message: 'Không tìm thấy cam kết.' };
   const commitment = commitments[idx];
   commitments[idx] = { ...commitment, status: 'violated', violatedAt: new Date().toISOString() };
   if (typeof window !== 'undefined') {
     try { localStorage.setItem(FOLLOW_COMMITMENTS_KEY(clean), JSON.stringify(commitments)); } catch { /**/ }
   }
-  applyFraudPenalty(clean, 50, ['UNFOLLOW_BREACH_30D'], `Vi phạm hủy Follow trước thời hạn cam kết 30 ngày kênh @${cleanTarget}.`);
-  return { 
-    violated: true, 
-    coinsDeducted: commitment.coinsEarned, 
-    message: `⚠️ Vi phạm cam kết Follow 30 ngày kênh @${cleanTarget}. Trừ ${commitment.coinsEarned} Xu và giảm điểm uy tín.` 
+  const flag = actionType === 'like' ? 'UNLIKE_BREACH_30D' : 'UNFOLLOW_BREACH_30D';
+  const label = actionType === 'like' ? 'Hủy Thả Tim / Like' : 'Hủy Follow / Đăng ký';
+  applyFraudPenalty(clean, 50, [flag], `Vi phạm ${label} trước thời hạn cam kết 30 ngày (${commitment.targetHandle || commitment.targetUrl}).`);
+  return {
+    violated: true,
+    coinsDeducted: commitment.coinsEarned,
+    taskId: commitment.taskId,
+    message: `⚠️ Vi phạm ${label} (${commitment.targetHandle || commitment.targetUrl}). Thu hồi ${commitment.coinsEarned} Xu và giảm điểm uy tín.`
   };
 }
 

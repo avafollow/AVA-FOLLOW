@@ -355,9 +355,19 @@ export const DualAiVerificationOverlay: React.FC<DualAiVerificationOverlayProps>
             const activeA1 = consensus?.agent1 || batchReport?.agent1;
             const activeA2 = consensus?.agent2 || batchReport?.agent2;
             const activeHash = consensus?.consensusHash || (batchReport?.verifiedActions?.length ? `AI2_BATCH_${batchReport.verifiedActions.join('_').toUpperCase()}` : '');
-            const activeReauth = Boolean(consensus?.needsOAuthReauth);
+            const activeReauth = Boolean(consensus?.needsOAuthReauth || consensus?.oauthRecommended || batchReport?.oauthRecommended);
+            const activeTelemetry = (consensus?.detectedUserActivity || batchReport?.detectedUserActivity) as any;
+            const telemetryBtn = activeTelemetry?.buttonClicked || 'Nhiệm vụ';
+            const telemetryAway = Number.isFinite(activeTelemetry?.awaySeconds) ? `${activeTelemetry.awaySeconds}s` : '—';
+            const telemetryWatch = Number.isFinite(activeTelemetry?.watchSeconds) && activeTelemetry.watchSeconds > 0 ? ` • Xem ${activeTelemetry.watchSeconds}s` : '';
+            const telemetryTabState = hasSwitchedToPlatform || activeTelemetry?.tabSwitched ? `Đã sang ${platformDisplayName}` : `Chưa sang ${platformDisplayName}`;
             return (
               <>
+                <div className="mb-1 px-2 py-1 rounded-lg bg-slate-900/80 border border-cyan-500/30 text-[10px] text-cyan-200 flex items-center justify-between gap-2 flex-wrap">
+                  <span>
+                    📡 <strong>Giám sát thao tác thực:</strong> Nút &quot;{telemetryBtn}&quot; • {telemetryTabState} ({telemetryAway}{telemetryWatch})
+                  </span>
+                </div>
                 {activeA1 && (
                   <div className={`flex items-start gap-1.5 ${activeA1.passed ? 'text-emerald-300' : 'text-amber-300'}`}>
                     <span className="shrink-0">{activeA1.passed ? '✅' : '⚠️'}</span>

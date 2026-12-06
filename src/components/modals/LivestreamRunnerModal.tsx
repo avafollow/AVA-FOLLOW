@@ -63,7 +63,8 @@ import {
   TabVisibilityTracker,
   TelemetryCollector,
   MIN_CONFIRM_SECONDS,
-  MIN_TAB_TIME_MS
+  MIN_TAB_TIME_MS,
+  createFollowCommitment
 } from '../../services/antiFraudEngine';
 import {
   hasPermanentActionCompletion,
@@ -651,7 +652,11 @@ export const LivestreamRunnerModal: React.FC = () => {
           tabLeftCount: tabStats.tabLeftCount,
           tabTimeSpentMs: tabStats.totalHiddenMs,
           externalLaunchCount: tabStats.externalLaunchCount,
-          telemetryCollector: liveTelemetryRef.current
+          telemetryCollector: liveTelemetryRef.current,
+          actionTelemetry: {
+            buttonClicked: `Live ${currentAct}`,
+            watchSeconds: Math.round((tabStats.totalHiddenMs || 0) / 1000)
+          }
         }),
         new Promise((r) => setTimeout(r, 1600))
       ]);
@@ -719,7 +724,11 @@ export const LivestreamRunnerModal: React.FC = () => {
         facebookHandle: user.facebookConnected || '',
         tabLeftCount: tabStats.tabLeftCount,
         tabTimeSpentMs: tabStats.totalHiddenMs,
-        externalLaunchCount: tabStats.externalLaunchCount
+        externalLaunchCount: tabStats.externalLaunchCount,
+        actionTelemetry: {
+          buttonClicked: 'Combo Live',
+          watchSeconds: Math.round((tabStats.totalHiddenMs || 0) / 1000)
+        }
       });
 
       setLiveDualAiBatchReport(batchResult);
@@ -751,10 +760,24 @@ export const LivestreamRunnerModal: React.FC = () => {
         consensusHash: liveDualAiConsensus.consensusHash
       });
       setClaimedFollowReward(true);
+      createFollowCommitment(
+        performerAccount || user?.email || '@user',
+        (activeLiveTask.channelHandle || '').replace(/^@+/, ''),
+        reward || TASK_ACTION_REWARDS.FOLLOW,
+        liveDualAiConsensus.consensusHash || `LIVE_FOLLOW`,
+        { platform: taskPlatform, action: 'follow', taskId: activeLiveTask.id, targetUrl: getLiveTargetUrl() }
+      );
       showToast(`🎉 Chúc mừng! Đã cộng +${reward || TASK_ACTION_REWARDS.FOLLOW} Xu ${actionFollowName}!`);
     } else if (currentAct === 'like' && !claimedHeartReward) {
       setClaimedHeartReward(true);
       interactWithLiveBroadcast(activeLiveTask.id, 'heart');
+      createFollowCommitment(
+        performerAccount || user?.email || '@user',
+        (activeLiveTask.channelHandle || '').replace(/^@+/, ''),
+        TASK_ACTION_REWARDS.LIVE_HEART_TAP,
+        liveDualAiConsensus.consensusHash || `LIVE_LIKE`,
+        { platform: taskPlatform, action: 'like', taskId: activeLiveTask.id, targetUrl: getLiveTargetUrl() }
+      );
       showToast(`🎉 Chúc mừng! Đã cộng +${TASK_ACTION_REWARDS.LIVE_HEART_TAP} Xu ${isYouTube || isFacebook ? 'Thích' : 'Thả Tim'} Live!`);
     } else if (currentAct === 'comment' && !claimedCommentReward) {
       setClaimedCommentReward(true);
@@ -783,12 +806,27 @@ export const LivestreamRunnerModal: React.FC = () => {
           verifiedByBot: true,
           consensusHash: liveDualAiBatchReport.actionOutcomes?.follow?.consensusHash
         });
-        earned += reward || TASK_ACTION_REWARDS.FOLLOW;
+        const amt = reward || TASK_ACTION_REWARDS.FOLLOW;
+        earned += amt;
         setClaimedFollowReward(true);
+        createFollowCommitment(
+          performerAccount || user?.email || '@user',
+          (activeLiveTask.channelHandle || '').replace(/^@+/, ''),
+          amt,
+          liveDualAiBatchReport.actionOutcomes?.follow?.consensusHash || 'LIVE_BATCH_FOLLOW',
+          { platform: taskPlatform, action: 'follow', taskId: activeLiveTask.id, targetUrl: getLiveTargetUrl() }
+        );
       } else if (act === 'like' && !claimedHeartReward) {
         setClaimedHeartReward(true);
         interactWithLiveBroadcast(activeLiveTask.id, 'heart');
         earned += TASK_ACTION_REWARDS.LIVE_HEART_TAP;
+        createFollowCommitment(
+          performerAccount || user?.email || '@user',
+          (activeLiveTask.channelHandle || '').replace(/^@+/, ''),
+          TASK_ACTION_REWARDS.LIVE_HEART_TAP,
+          liveDualAiBatchReport.actionOutcomes?.like?.consensusHash || 'LIVE_BATCH_LIKE',
+          { platform: taskPlatform, action: 'like', taskId: activeLiveTask.id, targetUrl: getLiveTargetUrl() }
+        );
       } else if (act === 'comment' && !claimedCommentReward) {
         setClaimedCommentReward(true);
         interactWithLiveBroadcast(activeLiveTask.id, 'comment');
@@ -1144,7 +1182,12 @@ export const LivestreamRunnerModal: React.FC = () => {
       humanTaps: Math.max(tapsCount, passedCaptcha ? 1 : 0),
       captchaPassed: passedCaptcha,
       allowInAppWatch: true,
-      telemetryCollector: liveTelemetryRef.current
+      telemetryCollector: liveTelemetryRef.current,
+      actionTelemetry: {
+        buttonClicked: 'Xem Live',
+        watchSeconds: activeLiveSecondsRef.current,
+        humanTaps: tapsCount
+      }
     });
     if (!consensus.consensusApproved) {
       showToast(`❌ ${consensus.reason}`);
@@ -1328,7 +1371,7 @@ export const LivestreamRunnerModal: React.FC = () => {
               onRunBatchReconcile={() => void runLiveActionBatchReconcile()}
               onClaimVerifiedReward={handleClaimLiveVerifiedAction}
               onClaimBatchRewards={handleClaimLiveBatchRewards}
-              onReconnectPlatform={isAccountConnected ? undefined : () => openConnect(taskPlatform)}
+              onReconnectPlatform={() => openConnect(taskPlatform)}
               onCancel={() => {
                 actionTabTrackerRef.current.stop();
                 setLiveDualAiConsensus(null);

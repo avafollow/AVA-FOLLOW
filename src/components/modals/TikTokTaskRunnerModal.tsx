@@ -55,7 +55,8 @@ import {
   MIN_TAB_TIME_MS,
   applyFraudPenalty,
   triggerCascadingTaskLockout,
-  getFollowedChannelsByUser
+  getFollowedChannelsByUser,
+  createFollowCommitment
 } from '../../services/antiFraudEngine';
 import {
   hasPermanentActionCompletion,
@@ -475,7 +476,11 @@ export const TikTokTaskRunnerModal: React.FC = () => {
           tabTimeSpentMs: tabStats.totalHiddenMs,
           externalLaunchCount: tabStats.externalLaunchCount,
           requiredWatchSeconds: currentAction === 'watch' ? 15 : undefined,
-          telemetryCollector: taskTelemetryRef.current
+          telemetryCollector: taskTelemetryRef.current,
+          actionTelemetry: {
+            buttonClicked: currentAction,
+            watchSeconds: Math.round((tabStats.totalHiddenMs || 0) / 1000)
+          }
         }),
         new Promise((r) => setTimeout(r, 1600))
       ]);
@@ -558,7 +563,11 @@ export const TikTokTaskRunnerModal: React.FC = () => {
           facebookHandle: user.facebookConnected || '',
           tabLeftCount: tabStats.tabLeftCount,
           tabTimeSpentMs: tabStats.totalHiddenMs,
-          externalLaunchCount: tabStats.externalLaunchCount
+          externalLaunchCount: tabStats.externalLaunchCount,
+          actionTelemetry: {
+            buttonClicked: 'Combo nhiệm vụ',
+            watchSeconds: Math.round((tabStats.totalHiddenMs || 0) / 1000)
+          }
         }),
         new Promise((r) => setTimeout(r, 1500))
       ]);
@@ -604,6 +613,20 @@ export const TikTokTaskRunnerModal: React.FC = () => {
       if (reward > 0) {
         totalCredited += reward;
         newlyClaimed[k] = true;
+        if (k === 'follow' || k === 'like') {
+          createFollowCommitment(
+            performerAccount || user?.email || '@user',
+            (runnerTask.channelHandle || '').replace(/^@+/, ''),
+            reward,
+            out?.consensusHash || `TASK_BATCH_${k.toUpperCase()}`,
+            {
+              platform: taskPlatform,
+              action: k,
+              taskId: runnerTask.id,
+              targetUrl: runnerTask.targetUrl || getDestinationUrl(k)
+            }
+          );
+        }
       }
     }
     if (Object.keys(newlyClaimed).length > 0) {
@@ -651,6 +674,20 @@ export const TikTokTaskRunnerModal: React.FC = () => {
     });
     if (earned > 0) {
       setClaimedActions(prev => ({ ...prev, [currentAction]: true }));
+      if (currentAction === 'follow' || currentAction === 'like') {
+        createFollowCommitment(
+          performerAccount || user?.email || '@user',
+          (runnerTask.channelHandle || '').replace(/^@+/, ''),
+          earned,
+          dualAiConsensus?.consensusHash || `TASK_${currentAction.toUpperCase()}`,
+          {
+            platform: taskPlatform,
+            action: currentAction,
+            taskId: runnerTask.id,
+            targetUrl: runnerTask.targetUrl || getDestinationUrl(currentAction)
+          }
+        );
+      }
       showToast(`🎉 Chúc mừng! AI Agent & Bot đã xác thực & cộng +${earned} Xu → Ví!`);
     }
     setDualAiConsensus(null);
@@ -1726,7 +1763,7 @@ export const TikTokTaskRunnerModal: React.FC = () => {
                 onRunBatchReconcile={pendingFraudAction === 'combo' ? () => void runTaskBatchReconcile() : undefined}
                 onClaimVerifiedReward={() => void handleConfirmPendingTaskAction()}
                 onClaimBatchRewards={pendingFraudAction === 'combo' ? handleClaimBatchVerifiedRewards : undefined}
-                onReconnectPlatform={isAccountConnected ? undefined : () => openConnect(taskPlatform)}
+                onReconnectPlatform={() => openConnect(taskPlatform)}
                 onCancel={() => {
                   actionTabTrackerRef.current.stop();
                   setDualAiConsensus(null);

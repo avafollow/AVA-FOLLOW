@@ -66,6 +66,8 @@ export interface DualAiConsensusResult {
   pendingWaitMs?: number;
   fraudDetected?: boolean;
   needsOAuthReauth?: boolean;
+  oauthRecommended?: boolean;
+  detectedUserActivity?: Record<string, any>;
   reason: string;
   consensusHash: string;
   agent1: AiAgentSubReport;
@@ -81,6 +83,7 @@ export interface DualAiBatchActionOutcome {
   coinsAwarded: number;
   consensusHash?: string;
   needsOAuthReauth?: boolean;
+  oauthRecommended?: boolean;
   reason: string;
   auditEntry?: AiVerificationAuditEntry;
 }
@@ -90,6 +93,8 @@ export interface DualAiBatchResult {
   verifiedAny: boolean;
   allVerified: boolean;
   fraudDetected?: boolean;
+  oauthRecommended?: boolean;
+  detectedUserActivity?: Record<string, any>;
   verifiedActions: BotTaskAction[];
   failedActions: BotTaskAction[];
   totalCoinsUnlocked: number;
@@ -487,6 +492,7 @@ export async function runDualAiAndBotVerification(params: {
   evidenceProofImage?: string;
   allowInAppWatch?: boolean;
   telemetryCollector?: TelemetryCollector | null;
+  actionTelemetry?: Record<string, any>;
 }): Promise<DualAiConsensusResult> {
   const nowIso = new Date().toISOString();
   const elapsedMs = Math.max(0, Date.now() - params.openedAt);
@@ -670,7 +676,12 @@ export async function runDualAiAndBotVerification(params: {
     humanTaps: Math.max(1, params.humanTaps || 1),
     captchaPassed: params.captchaPassed,
     evidenceProofImage: params.evidenceProofImage,
-    allowInAppWatch
+    allowInAppWatch,
+    actionTelemetry: params.actionTelemetry || {
+      clickedButton: params.action,
+      watchActiveSec: params.activeFocusSeconds || 0,
+      humanTaps: Math.max(1, params.humanTaps || 1)
+    }
   });
 
   const ai1Promise: Promise<AiAgentSubReport> = (async () => {
@@ -812,6 +823,8 @@ export async function runDualAiAndBotVerification(params: {
     consensusApproved,
     fraudDetected: botVerdict.fraudDetected,
     needsOAuthReauth: Boolean(botVerdict.needsOAuthReauth),
+    oauthRecommended: Boolean(botVerdict.oauthRecommended),
+    detectedUserActivity: botVerdict.detectedUserActivity,
     reason: consensusApproved ? botVerdict.reason : agent2.summary,
     consensusHash,
     agent1,
@@ -849,6 +862,7 @@ export async function runDualAiBatchVerification(params: {
   captchaPassed?: boolean;
   evidenceProofImage?: string;
   allowInAppWatch?: boolean;
+  actionTelemetry?: Record<string, any>;
 }): Promise<DualAiBatchResult> {
   const nowIso = new Date().toISOString();
   const elapsedSec = Math.max(0, Math.round((Date.now() - params.openedAt) / 1000));
@@ -982,7 +996,13 @@ export async function runDualAiBatchVerification(params: {
     humanTaps: Math.max(1, params.humanTaps || 1),
     captchaPassed: params.captchaPassed,
     evidenceProofImage: params.evidenceProofImage,
-    allowInAppWatch: params.allowInAppWatch
+    allowInAppWatch: params.allowInAppWatch,
+    actionTelemetry: params.actionTelemetry || {
+      clickedButton: 'combo',
+      requestedActions: actionsList,
+      watchActiveSec: params.activeFocusSeconds || 0,
+      humanTaps: Math.max(1, params.humanTaps || 1)
+    }
   });
 
   const agent1: AiAgentSubReport = {
@@ -1060,6 +1080,7 @@ export async function runDualAiBatchVerification(params: {
       coinsAwarded,
       consensusHash,
       needsOAuthReauth: Boolean(subBot?.needsOAuthReauth),
+      oauthRecommended: Boolean(subBot?.oauthRecommended),
       reason: alreadyDone
         ? `Hành động ${act} đã được nghiệm thu trước đó.`
         : subBot?.reason || `Chưa ghi nhận ${act.toUpperCase()} trên ${params.platform.toUpperCase()}.`,
@@ -1088,6 +1109,8 @@ export async function runDualAiBatchVerification(params: {
     verifiedAny,
     allVerified,
     fraudDetected: botBatchVerdict.fraudDetected,
+    oauthRecommended: Boolean(botBatchVerdict.oauthRecommended || Object.values(actionOutcomes).some((o) => o.oauthRecommended)),
+    detectedUserActivity: botBatchVerdict.detectedUserActivity,
     verifiedActions,
     failedActions,
     totalCoinsUnlocked,

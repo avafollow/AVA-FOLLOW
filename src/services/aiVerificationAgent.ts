@@ -16,9 +16,11 @@ import {
 import {
   startBotTaskSession,
   verifyBotTaskSession,
+  verifyBotBatchSession,
   BotTaskPlatform,
   BotTaskAction,
-  TaskBotVerifyResult
+  TaskBotVerifyResult,
+  TaskBotBatchVerifyResult
 } from './taskVerificationBot';
 import { geminiSentinelBrain, isGeminiAiConnected } from './geminiSentinelBrain';
 import { getYouTubeOAuthToken } from './youtubeApiService';
@@ -70,6 +72,33 @@ export interface DualAiConsensusResult {
   agent2: AiAgentSubReport;
   botVerdict: TaskBotVerifyResult;
   auditEntry?: AiVerificationAuditEntry;
+}
+
+export interface DualAiBatchActionOutcome {
+  action: BotTaskAction;
+  passed: boolean;
+  alreadyDone?: boolean;
+  coinsAwarded: number;
+  consensusHash?: string;
+  needsOAuthReauth?: boolean;
+  reason: string;
+  auditEntry?: AiVerificationAuditEntry;
+}
+
+export interface DualAiBatchResult {
+  tabChecked: boolean;
+  verifiedAny: boolean;
+  allVerified: boolean;
+  fraudDetected?: boolean;
+  verifiedActions: BotTaskAction[];
+  failedActions: BotTaskAction[];
+  totalCoinsUnlocked: number;
+  reason: string;
+  agent1: AiAgentSubReport;
+  agent2: AiAgentSubReport;
+  botBatchVerdict: TaskBotBatchVerifyResult;
+  actionOutcomes: Record<string, DualAiBatchActionOutcome>;
+  nextBotToken?: string;
 }
 
 export interface LiveTargetActionStatus {
@@ -176,6 +205,7 @@ export function hasPermanentActionCompletion(params: {
   targetHandle?: string;
   targetUrl?: string;
   userCompletedActions?: Record<string, any>;
+  excludeConsensusHash?: string;
 }): boolean {
   const rawId = String(params.taskId || '').trim();
   const baseId = rawId.replace(/^cross_/, '');
@@ -197,6 +227,10 @@ export function hasPermanentActionCompletion(params: {
 
   const checkRecHasAction = (rec: any, act: string): boolean => {
     if (!rec || typeof rec !== 'object') return false;
+    // Bỏ qua bản ghi 0 Xu chưa từng nghiệm thu thật (tránh khóa nhầm nút khi chưa cộng Xu)
+    if (typeof rec.totalCoinsEarned === 'number' && rec.totalCoinsEarned <= 0 && !rec.verifiedProofHash) {
+      return false;
+    }
     if (!act) return Boolean(rec.completedFullTask);
     if (act === 'follow' || act === 'cross_follow') return Boolean(rec.followed || rec.completedActions?.includes('follow'));
     if (act === 'like') return Boolean(rec.liked || rec.completedActions?.includes('like'));
@@ -235,17 +269,19 @@ export function hasPermanentActionCompletion(params: {
     }
   }
 
-  // 2. Anti-fraud permanent claimed registry across email + performerHandle
-  const identities = Array.from(
-    new Set([params.userEmail, params.performerHandle].map((x) => String(x || '').trim()).filter(Boolean))
-  );
-  if (normAction && normAction !== 'combo' && normAction !== 'multi_target') {
-    for (const actor of identities) {
-      for (const id of idVariants) {
-        if (isTaskActionAlreadyClaimed(actor, id, normAction)) return true;
-      }
-      if (isFollowAction && normTargetHandle && isTaskActionAlreadyClaimed(actor, `target_${params.platform || 'any'}_${normTargetHandle}`, 'follow')) {
-        return true;
+  // 2. Anti-fraud permanent claimed registry across email + performerHandle (chỉ khóa nếu không đang loại trừ phiên vừa đối soát)
+  if (!params.excludeConsensusHash) {
+    const identities = Array.from(
+      new Set([params.userEmail, params.performerHandle].map((x) => String(x || '').trim()).filter(Boolean))
+    );
+    if (normAction && normAction !== 'combo' && normAction !== 'multi_target') {
+      for (const actor of identities) {
+        for (const id of idVariants) {
+          if (isTaskActionAlreadyClaimed(actor, id, normAction)) return true;
+        }
+        if (isFollowAction && normTargetHandle && isTaskActionAlreadyClaimed(actor, `target_${params.platform || 'any'}_${normTargetHandle}`, 'follow')) {
+          return true;
+        }
       }
     }
   }
@@ -255,6 +291,9 @@ export function hasPermanentActionCompletion(params: {
   const ledger = getAiVerificationLedger(params.userEmail);
   return ledger.some((entry) => {
     if (!entry.consensusApproved) return false;
+    if (params.excludeConsensusHash && entry.consensusHash === params.excludeConsensusHash) {
+      return false;
+    }
     const entryAction = String(entry.action || '').toLowerCase();
     if (
       entry.verificationTier === 'BEHAVIORAL_TELEMETRY_VERIFIED' &&
@@ -455,7 +494,13 @@ export async function runDualAiAndBotVerification(params: {
   const awaySec = Math.round(params.tabTimeSpentMs / 1000);
 
   const fraudAction: FraudActionType =
-    params.action === 'watch' ? 'watch_video' : params.action === 'livestream' ? 'watch_live' : params.action;
+    params.action === 'watch'
+      ? 'watch_video'
+      : params.action === 'livestream'
+        ? 'watch_live'
+        : params.action === 'combo' || params.action === 'multi_target'
+          ? 'follow'
+          : params.action;
 
   const isWatchType = params.action === 'watch' || params.action === 'livestream';
   const allowInAppWatch = Boolean(params.allowInAppWatch);
@@ -668,7 +713,7 @@ export async function runDualAiAndBotVerification(params: {
 
   const [botVerdict, agent1] = await Promise.all([botPromise, ai1Promise]);
 
-  // AI Agent #2: Cross-audit Bot verdict + Agent #1 + Duplicate Ledger + optional Gemini Brain
+  // AI Agent #2: Cross-audit Bot verdict + Agent #1 + Immutable Duplicate Ledger + optional Gemini Brain
   const alreadyClaimedBefore = hasPermanentActionCompletion({
     userEmail: params.userEmail,
     performerHandle: params.performerHandle,
@@ -676,7 +721,8 @@ export async function runDualAiAndBotVerification(params: {
     platform: params.platform,
     action: params.action,
     targetHandle: params.targetHandle,
-    targetUrl: params.targetUrl
+    targetUrl: params.targetUrl,
+    excludeConsensusHash: '__LEDGER_ONLY__'
   });
   let geminiSummary = '';
   if (isGeminiAiConnected()) {
@@ -772,5 +818,284 @@ export async function runDualAiAndBotVerification(params: {
     agent2,
     botVerdict,
     auditEntry
+  };
+}
+
+/**
+ * Runs synchronized multi-action audit (3-4 tasks in ONE trip: Follow + Like + Comment + Share / Watch)
+ * Step 1: AI Agent #1 audits connected account + real tab switch + platform dwell time.
+ * Step 2: Bot + Platform APIs + AI Agent #2 verify EVERY pending action in parallel and unlock Xu for each passed action.
+ */
+export async function runDualAiBatchVerification(params: {
+  taskId: string;
+  platform: BotTaskPlatform;
+  actions: BotTaskAction[];
+  coinsByAction: Partial<Record<BotTaskAction, number>>;
+  userEmail: string;
+  performerHandle: string;
+  performerAliases?: string[];
+  targetHandle: string;
+  targetUrl: string;
+  openedAt: number;
+  verificationToken?: string;
+  commentText?: string;
+  facebookHandle?: string;
+  tabLeftCount: number;
+  tabTimeSpentMs: number;
+  externalLaunchCount?: number;
+  activeFocusSeconds?: number;
+  requiredWatchSeconds?: number;
+  humanTaps?: number;
+  captchaPassed?: boolean;
+  evidenceProofImage?: string;
+  allowInAppWatch?: boolean;
+}): Promise<DualAiBatchResult> {
+  const nowIso = new Date().toISOString();
+  const elapsedSec = Math.max(0, Math.round((Date.now() - params.openedAt) / 1000));
+  const awaySec = Math.round((params.tabTimeSpentMs || 0) / 1000);
+  const actionsList = Array.from(new Set(params.actions));
+
+  // Bước 1: AI Agent #1 kiểm soát tài khoản chính chủ + chuyển tab sang nền tảng đích
+  const hasConnectedIdentity = Boolean(
+    params.performerHandle &&
+    !params.performerHandle.includes('Chưa') &&
+    !params.performerHandle.includes('chưa_kết_nối')
+  );
+  const hasVisitedPlatform =
+    Boolean(params.allowInAppWatch) ||
+    params.tabLeftCount >= 1 ||
+    Boolean(params.evidenceProofImage);
+
+  if (!hasConnectedIdentity || (!hasVisitedPlatform && !params.allowInAppWatch)) {
+    const reason = !hasConnectedIdentity
+      ? `⚠️ Tài khoản ${params.platform.toUpperCase()} chưa kết nối chính chủ.`
+      : `⚠️ Bước 1 thất bại: AI Agent #1 phát hiện bạn CHƯA chuyển sang tab ${params.platform.toUpperCase()}! Hãy mở nền tảng làm nhiệm vụ rồi quay lại bấm Xác Nhận.`;
+    return {
+      tabChecked: false,
+      verifiedAny: false,
+      allVerified: false,
+      fraudDetected: hasConnectedIdentity,
+      verifiedActions: [],
+      failedActions: actionsList,
+      totalCoinsUnlocked: 0,
+      reason,
+      agent1: {
+        agentName: 'AI Agent #1 (Đối Soát Nền Tảng)',
+        passed: false,
+        confidence: 10,
+        summary: reason,
+        checkedAt: nowIso
+      },
+      agent2: {
+        agentName: 'AI Agent #2 (Kiểm Toán Chéo)',
+        passed: false,
+        confidence: 0,
+        summary: 'Chờ vượt qua Bước 1 (chuyển tab sang nền tảng đích) mới rà soát từng nhiệm vụ.',
+        checkedAt: nowIso
+      },
+      botBatchVerdict: {
+        verifiedAny: false,
+        allVerified: false,
+        tabChecked: false,
+        verifiedActions: [],
+        failedActions: actionsList,
+        results: {},
+        reason
+      },
+      actionOutcomes: {}
+    };
+  }
+
+  if (!params.allowInAppWatch && !params.evidenceProofImage && params.tabTimeSpentMs < 2800) {
+    const waitSec = Math.ceil((3000 - params.tabTimeSpentMs) / 1000);
+    const reason = `⏳ Thời gian thao tác trên ${params.platform.toUpperCase()} mới đạt ${awaySec}s (cần thêm ~${waitSec}s trên nền tảng để xác thực).`;
+    return {
+      tabChecked: false,
+      verifiedAny: false,
+      allVerified: false,
+      fraudDetected: false,
+      verifiedActions: [],
+      failedActions: actionsList,
+      totalCoinsUnlocked: 0,
+      reason,
+      agent1: {
+        agentName: 'AI Agent #1 (Đối Soát Nền Tảng)',
+        passed: false,
+        confidence: 40,
+        summary: reason,
+        checkedAt: nowIso
+      },
+      agent2: {
+        agentName: 'AI Agent #2 (Kiểm Toán Chéo)',
+        passed: false,
+        confidence: 0,
+        summary: 'Chờ đủ thời gian thao tác trên nền tảng.',
+        checkedAt: nowIso
+      },
+      botBatchVerdict: {
+        verifiedAny: false,
+        allVerified: false,
+        tabChecked: false,
+        verifiedActions: [],
+        failedActions: actionsList,
+        results: {},
+        reason
+      },
+      actionOutcomes: {}
+    };
+  }
+
+  // Đảm bảo có chữ ký Bot T0 nếu chưa kịp khởi tạo
+  let botToken = params.verificationToken;
+  if (!botToken) {
+    const snap = await startBotTaskSession({
+      platform: params.platform,
+      action: 'combo',
+      taskId: params.taskId,
+      userHandle: params.performerHandle,
+      userEmail: params.userEmail,
+      targetHandle: params.targetHandle,
+      targetUrl: params.targetUrl,
+      requiredSeconds: params.requiredWatchSeconds || 15,
+      clientStartedAt: params.openedAt
+    });
+    if (snap.ok && snap.verificationToken) {
+      botToken = snap.verificationToken;
+    }
+  }
+
+  // Bước 2: Gọi Bot + Platform API rà soát TẤT CẢ nhiệm vụ cùng lúc
+  const botBatchVerdict = await verifyBotBatchSession({
+    platform: params.platform,
+    actions: actionsList,
+    userEmail: params.userEmail,
+    userHandle: params.performerHandle,
+    performerAliases: params.performerAliases,
+    targetUrl: params.targetUrl,
+    verificationToken: botToken,
+    commentText: params.commentText,
+    facebookHandle: params.facebookHandle,
+    tabLeftCount: params.tabLeftCount,
+    tabTimeSpentMs: params.tabTimeSpentMs,
+    externalLaunchCount: params.externalLaunchCount,
+    activeFocusSeconds: params.activeFocusSeconds,
+    humanTaps: Math.max(1, params.humanTaps || 1),
+    captchaPassed: params.captchaPassed,
+    evidenceProofImage: params.evidenceProofImage,
+    allowInAppWatch: params.allowInAppWatch
+  });
+
+  const agent1: AiAgentSubReport = {
+    agentName: 'AI Agent #1 (Đối Soát Nền Tảng)',
+    passed: botBatchVerdict.tabChecked !== false,
+    confidence: botBatchVerdict.tabChecked !== false ? 98 : 20,
+    summary: botBatchVerdict.tabChecked !== false
+      ? `Bước 1 OK: [${params.performerHandle}] đã chuyển ${params.tabLeftCount} lượt sang ${params.platform.toUpperCase()} (${awaySec}s).`
+      : botBatchVerdict.reason,
+    checkedAt: new Date().toISOString()
+  };
+
+  const actionOutcomes: Record<string, DualAiBatchActionOutcome> = {};
+  const verifiedActions: BotTaskAction[] = [];
+  const failedActions: BotTaskAction[] = [];
+  let totalCoinsUnlocked = 0;
+
+  for (const act of actionsList) {
+    const subBot = botBatchVerdict.results?.[act];
+    const alreadyDone = hasPermanentActionCompletion({
+      userEmail: params.userEmail,
+      performerHandle: params.performerHandle,
+      taskId: params.taskId,
+      platform: params.platform,
+      action: act,
+      targetHandle: params.targetHandle,
+      targetUrl: params.targetUrl,
+      excludeConsensusHash: '__LEDGER_ONLY__'
+    });
+    const passed = Boolean(agent1.passed && subBot?.verified && !alreadyDone);
+    const coinsAwarded = passed ? Number(params.coinsByAction[act] || 0) : 0;
+    const consensusHash = passed ? `AI2_${subBot?.botProofHash || `${act}_${Date.now().toString(36)}`}` : undefined;
+
+    let auditEntry: AiVerificationAuditEntry | undefined;
+    if (passed && consensusHash) {
+      verifiedActions.push(act);
+      totalCoinsUnlocked += coinsAwarded;
+      const agent2Sub: AiAgentSubReport = {
+        agentName: 'AI Agent #2 (Kiểm Toán Chéo)',
+        passed: true,
+        confidence: 99,
+        summary: subBot?.reason || `Đã xác thực ${act.toUpperCase()} trên ${params.platform.toUpperCase()}.`,
+        checkedAt: new Date().toISOString()
+      };
+      auditEntry = {
+        id: `aiver_${Date.now()}_${act}_${Math.random().toString(36).slice(2, 6)}`,
+        taskId: params.taskId,
+        platform: params.platform,
+        action: act,
+        userEmail: params.userEmail || '',
+        performerHandle: params.performerHandle,
+        targetHandle: params.targetHandle,
+        targetUrl: params.targetUrl,
+        coinsAwarded,
+        consensusApproved: true,
+        verificationTier: subBot?.verificationTier || 'PLATFORM_API_VERIFIED',
+        consensusHash,
+        agent1,
+        agent2: agent2Sub,
+        botReason: subBot?.reason || '',
+        durationSec: elapsedSec,
+        awaySec,
+        createdAt: new Date().toISOString(),
+        immutable: true
+      };
+      appendAiVerificationRecord(auditEntry);
+    } else {
+      failedActions.push(act);
+    }
+
+    actionOutcomes[act] = {
+      action: act,
+      passed,
+      alreadyDone,
+      coinsAwarded,
+      consensusHash,
+      needsOAuthReauth: Boolean(subBot?.needsOAuthReauth),
+      reason: alreadyDone
+        ? `Hành động ${act} đã được nghiệm thu trước đó.`
+        : subBot?.reason || `Chưa ghi nhận ${act.toUpperCase()} trên ${params.platform.toUpperCase()}.`,
+      auditEntry
+    };
+  }
+
+  const verifiedAny = verifiedActions.length > 0;
+  const allVerified = verifiedActions.length === actionsList.length && actionsList.length > 0;
+  const summaryReason = allVerified
+    ? `✅ AI Agent #1 + #2 & Bot đã đối soát xong 100%: Đã xác nhận ${verifiedActions.join(', ')} (+${totalCoinsUnlocked.toLocaleString()} Xu)!`
+    : verifiedAny
+      ? `⚡ Đã ghi nhận ${verifiedActions.join(', ')} (+${totalCoinsUnlocked.toLocaleString()} Xu). Chưa thấy trên nền tảng: ${failedActions.join(', ')}.`
+      : botBatchVerdict.reason;
+
+  const agent2: AiAgentSubReport = {
+    agentName: 'AI Agent #2 (Kiểm Toán Chéo)',
+    passed: verifiedAny,
+    confidence: verifiedAny ? 99 : 20,
+    summary: summaryReason,
+    checkedAt: new Date().toISOString()
+  };
+
+  return {
+    tabChecked: agent1.passed,
+    verifiedAny,
+    allVerified,
+    fraudDetected: botBatchVerdict.fraudDetected,
+    verifiedActions,
+    failedActions,
+    totalCoinsUnlocked,
+    reason: summaryReason,
+    agent1,
+    agent2,
+    botBatchVerdict,
+    actionOutcomes,
+    nextBotToken: botBatchVerdict.nextVerificationToken
   };
 }

@@ -61,7 +61,9 @@ import {
   hasPermanentActionCompletion,
   inspectLiveTargetStatus,
   runDualAiAndBotVerification,
+  runDualAiBatchVerification,
   type DualAiConsensusResult,
+  type DualAiBatchResult,
   type LiveTargetActionStatus
 } from '../../services/aiVerificationAgent';
 import {
@@ -201,15 +203,18 @@ export const TikTokTaskRunnerModal: React.FC = () => {
         targetUrl: runnerTask.targetUrl || '',
         userCompletedActions
       };
+      const hasPaidPrev = Boolean(
+        prev && ((prev as any).totalCoinsEarned > 0 || Boolean((prev as any).verifiedProofHash))
+      );
       const isFollowedPerm = Boolean(
-        prev?.followed ||
+        (hasPaidPrev && prev?.followed) ||
         isChannelFollowed(runnerTask.channelHandle) ||
         hasPermanentActionCompletion({ ...permParams, action: 'follow' })
       );
-      const isLikedPerm = Boolean(prev?.liked || hasPermanentActionCompletion({ ...permParams, action: 'like' }));
-      const isCommentedPerm = Boolean(prev?.commented || hasPermanentActionCompletion({ ...permParams, action: 'comment' }));
-      const isSharedPerm = Boolean(prev?.shared || hasPermanentActionCompletion({ ...permParams, action: 'share' }));
-      const isWatchedPerm = Boolean(prev?.viewed || hasPermanentActionCompletion({ ...permParams, action: 'watch' }));
+      const isLikedPerm = Boolean((hasPaidPrev && prev?.liked) || hasPermanentActionCompletion({ ...permParams, action: 'like' }));
+      const isCommentedPerm = Boolean((hasPaidPrev && prev?.commented) || hasPermanentActionCompletion({ ...permParams, action: 'comment' }));
+      const isSharedPerm = Boolean((hasPaidPrev && prev?.shared) || hasPermanentActionCompletion({ ...permParams, action: 'share' }));
+      const isWatchedPerm = Boolean((hasPaidPrev && prev?.viewed) || hasPermanentActionCompletion({ ...permParams, action: 'watch' }));
       setTimeLeft(isWatchedPerm ? 0 : 15);
       setIsPlaying(true);
       setClaimedActions({
@@ -247,7 +252,8 @@ export const TikTokTaskRunnerModal: React.FC = () => {
   }, [isRunnerOpen, runnerTask, userCompletedActions, isMuted, isYouTube]);
 
   const [isTabInactive, setIsTabInactive] = useState<boolean>(false);
-  const [pendingFraudAction, setPendingFraudAction] = useState<'watch' | 'follow' | 'like' | 'comment' | 'share' | null>(null);
+  const [pendingFraudAction, setPendingFraudAction] = useState<'watch' | 'follow' | 'like' | 'comment' | 'share' | 'combo' | null>(null);
+  const [pendingBatchActions, setPendingBatchActions] = useState<('follow' | 'like' | 'comment' | 'share')[]>([]);
   const [pendingActionStartTime, setPendingActionStartTime] = useState<number>(0);
   const [pendingRequiredPlatformMs, setPendingRequiredPlatformMs] = useState<number>(3500);
   const [pendingCommentText, setPendingCommentText] = useState<string>('');
@@ -259,6 +265,7 @@ export const TikTokTaskRunnerModal: React.FC = () => {
   const [reconcileWaitSec, setReconcileWaitSec] = useState<number>(0);
   const [failedAtVisitCount, setFailedAtVisitCount] = useState<number | null>(null);
   const [dualAiConsensus, setDualAiConsensus] = useState<DualAiConsensusResult | null>(null);
+  const [dualAiBatchReport, setDualAiBatchReport] = useState<DualAiBatchResult | null>(null);
   const [liveTargetStatus, setLiveTargetStatus] = useState<LiveTargetActionStatus>({
     followed: false,
     liked: false,
@@ -407,7 +414,7 @@ export const TikTokTaskRunnerModal: React.FC = () => {
   }, [pendingFraudAction, pendingActionStartTime, pendingRequiredPlatformMs]);
 
   const runTaskDualAiReconcile = async () => {
-    if (!pendingFraudAction || !runnerTask || isPendingVerifying) return;
+    if (!pendingFraudAction || pendingFraudAction === 'combo' || !runnerTask || isPendingVerifying) return;
     const currentAction = pendingFraudAction;
     const tabStatsNow = actionTabTrackerRef.current.getStats();
     if (tabStatsNow.tabLeftCount < 1) {
@@ -497,8 +504,139 @@ export const TikTokTaskRunnerModal: React.FC = () => {
     }
   };
 
+  const runTaskBatchReconcile = async () => {
+    if (!runnerTask || isPendingVerifying) return;
+    const actionsToRun = (pendingBatchActions.length > 0 ? pendingBatchActions : ['follow', 'like', 'comment']) as BotTaskAction[];
+    const tabStatsNow = actionTabTrackerRef.current.getStats();
+    if (tabStatsNow.tabLeftCount < 1) {
+      showToast(`⚠️ Bước 1: Bạn chưa chuyển sang tab ${platformDisplayName}! Hãy bấm mở & chuyển sang tab ${platformDisplayName} để làm nhiệm vụ.`);
+      return;
+    }
+    if (tabStatsNow.totalHiddenMs < pendingRequiredPlatformMs) {
+      const waitMoreSec = Math.ceil((pendingRequiredPlatformMs - tabStatsNow.totalHiddenMs) / 1000);
+      showToast(`⏳ Thời gian trên ${platformDisplayName} mới đạt ${Math.round(tabStatsNow.totalHiddenMs / 1000)}s — cần thêm ${waitMoreSec}s trên nền tảng!`);
+      return;
+    }
+
+    setIsPendingVerifying(true);
+    setReconcileWaitSec(2);
+    const waitTimer = setInterval(() => {
+      setReconcileWaitSec((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 800);
+
+    try {
+      const tabStats = actionTabTrackerRef.current.getStats();
+      if (!pendingBotTokenRef.current && botSnapshotPromiseRef.current) {
+        pendingBotTokenRef.current = await botSnapshotPromiseRef.current;
+      }
+
+      const performerAliases = taskPlatform === 'youtube'
+        ? [user.youtubeChannelTitle || '', user.youtubeProfileUrl || '', user.youtubeConnected || '', user.name || ''].filter(Boolean)
+        : taskPlatform === 'facebook'
+          ? [user.facebookConnected || '', user.facebookProfileUrl || '', user.name || ''].filter(Boolean)
+          : [user.tiktokConnected || '', user.tiktokHandle || '', user.name || ''].filter(Boolean);
+
+      const [batchRes] = await Promise.all([
+        runDualAiBatchVerification({
+          taskId: runnerTask.id,
+          platform: taskPlatform as BotTaskPlatform,
+          actions: actionsToRun,
+          coinsByAction: {
+            follow: TASK_ACTION_REWARDS.FOLLOW,
+            like: TASK_ACTION_REWARDS.LIKE,
+            comment: TASK_ACTION_REWARDS.COMMENT,
+            share: TASK_ACTION_REWARDS.SHARE
+          },
+          userEmail: user?.email || '',
+          performerHandle: performerAccount,
+          performerAliases,
+          targetHandle: runnerTask.channelHandle,
+          targetUrl: runnerTask.targetUrl || getDestinationUrl(),
+          openedAt: pendingActionStartTime,
+          verificationToken: pendingBotTokenRef.current,
+          commentText: pendingCommentText || customComment.trim(),
+          facebookHandle: user.facebookConnected || '',
+          tabLeftCount: tabStats.tabLeftCount,
+          tabTimeSpentMs: tabStats.totalHiddenMs,
+          externalLaunchCount: tabStats.externalLaunchCount
+        }),
+        new Promise((r) => setTimeout(r, 1500))
+      ]);
+
+      setDualAiBatchReport(batchRes);
+      if (batchRes.nextBotToken) {
+        pendingBotTokenRef.current = batchRes.nextBotToken;
+      }
+      if (batchRes.verifiedAny) {
+        setFailedAtVisitCount(null);
+        refreshAiVerificationLedger();
+        setLiveTargetStatus(prev => ({
+          ...prev,
+          followed: batchRes.verifiedActions.includes('follow') ? true : prev.followed,
+          liked: batchRes.verifiedActions.includes('like') ? true : prev.liked,
+          commented: batchRes.verifiedActions.includes('comment') ? true : prev.commented,
+          shared: batchRes.verifiedActions.includes('share') ? true : prev.shared
+        }));
+        showToast(batchRes.reason);
+      } else {
+        setFailedAtVisitCount(tabStats.tabLeftCount);
+        showToast(batchRes.reason);
+      }
+    } finally {
+      clearInterval(waitTimer);
+      setReconcileWaitSec(0);
+      setIsPendingVerifying(false);
+    }
+  };
+
+  const handleClaimBatchVerifiedRewards = () => {
+    if (!runnerTask || !dualAiBatchReport?.verifiedAny) return;
+    let totalCredited = 0;
+    const newlyClaimed: Record<string, boolean> = {};
+    for (const act of dualAiBatchReport.verifiedActions) {
+      const k = act as 'follow' | 'like' | 'comment' | 'share';
+      if ((claimedActions as any)[k]) continue;
+      const out = dualAiBatchReport.actionOutcomes?.[act];
+      const reward = claimTaskAction(runnerTask.id, k, {
+        verifiedByBot: true,
+        consensusHash: out?.consensusHash
+      });
+      if (reward > 0) {
+        totalCredited += reward;
+        newlyClaimed[k] = true;
+      }
+    }
+    if (Object.keys(newlyClaimed).length > 0) {
+      setClaimedActions(prev => ({ ...prev, ...newlyClaimed }));
+    }
+    if (totalCredited > 0) {
+      showToast(`🎉 Chúc mừng! AI Agent & Bot đã xác thực & cộng +${totalCredited.toLocaleString()} Xu → Ví!`);
+    }
+    if (dualAiBatchReport.allVerified) {
+      actionTabTrackerRef.current.stop();
+      pendingBotTokenRef.current = undefined;
+      botSnapshotPromiseRef.current = null;
+      setDualAiBatchReport(null);
+      setDualAiConsensus(null);
+      setFailedAtVisitCount(null);
+      setPendingFraudAction(null);
+    } else {
+      const rem = dualAiBatchReport.failedActions.filter((a) => !newlyClaimed[a]) as ('follow' | 'like' | 'comment' | 'share')[];
+      setPendingBatchActions(rem);
+      setDualAiBatchReport(null);
+    }
+  };
+
   const handleConfirmPendingTaskAction = async () => {
     if (!pendingFraudAction || !runnerTask) return;
+    if (pendingFraudAction === 'combo') {
+      if (!dualAiBatchReport?.verifiedAny) {
+        await runTaskBatchReconcile();
+        return;
+      }
+      handleClaimBatchVerifiedRewards();
+      return;
+    }
     if (!dualAiConsensus?.consensusApproved) {
       await runTaskDualAiReconcile();
       return;
@@ -507,12 +645,16 @@ export const TikTokTaskRunnerModal: React.FC = () => {
     actionTabTrackerRef.current.stop();
     pendingBotTokenRef.current = undefined;
     botSnapshotPromiseRef.current = null;
-    const earned = claimTaskAction(runnerTask.id, currentAction);
+    const earned = claimTaskAction(runnerTask.id, currentAction, {
+      verifiedByBot: true,
+      consensusHash: dualAiConsensus?.consensusHash
+    });
     if (earned > 0) {
       setClaimedActions(prev => ({ ...prev, [currentAction]: true }));
       showToast(`🎉 Chúc mừng! AI Agent & Bot đã xác thực & cộng +${earned} Xu → Ví!`);
     }
     setDualAiConsensus(null);
+    setDualAiBatchReport(null);
     setFailedAtVisitCount(null);
     setPendingFraudAction(null);
   };
@@ -557,7 +699,7 @@ export const TikTokTaskRunnerModal: React.FC = () => {
   };
 
   // Helper chụp snapshot T0 từ Con Bot Thống Nhất (TikTok / YouTube / Facebook) trước khi mở app
-  const startUnifiedBotMonitor = (action: 'watch' | 'follow' | 'like' | 'comment' | 'share', startedAt: number, requiredSecs?: number) => {
+  const startUnifiedBotMonitor = (action: 'watch' | 'follow' | 'like' | 'comment' | 'share' | 'combo', startedAt: number, requiredSecs?: number) => {
     pendingBotTokenRef.current = undefined;
     actionTabTrackerRef.current.reset();
     actionTabTrackerRef.current.start();
@@ -578,6 +720,39 @@ export const TikTokTaskRunnerModal: React.FC = () => {
       }
       return undefined;
     });
+  };
+
+  // Mở nền tảng làm cùng lúc 3-4 nhiệm vụ (Follow + Like + Comment + Share)
+  const handleOpenBatchComboTask = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    const platCheck = verifyPlatformAccountForTask(taskPlatform, user);
+    if (!platCheck.canExecute) {
+      showToast(platCheck.reason || `⚠️ BẮT BUỘC ĐĂNG NHẬP ${platformDisplayName.toUpperCase()}: Vui lòng kết nối tài khoản chính chủ của bạn!`);
+      openConnect(taskPlatform);
+      return;
+    }
+    const candidates: ('follow' | 'like' | 'comment' | 'share')[] = [];
+    if (!claimedActions.follow) candidates.push('follow');
+    if (!claimedActions.like) candidates.push('like');
+    if (!claimedActions.comment) candidates.push('comment');
+    if (!claimedActions.share && !isYouTube) candidates.push('share');
+    if (candidates.length === 0) {
+      showToast('✅ Tất cả hành động trên nhiệm vụ này bạn đã hoàn thành!');
+      return;
+    }
+    const openedAt = Date.now();
+    const destUrl = getDestinationUrl('watch');
+    setFailedAtVisitCount(null);
+    setDualAiConsensus(null);
+    setDualAiBatchReport(null);
+    setPendingBatchActions(candidates);
+    setPendingRequiredPlatformMs(3500);
+    startUnifiedBotMonitor('combo', openedAt);
+    setPendingFraudAction('combo');
+    setPendingActionStartTime(openedAt);
+    const pop = launchPlatformExternalTab(destUrl);
+    actionTabTrackerRef.current.trackExternalPopup(pop, true);
+    showToast(`🚀 Đã mở ${platformDisplayName}! Hãy làm cùng lúc ${candidates.length} nhiệm vụ rồi quay lại bấm Xác Nhận Tất Cả.`);
   };
 
   // 0. Xem Video 15s TRÊN CHÍNH NỀN TẢNG (YouTube / Facebook / TikTok) — KHÔNG tính giờ trên Feed!
@@ -1304,6 +1479,20 @@ export const TikTokTaskRunnerModal: React.FC = () => {
             </span>
           </div>
 
+          {/* Nút Làm Nhiều Nhiệm Vụ Cùng Lúc (Combo 3-4 NV) */}
+          {([!claimedActions.follow, !claimedActions.like, !claimedActions.comment, !claimedActions.share && !isYouTube].filter(Boolean).length >= 2) && (
+            <button
+              type="button"
+              onClick={handleOpenBatchComboTask}
+              className="w-full py-2 px-3 rounded-2xl bg-gradient-to-r from-amber-500 via-rose-500 to-cyan-500 hover:brightness-110 text-white font-black text-[11px] font-mono flex items-center justify-center gap-1.5 shadow-lg cursor-pointer active:scale-[0.98]"
+            >
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                ⚡ MỞ {platformDisplayName.toUpperCase()} LÀM CÙNG LÚC ({isYouTube ? 'ĐĂNG KÝ • THÍCH • CMT' : 'FOLLOW • TIM • CMT • SHARE'}) → ĐỐI SOÁT AI
+              </span>
+            </button>
+          )}
+
           {/* 5 Ô VUÔNG CHỨC NĂNG SIÊU ĐẸP (ASPECT-SQUARE - ĐỒNG BỘ 100%) */}
           <div className="grid grid-cols-5 gap-1.5 text-center">
             {/* Ô 1: Xem 15s trên chính nền tảng */}
@@ -1325,7 +1514,7 @@ export const TikTokTaskRunnerModal: React.FC = () => {
                 {claimedActions.watch ? <CheckCircle2 className="w-4 h-4" /> : <ExternalLink className="w-4 h-4" />}
               </div>
               <span className={`text-[9px] font-mono font-black ${claimedActions.watch ? 'text-emerald-300' : 'text-slate-300'}`}>
-                {claimedActions.watch ? '🔒 Đã xong' : `${timeLeft}s`}
+                {claimedActions.watch ? '✓ Đã xong' : `${timeLeft}s`}
               </span>
             </button>
 
@@ -1349,7 +1538,7 @@ export const TikTokTaskRunnerModal: React.FC = () => {
                 {claimedActions.follow ? <CheckCircle2 className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
               </div>
               <span className={`text-[9px] font-mono font-black ${claimedActions.follow ? 'text-emerald-300' : 'text-slate-300'}`}>
-                {claimedActions.follow ? '🔒 Đã xong' : '+200 Xu'}
+                {claimedActions.follow ? '✓ Đã xong' : '+200 Xu'}
               </span>
             </button>
 
@@ -1377,7 +1566,7 @@ export const TikTokTaskRunnerModal: React.FC = () => {
                 <Heart className={`w-4 h-4 ${claimedActions.like ? 'fill-white' : ''}`} />
               </div>
               <span className={`text-[9px] font-mono font-black ${claimedActions.like ? 'text-rose-300' : 'text-slate-300'}`}>
-                {claimedActions.like ? '🔒 Đã xong' : '+100 Xu'}
+                {claimedActions.like ? '✓ Đã xong' : '+100 Xu'}
               </span>
             </button>
 
@@ -1402,7 +1591,7 @@ export const TikTokTaskRunnerModal: React.FC = () => {
                 {claimedActions.comment ? <CheckCircle2 className="w-4 h-4" /> : <MessageSquare className="w-4 h-4" />}
               </div>
               <span className={`text-[9px] font-mono font-black ${claimedActions.comment ? 'text-cyan-300' : 'text-slate-300'}`}>
-                {claimedActions.comment ? '🔒 Đã xong' : '+200 Xu'}
+                {claimedActions.comment ? '✓ Đã xong' : '+200 Xu'}
               </span>
             </button>
 
@@ -1424,7 +1613,7 @@ export const TikTokTaskRunnerModal: React.FC = () => {
                 {claimedActions.share ? <CheckCircle2 className="w-4 h-4" /> : <Share2 className="w-4 h-4" />}
               </div>
               <span className={`text-[9px] font-mono font-black ${claimedActions.share ? 'text-blue-300' : 'text-slate-300'}`}>
-                {claimedActions.share ? '🔒 Đã xong' : '+240 Xu'}
+                {claimedActions.share ? '✓ Đã xong' : '+240 Xu'}
               </span>
             </button>
           </div>
@@ -1460,17 +1649,34 @@ export const TikTokTaskRunnerModal: React.FC = () => {
             <div className="-mx-2">
               <DualAiVerificationOverlay
                 platformDisplayName={platformDisplayName}
-                actionLabel={`Xác nhận ${pendingFraudAction === 'watch' ? 'XEM VIDEO 15s' : pendingFraudAction.toUpperCase()} trên ${platformDisplayName} (${runnerTask.channelHandle})`}
+                actionLabel={
+                  pendingFraudAction === 'combo'
+                    ? `Combo ${pendingBatchActions.length} nhiệm vụ trên ${platformDisplayName} (${runnerTask.channelHandle})`
+                    : `Xác nhận ${pendingFraudAction === 'watch' ? 'XEM VIDEO 15s' : pendingFraudAction.toUpperCase()} trên ${platformDisplayName} (${runnerTask.channelHandle})`
+                }
                 coinsToEarn={
-                  pendingFraudAction === 'watch'
-                    ? TASK_ACTION_REWARDS.WATCH_15S
-                    : pendingFraudAction === 'follow'
-                      ? TASK_ACTION_REWARDS.FOLLOW
-                      : pendingFraudAction === 'like'
-                        ? TASK_ACTION_REWARDS.LIKE
-                        : pendingFraudAction === 'share'
-                          ? TASK_ACTION_REWARDS.SHARE
-                          : TASK_ACTION_REWARDS.COMMENT
+                  pendingFraudAction === 'combo'
+                    ? pendingBatchActions.reduce(
+                        (s, a) =>
+                          s +
+                          (a === 'follow'
+                            ? TASK_ACTION_REWARDS.FOLLOW
+                            : a === 'like'
+                              ? TASK_ACTION_REWARDS.LIKE
+                              : a === 'comment'
+                                ? TASK_ACTION_REWARDS.COMMENT
+                                : TASK_ACTION_REWARDS.SHARE),
+                        0
+                      )
+                    : pendingFraudAction === 'watch'
+                      ? TASK_ACTION_REWARDS.WATCH_15S
+                      : pendingFraudAction === 'follow'
+                        ? TASK_ACTION_REWARDS.FOLLOW
+                        : pendingFraudAction === 'like'
+                          ? TASK_ACTION_REWARDS.LIKE
+                          : pendingFraudAction === 'share'
+                            ? TASK_ACTION_REWARDS.SHARE
+                            : TASK_ACTION_REWARDS.COMMENT
                 }
                 targetUrl={getDestinationUrl()}
                 countdownMs={pendingCountdownMs}
@@ -1482,17 +1688,49 @@ export const TikTokTaskRunnerModal: React.FC = () => {
                 reconcileWaitSec={reconcileWaitSec}
                 isVerifying={isPendingVerifying}
                 consensus={dualAiConsensus}
-                statusHint={`Hãy thao tác trực tiếp trên ${platformDisplayName} vừa mở rồi quay lại — bấm Xác Nhận Đã Làm Nhiệm Vụ để AI Agent #1 + #2 & Bot đối soát!`}
+                batchReport={dualAiBatchReport}
+                batchActions={
+                  pendingFraudAction === 'combo'
+                    ? pendingBatchActions.map((act) => ({
+                        key: act,
+                        label:
+                          act === 'follow'
+                            ? actionFollowName
+                            : act === 'like'
+                              ? actionLikeName
+                              : act === 'comment'
+                                ? actionCommentName
+                                : 'Chia Sẻ',
+                        reward:
+                          act === 'follow'
+                            ? TASK_ACTION_REWARDS.FOLLOW
+                            : act === 'like'
+                              ? TASK_ACTION_REWARDS.LIKE
+                              : act === 'comment'
+                                ? TASK_ACTION_REWARDS.COMMENT
+                                : TASK_ACTION_REWARDS.SHARE,
+                        done: Boolean(claimedActions[act])
+                      }))
+                    : undefined
+                }
+                statusHint={
+                  pendingFraudAction === 'combo'
+                    ? `Hãy làm cùng lúc Follow, Thích/Tim, Bình Luận trên ${platformDisplayName} rồi quay lại bấm Xác Nhận Tất Cả!`
+                    : `Hãy thao tác trực tiếp trên ${platformDisplayName} vừa mở rồi quay lại — bấm Xác Nhận Đã Làm Nhiệm Vụ để AI Agent #1 + #2 & Bot đối soát!`
+                }
                 onReopenTarget={(openedByLink) => {
-                  const pop = openedByLink ? null : launchPlatformExternalTab(getDestinationUrl(pendingFraudAction || undefined));
+                  const pop = openedByLink ? null : launchPlatformExternalTab(getDestinationUrl(pendingFraudAction === 'combo' ? 'watch' : (pendingFraudAction || undefined)));
                   actionTabTrackerRef.current.trackExternalPopup(pop, true);
                 }}
                 onRunReconcile={() => void runTaskDualAiReconcile()}
+                onRunBatchReconcile={pendingFraudAction === 'combo' ? () => void runTaskBatchReconcile() : undefined}
                 onClaimVerifiedReward={() => void handleConfirmPendingTaskAction()}
+                onClaimBatchRewards={pendingFraudAction === 'combo' ? handleClaimBatchVerifiedRewards : undefined}
                 onReconnectPlatform={isAccountConnected ? undefined : () => openConnect(taskPlatform)}
                 onCancel={() => {
                   actionTabTrackerRef.current.stop();
                   setDualAiConsensus(null);
+                  setDualAiBatchReport(null);
                   setFailedAtVisitCount(null);
                   setPendingFraudAction(null);
                 }}

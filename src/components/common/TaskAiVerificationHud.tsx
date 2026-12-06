@@ -11,7 +11,11 @@ import {
   Sparkles,
   X
 } from 'lucide-react';
-import { DualAiConsensusResult, LiveTargetActionStatus } from '../../services/aiVerificationAgent';
+import {
+  DualAiConsensusResult,
+  DualAiBatchResult,
+  LiveTargetActionStatus
+} from '../../services/aiVerificationAgent';
 import { formatCountdown } from '../../services/antiFraudEngine';
 
 export interface StoppedTimerFrameProps {
@@ -129,6 +133,13 @@ export const LiveChannelStatusPills: React.FC<LiveChannelStatusPillsProps> = ({
   );
 };
 
+export interface DualAiBatchActionPill {
+  key: 'follow' | 'like' | 'comment' | 'share' | 'watch' | 'livestream';
+  label: string;
+  reward: number;
+  done: boolean;
+}
+
 export interface DualAiVerificationOverlayProps {
   platformDisplayName: string;
   actionLabel: string;
@@ -143,12 +154,16 @@ export interface DualAiVerificationOverlayProps {
   reconcileWaitSec?: number;
   isVerifying: boolean;
   consensus: DualAiConsensusResult | null;
+  batchReport?: DualAiBatchResult | null;
+  batchActions?: DualAiBatchActionPill[];
   statusHint?: string;
   evidenceProofImage?: string | null;
   onAttachEvidence?: (dataUrl: string) => void;
   onReopenTarget: (openedByLink?: boolean) => void;
   onRunReconcile: () => void;
+  onRunBatchReconcile?: () => void;
   onClaimVerifiedReward: () => void;
+  onClaimBatchRewards?: () => void;
   onReconnectPlatform?: () => void;
   onCancel: () => void;
 }
@@ -175,17 +190,26 @@ export const DualAiVerificationOverlay: React.FC<DualAiVerificationOverlayProps>
   reconcileWaitSec = 0,
   isVerifying,
   consensus,
+  batchReport = null,
+  batchActions,
   statusHint,
   evidenceProofImage,
   onAttachEvidence,
   onReopenTarget,
   onRunReconcile,
+  onRunBatchReconcile,
   onClaimVerifiedReward,
+  onClaimBatchRewards,
   onReconnectPlatform,
   onCancel
 }) => {
-  const isApproved = Boolean(consensus?.consensusApproved);
-  const hasFailedConsensus = Boolean(consensus && !consensus.consensusApproved);
+  const isBatchMode = Boolean((batchActions && batchActions.length > 1) || batchReport);
+  const isApproved = Boolean(consensus?.consensusApproved || batchReport?.allVerified);
+  const isPartialBatchApproved = Boolean(batchReport?.verifiedAny && !batchReport?.allVerified);
+  const hasFailedConsensus = Boolean(
+    (consensus && !consensus.consensusApproved) ||
+    (batchReport && !batchReport.verifiedAny)
+  );
   const realTabSwitches = tabSwitchCount !== undefined ? tabSwitchCount : visitCount;
   const hasSwitchedToPlatform = realTabSwitches >= 1 || Boolean(evidenceProofImage);
   const isPlatformTimeMet = countdownMs <= 0;
@@ -279,44 +303,99 @@ export const DualAiVerificationOverlay: React.FC<DualAiVerificationOverlayProps>
         </span>
       </div>
 
+      {/* Multi-Task Batch Status Checklist (Follow • Tim • Comment • Share) */}
+      {isBatchMode && batchActions && batchActions.length > 0 && (
+        <div className="p-2 rounded-2xl bg-black/50 border border-cyan-500/30 space-y-1.5 text-[10px] font-mono">
+          <div className="flex items-center justify-between text-cyan-300 font-bold">
+            <span>⚡ ĐỐI SOÁT ĐỒNG BỘ {batchActions.length} NHIỆM VỤ</span>
+            <span className="text-[9px] text-slate-400">
+              {batchReport
+                ? `${batchReport.verifiedActions.length}/${batchActions.length} đạt`
+                : 'Làm cùng lúc → Bấm Xác Nhận'}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-1">
+            {batchActions.map((item) => {
+              const out = batchReport?.actionOutcomes?.[item.key];
+              const isOk = Boolean(item.done || out?.passed);
+              const isFail = Boolean(out && !out.passed && !item.done);
+              return (
+                <div
+                  key={item.key}
+                  className={`px-2 py-1 rounded-xl border flex items-center justify-between gap-1 ${
+                    isOk
+                      ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
+                      : isFail
+                        ? 'bg-rose-500/15 border-rose-400/40 text-rose-200'
+                        : 'bg-white/[0.04] border-white/15 text-slate-200'
+                  }`}
+                  title={out?.reason || item.label}
+                >
+                  <span className="truncate font-bold">
+                    {isOk ? '✅' : isFail ? '⚠️' : '○'} {item.label}
+                  </span>
+                  <span className="shrink-0 text-[9px] font-black">
+                    +{item.reward}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Dual AI Agents + Bot Consensus Breakdown */}
-      {consensus && (
+      {(consensus || batchReport) && (
         <div className={`space-y-1 p-2.5 rounded-2xl border text-[10px] font-mono ${
-          isApproved
+          (isApproved || isPartialBatchApproved)
             ? 'bg-emerald-950/35 border-emerald-500/40'
             : 'bg-rose-950/35 border-rose-500/50'
         }`}>
-          <div className={`flex items-start gap-1.5 ${consensus.agent1.passed ? 'text-emerald-300' : 'text-amber-300'}`}>
-            <span className="shrink-0">{consensus.agent1.passed ? '✅' : '⚠️'}</span>
-            <span>
-              <strong>AI Agent #1:</strong> {consensus.agent1.summary}
-            </span>
-          </div>
-          <div className={`flex items-start gap-1.5 ${consensus.agent2.passed ? 'text-cyan-300' : 'text-rose-300'}`}>
-            <span className="shrink-0">{consensus.agent2.passed ? '✅' : '❌'}</span>
-            <span>
-              <strong>AI Agent #2:</strong> {consensus.agent2.summary}
-            </span>
-          </div>
-          {!isApproved && (
-            <div className="pt-1 border-t border-white/10 text-amber-200 font-bold">
-              👉 Yêu cầu: Bấm nút bên dưới để vào lại {platformDisplayName} làm đúng nhiệm vụ trên kênh/video, sau đó bấm xác nhận lại!
-            </div>
-          )}
-          {consensus.needsOAuthReauth && onReconnectPlatform && !isApproved && (
-            <button
-              type="button"
-              onClick={onReconnectPlatform}
-              className="mt-1.5 w-full py-2 px-3 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 hover:brightness-110 text-slate-950 font-black text-[11px] flex items-center justify-center gap-1.5 shadow-md cursor-pointer"
-            >
-              <span>🔑 Cấp Quyền / Kết Nối Lại {platformDisplayName} OAuth</span>
-            </button>
-          )}
-          {consensus.consensusHash && (
-            <div className="text-[9px] text-slate-400 pt-0.5 border-t border-white/5 truncate">
-              🔐 Mã đối soát lưu vĩnh viễn: {consensus.consensusHash}
-            </div>
-          )}
+          {(() => {
+            const activeA1 = consensus?.agent1 || batchReport?.agent1;
+            const activeA2 = consensus?.agent2 || batchReport?.agent2;
+            const activeHash = consensus?.consensusHash || (batchReport?.verifiedActions?.length ? `AI2_BATCH_${batchReport.verifiedActions.join('_').toUpperCase()}` : '');
+            const activeReauth = Boolean(consensus?.needsOAuthReauth);
+            return (
+              <>
+                {activeA1 && (
+                  <div className={`flex items-start gap-1.5 ${activeA1.passed ? 'text-emerald-300' : 'text-amber-300'}`}>
+                    <span className="shrink-0">{activeA1.passed ? '✅' : '⚠️'}</span>
+                    <span>
+                      <strong>AI Agent #1:</strong> {activeA1.summary}
+                    </span>
+                  </div>
+                )}
+                {activeA2 && (
+                  <div className={`flex items-start gap-1.5 ${activeA2.passed ? 'text-cyan-300' : 'text-rose-300'}`}>
+                    <span className="shrink-0">{activeA2.passed ? '✅' : '❌'}</span>
+                    <span>
+                      <strong>AI Agent #2:</strong> {activeA2.summary}
+                    </span>
+                  </div>
+                )}
+                {!isApproved && (
+                  <div className="pt-1 border-t border-white/10 text-amber-200 font-bold">
+                    👉 Yêu cầu: {isPartialBatchApproved ? 'Nhận phần Xu đã xác nhận hoặc vào lại nền tảng làm nốt phần còn thiếu!' : `Bấm nút bên dưới để vào lại ${platformDisplayName} làm đúng nhiệm vụ trên kênh/video, sau đó bấm xác nhận lại!`}
+                  </div>
+                )}
+                {activeReauth && onReconnectPlatform && !isApproved && (
+                  <button
+                    type="button"
+                    onClick={onReconnectPlatform}
+                    className="mt-1.5 w-full py-2 px-3 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 hover:brightness-110 text-slate-950 font-black text-[11px] flex items-center justify-center gap-1.5 shadow-md cursor-pointer"
+                  >
+                    <span>🔑 Cấp Quyền / Kết Nối Lại {platformDisplayName} OAuth</span>
+                  </button>
+                )}
+                {activeHash && (
+                  <div className="text-[9px] text-slate-400 pt-0.5 border-t border-white/5 truncate">
+                    🔐 Mã đối soát lưu vĩnh viễn: {activeHash}
+                  </div>
+                )}
+              </>
+            );
+          })()}
         </div>
       )}
 
@@ -376,18 +455,20 @@ export const DualAiVerificationOverlay: React.FC<DualAiVerificationOverlayProps>
 
       {/* Primary Action Gate:
           1. Not switched tab OR time not met OR failed & needs redo -> ONLY show Open/Redo Platform button (HIDE Confirm & HIDE Xu!)
-          2. Switched tab & time met & not verifying -> show "XÁC NHẬN ĐÃ LÀM NHIỆM VỤ" (HIDE Xu!)
+          2. Switched tab & time met & not verifying -> show "XÁC NHẬN ĐÃ LÀM NHIỆM VỤ" (plus optional Batch Sync button if multiple unlocked actions)
           3. Verifying -> show "Vui lòng chờ Xs để đối soát..." (HIDE Xu!)
           4. Approved -> NOW show "+XXX Xu" & Claim button! */}
-      <div className="flex gap-2">
-        {isApproved ? (
+      <div className="flex flex-col gap-1.5">
+        {(isApproved || isPartialBatchApproved) ? (
           <button
             type="button"
-            onClick={onClaimVerifiedReward}
+            onClick={batchReport ? (onClaimBatchRewards || onClaimVerifiedReward) : onClaimVerifiedReward}
             className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-400 hover:brightness-110 text-slate-950 font-black text-xs sm:text-sm font-display uppercase tracking-wide flex items-center justify-center gap-2 shadow-[0_0_24px_rgba(16,185,129,0.5)] cursor-pointer active:scale-[0.98]"
           >
             <Sparkles className="w-4 h-4" />
-            <span>🎉 ĐỐI SOÁT OK → NHẬN +{coinsToEarn.toLocaleString()} XU</span>
+            <span>
+              🎉 ĐỐI SOÁT OK → NHẬN +{(batchReport ? batchReport.totalCoinsUnlocked : coinsToEarn).toLocaleString()} XU
+            </span>
             <CheckCircle2 className="w-4 h-4" />
           </button>
         ) : isVerifying ? (
@@ -402,14 +483,20 @@ export const DualAiVerificationOverlay: React.FC<DualAiVerificationOverlayProps>
             </span>
           </button>
         ) : canShowConfirmButton ? (
-          <button
-            type="button"
-            onClick={onRunReconcile}
-            className="w-full py-2.5 px-4 rounded-2xl font-black text-xs flex items-center justify-center gap-2 transition-all cursor-pointer bg-gradient-to-r from-cyan-500 to-blue-600 hover:brightness-110 text-white shadow-lg active:scale-[0.98]"
-          >
-            <CheckCircle2 className="w-4 h-4" />
-            <span>✅ Xác Nhận Đã Làm Nhiệm Vụ</span>
-          </button>
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              onClick={onRunBatchReconcile || onRunReconcile}
+              className="flex-1 py-2.5 px-4 rounded-2xl font-black text-xs flex items-center justify-center gap-2 transition-all cursor-pointer bg-gradient-to-r from-cyan-500 to-blue-600 hover:brightness-110 text-white shadow-lg active:scale-[0.98]"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>
+                {isBatchMode && onRunBatchReconcile
+                  ? `✅ Xác Nhận & Đối Soát Tất Cả (${batchActions?.length || 3} NV)`
+                  : '✅ Xác Nhận Đã Làm Nhiệm Vụ'}
+              </span>
+            </button>
+          </div>
         ) : (
           <a
             href={targetUrl || '#'}

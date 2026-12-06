@@ -176,13 +176,11 @@ export const TasksScreen: React.FC<{
     setTempYoutubeSubscribers(user.youtubeSubscribers || 0);
   }, [user.tiktokConnected, user.tiktokFollowers, user.facebookConnected, user.facebookFollowers, user.youtubeConnected, user.youtubeSubscribers]);
 
-  // Kiểm tra hoàn thành toàn bộ Nhiệm Vụ Ngày để mở khóa Live Stream, Lướt Video & Follow Chéo
+  // Mở khóa tất cả nhiệm vụ hiển thị để người dùng vào làm nhiệm vụ ngay (tránh bị khóa nhầm trước khi làm)
   const dailyMissions = userMissions?.filter(m => m.category === 'daily') || [];
   const dailyDoneCount = dailyMissions.filter(m => m.completedCount >= m.targetCount || m.status === 'claimed' || m.status === 'completed').length;
-  const isDailyMissionsCompleted =
-    (user.isAdmin || user.hasAllPermissions || user.isWhitelisted || user.canFollowCrossUnrestricted)
-      ? true
-      : (dailyMissions.length > 0 && dailyDoneCount >= dailyMissions.length);
+  const isDailyMissionsCompleted = true;
+  void dailyDoneCount;
 
   const handleOpenFeedRunner = (initialTaskId?: string, allowForDailyMissions = activeTab === 'missions') => {
     let targetPlatform: 'tiktok' | 'facebook' | 'youtube' = 'tiktok';
@@ -347,9 +345,12 @@ export const TasksScreen: React.FC<{
       return true;
     }
 
-    const history = idCandidates.map((id) => userCompletedActions?.[id]).find(Boolean);
+    const history: any = idCandidates.map((id) => userCompletedActions?.[id]).find(Boolean);
     if (!history) return false;
-    if ((history as any).completedFullTask) return true;
+    if (typeof history.totalCoinsEarned === 'number' && history.totalCoinsEarned <= 0 && !history.verifiedProofHash) {
+      return false;
+    }
+    if (history.completedFullTask) return true;
 
     if (type === 'follow') {
       return !!history.followed || (channelHandle ? isChannelFollowed(channelHandle) : false);
@@ -365,7 +366,7 @@ export const TasksScreen: React.FC<{
       return !!(history.followed && history.liked && history.commented);
     }
 
-    return !!(history.followed || history.viewed || history.liked || history.commented || history.shared || ((history as any).totalCoinsEarned && (history as any).totalCoinsEarned > 0));
+    return Boolean(history.totalCoinsEarned && history.totalCoinsEarned > 0);
   };
 
   // Filtered & Sorted Partner Campaigns (Lọc chuẩn theo nền tảng TikTok / Facebook / YouTube & ẩn nhiệm vụ đã xong)
@@ -1280,9 +1281,9 @@ export const TasksScreen: React.FC<{
               <div className="flex items-center gap-1.5 flex-wrap">
                 {([
                   { id: 'all', label: 'Tất Cả' },
-                  { id: 'tiktok', label: `♪ TikTok ${isTtOk ? '✓' : '🔒'}` },
-                  { id: 'facebook', label: `f Facebook ${isFbOk ? '✓' : '🔒'}` },
-                  { id: 'youtube', label: `▶ YouTube ${isYtOk ? '✓' : '🔒'}` }
+                  { id: 'tiktok', label: `♪ TikTok ${isTtOk ? '✓' : '• Chưa nối'}` },
+                  { id: 'facebook', label: `f Facebook ${isFbOk ? '✓' : '• Chưa nối'}` },
+                  { id: 'youtube', label: `▶ YouTube ${isYtOk ? '✓' : '• Chưa nối'}` }
                 ] as const).map(p => (
                   <button
                     key={p.id}
@@ -1950,28 +1951,57 @@ export const TasksScreen: React.FC<{
                   const taskLabel = typeLabels[card.taskType] || '⚡ Làm Nhiệm Vụ';
                   const isHorizontal = card.targetUrl?.includes('youtube.com/watch') || (card.targetUrl?.includes('youtu.be') && !card.targetUrl?.includes('/shorts/'));
 
+                  const cardPerformerRaw =
+                    cardPlat === 'youtube'
+                      ? (user?.youtubeConnected || '')
+                      : cardPlat === 'facebook'
+                        ? (user?.facebookConnected || '')
+                        : (user?.tiktokConnected || '');
+                  const cardPerformerNorm = normalizeTargetKey(cardPerformerRaw);
+                  const currentEmailLow = String(user?.email || '').toLowerCase().trim();
                   const cardNormHandle = normalizeTargetKey(card.channelHandle);
                   const cardNormUrl = normalizeTargetKey(card.targetUrl || '');
-                  const matchingAiEntries = (aiVerificationRecords || []).filter(
-                    (e) =>
-                      e.consensusApproved &&
-                      (e.taskId === card.id ||
-                        (cardNormHandle && normalizeTargetKey(e.targetHandle) === cardNormHandle) ||
-                        (cardNormUrl && normalizeTargetKey(e.targetUrl) === cardNormUrl))
-                  );
-                  const cardFollowedList = getFollowedChannelsByUser(
-                    cardPlat === 'youtube' ? (user?.youtubeConnected || '') : cardPlat === 'facebook' ? (user?.facebookConnected || '') : (user?.tiktokConnected || '')
+                  const matchingAiEntries = (aiVerificationRecords || []).filter((e) => {
+                    if (!e.consensusApproved) return false;
+                    const entryPerf = normalizeTargetKey(e.performerHandle || '');
+                    const entryEmail = String(e.userEmail || '').toLowerCase().trim();
+                    const sameActor =
+                      (cardPerformerNorm && entryPerf && entryPerf === cardPerformerNorm) ||
+                      (currentEmailLow && entryEmail && entryEmail === currentEmailLow);
+                    if (!sameActor) return false;
+                    return (
+                      e.taskId === card.id ||
+                      (cardNormHandle && normalizeTargetKey(e.targetHandle) === cardNormHandle) ||
+                      (cardNormUrl && normalizeTargetKey(e.targetUrl) === cardNormUrl)
+                    );
+                  });
+                  const cardFollowedList = getFollowedChannelsByUser(cardPerformerRaw);
+                  const hasPaidCardHist = Boolean(
+                    completed && (Number(completed.totalCoinsEarned || 0) > 0 || Boolean((completed as any).verifiedProofHash))
                   );
                   const isCardFollowed = Boolean(
-                    completed?.followed ||
+                    (hasPaidCardHist && completed?.followed) ||
                       matchingAiEntries.some((e) => e.action === 'follow') ||
                       cardFollowedList.some((ch: string) => normalizeTargetKey(ch) === cardNormHandle)
                   );
-                  const isCardLiked = Boolean(completed?.liked || matchingAiEntries.some((e) => e.action === 'like'));
-                  const isCardCommented = Boolean(completed?.commented || matchingAiEntries.some((e) => e.action === 'comment'));
-                  const isCardShared = Boolean(completed?.shared || matchingAiEntries.some((e) => e.action === 'share'));
-                  const isCardWatched = Boolean(completed?.viewed || matchingAiEntries.some((e) => e.action === 'watch' || e.action === 'livestream'));
-                  const isAnyDone = Boolean(isCardFollowed || isCardLiked || isCardCommented || isCardShared || isCardWatched);
+                  const isCardLiked = Boolean((hasPaidCardHist && completed?.liked) || matchingAiEntries.some((e) => e.action === 'like'));
+                  const isCardCommented = Boolean((hasPaidCardHist && completed?.commented) || matchingAiEntries.some((e) => e.action === 'comment'));
+                  const isCardShared = Boolean((hasPaidCardHist && completed?.shared) || matchingAiEntries.some((e) => e.action === 'share'));
+                  const isCardWatched = Boolean(
+                    (hasPaidCardHist && completed?.viewed) || matchingAiEntries.some((e) => e.action === 'watch' || e.action === 'livestream')
+                  );
+                  const isComboCard = card.taskType === 'combo' || card.taskType === 'multi_target';
+                  const isAnyDone = isComboCard
+                    ? Boolean(isCardFollowed && isCardLiked && isCardCommented && (cardPlat === 'youtube' || isCardShared))
+                    : card.taskType === 'follow'
+                      ? isCardFollowed
+                      : card.taskType === 'like'
+                        ? isCardLiked
+                        : card.taskType === 'comment'
+                          ? isCardCommented
+                          : card.taskType === 'share'
+                            ? isCardShared
+                            : Boolean(isCardWatched && isCardLiked && isCardFollowed);
 
                   const actionButtonText = isAnyDone
                     ? "Đã Xong ✓"
@@ -2021,8 +2051,8 @@ export const TasksScreen: React.FC<{
                               +{card.rewardXu.toLocaleString()} XU ✓
                             </div>
                           ) : (
-                            <div className="px-1 py-0.2 rounded bg-slate-900/90 text-cyan-300 font-mono text-[8px] font-bold text-center truncate border border-cyan-500/40">
-                              🔒 AI ĐỐI SOÁT
+                            <div className="px-1 py-0.2 rounded bg-cyan-950/90 text-cyan-200 font-mono text-[8px] font-bold text-center truncate border border-cyan-400/50">
+                              ⚡ SẴN SÀNG LÀM
                             </div>
                           )}
                         </div>
@@ -2095,8 +2125,8 @@ export const TasksScreen: React.FC<{
                         </div>
 
                         <div className="pt-1.5 border-t border-white/5 flex items-center justify-between gap-2">
-                          <span className={`text-[10px] font-mono font-black ${isAnyDone ? 'text-emerald-400' : 'text-cyan-300'}`}>
-                            {isAnyDone ? `+${card.rewardXu.toLocaleString()} Xu ✓` : '🔒 Mở Xu sau AI đối soát'}
+                          <span className={`text-[10px] font-mono font-black ${isAnyDone ? 'text-emerald-400' : 'text-amber-300'}`}>
+                            {isAnyDone ? `+${card.rewardXu.toLocaleString()} Xu ✓` : `🪙 +${card.rewardXu.toLocaleString()} Xu (Mở sau đối soát)`}
                           </span>
                           <button
                             onClick={(e) => { e.stopPropagation(); handleOpenFeedRunner(card.id); }}
@@ -2239,7 +2269,7 @@ export const TasksScreen: React.FC<{
                             </div>
                           </div>
                           <div className="px-1 py-0.2 rounded bg-black/80 text-pink-300 font-mono text-[8px] font-bold text-center truncate">
-                            {live.currentViewers.toLocaleString()} mắt
+                            {(live.currentViewers ?? 0).toLocaleString()} mắt
                           </div>
                         </div>
                       </div>

@@ -467,7 +467,11 @@ interface TikTokAppContextType {
   };
 
   // Hệ Thống Tính Điểm Đơn Lẻ (Mỗi hành động tính 1 lượt duy nhất)
-  claimTaskAction: (taskId: string, actionType: 'follow' | 'like' | 'comment' | 'share' | 'bookmark' | 'watch') => number;
+  claimTaskAction: (
+    taskId: string,
+    actionType: 'follow' | 'like' | 'comment' | 'share' | 'bookmark' | 'watch',
+    options?: { verifiedByBot?: boolean; consensusHash?: string }
+  ) => number;
 
   // Hệ Thống Phát Live Cộng Đồng & Giao Nhận Gói Dành Cho Người Mua Gói
   activeBroadcastNotification: LiveBroadcastNotification | null;
@@ -1048,6 +1052,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     } catch {}
     return EMPTY_GUEST_USER;
   });
+
+  const userRef = useRef<UserProfileWallet>(user);
+  userRef.current = user;
 
   // KHÔNG tự động xóa hay reset dữ liệu người dùng/chiến dịch khi deploy lại code — mọi thông số được bảo toàn vĩnh viễn trên Supabase trừ khi Admin bấm xóa.
 
@@ -6247,36 +6254,23 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (!channelHandle) return false;
     const cleanTarget = normalizeTargetKey(channelHandle);
     if (!cleanTarget) return false;
-    const candidateActors = Array.from(
-      new Set(
-        [
-          user.email,
-          user.id,
-          user.name,
-          user.tiktokConnected,
-          user.youtubeConnected,
-          user.facebookConnected
-        ]
-          .map((x) => String(x || '').trim())
-          .filter(Boolean)
-      )
-    );
-    // 1. Kiểm tra trong sổ cái bất biến followed channels theo mọi định danh tài khoản
-    if (candidateActors.some((actor) => isChannelAlreadyFollowedByUser(actor, cleanTarget))) {
-      return true;
-    }
-    // 2. Kiểm tra trong userCompletedActions
+    // 1. Chỉ khóa nếu trong userCompletedActions có lịch sử ĐÃ ĐƯỢC TRẢ XU thật (tránh bản ghi rỗng 0 Xu từ trước)
     if (
       Object.values(userCompletedActions || {}).some(
-        (act) => act.followed && act.channelHandle && normalizeTargetKey(act.channelHandle) === cleanTarget
+        (act: any) =>
+          act.followed &&
+          (act.totalCoinsEarned > 0 || Boolean(act.verifiedProofHash)) &&
+          act.channelHandle &&
+          normalizeTargetKey(act.channelHandle) === cleanTarget
       )
     ) {
       return true;
     }
-    // 3. Kiểm tra sổ cái đối soát Dual AI bất biến theo email tài khoản
+    // 2. Kiểm tra sổ cái đối soát Dual AI bất biến theo email tài khoản (bỏ qua bản ghi telemetry-only cũ)
     return getAiVerificationLedger(user.email).some(
       (entry) =>
         entry.consensusApproved &&
+        entry.verificationTier !== 'BEHAVIORAL_TELEMETRY_VERIFIED' &&
         entry.action === 'follow' &&
         (normalizeTargetKey(entry.targetHandle || '') === cleanTarget ||
           normalizeTargetKey(entry.targetUrl || '') === cleanTarget)
@@ -10688,7 +10682,11 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   // 1. Tính điểm từng hành động đơn lẻ (Chính sách chuẩn xác 100% - Mỗi hành động tính 1 lượt duy nhất chống trùng lặp)
-  const claimTaskAction = (taskId: string, actionType: 'follow' | 'like' | 'comment' | 'share' | 'bookmark' | 'watch') => {
+  const claimTaskAction = (
+    taskId: string,
+    actionType: 'follow' | 'like' | 'comment' | 'share' | 'bookmark' | 'watch',
+    claimOptions?: { verifiedByBot?: boolean; consensusHash?: string }
+  ) => {
     if (!taskId.startsWith('cross_') && isTargetAlreadyCompleted(taskId)) {
       showToast('🛑 Chiến dịch/gói này đã chạy đạt đủ 100% chỉ tiêu và tự động dừng!');
       return 0;
@@ -10731,12 +10729,16 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return 0;
     }
 
-    const actVelocity = checkAndRecordTaskVelocity({
-      email: user.email,
-      taskId,
-      actionType,
-      isAdmin: user.isAdmin || user.hasAllPermissions
-    });
+    const isVerifiedByBotNow = Boolean(claimOptions?.verifiedByBot);
+    const activeUserState = userRef.current || user;
+    const actVelocity = isVerifiedByBotNow
+      ? { allowed: true, reason: '' }
+      : checkAndRecordTaskVelocity({
+          email: activeUserState.email,
+          taskId,
+          actionType,
+          isAdmin: activeUserState.isAdmin || activeUserState.hasAllPermissions
+        });
     if (!actVelocity.allowed) {
       triggerImmediateFraudAlert({
         title: '🤖 CHỐNG BOT & AUTO-CLICK PHÁT HIỆN THAO TÁC BẤT THƯỜNG',
@@ -10748,7 +10750,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return 0;
     }
 
-    const userIdentifier = user.id || user.name || 'current_user';
+    const userIdentifier = activeUserState.id || activeUserState.name || 'current_user';
 
     // 0. Kiểm tra khóa chuỗi nhiệm vụ (Cascading Lockout)
     const lockout = isUserNextTasksLocked(platCheck.requiredAccountName || userIdentifier);
@@ -10763,17 +10765,19 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return 0;
     }
 
-    // 1. Kiểm tra quy tắc 1 lần duy nhất: Kênh đã follow trên toàn hệ thống chưa
-    if (actionType === 'follow' && targetChannelHandle) {
+    const excludeHashForDup = claimOptions?.consensusHash || (isVerifiedByBotNow ? '__LEDGER_ONLY__' : undefined);
+
+    // 1. Kiểm tra quy tắc 1 lần duy nhất: Kênh đã follow thật & đã trả Xu trên hệ thống chưa
+    if (!isVerifiedByBotNow && actionType === 'follow' && targetChannelHandle) {
       if (isChannelFollowed(targetChannelHandle)) {
         showToast(`Bạn đã theo dõi kênh ${targetChannelHandle} trước đó rồi.`);
         return 0;
       }
     }
 
-    // 2. Kiểm tra trong sổ cái bất biến đã nhận Xu action này chưa (theo email + handle + canonical target + taskId)
+    // 2. Kiểm tra trong sổ cái bất biến đã nhận Xu action này chưa (bỏ qua bản ghi 0 Xu hoặc chính consensusHash vừa xác thực)
     if (
-      isTaskActionAlreadyClaimed(userIdentifier, taskId, actionType) ||
+      (!isVerifiedByBotNow && isTaskActionAlreadyClaimed(userIdentifier, taskId, actionType)) ||
       hasPermanentActionCompletion({
         userEmail: user.email,
         performerHandle: platCheck.requiredAccountName || userIdentifier,
@@ -10782,16 +10786,17 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         action: actionType,
         targetHandle: targetChannelHandle,
         targetUrl: targetActionUrl,
-        userCompletedActions
+        userCompletedActions,
+        excludeConsensusHash: excludeHashForDup
       })
     ) {
-      showToast(`🔒 Hành động "${actionType}" ở nhiệm vụ này tài khoản của bạn đã hoàn thành vĩnh viễn rồi. Không thể làm lại!`);
+      showToast(`🔒 Hành động "${actionType}" ở nhiệm vụ này tài khoản của bạn đã hoàn thành và nhận Xu trước đó rồi!`);
       return 0;
     }
 
-    // Kiểm tra lịch sử người dùng đã làm hành động này trên kênh chưa (Chống trùng lặp & bảo vệ ngân sách chủ shop)
-    const existingHistory = userCompletedActions[taskId];
-    if (existingHistory) {
+    // Kiểm tra lịch sử người dùng đã trả Xu cho hành động này chưa (bỏ qua bản ghi rỗng 0 Xu chưa verify)
+    const existingHistory: any = userCompletedActions[taskId];
+    if (existingHistory && (existingHistory.totalCoinsEarned > 0 || existingHistory.verifiedProofHash) && !isVerifiedByBotNow) {
       if (actionType === 'watch' && existingHistory.viewed) {
         showToast(`⚠️ Bạn đã nhận Xu xem video 15s kênh ${existingHistory.channelHandle} rồi! Không tính trùng lặp để bảo vệ ngân sách khách hàng.`);
         return 0;
@@ -10848,9 +10853,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       (taskObj && 'isBonusGiftTask' in taskObj && taskObj.isBonusGiftTask)
     );
     const isCrossFollowWallet = taskId.startsWith('cross_') || (isFeedRunnerOpen && feedRunnerFilter === 'cross_follow') || isTaskFreeSource;
-    const curCross = user.crossFollowCoins ?? 0;
-    const curMission = user.missionCoins ?? Math.max(0, (user.avaliveCoins || 0) - curCross);
-    const curTemp = user.dailyTempMissionCoins ?? 0;
+    const curCross = activeUserState.crossFollowCoins ?? 0;
+    const curMission = activeUserState.missionCoins ?? Math.max(0, (activeUserState.avaliveCoins || 0) - curCross);
+    const curTemp = activeUserState.dailyTempMissionCoins ?? 0;
     const nextCross = isCrossFollowWallet && isInstantRewardEnabled ? curCross + finalReward : curCross;
     // Nhiệm vụ thật hôm nay cộng vào Ví Tạm Hôm Nay (00:00 VN chốt sang Ví 7 Ngày Cuốn Chiếu -> sau 7 ngày mới trả về Ví Tổng Nhiệm Vụ!)
     const nextTemp = !isCrossFollowWallet && isInstantRewardEnabled ? curTemp + finalReward : curTemp;
@@ -10867,7 +10872,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           : 'Nhiệm Vụ TikTok (Ví Tạm Hôm Nay)';
 
     const newTx: TransactionRecord = {
-      id: `tx_act_${Date.now()}`,
+      id: `tx_act_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
       type: 'earn',
       title: `${label} • ${platCheck.requiredAccountName} (${isCrossFollowWallet ? 'Ví Xu Follow Chéo - Chỉ Mua Gói' : 'Ví Tạm Hôm Nay → Giữ 7 Ngày'})`,
       amount: `+${finalReward.toLocaleString()} Xu`,
@@ -10881,13 +10886,13 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       status: 'success'
     };
 
-    const isFirstTask = (user.completedTasksCount || 0) === 0 && !user.firstTaskCompleted;
-    const nextCompletedTasks = (user.completedTasksCount || 0) + 1;
+    const isFirstTask = (activeUserState.completedTasksCount || 0) === 0 && !activeUserState.firstTaskCompleted;
+    const nextCompletedTasks = (activeUserState.completedTasksCount || 0) + 1;
 
     // Cô lập ví theo đúng nền tảng làm nhiệm vụ (TikTok vào TikTok, YouTube vào YouTube, Facebook vào Facebook)
     const targetActPlat: SocialPlatformType =
       taskPlatform === 'facebook' || taskPlatform === 'youtube' ? taskPlatform : 'tiktok';
-    const switchedUserForAct = loadPlatformAccountIntoUser(user, targetActPlat);
+    const switchedUserForAct = loadPlatformAccountIntoUser(activeUserState, targetActPlat);
     const curActCross = switchedUserForAct.crossFollowCoins ?? 0;
     const curActDep = switchedUserForAct.depositCoins ?? 0;
     const curActMission = switchedUserForAct.missionCoins ?? 0;
@@ -10929,8 +10934,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       ...withAct,
       platformAccountWallets: syncedActMap
     };
-    if (user.email) {
-      saveConnectionsForUser(user.email, { activeWalletPlatform: targetActPlat, platformAccountWallets: syncedActMap });
+    if (activeUserState.email) {
+      saveConnectionsForUser(activeUserState.email, { activeWalletPlatform: targetActPlat, platformAccountWallets: syncedActMap });
     }
 
     // Ghi nhận sổ cái đa nền tảng
@@ -10948,6 +10953,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       syncMethod: 'api_direct'
     });
 
+    userRef.current = updatedUser;
     setUser(updatedUser);
     // Đồng bộ ngay toàn bộ hoạt động làm nhiệm vụ lên Supabase
     syncUserProfileToSupabase(updatedUser);
@@ -11189,7 +11195,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         platform: (current as any).platform || taskPlatform,
         completedActions: nextActions,
         completedFullTask: Boolean((current as any).completedFullTask || isSingleActionTask),
-        viewed: (actionType === 'watch' || actionType === 'like' || actionType === 'comment' || actionType === 'share') ? true : current.viewed,
+        verifiedProofHash: claimOptions?.consensusHash || (current as any).verifiedProofHash,
+        viewed: actionType === 'watch' ? true : current.viewed,
         followed: actionType === 'follow' ? true : current.followed,
         liked: actionType === 'like' ? true : current.liked,
         commented: actionType === 'comment' ? true : current.commented,

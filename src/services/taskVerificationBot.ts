@@ -6,7 +6,21 @@ import { getYouTubeOAuthToken } from './youtubeApiService';
 import { getFacebookOAuthToken } from './facebookApiService';
 
 export type BotTaskPlatform = 'tiktok' | 'youtube' | 'facebook';
-export type BotTaskAction = 'follow' | 'like' | 'comment' | 'share' | 'watch' | 'livestream';
+export type BotTaskAction = 'follow' | 'like' | 'comment' | 'share' | 'watch' | 'livestream' | 'combo' | 'multi_target';
+
+export interface TaskBotBatchVerifyResult {
+  verifiedAny: boolean;
+  allVerified: boolean;
+  tabChecked: boolean;
+  tabLeftCount?: number;
+  tabTimeSpentMs?: number;
+  fraudDetected?: boolean;
+  verifiedActions: string[];
+  failedActions: string[];
+  results: Record<string, TaskBotVerifyResult>;
+  nextVerificationToken?: string;
+  reason: string;
+}
 
 export interface TaskBotSnapshotResult {
   ok: boolean;
@@ -194,6 +208,106 @@ export async function verifyBotTaskSession(params: {
       verified: false,
       fraudDetected: false,
       reason: '🤖 Lỗi kết nối máy chủ Bot Kiểm Soát. Tuyệt đối không cộng Xu khi chưa có xác thực từ Bot!'
+    };
+  }
+}
+
+export async function verifyBotBatchSession(params: {
+  platform: BotTaskPlatform;
+  actions: BotTaskAction[];
+  userEmail?: string;
+  userHandle: string;
+  performerAliases?: string[];
+  targetUrl: string;
+  verificationToken?: string;
+  commentText?: string;
+  facebookHandle?: string;
+  tabLeftCount?: number;
+  tabTimeSpentMs?: number;
+  externalLaunchCount?: number;
+  activeFocusSeconds?: number;
+  humanTaps?: number;
+  captchaPassed?: boolean;
+  evidenceProofImage?: string;
+  allowInAppWatch?: boolean;
+}): Promise<TaskBotBatchVerifyResult> {
+  if (!params.verificationToken) {
+    return {
+      verifiedAny: false,
+      allVerified: false,
+      tabChecked: false,
+      fraudDetected: true,
+      verifiedActions: [],
+      failedActions: params.actions,
+      results: {},
+      reason: '🤖 Bot Kiểm Soát: Thiếu chữ ký phiên T0 từ máy chủ Bot. Vui lòng bấm mở nền tảng để khởi tạo T0!'
+    };
+  }
+
+  try {
+    const res = await fetch('/api/task-verify-bot', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: 'verify_batch',
+        actions: params.actions,
+        verificationToken: params.verificationToken,
+        commentText: params.commentText || '',
+        performerAliases: params.performerAliases || [],
+        userOAuthToken: resolveUserOAuthToken(params.platform, params.userEmail),
+        facebookOAuthToken: getFacebookOAuthToken(),
+        facebookHandle: params.facebookHandle || '',
+        shareDestination: params.actions.includes('share') ? 'facebook' : '',
+        tabLeftCount: params.tabLeftCount ?? 0,
+        tabTimeSpentMs: params.tabTimeSpentMs ?? 0,
+        externalLaunchCount: params.externalLaunchCount ?? 0,
+        activeFocusSeconds: params.activeFocusSeconds ?? 0,
+        humanTaps: params.humanTaps ?? 0,
+        captchaPassed: Boolean(params.captchaPassed),
+        hasEvidenceScreenshot: Boolean(params.evidenceProofImage),
+        allowInAppWatch: Boolean(params.allowInAppWatch),
+        deviceType: typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? 'mobile' : 'desktop'
+      })
+    });
+
+    if (!res.ok) {
+      return {
+        verifiedAny: false,
+        allVerified: false,
+        tabChecked: false,
+        verifiedActions: [],
+        failedActions: params.actions,
+        results: {},
+        reason: `🤖 Bot Kiểm Soát ${params.platform.toUpperCase()} tạm gián đoạn (HTTP ${res.status}).`
+      };
+    }
+
+    const result: TaskBotBatchVerifyResult = await res.json();
+    (result.verifiedActions || []).forEach((act) => {
+      const sub = result.results?.[act];
+      appendBotAuditLog({
+        id: `bot_batch_${Date.now()}_${act}_${Math.random().toString(36).slice(2, 5)}`,
+        timestamp: new Date().toISOString(),
+        platform: params.platform,
+        action: act as BotTaskAction,
+        userHandle: params.userHandle,
+        targetUrl: params.targetUrl,
+        verified: Boolean(sub?.verified),
+        fraudDetected: Boolean(sub?.fraudDetected),
+        reason: sub?.reason || result.reason,
+        botProofHash: sub?.botProofHash
+      });
+    });
+    return result;
+  } catch {
+    return {
+      verifiedAny: false,
+      allVerified: false,
+      tabChecked: false,
+      verifiedActions: [],
+      failedActions: params.actions,
+      results: {},
+      reason: '🤖 Lỗi kết nối máy chủ Bot Kiểm Soát khi đối soát đa nhiệm vụ.'
     };
   }
 }

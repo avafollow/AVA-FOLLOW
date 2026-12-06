@@ -48,6 +48,7 @@ import { FeatureGuideTooltip } from "../common/FeatureGuideTooltip";
 import { WeeklyMissionsPanel } from "./WeeklyMissionsPanel";
 import { DailyTaskReportCard } from "../common/DailyTaskReportCard";
 import { PlatformConnectGuardBanner } from "../common/PlatformConnectGuardBanner";
+import { resolveLockedPerformerIdentity } from "../../utils/accountWallets";
 import { INITIAL_CROSS_FOLLOW_ITEMS, TIER_CROSS_FOLLOW_QUOTAS, getCrossFollowQuotaForRank } from "../../data/crossFollowData";
 import { getVietnamDateKey } from "../../utils/vnTime";
 import { TokenSinkStrategyModal } from "../modals/TokenSinkStrategyModal";
@@ -325,11 +326,8 @@ export const TasksScreen: React.FC<{
     }
     const checkActionName = type === 'cross_follow' ? 'follow' : (type === 'livestream_viewers' ? 'livestream' : type);
     const platNorm = (platform === 'youtube' || platform === 'facebook' || platform === 'tiktok') ? platform : undefined;
-    const performerCandidate = platNorm === 'youtube'
-      ? user.youtubeConnected
-      : platNorm === 'facebook'
-        ? user.facebookConnected
-        : user.tiktokConnected;
+    const lockedId = platNorm ? resolveLockedPerformerIdentity(user, platNorm) : null;
+    const performerCandidate = lockedId?.connected ? lockedId.handle : (user.id || user.name);
 
     if (
       hasPermanentActionCompletion({
@@ -1255,9 +1253,12 @@ export const TasksScreen: React.FC<{
       {/* ========================================================================= */}
       {(() => {
         const activePlat = feedPlatformFilter;
-        const isTtOk = Boolean(user.tiktokConnected && user.tiktokConnected.trim() && user.tiktokConnected !== '@chưa_kết_nối' && user.tiktokConnected !== 'Chưa kết nối');
-        const isFbOk = Boolean(user.facebookConnected && user.facebookConnected.trim() && user.facebookConnected !== 'Chưa kết nối');
-        const isYtOk = Boolean(user.youtubeConnected && user.youtubeConnected.trim() && user.youtubeConnected !== 'Chưa kết nối');
+        const lockedTt = resolveLockedPerformerIdentity(user, 'tiktok');
+        const lockedFb = resolveLockedPerformerIdentity(user, 'facebook');
+        const lockedYt = resolveLockedPerformerIdentity(user, 'youtube');
+        const isTtOk = lockedTt.connected;
+        const isFbOk = lockedFb.connected;
+        const isYtOk = lockedYt.connected;
 
         const activePlatConnected =
           activePlat === 'tiktok' ? isTtOk : activePlat === 'facebook' ? isFbOk : activePlat === 'youtube' ? isYtOk : (isTtOk || isFbOk || isYtOk);
@@ -1266,27 +1267,27 @@ export const TasksScreen: React.FC<{
           activePlat === 'tiktok'
             ? {
                 label: 'TikTok',
-                name: user.tiktokNickname || user.tiktokConnected || '',
-                handle: user.tiktokConnected || '',
-                avatar: user.tiktokAvatar || getTikTokAvatar((user.tiktokConnected || '').replace(/^@+/, '')),
+                name: lockedTt.displayName,
+                handle: lockedTt.connected ? lockedTt.handle : '',
+                avatar: lockedTt.avatar || getTikTokAvatar((lockedTt.handle || '').replace(/^@+/, '')),
                 stat: `${(user.tiktokFollowers || 0).toLocaleString()} Followers`,
                 accent: 'border-rose-500/50 bg-rose-950/25 text-rose-300'
               }
             : activePlat === 'facebook'
               ? {
                   label: 'Facebook',
-                  name: user.facebookName || user.facebookConnected || '',
-                  handle: user.facebookConnected ? `fb.com/${user.facebookConnected}` : '',
-                  avatar: user.facebookAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.facebookName || user.facebookConnected || 'FB')}&background=1877F2&color=fff&bold=true`,
+                  name: lockedFb.displayName,
+                  handle: lockedFb.connected ? `fb.com/${lockedFb.handle}` : '',
+                  avatar: lockedFb.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(lockedFb.displayName || 'FB')}&background=1877F2&color=fff&bold=true`,
                   stat: `${(user.facebookFollowers || 0).toLocaleString()} Followers`,
                   accent: 'border-blue-500/50 bg-blue-950/25 text-blue-300'
                 }
               : activePlat === 'youtube'
                 ? {
                     label: 'YouTube',
-                    name: user.youtubeChannelTitle || user.youtubeConnected || '',
-                    handle: user.youtubeConnected || '',
-                    avatar: user.youtubeAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.youtubeChannelTitle || user.youtubeConnected || 'YT')}&background=FF0000&color=fff&bold=true`,
+                    name: lockedYt.displayName,
+                    handle: lockedYt.connected ? lockedYt.handle : '',
+                    avatar: lockedYt.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(lockedYt.displayName || 'YT')}&background=FF0000&color=fff&bold=true`,
                     stat: `${(user.youtubeSubscribers || 0).toLocaleString()} Subscribers`,
                     accent: 'border-red-500/50 bg-red-950/25 text-red-300'
                   }

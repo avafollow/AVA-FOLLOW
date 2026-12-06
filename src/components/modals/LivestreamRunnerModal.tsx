@@ -83,6 +83,7 @@ import { PlatformConnectGuardBanner } from '../common/PlatformConnectGuardBanner
 import { getContextualComments, validateRealCommentContent } from '../../utils/smartComments';
 import { openDirectFacebookShareWindow } from '../../utils/facebookShareHelper';
 import { launchPlatformExternalTab, resolvePlatformActionUrl } from '../../utils/platformNavigation';
+import { resolveLockedPerformerIdentity } from '../../utils/accountWallets';
 
 export const LivestreamRunnerModal: React.FC = () => {
   const { 
@@ -134,12 +135,9 @@ export const LivestreamRunnerModal: React.FC = () => {
   const taskPlatform = activeLiveTask?.platform || (isYouTube ? 'youtube' : isFacebook ? 'facebook' : 'tiktok');
   const platformDisplayName = isYouTube ? 'YouTube' : isFacebook ? 'Facebook' : 'TikTok';
   const actionFollowName = isYouTube ? 'Đăng ký Kênh' : isFacebook ? 'Theo dõi Kênh' : 'Follow Kênh';
-  const performerAccount = taskPlatform === 'youtube'
-    ? (user.youtubeConnected || 'Chưa kết nối')
-    : taskPlatform === 'facebook'
-      ? (user.facebookConnected || 'Chưa kết nối')
-      : (user.tiktokConnected || 'Chưa kết nối');
-  const isAccountConnected = Boolean(performerAccount && performerAccount !== 'Chưa kết nối' && !performerAccount.includes('chưa_kết_nối'));
+  const lockedPerformerIdentity = resolveLockedPerformerIdentity(user, taskPlatform as 'tiktok' | 'facebook' | 'youtube');
+  const performerAccount = lockedPerformerIdentity.handle;
+  const isAccountConnected = lockedPerformerIdentity.connected;
   const otherConnectedLabels = [
     user.tiktokConnected && user.tiktokConnected !== 'Chưa kết nối' && user.tiktokConnected !== '@chưa_kết_nối' && taskPlatform !== 'tiktok' ? 'TikTok' : '',
     user.facebookConnected && user.facebookConnected !== 'Chưa kết nối' && taskPlatform !== 'facebook' ? 'Facebook' : '',
@@ -636,11 +634,7 @@ export const LivestreamRunnerModal: React.FC = () => {
               ? TASK_ACTION_REWARDS.LIVE_COMMENT
               : TASK_ACTION_REWARDS.LIVE_SHARE;
 
-      const performerAliases = taskPlatform === 'youtube'
-        ? [user.youtubeChannelTitle || '', user.youtubeProfileUrl || '', user.youtubeConnected || '', user.name || ''].filter(Boolean)
-        : taskPlatform === 'facebook'
-          ? [user.facebookConnected || '', user.facebookProfileUrl || '', user.name || ''].filter(Boolean)
-          : [user.tiktokConnected || '', user.tiktokHandle || '', user.name || ''].filter(Boolean);
+      const performerAliases = lockedPerformerIdentity.aliases;
 
       const [consensus] = await Promise.all([
         runDualAiAndBotVerification({
@@ -707,11 +701,7 @@ export const LivestreamRunnerModal: React.FC = () => {
         pendingActionBotTokenRef.current = await pendingActionBotPromiseRef.current;
       }
 
-      const performerAliases = taskPlatform === 'youtube'
-        ? [user.youtubeChannelTitle || '', user.youtubeProfileUrl || '', user.youtubeConnected || '', user.name || ''].filter(Boolean)
-        : taskPlatform === 'facebook'
-          ? [user.facebookConnected || '', user.facebookProfileUrl || '', user.name || ''].filter(Boolean)
-          : [user.tiktokConnected || '', user.tiktokHandle || '', user.name || ''].filter(Boolean);
+      const performerAliases = lockedPerformerIdentity.aliases;
 
       const batchResult = await runDualAiBatchVerification({
         taskId: activeLiveTask.id,

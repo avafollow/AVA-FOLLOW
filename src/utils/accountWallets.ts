@@ -49,8 +49,9 @@ export function isValidRealLinkedAccount(
   if (!cleanHandle && !cleanName) return false;
 
   if (
+    !cleanHandle ||
     JUNK_SOCIAL_HANDLES.has(cleanHandle) ||
-    JUNK_SOCIAL_HANDLES.has(cleanName) ||
+    (cleanName && JUNK_SOCIAL_HANDLES.has(cleanName)) ||
     cleanHandle.includes('chưa_kết_nối') ||
     cleanHandle.includes('chua_ket_noi') ||
     cleanHandle.startsWith('demo_') ||
@@ -164,6 +165,120 @@ export function getActiveHandleForPlatform(
   if (platform === 'tiktok') return normalizePlatformHandle('tiktok', user.tiktokConnected || user.tiktokHandle);
   if (platform === 'youtube') return normalizePlatformHandle('youtube', user.youtubeConnected);
   return normalizePlatformHandle('facebook', user.facebookConnected);
+}
+
+export interface LockedPerformerIdentity {
+  connected: boolean;
+  handle: string;
+  displayName: string;
+  avatar: string;
+  profileUrl: string;
+  ownerEmail: string;
+  aliases: string[];
+}
+
+/**
+ * Resolve ONLY the single locked platform account explicitly connected by the user for this Gmail.
+ * Ignores any other unrelated channels that may exist inside the user's Google/Facebook/TikTok suite.
+ */
+export function resolveLockedPerformerIdentity(
+  user: Partial<UserProfileWallet> | null | undefined,
+  platform: SocialPlatformType
+): LockedPerformerIdentity {
+  const ownerEmail = String(user?.email || '').toLowerCase().trim();
+  let scopedConn: Record<string, any> | null = null;
+  if (typeof window !== 'undefined' && ownerEmail) {
+    try {
+      const raw = localStorage.getItem(`ava_connections_${ownerEmail}`);
+      scopedConn = raw ? JSON.parse(raw) : null;
+    } catch {}
+  }
+
+  const pickValidHandle = (candidate?: string, fallback?: string): string => {
+    const a = String(candidate || '').trim();
+    const isJunk = (v: string) =>
+      !v ||
+      v === 'Chưa kết nối' ||
+      v === '@chưa_kết_nối' ||
+      v.includes('chưa_kết_nối') ||
+      v === '@creator';
+    if (!isJunk(a)) return a;
+    const b = String(fallback || '').trim();
+    return !isJunk(b) ? b : '';
+  };
+
+  if (platform === 'youtube') {
+    const handle = pickValidHandle(user?.youtubeConnected, scopedConn?.youtubeConnected);
+    const connected = Boolean(handle && isValidRealLinkedAccount('youtube', {
+      handle,
+      displayName: user?.youtubeChannelTitle || scopedConn?.youtubeChannelTitle || handle,
+      profileUrl: user?.youtubeProfileUrl || scopedConn?.youtubeProfileUrl,
+      avatar: user?.youtubeAvatar || scopedConn?.youtubeAvatar,
+      followers: user?.youtubeSubscribers ?? scopedConn?.youtubeSubscribers
+    }));
+    const displayName = connected ? (user?.youtubeChannelTitle || scopedConn?.youtubeChannelTitle || handle) : 'Chưa kết nối';
+    const profileUrl = connected ? (user?.youtubeProfileUrl || scopedConn?.youtubeProfileUrl || `https://www.youtube.com/${handle.startsWith('@') ? handle : `@${handle}`}`) : '';
+    const avatar = connected ? (user?.youtubeAvatar || scopedConn?.youtubeAvatar || '') : '';
+    return {
+      connected,
+      handle: connected ? handle : 'Chưa kết nối',
+      displayName,
+      avatar,
+      profileUrl,
+      ownerEmail,
+      aliases: connected
+        ? Array.from(new Set([handle, displayName, profileUrl].map((s) => String(s || '').trim()).filter(Boolean)))
+        : []
+    };
+  }
+
+  if (platform === 'facebook') {
+    const handle = pickValidHandle(user?.facebookConnected, scopedConn?.facebookConnected);
+    const connected = Boolean(handle && isValidRealLinkedAccount('facebook', {
+      handle,
+      displayName: user?.facebookName || scopedConn?.facebookName || handle,
+      profileUrl: user?.facebookProfileUrl || scopedConn?.facebookProfileUrl,
+      avatar: user?.facebookAvatar || scopedConn?.facebookAvatar,
+      followers: user?.facebookFollowers ?? scopedConn?.facebookFollowers
+    }));
+    const displayName = connected ? (user?.facebookName || scopedConn?.facebookName || handle) : 'Chưa kết nối';
+    const profileUrl = connected ? (user?.facebookProfileUrl || scopedConn?.facebookProfileUrl || (handle.startsWith('http') ? handle : `https://www.facebook.com/${handle}`)) : '';
+    const avatar = connected ? (user?.facebookAvatar || scopedConn?.facebookAvatar || '') : '';
+    return {
+      connected,
+      handle: connected ? handle : 'Chưa kết nối',
+      displayName,
+      avatar,
+      profileUrl,
+      ownerEmail,
+      aliases: connected
+        ? Array.from(new Set([handle, displayName, profileUrl].map((s) => String(s || '').trim()).filter(Boolean)))
+        : []
+    };
+  }
+
+  const handle = pickValidHandle(user?.tiktokConnected, scopedConn?.tiktokConnected);
+  const connected = Boolean(handle && isValidRealLinkedAccount('tiktok', {
+    handle,
+    displayName: user?.tiktokNickname || scopedConn?.tiktokNickname || handle,
+    profileUrl: user?.tiktokProfileUrl || scopedConn?.tiktokProfileUrl,
+    avatar: user?.tiktokAvatar || scopedConn?.tiktokAvatar,
+    followers: user?.tiktokFollowers ?? scopedConn?.tiktokFollowers
+  }));
+  const displayName = connected ? (user?.tiktokNickname || scopedConn?.tiktokNickname || handle) : 'Chưa kết nối';
+  const profileUrl = connected ? (user?.tiktokProfileUrl || scopedConn?.tiktokProfileUrl || `https://www.tiktok.com/@${handle.replace(/^@+/, '')}`) : '';
+  const avatar = connected ? (user?.tiktokAvatar || scopedConn?.tiktokAvatar || '') : '';
+  return {
+    connected,
+    handle: connected ? handle : 'Chưa kết nối',
+    displayName,
+    avatar,
+    profileUrl,
+    ownerEmail,
+    aliases: connected
+      ? Array.from(new Set([handle, displayName, profileUrl].map((s) => String(s || '').trim()).filter(Boolean)))
+      : []
+  };
 }
 
 export function getAccountWalletKey(platform: SocialPlatformType, handle?: string): string {

@@ -102,6 +102,7 @@ import { PlatformConnectGuardBanner } from '../common/PlatformConnectGuardBanner
 import { getContextualComments, validateRealCommentContent } from '../../utils/smartComments';
 import { openDirectFacebookShareWindow } from '../../utils/facebookShareHelper';
 import { launchPlatformExternalTab, resolvePlatformActionUrl } from '../../utils/platformNavigation';
+import { resolveLockedPerformerIdentity } from '../../utils/accountWallets';
 
 
 interface UnifiedFeedItem {
@@ -790,12 +791,9 @@ export const TikTokFeedRunnerModal: React.FC = () => {
         ? `🔥 [ĐANG XEM THỬ #1] ${activeResolvedMeta.videoTitle}`
         : `🔥 [ĐANG XEM THỬ #1] ${effectiveChannelName}`)
     : currentItem?.title;
-  const itemPerformerAccount = itemPlatform === 'youtube'
-    ? (user.youtubeConnected || 'Chưa kết nối')
-    : itemPlatform === 'facebook'
-      ? (user.facebookConnected || 'Chưa kết nối')
-      : (user.tiktokConnected || 'Chưa kết nối');
-  const isItemAccountConnected = Boolean(itemPerformerAccount && itemPerformerAccount !== 'Chưa kết nối' && !itemPerformerAccount.includes('chưa_kết_nối'));
+  const lockedPerformerIdentity = resolveLockedPerformerIdentity(user, itemPlatform as 'tiktok' | 'facebook' | 'youtube');
+  const itemPerformerAccount = lockedPerformerIdentity.handle;
+  const isItemAccountConnected = lockedPerformerIdentity.connected;
 
   // Kiểm tra xem chiến dịch hiện tại có bắt buộc xem video / live không (Chỉ phiên live hoặc gói thuần xem view)
   const isWatchRequired = currentItem 
@@ -993,7 +991,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [isFeedRunnerOpen, currentItem?.id, itemPlatform, user?.email, userCompletedActions, isItemAccountConnected, taskClaimedMap, followedSyncTick]);
+  }, [isFeedRunnerOpen, currentItem?.id, itemPlatform, itemPerformerAccount, user?.email, userCompletedActions, isItemAccountConnected, taskClaimedMap, followedSyncTick]);
 
   const handleOpenNativeWatch = (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -1657,11 +1655,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
         pv.botToken = await botSnapshotPromiseRef.current;
       }
 
-      const performerAliases = currentPlatform === 'youtube'
-        ? [user.youtubeChannelTitle || '', user.youtubeProfileUrl || '', user.youtubeConnected || '', user.name || ''].filter(Boolean)
-        : currentPlatform === 'facebook'
-          ? [user.facebookConnected || '', user.facebookProfileUrl || '', user.name || ''].filter(Boolean)
-          : [user.tiktokConnected || '', user.tiktokHandle || '', user.name || ''].filter(Boolean);
+      const performerAliases = resolveLockedPerformerIdentity(user, currentPlatform as 'tiktok' | 'facebook' | 'youtube').aliases;
 
       const [batchRes] = await Promise.all([
         runDualAiBatchVerification({
@@ -1735,11 +1729,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     const pv = pendingVerification;
     const verifiedActs = dualAiBatchReport.verifiedActions;
     const currentPlatform = pv.platform || itemPlatform;
-    const userHandle = currentPlatform === 'youtube'
-      ? (user.youtubeConnected || '@user')
-      : currentPlatform === 'facebook'
-        ? (user.facebookConnected || '@user')
-        : (user.tiktokConnected || user.email || '@user');
+    const userHandle = resolveLockedPerformerIdentity(user, currentPlatform as 'tiktok' | 'facebook' | 'youtube').handle;
 
     let totalCredited = 0;
     const newlyDoneMap: Record<string, boolean> = {};
@@ -1865,11 +1855,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
           ? Math.max(10, Math.round((pv.requiredPlatformMs || 15000) / 1000))
           : undefined;
 
-      const performerAliases = currentPlatform === 'youtube'
-        ? [user.youtubeChannelTitle || '', user.youtubeProfileUrl || '', user.youtubeConnected || '', user.name || ''].filter(Boolean)
-        : currentPlatform === 'facebook'
-          ? [user.facebookConnected || '', user.facebookProfileUrl || '', user.name || ''].filter(Boolean)
-          : [user.tiktokConnected || '', user.tiktokHandle || '', user.name || ''].filter(Boolean);
+      const performerAliases = resolveLockedPerformerIdentity(user, currentPlatform as 'tiktok' | 'facebook' | 'youtube').aliases;
 
       // Chạy Bot + AI Agent #1 + AI Agent #2 + Nền tảng song song tốc độ ánh sáng, đồng bộ đếm chờ ~1.6s minh bạch
       const [result] = await Promise.all([
@@ -1941,11 +1927,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
 
     const pv = pendingVerification;
     const currentPlatform = pv.platform || itemPlatform;
-    const userHandle = currentPlatform === 'youtube'
-      ? (user.youtubeConnected || '@user')
-      : currentPlatform === 'facebook'
-        ? (user.facebookConnected || '@user')
-        : (user.tiktokConnected || user.email || '@user');
+    const userHandle = resolveLockedPerformerIdentity(user, currentPlatform as 'tiktok' | 'facebook' | 'youtube').handle;
 
     setSyncingAction(pv.action);
     try {

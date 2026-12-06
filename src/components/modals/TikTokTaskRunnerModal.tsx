@@ -77,6 +77,7 @@ import { PlatformConnectGuardBanner } from '../common/PlatformConnectGuardBanner
 import { getContextualComments, validateRealCommentContent } from '../../utils/smartComments';
 import { openDirectFacebookShareWindow } from '../../utils/facebookShareHelper';
 import { launchPlatformExternalTab, resolvePlatformActionUrl } from '../../utils/platformNavigation';
+import { resolveLockedPerformerIdentity } from '../../utils/accountWallets';
 
 export const TikTokTaskRunnerModal: React.FC = () => {
   const { 
@@ -291,13 +292,10 @@ export const TikTokTaskRunnerModal: React.FC = () => {
   const watchTapsCountRef = useRef<number>(0);
   const idleWatchSecondsRef = useRef<number>(0);
 
-  // Lấy chính xác tài khoản đang làm nhiệm vụ theo nền tảng
-  const performerAccount = taskPlatform === 'youtube'
-    ? (user.youtubeConnected || 'Chưa kết nối')
-    : taskPlatform === 'facebook'
-      ? (user.facebookConnected || 'Chưa kết nối')
-      : (user.tiktokConnected || 'Chưa kết nối');
-  const isAccountConnected = Boolean(performerAccount && performerAccount !== 'Chưa kết nối' && !performerAccount.includes('chưa_kết_nối'));
+  // Lấy chính xác DUY NHẤT tài khoản đang làm nhiệm vụ đã kết nối cho Gmail hiện tại
+  const lockedPerformerIdentity = resolveLockedPerformerIdentity(user, taskPlatform as 'tiktok' | 'facebook' | 'youtube');
+  const performerAccount = lockedPerformerIdentity.handle;
+  const isAccountConnected = lockedPerformerIdentity.connected;
 
   // Khởi tạo Bot kiểm soát phiên Xem 15s khi mở task & đã kết nối tài khoản nền tảng
   useEffect(() => {
@@ -474,11 +472,7 @@ export const TikTokTaskRunnerModal: React.FC = () => {
                 ? TASK_ACTION_REWARDS.SHARE
                 : TASK_ACTION_REWARDS.COMMENT;
 
-      const performerAliases = taskPlatform === 'youtube'
-        ? [user.youtubeChannelTitle || '', user.youtubeProfileUrl || '', user.youtubeConnected || '', user.name || ''].filter(Boolean)
-        : taskPlatform === 'facebook'
-          ? [user.facebookConnected || '', user.facebookProfileUrl || '', user.name || ''].filter(Boolean)
-          : [user.tiktokConnected || '', user.tiktokHandle || '', user.name || ''].filter(Boolean);
+      const performerAliases = lockedPerformerIdentity.aliases;
 
       const [consensus] = await Promise.all([
         runDualAiAndBotVerification({
@@ -560,11 +554,7 @@ export const TikTokTaskRunnerModal: React.FC = () => {
         pendingBotTokenRef.current = await botSnapshotPromiseRef.current;
       }
 
-      const performerAliases = taskPlatform === 'youtube'
-        ? [user.youtubeChannelTitle || '', user.youtubeProfileUrl || '', user.youtubeConnected || '', user.name || ''].filter(Boolean)
-        : taskPlatform === 'facebook'
-          ? [user.facebookConnected || '', user.facebookProfileUrl || '', user.name || ''].filter(Boolean)
-          : [user.tiktokConnected || '', user.tiktokHandle || '', user.name || ''].filter(Boolean);
+      const performerAliases = lockedPerformerIdentity.aliases;
 
       const [batchRes] = await Promise.all([
         runDualAiBatchVerification({

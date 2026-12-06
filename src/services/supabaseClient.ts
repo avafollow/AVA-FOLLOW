@@ -661,16 +661,42 @@ export async function syncUserProfileToSupabase(userProfile: any) {
 const CAMPAIGNS_SYNC_PATH = 'campaigns/all_campaigns.json';
 const TASKS_SYNC_PATH = 'tasks/all_tasks.json';
 
-export async function syncCampaignsToSupabase(campaigns: any[]) {
+export async function syncCampaignsToSupabase(
+  campaigns: any[],
+  archivedCampaigns?: any[],
+  deletedCampaignIds?: string[]
+) {
   try {
     if (!Array.isArray(campaigns)) return { success: false };
 
-    // Luôn lưu full JSON lên Storage để giữ đầy đủ platform, multiTargets, avatar, channelName, creator... cho MỌI tài khoản tải về
+    let finalArchived = archivedCampaigns;
+    let finalDeletedIds = deletedCampaignIds;
+    if (finalArchived === undefined || finalDeletedIds === undefined) {
+      try {
+        if (typeof window !== 'undefined') {
+          if (finalArchived === undefined) {
+            const rawArch = localStorage.getItem('ava_archived_campaigns');
+            finalArchived = rawArch ? JSON.parse(rawArch) : [];
+          }
+          if (finalDeletedIds === undefined) {
+            const rawDel = localStorage.getItem('ava_deleted_campaign_ids');
+            finalDeletedIds = rawDel ? JSON.parse(rawDel) : [];
+          }
+        }
+      } catch {}
+    }
+
+    // Luôn lưu full JSON lên Storage để giữ đầy đủ platform, multiTargets, avatar, channelName, creator, archivedCampaigns... cho MỌI tài khoản tải về
     await supabaseAdmin.storage
       .from('ava_data_sync')
       .upload(
         CAMPAIGNS_SYNC_PATH,
-        JSON.stringify({ campaigns, updatedAt: new Date().toISOString() }),
+        JSON.stringify({
+          campaigns,
+          archivedCampaigns: Array.isArray(finalArchived) ? finalArchived : [],
+          deletedCampaignIds: Array.isArray(finalDeletedIds) ? finalDeletedIds : [],
+          updatedAt: new Date().toISOString()
+        }),
         {
           contentType: 'application/json',
           upsert: true
@@ -710,14 +736,26 @@ export async function syncCampaignsToSupabase(campaigns: any[]) {
   }
 }
 
-export async function fetchCampaignsFromSupabase(): Promise<{ success: boolean; data: any[] }> {
+export async function fetchCampaignsFromSupabase(): Promise<{
+  success: boolean;
+  data: any[];
+  archivedCampaigns?: any[];
+  deletedCampaignIds?: string[];
+}> {
   return withFetchTimeout(
     (async () => {
       try {
         const parsed = await downloadJsonFromSyncBucket<any>(CAMPAIGNS_SYNC_PATH);
         if (parsed) {
           const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed.campaigns) ? parsed.campaigns : null;
-          if (list) return { success: true, data: list };
+          if (list) {
+            return {
+              success: true,
+              data: list,
+              archivedCampaigns: Array.isArray(parsed.archivedCampaigns) ? parsed.archivedCampaigns : [],
+              deletedCampaignIds: Array.isArray(parsed.deletedCampaignIds) ? parsed.deletedCampaignIds : []
+            };
+          }
         }
         const { data, error } = await supabaseAdmin
           .from('campaigns')

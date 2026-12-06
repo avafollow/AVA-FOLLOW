@@ -142,9 +142,14 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
     createGrowthService,
     updateGrowthService,
     deleteGrowthService,
-    deleteCampaign,
-    user,
-    campaigns,
+  deleteCampaign,
+  adminDeleteAllRunningCampaigns,
+  adminRestoreCampaign,
+  adminRestoreAllCampaigns,
+  adminPurgeArchivedCampaign,
+  user,
+  campaigns,
+  archivedCampaigns,
     commissionSettings,
     updateCommissionSettings,
     kocApplications,
@@ -214,6 +219,16 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
   const [lockedUserSearchQuery, setLockedUserSearchQuery] = useState('');
   const [lockedViolationLevelFilter, setLockedViolationLevelFilter] = useState<'all' | '1' | '2' | '3' | '4' | '5' | '6'>('all');
   const [inspectedPeriod, setInspectedPeriod] = useState<'day' | 'week' | 'month'>('day');
+  const [campaignViewTab, setCampaignViewTab] = useState<'active' | 'archived'>('active');
+  const [campaignSearchQuery, setCampaignSearchQuery] = useState<string>('');
+  const [campaignPlatformFilter, setCampaignPlatformFilter] = useState<'all' | 'tiktok' | 'youtube' | 'facebook'>('all');
+  const [campaignConfirmAction, setCampaignConfirmAction] = useState<
+    | null
+    | { kind: 'delete_one'; id: string; label: string }
+    | { kind: 'delete_all_running'; count: number }
+    | { kind: 'restore_all'; count: number }
+    | { kind: 'purge_one'; id: string; label: string }
+  >(null);
 
   // Anti-Fraud Sentinel State
   const [fraudLedger, setFraudLedger] = useState<FraudIncidentLog[]>(() => getImmutableFraudLedger());
@@ -5500,127 +5515,383 @@ export const AdminScreen: React.FC<{ darkMode: boolean }> = ({ darkMode }) => {
       )}
 
       {/* ========================================================================= */}
-      {/* TAB 4: Hàng Đợi Duyệt Chiến Dịch Khách Hàng                              */}
+      {/* TAB 4: Hàng Đợi Duyệt, Xóa & Khôi Phục Chiến Dịch Toàn Sàn                 */}
       {/* ========================================================================= */}
-      {activeTab === 'campaigns' && (
-        <div className="p-6 rounded-3xl bg-[#0D111E] border border-white/10 space-y-4 shadow-xl">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Flame className="h-5 w-5 text-rose-500" />
-              <h3 className="text-sm font-bold text-white uppercase font-mono tracking-wider">
-                Quản Lý Chiến Dịch Khách Hàng ({campaigns.length})
-              </h3>
-            </div>
-            <span className="text-xs text-slate-400 font-mono">Tự động đối soát TikTok API</span>
-          </div>
+      {activeTab === 'campaigns' && (() => {
+        const runningCampaignsCount = campaigns.filter(c => c.status === 'running').length;
+        const pausedOrNonRunningCount = campaigns.filter(c => c.status !== 'running').length;
+        const restorableTotalCount = archivedCampaigns.length + pausedOrNonRunningCount;
+        const q = campaignSearchQuery.trim().toLowerCase();
 
-          {campaigns.length === 0 ? (
-            <div className="py-12 px-4 text-center space-y-3 bg-black/20 rounded-2xl border border-white/5">
-              <div className="w-12 h-12 rounded-2xl bg-white/5 mx-auto flex items-center justify-center text-slate-500">
-                <Flame className="w-6 h-6" />
+        const matchesCampFilter = (item: typeof campaigns[number]) => {
+          if (campaignPlatformFilter !== 'all' && (item.platform || 'tiktok') !== campaignPlatformFilter) return false;
+          if (!q) return true;
+          return (
+            (item.title || '').toLowerCase().includes(q) ||
+            (item.channelHandle || '').toLowerCase().includes(q) ||
+            (item.creatorEmail || '').toLowerCase().includes(q) ||
+            (item.creatorHandle || '').toLowerCase().includes(q) ||
+            (item.targetUrl || '').toLowerCase().includes(q) ||
+            (item.id || '').toLowerCase().includes(q)
+          );
+        };
+
+        const filteredActiveCampaigns = campaigns.filter(matchesCampFilter);
+        const filteredArchivedCampaigns = archivedCampaigns.filter(matchesCampFilter);
+
+        return (
+          <div className="p-5 sm:p-6 rounded-3xl bg-[#0D111E] border border-white/10 space-y-4 shadow-xl">
+            {/* Header & Bulk Action Controls */}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-white/10">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <Flame className="h-5 w-5 text-rose-500" />
+                  <h3 className="text-sm font-bold text-white uppercase font-mono tracking-wider">
+                    Quản Lý Chiến Dịch Toàn Bộ Người Lên Gói ({campaigns.length} hoạt động • {archivedCampaigns.length} đã xóa)
+                  </h3>
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  Admin quản lý chiến dịch từ tất cả tài khoản lên gói: xóa 1 / xóa tất cả chiến dịch đang chạy, hoặc khôi phục lại chỉ cho thành viên chưa làm tham gia.
+                </p>
               </div>
-              <p className="text-sm font-bold text-slate-300">Chưa có chiến dịch nào được tạo</p>
-              <p className="text-xs text-slate-500 max-w-md mx-auto">
-                Khi khách hàng lên chiến dịch ở tab "Tạo Chiến Dịch", toàn bộ danh sách chiến dịch thật sẽ hiển thị và cập nhật thời gian thực tại đây.
-              </p>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={restorableTotalCount === 0}
+                  onClick={() => setCampaignConfirmAction({ kind: 'restore_all', count: restorableTotalCount })}
+                  className="px-3.5 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600 border border-emerald-500/40 text-emerald-200 hover:text-white font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Khôi Phục Tất Cả ({restorableTotalCount})</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={runningCampaignsCount === 0}
+                  onClick={() => setCampaignConfirmAction({ kind: 'delete_all_running', count: runningCampaignsCount })}
+                  className="px-3.5 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600 border border-rose-500/40 text-rose-200 hover:text-white font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Xóa Tất Cả Đang Chạy ({runningCampaignsCount})</span>
+                </button>
+              </div>
             </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-white/5 text-slate-400 font-mono uppercase text-[10px]">
-                  <tr>
-                    <th className="p-3">Khách Hàng / Kênh</th>
-                    <th className="p-3">Loại Chiến Dịch</th>
-                    <th className="p-3">Sản Lượng</th>
-                    <th className="p-3">Ngân Sách Xu</th>
-                    <th className="p-3">Trạng Thái</th>
-                    <th className="p-3 text-right">Hành Động</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/5 text-slate-300">
-                  {campaigns.map((item) => (
-                    <tr key={item.id} className="hover:bg-white/[0.02] transition-colors">
-                      <td className="p-3">
-                        <div className="flex items-center gap-1.5">
-                          <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase ${
-                            item.platform === 'youtube' ? 'bg-red-500/20 text-red-300' :
-                            item.platform === 'facebook' ? 'bg-blue-500/20 text-blue-300' :
-                            'bg-rose-500/20 text-rose-300'
-                          }`}>
-                            {item.platform || 'tiktok'}
-                          </span>
-                          <div className="font-bold text-white">{item.title || item.channelHandle}</div>
-                        </div>
-                        <div className="text-[11px] text-slate-400 font-mono flex items-center gap-2 mt-0.5">
-                          <span>{item.channelHandle}</span>
-                          {item.targetUrl && (
-                            <a
-                              href={item.targetUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="text-cyan-400 hover:underline truncate max-w-[180px]"
-                            >
-                              {item.targetUrl}
-                            </a>
-                          )}
-                        </div>
-                      </td>
-                      <td className="p-3 text-purple-300 font-mono font-bold uppercase">{item.type}</td>
-                      <td className="p-3 font-mono font-bold text-cyan-400">
-                        {(item.completedQuantity || 0).toLocaleString()} / {item.targetQuantity?.toLocaleString() || 0}
-                      </td>
-                      <td className="p-3 font-mono font-bold text-amber-400">{item.budgetTotal || '0 Xu'}</td>
-                      <td className="p-3">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
-                          item.status === 'running'
-                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                            : item.status === 'paused'
-                            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                            : 'bg-white/10 text-slate-400'
-                        }`}>
-                          {item.status === 'running' ? 'Đang chạy' : item.status === 'paused' ? 'Tạm dừng' : item.status === 'completed' ? 'Hoàn thành' : 'Chờ duyệt'}
-                        </span>
-                      </td>
-                      <td className="p-3 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {item.status !== 'running' ? (
-                            <button
-                              type="button"
-                              onClick={() => approveCampaign(item.id)}
-                              className="px-2.5 py-1 rounded-lg bg-emerald-600/25 hover:bg-emerald-600 text-emerald-300 hover:text-white font-bold text-[11px] transition-colors cursor-pointer"
-                            >
-                              Chạy Lại
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => rejectCampaign(item.id)}
-                              className="px-2.5 py-1 rounded-lg bg-amber-600/25 hover:bg-amber-600 text-amber-300 hover:text-white font-bold text-[11px] transition-colors cursor-pointer"
-                            >
-                              Tạm Dừng
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (confirm(`Bạn có chắc muốn xóa chiến dịch "${item.title || item.channelHandle}"?`)) {
-                                deleteCampaign(item.id);
-                              }
-                            }}
-                            className="px-2.5 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white font-bold text-[11px] transition-colors cursor-pointer"
-                          >
-                            Xóa
-                          </button>
-                        </div>
-                      </td>
+
+            {/* Inline Confirmation Banner */}
+            {campaignConfirmAction && (
+              <div className="p-3.5 rounded-2xl bg-amber-950/50 border border-amber-400/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in fade-in">
+                <div className="text-xs text-amber-100 leading-relaxed">
+                  {campaignConfirmAction.kind === 'delete_all_running' && (
+                    <span>
+                      ⚠️ Xác nhận <strong>XÓA TẤT CẢ {campaignConfirmAction.count} chiến dịch đang chạy</strong> của mọi người lên gói? Các chiến dịch sẽ ẩn ngay với thành viên và được giữ trong <strong>Kho Khôi Phục</strong> để mở lại khi cần.
+                    </span>
+                  )}
+                  {campaignConfirmAction.kind === 'restore_all' && (
+                    <span>
+                      ♻️ Xác nhận <strong>KHÔI PHỤC TẤT CẢ {campaignConfirmAction.count} chiến dịch</strong> về trạng thái Đang Chạy? Chỉ các thành viên <strong>chưa từng làm / chưa follow</strong> chiến dịch này mới thấy và tham gia lại được!
+                    </span>
+                  )}
+                  {campaignConfirmAction.kind === 'delete_one' && (
+                    <span>
+                      🗑️ Xác nhận xóa chiến dịch <strong>&quot;{campaignConfirmAction.label}&quot;</strong> khỏi danh sách chạy? (Vẫn có thể khôi phục trong Kho Khôi Phục).
+                    </span>
+                  )}
+                  {campaignConfirmAction.kind === 'purge_one' && (
+                    <span>
+                      🔥 Xác nhận <strong>XÓA VĨNH VIỄN</strong> chiến dịch <strong>&quot;{campaignConfirmAction.label}&quot;</strong> khỏi Kho Khôi Phục? Thao tác này không thể hoàn tác!
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (campaignConfirmAction.kind === 'delete_all_running') {
+                        adminDeleteAllRunningCampaigns();
+                      } else if (campaignConfirmAction.kind === 'restore_all') {
+                        adminRestoreAllCampaigns();
+                        setCampaignViewTab('active');
+                      } else if (campaignConfirmAction.kind === 'delete_one') {
+                        deleteCampaign(campaignConfirmAction.id);
+                      } else if (campaignConfirmAction.kind === 'purge_one') {
+                        adminPurgeArchivedCampaign(campaignConfirmAction.id);
+                      }
+                      setCampaignConfirmAction(null);
+                    }}
+                    className={`px-3.5 py-1.5 rounded-xl font-black text-xs text-white cursor-pointer ${
+                      campaignConfirmAction.kind === 'restore_all'
+                        ? 'bg-emerald-600 hover:bg-emerald-500'
+                        : 'bg-rose-600 hover:bg-rose-500'
+                    }`}
+                  >
+                    Xác Nhận Thực Hiện
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCampaignConfirmAction(null)}
+                    className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 font-bold text-xs cursor-pointer"
+                  >
+                    Hủy
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Sub-Tabs (Active vs Archive/Restore) + Search & Platform Filter */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+              <div className="inline-flex p-1 rounded-xl bg-black/40 border border-white/10 gap-1 self-start">
+                <button
+                  type="button"
+                  onClick={() => setCampaignViewTab('active')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    campaignViewTab === 'active'
+                      ? 'bg-gradient-to-r from-rose-600 to-pink-600 text-white shadow'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Đang Quản Lý ({campaigns.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCampaignViewTab('archived')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    campaignViewTab === 'archived'
+                      ? 'bg-gradient-to-r from-emerald-600 to-cyan-600 text-white shadow'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Kho Khôi Phục / Đã Xóa ({archivedCampaigns.length})
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={campaignSearchQuery}
+                    onChange={(e) => setCampaignSearchQuery(e.target.value)}
+                    placeholder="Tìm tên gói, @kênh, Gmail người tạo..."
+                    className="pl-8 pr-3 py-1.5 rounded-xl bg-black/40 border border-white/10 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-500/50 w-60"
+                  />
+                </div>
+                <select
+                  value={campaignPlatformFilter}
+                  onChange={(e) => setCampaignPlatformFilter(e.target.value as any)}
+                  className="px-2.5 py-1.5 rounded-xl bg-black/40 border border-white/10 text-xs text-white focus:outline-none focus:border-cyan-500/50"
+                >
+                  <option value="all">Tất cả nền tảng</option>
+                  <option value="tiktok">TikTok</option>
+                  <option value="youtube">YouTube</option>
+                  <option value="facebook">Facebook</option>
+                </select>
+              </div>
+            </div>
+
+            {campaignViewTab === 'archived' ? (
+              <div className="space-y-3">
+                <div className="p-3 rounded-2xl bg-emerald-950/30 border border-emerald-500/30 text-[11px] text-emerald-200 flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span>
+                    <strong>Cơ chế khôi phục thông minh:</strong> Khi Admin khôi phục chiến dịch từ đây, nhiệm vụ sẽ hiển thị lại <strong>CHỈ cho thành viên chưa từng làm / chưa follow</strong> (thành viên đã làm hoặc đã follow trước đó vẫn bị khóa chống cày trùng).
+                  </span>
+                </div>
+
+                {filteredArchivedCampaigns.length === 0 ? (
+                  <div className="py-10 px-4 text-center space-y-2 bg-black/20 rounded-2xl border border-white/5">
+                    <p className="text-sm font-bold text-slate-300">Kho Khôi Phục đang trống</p>
+                    <p className="text-xs text-slate-500">Các chiến dịch bị xóa (1 hoặc tất cả) sẽ nằm tại đây để Admin khôi phục bất kỳ lúc nào.</p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-white/5 text-slate-400 font-mono uppercase text-[10px]">
+                        <tr>
+                          <th className="p-3">Người Lên Gói / Kênh</th>
+                          <th className="p-3">Loại Gói</th>
+                          <th className="p-3">Tiến Độ Trước Xóa</th>
+                          <th className="p-3">Thời Điểm Xóa</th>
+                          <th className="p-3 text-right">Khôi Phục / Xóa Hẳn</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/5 text-slate-300">
+                        {filteredArchivedCampaigns.map((item) => (
+                          <tr key={item.id} className="hover:bg-white/[0.02] transition-colors">
+                            <td className="p-3">
+                              <div className="flex items-center gap-1.5">
+                                <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase ${
+                                  item.platform === 'youtube' ? 'bg-red-500/20 text-red-300' :
+                                  item.platform === 'facebook' ? 'bg-blue-500/20 text-blue-300' :
+                                  'bg-rose-500/20 text-rose-300'
+                                }`}>
+                                  {item.platform || 'tiktok'}
+                                </span>
+                                <div className="font-bold text-white">{item.title || item.channelHandle}</div>
+                              </div>
+                              <div className="text-[11px] text-slate-400 font-mono mt-0.5 flex flex-wrap gap-x-2">
+                                <span>{item.channelHandle}</span>
+                                {(item.creatorEmail || item.creatorHandle) && (
+                                  <span className="text-cyan-300">• Tạo bởi: {item.creatorEmail || item.creatorHandle}</span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="p-3 text-purple-300 font-mono font-bold uppercase">{item.type}</td>
+                            <td className="p-3 font-mono font-bold text-cyan-400">
+                              {(item.completedQuantity || 0).toLocaleString()} / {(item.targetQuantity || 0).toLocaleString()}
+                            </td>
+                            <td className="p-3 text-[11px] text-slate-400 font-mono">
+                              {item.deletedAt ? new Date(item.deletedAt).toLocaleString('vi-VN') : 'Vừa xóa'}
+                            </td>
+                            <td className="p-3 text-right">
+                              <div className="flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => adminRestoreCampaign(item.id)}
+                                  className="px-2.5 py-1 rounded-lg bg-emerald-600/25 hover:bg-emerald-600 text-emerald-200 hover:text-white font-bold text-[11px] transition-colors cursor-pointer"
+                                >
+                                  ♻️ Khôi Phục
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setCampaignConfirmAction({
+                                      kind: 'purge_one',
+                                      id: item.id,
+                                      label: item.title || item.channelHandle || item.id
+                                    })
+                                  }
+                                  className="px-2.5 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white font-bold text-[11px] transition-colors cursor-pointer"
+                                >
+                                  Xóa Hẳn
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            ) : filteredActiveCampaigns.length === 0 ? (
+              <div className="py-12 px-4 text-center space-y-3 bg-black/20 rounded-2xl border border-white/5">
+                <div className="w-12 h-12 rounded-2xl bg-white/5 mx-auto flex items-center justify-center text-slate-500">
+                  <Flame className="w-6 h-6" />
+                </div>
+                <p className="text-sm font-bold text-slate-300">
+                  {campaigns.length === 0 ? 'Chưa có chiến dịch nào đang chạy' : 'Không có chiến dịch phù hợp bộ lọc'}
+                </p>
+                <p className="text-xs text-slate-500 max-w-md mx-auto">
+                  {archivedCampaigns.length > 0
+                    ? `Hiện có ${archivedCampaigns.length} chiến dịch trong Kho Khôi Phục — bấm "Kho Khôi Phục / Đã Xóa" hoặc "Khôi Phục Tất Cả" để mở lại cho thành viên chưa làm.`
+                    : 'Khi khách hàng lên chiến dịch ở tab "Tạo Chiến Dịch", toàn bộ danh sách chiến dịch thật sẽ hiển thị và cập nhật thời gian thực tại đây.'}
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-white/5 text-slate-400 font-mono uppercase text-[10px]">
+                    <tr>
+                      <th className="p-3">Khách Hàng / Kênh</th>
+                      <th className="p-3">Người Lên Gói</th>
+                      <th className="p-3">Loại Chiến Dịch</th>
+                      <th className="p-3">Sản Lượng</th>
+                      <th className="p-3">Ngân Sách Xu</th>
+                      <th className="p-3">Trạng Thái</th>
+                      <th className="p-3 text-right">Hành Động</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
+                  </thead>
+                  <tbody className="divide-y divide-white/5 text-slate-300">
+                    {filteredActiveCampaigns.map((item) => (
+                      <tr key={item.id} className="hover:bg-white/[0.02] transition-colors">
+                        <td className="p-3">
+                          <div className="flex items-center gap-1.5">
+                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase ${
+                              item.platform === 'youtube' ? 'bg-red-500/20 text-red-300' :
+                              item.platform === 'facebook' ? 'bg-blue-500/20 text-blue-300' :
+                              'bg-rose-500/20 text-rose-300'
+                            }`}>
+                              {item.platform || 'tiktok'}
+                            </span>
+                            <div className="font-bold text-white">{item.title || item.channelHandle}</div>
+                          </div>
+                          <div className="text-[11px] text-slate-400 font-mono flex items-center gap-2 mt-0.5">
+                            <span>{item.channelHandle}</span>
+                            {item.targetUrl && (
+                              <a
+                                href={item.targetUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-cyan-400 hover:underline truncate max-w-[180px]"
+                              >
+                                {item.targetUrl}
+                              </a>
+                            )}
+                          </div>
+                        </td>
+                        <td className="p-3 font-mono text-[11px] text-cyan-300">
+                          {item.creatorEmail || item.creatorHandle || 'Thành viên sàn'}
+                        </td>
+                        <td className="p-3 text-purple-300 font-mono font-bold uppercase">{item.type}</td>
+                        <td className="p-3 font-mono font-bold text-cyan-400">
+                          {(item.completedQuantity || 0).toLocaleString()} / {item.targetQuantity?.toLocaleString() || 0}
+                        </td>
+                        <td className="p-3 font-mono font-bold text-amber-400">{item.budgetTotal || '0 Xu'}</td>
+                        <td className="p-3">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
+                            item.status === 'running'
+                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                              : item.status === 'paused'
+                              ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                              : 'bg-white/10 text-slate-400'
+                          }`}>
+                            {item.status === 'running' ? 'Đang chạy' : item.status === 'paused' ? 'Tạm dừng' : item.status === 'completed' ? 'Hoàn thành' : 'Chờ duyệt'}
+                          </span>
+                        </td>
+                        <td className="p-3 text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            {item.status !== 'running' ? (
+                              <button
+                                type="button"
+                                onClick={() => adminRestoreCampaign(item.id)}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-600/25 hover:bg-emerald-600 text-emerald-300 hover:text-white font-bold text-[11px] transition-colors cursor-pointer"
+                              >
+                                ♻️ Khôi Phục / Chạy Lại
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => rejectCampaign(item.id)}
+                                className="px-2.5 py-1 rounded-lg bg-amber-600/25 hover:bg-amber-600 text-amber-300 hover:text-white font-bold text-[11px] transition-colors cursor-pointer"
+                              >
+                                Tạm Dừng
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCampaignConfirmAction({
+                                  kind: 'delete_one',
+                                  id: item.id,
+                                  label: item.title || item.channelHandle || item.id
+                                })
+                              }
+                              className="px-2.5 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600 text-rose-300 hover:text-white font-bold text-[11px] transition-colors cursor-pointer"
+                            >
+                              Xóa
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* ========================================================================= */}
       {/* MODAL: HỒ SƠ CHI TIẾT USER & CẤP QUYỀN TOÀN DIỆN                         */}

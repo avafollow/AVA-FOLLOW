@@ -855,6 +855,11 @@ export interface CampaignItem {
   orderId?: string; // Liên kết trực tiếp với đơn mua gói
   isBonusGiftCampaign?: boolean; // Chiến dịch quà tặng 1:1 lượt xem cho gói Follow
   fundingSource?: 'cash' | 'free_coins'; // 'cash': Nạp tiền mặt thật | 'free_coins': Tạo từ Xu miễn phí/chéo
+  isArchived?: boolean;
+  deletedAt?: string;
+  statusBeforeArchive?: 'pending' | 'running' | 'completed' | 'paused';
+  archivedTasks?: TikTokTaskItem[];
+  archivedLiveTasks?: LivestreamTaskItem[];
 }
 
 // Bảng khung hình phạt & chế tài xử lý vi phạm hợp đồng KOC Escrow

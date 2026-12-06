@@ -277,6 +277,7 @@ interface TikTokAppContextType {
   tasks: TikTokTaskItem[];
   livestreamTasks: LivestreamTaskItem[];
   campaigns: CampaignItem[];
+  archivedCampaigns: CampaignItem[];
   growthServices: GrowthServiceItem[];
   affiliateData: AffiliateStats;
   adminData: AdminDashboardData;
@@ -539,6 +540,10 @@ interface TikTokAppContextType {
   approveCampaign: (campaignId: string) => void;
   rejectCampaign: (campaignId: string) => void;
   deleteCampaign: (campaignId: string) => void;
+  adminDeleteAllRunningCampaigns: () => number;
+  adminRestoreCampaign: (campaignId: string, options?: { bonusSlots?: number }) => boolean;
+  adminRestoreAllCampaigns: () => number;
+  adminPurgeArchivedCampaign: (campaignId: string) => void;
   endAndRefundLivestreamCampaign: (campaignId: string, reason?: string) => { refundedCoins: number; message: string };
   cancelCampaignWithRefund: (campaignId: string) => { refundedCoins: number; message: string };
   deleteAdminUser: (userId: string) => void;
@@ -1167,11 +1172,14 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [campaigns, setCampaigns] = useState<CampaignItem[]>(() => {
     try {
       const saved = typeof window !== 'undefined' ? localStorage.getItem('ava_campaigns') : null;
+      const rawDel = typeof window !== 'undefined' ? localStorage.getItem('ava_deleted_campaign_ids') : null;
+      const delSet = new Set<string>(rawDel ? JSON.parse(rawDel) : []);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
           const realCampaigns = parsed.filter((c: CampaignItem) =>
             !isDemoOrMockCampaign(c) &&
+            !delSet.has(c.id) &&
             c.status !== 'completed'
           );
           if (realCampaigns.length !== parsed.length) {
@@ -1182,6 +1190,26 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
     } catch {}
     return ACTIVE_CAMPAIGNS.filter((c) => !isDemoOrMockCampaign(c));
+  });
+
+  const [archivedCampaigns, setArchivedCampaigns] = useState<CampaignItem[]>(() => {
+    try {
+      const saved = typeof window !== 'undefined' ? localStorage.getItem('ava_archived_campaigns') : null;
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [deletedCampaignIds, setDeletedCampaignIds] = useState<string[]>(() => {
+    try {
+      const saved = typeof window !== 'undefined' ? localStorage.getItem('ava_deleted_campaign_ids') : null;
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
   });
 
   const [growthServices, setGrowthServices] = useState<GrowthServiceItem[]>(() => {
@@ -1846,12 +1874,14 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       try {
         if (typeof window !== 'undefined') {
           localStorage.setItem('ava_campaigns', JSON.stringify(campaigns));
+          localStorage.setItem('ava_archived_campaigns', JSON.stringify(archivedCampaigns));
+          localStorage.setItem('ava_deleted_campaign_ids', JSON.stringify(deletedCampaignIds));
         }
-        syncCampaignsToSupabase(campaigns);
+        syncCampaignsToSupabase(campaigns, archivedCampaigns, deletedCampaignIds);
       } catch {}
     }, 1500);
     return () => clearTimeout(t);
-  }, [campaigns]);
+  }, [campaigns, archivedCampaigns, deletedCampaignIds]);
 
   useEffect(() => {
     if (!hasBootedSyncRef.current) return;
@@ -1959,6 +1989,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             user,
             adminUsers,
             campaigns,
+        archivedCampaigns,
             tasks,
             livestreamTasks,
             escrowBookings,
@@ -2217,18 +2248,41 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             return nextList;
           });
 
-          // 2. Đồng bộ chiến dịch & nhiệm vụ cộng đồng (gộp từ all_campaigns.json + master_snapshot.json + local, giữ 100% chiến dịch thật cho mọi tài khoản)
+          // 2. Đồng bộ chiến dịch & nhiệm vụ cộng đồng (gộp từ all_campaigns.json + master_snapshot.json + local, tôn trọng danh sách đã bị Admin xóa)
+          const cloudDeletedIds: string[] = Array.isArray((globalCampsRes as any)?.deletedCampaignIds)
+            ? (globalCampsRes as any).deletedCampaignIds
+            : [];
+          const cloudArchivedCamps: CampaignItem[] = Array.isArray((globalCampsRes as any)?.archivedCampaigns)
+            ? (globalCampsRes as any).archivedCampaigns
+            : [];
+          const mergedDeletedSet = new Set<string>([...deletedCampaignIds, ...cloudDeletedIds]);
+          if (cloudDeletedIds.length > 0) {
+            const nextDelArr = Array.from(mergedDeletedSet);
+            setDeletedCampaignIds(nextDelArr);
+            try { localStorage.setItem('ava_deleted_campaign_ids', JSON.stringify(nextDelArr)); } catch {}
+          }
+          if (cloudArchivedCamps.length > 0) {
+            setArchivedCampaigns(prev => {
+              const map = new Map<string, CampaignItem>();
+              prev.forEach(c => { if (c?.id) map.set(c.id, c); });
+              cloudArchivedCamps.forEach(c => { if (c?.id && !map.has(c.id)) map.set(c.id, c); });
+              const mergedArch = Array.from(map.values());
+              try { localStorage.setItem('ava_archived_campaigns', JSON.stringify(mergedArch)); } catch {}
+              return mergedArch;
+            });
+          }
+
           const mergedCloudCampaigns: CampaignItem[] = [
             ...(cloudData && Array.isArray(cloudData.campaigns) ? cloudData.campaigns : []),
             ...(globalCampsRes.success && Array.isArray(globalCampsRes.data) ? globalCampsRes.data : [])
           ];
-          if (mergedCloudCampaigns.length > 0) {
+          if (mergedCloudCampaigns.length > 0 || mergedDeletedSet.size > 0) {
             setCampaigns(prev => {
-              const cleanedPrev = prev.filter(c => !isDemoOrMockCampaign(c));
+              const cleanedPrev = prev.filter(c => !isDemoOrMockCampaign(c) && !mergedDeletedSet.has(c.id));
               const map = new Map<string, CampaignItem>();
               cleanedPrev.forEach(c => map.set(c.id, c));
               mergedCloudCampaigns
-                .filter((c: any) => c && c.id && !isDemoOrMockCampaign(c))
+                .filter((c: any) => c && c.id && !isDemoOrMockCampaign(c) && !mergedDeletedSet.has(c.id))
                 .forEach((c: CampaignItem) => {
                   const ex = map.get(c.id);
                   if (!ex) {
@@ -2247,9 +2301,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             if (globalTasksRes.tasks.length > 0) {
               setTasks(prev => {
                 const map = new Map<string, TikTokTaskItem>();
-                prev.filter(t => !isDemoOrMockCampaign(t)).forEach(t => map.set(t.id, t));
+                prev.filter(t => !isDemoOrMockCampaign(t) && !(t.campaignId && mergedDeletedSet.has(t.campaignId))).forEach(t => map.set(t.id, t));
                 globalTasksRes.tasks
-                  .filter((t: any) => t && t.id && !isDemoOrMockCampaign(t))
+                  .filter((t: any) => t && t.id && !isDemoOrMockCampaign(t) && !(t.campaignId && mergedDeletedSet.has(t.campaignId)))
                   .forEach((t: TikTokTaskItem) => {
                     const ex = map.get(t.id);
                     if (!ex || (t.completedSlots || 0) >= (ex.completedSlots || 0)) {
@@ -2528,11 +2582,17 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           fetchTasksFromSupabase()
         ]);
         if (!isMounted) return;
-        if (campsRes.success && Array.isArray(campsRes.data) && campsRes.data.length > 0) {
+        const cloudDeletedIdsPeriod: string[] = Array.isArray((campsRes as any)?.deletedCampaignIds)
+          ? (campsRes as any).deletedCampaignIds
+          : [];
+        const localDelRaw = typeof window !== 'undefined' ? localStorage.getItem('ava_deleted_campaign_ids') : null;
+        const localDelIds: string[] = localDelRaw ? JSON.parse(localDelRaw) : [];
+        const delSetPeriod = new Set<string>([...localDelIds, ...cloudDeletedIdsPeriod]);
+        if (campsRes.success && Array.isArray(campsRes.data)) {
           setCampaigns(prev => {
             const map = new Map<string, CampaignItem>();
-            prev.filter(c => !isDemoOrMockCampaign(c)).forEach(c => map.set(c.id, c));
-            campsRes.data.filter((c: any) => c && c.id && !isDemoOrMockCampaign(c)).forEach((c: CampaignItem) => {
+            prev.filter(c => !isDemoOrMockCampaign(c) && !delSetPeriod.has(c.id)).forEach(c => map.set(c.id, c));
+            campsRes.data.filter((c: any) => c && c.id && !isDemoOrMockCampaign(c) && !delSetPeriod.has(c.id)).forEach((c: CampaignItem) => {
               const ex = map.get(c.id);
               if (!ex || (c.completedQuantity || 0) >= (ex.completedQuantity || 0)) {
                 map.set(c.id, ex ? { ...ex, ...c } : c);
@@ -2546,8 +2606,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         if (tasksRes.success && Array.isArray(tasksRes.tasks) && tasksRes.tasks.length > 0) {
           setTasks(prev => {
             const map = new Map<string, TikTokTaskItem>();
-            prev.filter(t => !isDemoOrMockCampaign(t)).forEach(t => map.set(t.id, t));
-            tasksRes.tasks.filter((t: any) => t && t.id && !isDemoOrMockCampaign(t)).forEach((t: TikTokTaskItem) => {
+            prev.filter(t => !isDemoOrMockCampaign(t) && !(t.campaignId && delSetPeriod.has(t.campaignId))).forEach(t => map.set(t.id, t));
+            tasksRes.tasks.filter((t: any) => t && t.id && !isDemoOrMockCampaign(t) && !(t.campaignId && delSetPeriod.has(t.campaignId))).forEach((t: TikTokTaskItem) => {
               const ex = map.get(t.id);
               if (!ex || (t.completedSlots || 0) >= (ex.completedSlots || 0)) {
                 map.set(t.id, ex ? { ...ex, ...t } : t);
@@ -2826,6 +2886,14 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           const cleanCamps = msg.payload.campaigns.filter((c: any) => !isDemoOrMockCampaign(c));
           setCampaigns(cleanCamps);
           try { localStorage.setItem('ava_campaigns', JSON.stringify(cleanCamps)); } catch {}
+        }
+        if (Array.isArray(msg.payload?.archivedCampaigns)) {
+          setArchivedCampaigns(msg.payload.archivedCampaigns);
+          try { localStorage.setItem('ava_archived_campaigns', JSON.stringify(msg.payload.archivedCampaigns)); } catch {}
+        }
+        if (Array.isArray(msg.payload?.deletedCampaignIds)) {
+          setDeletedCampaignIds(msg.payload.deletedCampaignIds);
+          try { localStorage.setItem('ava_deleted_campaign_ids', JSON.stringify(msg.payload.deletedCampaignIds)); } catch {}
         }
         if (Array.isArray(msg.payload?.tasks)) {
           const cleanTasks = msg.payload.tasks.filter((t: any) => !isDemoOrMockCampaign(t));
@@ -15065,23 +15133,198 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     showToast(`⏸️ Đã tạm dừng chiến dịch & ẩn khỏi bảng nhiệm vụ người dùng!`);
   };
 
-  const deleteCampaign = (campaignId: string) => {
-    const nextCamps = campaigns.filter(c => c.id !== campaignId);
-    const nextTasks = tasks.filter(t => !t.id.includes(campaignId));
-    const nextLives = livestreamTasks.filter(l => !l.id.includes(campaignId));
+  const matchesCampaignLinks = (item: { id?: string; campaignId?: string; orderId?: string }, camp: CampaignItem): boolean =>
+    Boolean(
+      (item?.campaignId && item.campaignId === camp.id) ||
+      (item?.id && item.id.includes(camp.id)) ||
+      (camp.orderId && item?.orderId && item.orderId === camp.orderId)
+    );
+
+  const commitCampaignCatalogState = (
+    nextCamps: CampaignItem[],
+    nextArchived: CampaignItem[],
+    nextDeletedIds: string[],
+    nextTasks: TikTokTaskItem[],
+    nextLives: LivestreamTaskItem[]
+  ) => {
     setCampaigns(nextCamps);
+    setArchivedCampaigns(nextArchived);
+    setDeletedCampaignIds(nextDeletedIds);
     setTasks(nextTasks);
     setLivestreamTasks(nextLives);
     try {
       localStorage.setItem('ava_campaigns', JSON.stringify(nextCamps));
+      localStorage.setItem('ava_archived_campaigns', JSON.stringify(nextArchived));
+      localStorage.setItem('ava_deleted_campaign_ids', JSON.stringify(nextDeletedIds));
       localStorage.setItem('ava_tasks', JSON.stringify(nextTasks));
       localStorage.setItem('ava_livestream_tasks', JSON.stringify(nextLives));
     } catch {}
-    syncCampaignsToSupabase(nextCamps);
+    syncCampaignsToSupabase(nextCamps, nextArchived, nextDeletedIds);
     syncTasksToSupabase(nextTasks, nextLives);
-    syncMasterSnapshotToSupabase({ campaigns: nextCamps, tasks: nextTasks, livestreamTasks: nextLives });
-    broadcastRealtimeEvent('CAMPAIGNS_TASKS_SYNC', { campaigns: nextCamps, tasks: nextTasks, livestreamTasks: nextLives });
-    showToast(`🗑️ Đã xóa vĩnh viễn chiến dịch ${campaignId} & đồng bộ lên Supabase theo lệnh Admin!`);
+    syncMasterSnapshotToSupabase({
+      campaigns: nextCamps,
+      archivedCampaigns: nextArchived,
+      deletedCampaignIds: nextDeletedIds,
+      tasks: nextTasks,
+      livestreamTasks: nextLives
+    });
+    broadcastRealtimeEvent('CAMPAIGNS_TASKS_SYNC', {
+      campaigns: nextCamps,
+      archivedCampaigns: nextArchived,
+      deletedCampaignIds: nextDeletedIds,
+      tasks: nextTasks,
+      livestreamTasks: nextLives
+    });
+  };
+
+  const buildArchiveEntry = (camp: CampaignItem): CampaignItem => ({
+    ...camp,
+    isArchived: true,
+    deletedAt: new Date().toISOString(),
+    statusBeforeArchive: camp.status,
+    archivedTasks: tasks.filter((t) => matchesCampaignLinks(t, camp)),
+    archivedLiveTasks: livestreamTasks.filter((l) => matchesCampaignLinks(l, camp))
+  });
+
+  const restoreArchivedEntry = (
+    camp: CampaignItem,
+    bonusSlots?: number
+  ): { restoredCamp: CampaignItem; restoredTasks: TikTokTaskItem[]; restoredLives: LivestreamTaskItem[] } => {
+    const curDone = Math.max(0, Number(camp.completedQuantity || 0));
+    const curTarget = Math.max(1, Number(camp.targetQuantity || 10));
+    const needsExtraSlots = curDone >= curTarget;
+    const extra = typeof bonusSlots === 'number' && bonusSlots > 0 ? bonusSlots : needsExtraSlots ? 50 : 0;
+    const nextTarget = curTarget + extra;
+
+    const restoredCamp: CampaignItem = {
+      ...camp,
+      isArchived: false,
+      deletedAt: undefined,
+      statusBeforeArchive: undefined,
+      archivedTasks: undefined,
+      archivedLiveTasks: undefined,
+      status: 'running',
+      targetQuantity: nextTarget
+    };
+
+    const existingTasks = tasks.filter((t) => matchesCampaignLinks(t, camp));
+    const savedTasks = Array.isArray(camp.archivedTasks) && camp.archivedTasks.length > 0 ? camp.archivedTasks : existingTasks;
+    const restoredTasks = savedTasks.map((t) => {
+      const done = Math.max(0, Number(t.completedSlots || 0));
+      const total = Math.max(Number(t.totalSlots || curTarget) + extra, done + (extra || 0));
+      const rem = Math.max(0, total - done);
+      return {
+        ...t,
+        totalSlots: total,
+        remainingSlots: rem,
+        status: rem > 0 ? ('open' as const) : ('completed' as const)
+      };
+    });
+
+    const existingLives = livestreamTasks.filter((l) => matchesCampaignLinks(l, camp));
+    const savedLives = Array.isArray(camp.archivedLiveTasks) && camp.archivedLiveTasks.length > 0 ? camp.archivedLiveTasks : existingLives;
+    const restoredLives = savedLives.map((l) => {
+      const done = Math.max(0, Number(l.completedSlots || 0));
+      const total = Math.max(Number(l.totalSlots || curTarget) + extra, done + (extra || 0));
+      return {
+        ...l,
+        totalSlots: total,
+        status: done < total ? ('live' as const) : ('ended' as const)
+      };
+    });
+
+    return { restoredCamp, restoredTasks, restoredLives };
+  };
+
+  const deleteCampaign = (campaignId: string) => {
+    const target = campaigns.find((c) => c.id === campaignId);
+    if (!target) return;
+    const archivedEntry = buildArchiveEntry(target);
+    const nextCamps = campaigns.filter((c) => c.id !== campaignId);
+    const nextArchived = [archivedEntry, ...archivedCampaigns.filter((a) => a.id !== campaignId)];
+    const nextDeletedIds = Array.from(new Set([...deletedCampaignIds, campaignId]));
+    const nextTasks = tasks.filter((t) => !matchesCampaignLinks(t, target));
+    const nextLives = livestreamTasks.filter((l) => !matchesCampaignLinks(l, target));
+    commitCampaignCatalogState(nextCamps, nextArchived, nextDeletedIds, nextTasks, nextLives);
+    showToast(`🗑️ Đã xóa chiến dịch "${target.title || target.channelHandle}" vào Kho Khôi Phục Admin!`);
+  };
+
+  const adminDeleteAllRunningCampaigns = (): number => {
+    const runningList = campaigns.filter((c) => c.status === 'running');
+    if (runningList.length === 0) {
+      showToast('⚠️ Hiện không có chiến dịch nào đang chạy để xóa.');
+      return 0;
+    }
+    const runningIdSet = new Set(runningList.map((c) => c.id));
+    const newArchivedEntries = runningList.map((c) => buildArchiveEntry(c));
+    const nextCamps = campaigns.filter((c) => !runningIdSet.has(c.id));
+    const nextArchived = [
+      ...newArchivedEntries,
+      ...archivedCampaigns.filter((a) => !runningIdSet.has(a.id))
+    ];
+    const nextDeletedIds = Array.from(new Set([...deletedCampaignIds, ...runningList.map((c) => c.id)]));
+    const nextTasks = tasks.filter((t) => !runningList.some((c) => matchesCampaignLinks(t, c)));
+    const nextLives = livestreamTasks.filter((l) => !runningList.some((c) => matchesCampaignLinks(l, c)));
+    commitCampaignCatalogState(nextCamps, nextArchived, nextDeletedIds, nextTasks, nextLives);
+    showToast(`🗑️ Đã xóa ${runningList.length} chiến dịch đang chạy của tất cả người lên chiến dịch → chuyển vào Kho Khôi Phục!`);
+    return runningList.length;
+  };
+
+  const adminRestoreCampaign = (campaignId: string, options?: { bonusSlots?: number }): boolean => {
+    const fromArchive = archivedCampaigns.find((a) => a.id === campaignId);
+    const fromActive = campaigns.find((c) => c.id === campaignId);
+    const target = fromArchive || fromActive;
+    if (!target) {
+      showToast('⚠️ Không tìm thấy chiến dịch để khôi phục.');
+      return false;
+    }
+    const { restoredCamp, restoredTasks, restoredLives } = restoreArchivedEntry(target, options?.bonusSlots);
+    const nextCamps = [restoredCamp, ...campaigns.filter((c) => c.id !== campaignId)];
+    const nextArchived = archivedCampaigns.filter((a) => a.id !== campaignId);
+    const nextDeletedIds = deletedCampaignIds.filter((id) => id !== campaignId);
+    const restoredTaskIds = new Set(restoredTasks.map((t) => t.id));
+    const restoredLiveIds = new Set(restoredLives.map((l) => l.id));
+    const nextTasks = [...restoredTasks, ...tasks.filter((t) => !restoredTaskIds.has(t.id))];
+    const nextLives = [...restoredLives, ...livestreamTasks.filter((l) => !restoredLiveIds.has(l.id))];
+    commitCampaignCatalogState(nextCamps, nextArchived, nextDeletedIds, nextTasks, nextLives);
+    showToast(`♻️ Đã khôi phục chiến dịch "${restoredCamp.title || restoredCamp.channelHandle}" — chỉ hiển thị cho thành viên chưa làm!`);
+    return true;
+  };
+
+  const adminRestoreAllCampaigns = (): number => {
+    const restorableArchived = archivedCampaigns;
+    const pausedOrDoneActive = campaigns.filter((c) => c.status !== 'running');
+    const totalToRestore = restorableArchived.length + pausedOrDoneActive.length;
+    if (totalToRestore === 0) {
+      showToast('⚠️ Không có chiến dịch nào cần khôi phục.');
+      return 0;
+    }
+    const restoredItems = [
+      ...restorableArchived.map((c) => restoreArchivedEntry(c)),
+      ...pausedOrDoneActive.map((c) => restoreArchivedEntry(c))
+    ];
+    const restoredIds = new Set(restoredItems.map((r) => r.restoredCamp.id));
+    const nextCamps = [
+      ...restoredItems.map((r) => r.restoredCamp),
+      ...campaigns.filter((c) => !restoredIds.has(c.id))
+    ];
+    const allRestoredTasks = restoredItems.flatMap((r) => r.restoredTasks);
+    const allRestoredLives = restoredItems.flatMap((r) => r.restoredLives);
+    const restoredTaskIds = new Set(allRestoredTasks.map((t) => t.id));
+    const restoredLiveIds = new Set(allRestoredLives.map((l) => l.id));
+    const nextTasks = [...allRestoredTasks, ...tasks.filter((t) => !restoredTaskIds.has(t.id))];
+    const nextLives = [...allRestoredLives, ...livestreamTasks.filter((l) => !restoredLiveIds.has(l.id))];
+    const nextDeletedIds = deletedCampaignIds.filter((id) => !restoredIds.has(id));
+    commitCampaignCatalogState(nextCamps, [], nextDeletedIds, nextTasks, nextLives);
+    showToast(`♻️ Đã khôi phục ${totalToRestore} chiến dịch — thành viên chưa làm có thể tham gia ngay (thành viên đã làm vẫn bị khóa)!`);
+    return totalToRestore;
+  };
+
+  const adminPurgeArchivedCampaign = (campaignId: string) => {
+    const nextArchived = archivedCampaigns.filter((a) => a.id !== campaignId);
+    const nextDeletedIds = Array.from(new Set([...deletedCampaignIds, campaignId]));
+    commitCampaignCatalogState(campaigns, nextArchived, nextDeletedIds, tasks, livestreamTasks);
+    showToast(`🔥 Đã xóa vĩnh viễn chiến dịch khỏi Kho Khôi Phục!`);
   };
 
   // Hệ Thống Tự Động Hoàn Xu Cho Chiến Dịch Livestream Kết Thúc Sớm Hoặc Hủy
@@ -17304,6 +17547,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         tasks,
         livestreamTasks,
         campaigns,
+        archivedCampaigns,
         growthServices,
         affiliateData,
         adminData,
@@ -17470,6 +17714,10 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         approveCampaign,
         rejectCampaign,
         deleteCampaign,
+        adminDeleteAllRunningCampaigns,
+        adminRestoreCampaign,
+        adminRestoreAllCampaigns,
+        adminPurgeArchivedCampaign,
         endAndRefundLivestreamCampaign,
         cancelCampaignWithRefund,
         deleteAdminUser,

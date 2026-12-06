@@ -91,6 +91,7 @@ export const TikTokTaskRunnerModal: React.FC = () => {
     userCompletedActions,
     showToast,
     isChannelFollowed,
+    syncDiscoveredFollowedChannel,
     triggerImmediateFraudAlert,
     refreshAiVerificationLedger
   } = useTikTokApp();
@@ -281,6 +282,7 @@ export const TikTokTaskRunnerModal: React.FC = () => {
   const actionTabTrackerRef = useRef<TabVisibilityTracker>(new TabVisibilityTracker());
   const taskTelemetryRef = useRef<TelemetryCollector>(new TelemetryCollector());
   const watchBotTokenRef = useRef<string | undefined>(undefined);
+  const prewarmedTaskSnapRef = useRef<{ key: string; token: string; ts: number } | null>(null);
   const watchBotPromiseRef = useRef<Promise<string | undefined> | null>(null);
   const activeWatchSecondsRef = useRef<number>(0);
   const watchTapsCountRef = useRef<number>(0);
@@ -301,6 +303,21 @@ export const TikTokTaskRunnerModal: React.FC = () => {
     watchTapsCountRef.current = 0;
     idleWatchSecondsRef.current = 0;
     watchBotTokenRef.current = undefined;
+    prewarmedTaskSnapRef.current = null;
+    startBotTaskSession({
+      platform: taskPlatform as BotTaskPlatform,
+      action: 'combo',
+      taskId: runnerTask.id,
+      userHandle: performerAccount,
+      userEmail: user?.email || '',
+      targetHandle: runnerTask.channelHandle,
+      targetUrl: runnerTask.targetUrl || '',
+      requiredSeconds: 15
+    }).then((s) => {
+      if (s.ok && s.verificationToken) {
+        prewarmedTaskSnapRef.current = { key: `${runnerTask.id}:${taskPlatform}:${performerAccount}`, token: s.verificationToken, ts: Date.now() };
+      }
+    }).catch(() => {});
     watchBotPromiseRef.current = startBotTaskSession({
       platform: taskPlatform as BotTaskPlatform,
       action: 'watch',
@@ -351,6 +368,9 @@ export const TikTokTaskRunnerModal: React.FC = () => {
       queryRemoteApi: isAccountConnected
     }).then((st) => {
       if (!active) return;
+      if (st.remoteFollowChecked && st.remoteFollowed === true) {
+        syncDiscoveredFollowedChannel(taskPlatform as any, runnerTask.channelHandle, runnerTask.targetUrl);
+      }
       const unlockFollow = st.remoteFollowChecked && st.remoteFollowed === false;
       const unlockLike = st.remoteLikeChecked && st.remoteLiked === false;
       if (unlockFollow || unlockLike) {
@@ -740,6 +760,20 @@ export const TikTokTaskRunnerModal: React.FC = () => {
     pendingBotTokenRef.current = undefined;
     actionTabTrackerRef.current.reset();
     actionTabTrackerRef.current.start();
+    const warmKeyTask = `${runnerTask.id}:${taskPlatform}:${performerAccount}`;
+    const preToken =
+      (action === 'follow' || action === 'combo' || action === 'like' || action === 'comment') &&
+      prewarmedTaskSnapRef.current &&
+      prewarmedTaskSnapRef.current.key === warmKeyTask &&
+      Date.now() - prewarmedTaskSnapRef.current.ts < 240000
+        ? prewarmedTaskSnapRef.current.token
+        : '';
+    if (preToken) {
+      prewarmedTaskSnapRef.current = null;
+      pendingBotTokenRef.current = preToken;
+      botSnapshotPromiseRef.current = Promise.resolve(preToken);
+      return;
+    }
     botSnapshotPromiseRef.current = startBotTaskSession({
       platform: taskPlatform as BotTaskPlatform,
       action,
@@ -830,7 +864,8 @@ export const TikTokTaskRunnerModal: React.FC = () => {
       return;
     }
 
-    if (!claimedActions.follow) {
+    const isFollowedAlready = isChannelFollowed(runnerTask.channelHandle, runnerTask.targetUrl, taskPlatform as any);
+    if (!claimedActions.follow && !isFollowedAlready) {
       const openedAt = Date.now();
       const destUrl = getDestinationUrl('follow');
       setFailedAtVisitCount(null);

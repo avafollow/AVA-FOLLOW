@@ -695,7 +695,13 @@ export const TikTokConnectModal: React.FC = () => {
                   className="py-2.5 px-3 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 text-cyan-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <Zap className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                  <span>Đồng Bộ Lại TK Này</span>
+                  <span>
+                    {activeTab === 'youtube'
+                      ? 'Cấp Quyền YouTube OAuth'
+                      : activeTab === 'facebook'
+                        ? 'Cấp Quyền Facebook OAuth'
+                        : 'Đồng Bộ Lại TK Này'}
+                  </span>
                 </button>
 
                 <button

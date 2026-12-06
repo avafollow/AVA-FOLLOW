@@ -635,7 +635,9 @@ interface TikTokAppContextType {
 
   // Lịch sử nhiệm vụ đã làm & Chống trùng lặp (Bảo vệ quyền lợi chủ shop)
   userCompletedActions: Record<string, UserTaskActionHistory>;
-  isChannelFollowed: (channelHandle: string) => boolean;
+  isChannelFollowed: (channelHandle: string, targetUrl?: string, platform?: SocialPlatformType) => boolean;
+  syncDiscoveredFollowedChannel: (platform: SocialPlatformType, targetHandle: string, targetUrl?: string) => void;
+  followedSyncTick: number;
   triggerImmediateFraudAlert: (alertData: Omit<FraudAlertData, 'isOpen'>) => void;
   // Sổ cái đối soát 2 AI Agent + Bot (lưu vĩnh viễn trên Supabase + Local, chỉ User/Admin được xóa)
   aiVerificationRecords: AiVerificationAuditEntry[];
@@ -6311,30 +6313,91 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setFraudAlertModalData(null);
   };
 
-  const isChannelFollowed = (channelHandle: string): boolean => {
-    if (!channelHandle) return false;
-    const cleanTarget = normalizeTargetKey(channelHandle);
-    if (!cleanTarget) return false;
+  const [followedSyncTick, setFollowedSyncTick] = useState<number>(0);
+
+  const syncDiscoveredFollowedChannel = (
+    platform: SocialPlatformType,
+    targetHandle: string,
+    targetUrl?: string
+  ): void => {
+    const actor =
+      getActiveHandleForPlatform(user, platform) ||
+      user.email ||
+      user.id ||
+      '';
+    if (!actor) return;
+    const hKey = normalizeTargetKey(targetHandle || '');
+    const uKey = normalizeTargetKey(targetUrl || '');
+    if (hKey) recordChannelFollow(actor, hKey);
+    if (uKey && uKey !== hKey) recordChannelFollow(actor, uKey);
+    setFollowedSyncTick((v) => v + 1);
+  };
+
+  const isChannelFollowed = (
+    channelHandle: string,
+    targetUrl?: string,
+    platform?: SocialPlatformType
+  ): boolean => {
+    void followedSyncTick;
+    const candidates = Array.from(
+      new Set(
+        [
+          normalizeTargetKey(channelHandle || ''),
+          normalizeTargetKey(targetUrl || '')
+        ].filter((k) => k && k.length >= 2)
+      )
+    );
+    if (candidates.length === 0) return false;
+    const matchesNeedle = (raw?: string) => {
+      const k = normalizeTargetKey(raw || '');
+      return Boolean(k && candidates.includes(k));
+    };
+
     // 1. Chỉ khóa nếu trong userCompletedActions có lịch sử ĐÃ ĐƯỢC TRẢ XU thật (tránh bản ghi rỗng 0 Xu từ trước)
     if (
       Object.values(userCompletedActions || {}).some(
         (act: any) =>
           act.followed &&
+          !(act as any).revoked &&
           (act.totalCoinsEarned > 0 || Boolean(act.verifiedProofHash)) &&
-          act.channelHandle &&
-          normalizeTargetKey(act.channelHandle) === cleanTarget
+          (matchesNeedle(act.channelHandle) || matchesNeedle((act as any).targetUrl))
       )
     ) {
       return true;
     }
-    // 2. Kiểm tra sổ cái đối soát Dual AI bất biến theo email tài khoản (bỏ qua bản ghi telemetry-only cũ)
+
+    // 2. Kiểm tra danh sách kênh đã follow của đúng tài khoản nền tảng & cam kết đang hiệu lực
+    const actorPool = Array.from(
+      new Set(
+        (platform
+          ? [getActiveHandleForPlatform(user, platform), user.email]
+          : [user.tiktokConnected, user.youtubeConnected, user.facebookConnected, user.email]
+        ).filter((x): x is string => Boolean(x && !x.includes('Chưa') && !x.includes('chưa_kết_nối')))
+      )
+    );
+    for (const actor of actorPool) {
+      if (getFollowedChannelsByUser(actor).some((h) => matchesNeedle(h))) {
+        return true;
+      }
+      if (
+        getFollowCommitments(actor).some(
+          (c) =>
+            c.status === 'active' &&
+            (!c.action || c.action === 'follow') &&
+            (matchesNeedle(c.targetHandle) || matchesNeedle(c.targetUrl))
+        )
+      ) {
+        return true;
+      }
+    }
+
+    // 3. Kiểm tra sổ cái đối soát Dual AI bất biến theo email tài khoản (bỏ qua bản ghi telemetry-only cũ)
     return getAiVerificationLedger(user.email).some(
       (entry) =>
         entry.consensusApproved &&
         entry.verificationTier !== 'BEHAVIORAL_TELEMETRY_VERIFIED' &&
         entry.action === 'follow' &&
-        (normalizeTargetKey(entry.targetHandle || '') === cleanTarget ||
-          normalizeTargetKey(entry.targetUrl || '') === cleanTarget)
+        (matchesNeedle(entry.targetHandle) || matchesNeedle(entry.targetUrl))
     );
   };
 
@@ -8106,10 +8169,15 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           const cachedYtToken = typeof window !== 'undefined' ? (localStorage.getItem(`ava_youtube_oauth_token_${currentEmailKey}`) || '') : '';
           if (cachedYtToken) {
             try {
-              const r = await fetch('https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&mine=true&maxResults=10', {
-                headers: { Authorization: `Bearer ${cachedYtToken}` }
-              });
-              if (r.ok) {
+              const [r, subProbe] = await Promise.all([
+                fetch('https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&mine=true&maxResults=10', {
+                  headers: { Authorization: `Bearer ${cachedYtToken}` }
+                }),
+                fetch('https://www.googleapis.com/youtube/v3/subscriptions?part=id&mine=true&maxResults=1', {
+                  headers: { Authorization: `Bearer ${cachedYtToken}` }
+                })
+              ]);
+              if (r.ok && subProbe.ok) {
                 const data = await r.json();
                 const items: any[] = Array.isArray(data?.items) ? data.items : [];
                 const mappedChannels: LinkedSocialAccount[] = items
@@ -8138,8 +8206,13 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                       numericId: String(ch.id)
                     };
                   });
-                const primaryCh = mappedChannels[0];
-                if (primaryCh) {
+                const curNorm = normalizeTargetKey(user.youtubeConnected || '');
+                const matchedCh = curNorm
+                  ? mappedChannels.find((ch) => normalizeTargetKey(ch.handle) === curNorm || normalizeTargetKey(ch.profileUrl) === curNorm)
+                  : mappedChannels[0];
+                const primaryCh = matchedCh || mappedChannels[0];
+                const matchesCurrentAccount = !curNorm || Boolean(matchedCh);
+                if (primaryCh && matchesCurrentAccount) {
                   const scopedList = sanitizeLinkedAccountList('youtube', mappedChannels, currentEmailKey);
                   setUser(prev => {
                     const snapMapYt = snapshotActiveWalletIntoMap(prev);
@@ -8172,10 +8245,16 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   return;
                 }
               }
+              // Token hết hạn, thiếu quyền youtube.readonly (401/403), hoặc trỏ sang kênh khác -> xoá để xin cấp lại OAuth chuẩn
+              try {
+                localStorage.removeItem(`ava_youtube_oauth_token_${currentEmailKey}`);
+                localStorage.removeItem('ava_youtube_oauth_token');
+              } catch {}
             } catch {}
           }
         }
 
+        const forceConsentPrompt = Boolean(selectAccount || (currentEmailKey && !localStorage.getItem(`ava_youtube_oauth_token_${currentEmailKey}`)));
         try {
           if (selectAccount) {
             localStorage.removeItem('ava_oauth_linking_email');
@@ -8197,9 +8276,9 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         showToast(
           selectAccount
             ? '🔄 Đang mở bảng chọn Gmail & Kênh YouTube khác...'
-            : '⚡ Đang kết nối trực tiếp tài khoản YouTube đang đăng nhập trên thiết bị...'
+            : '🔑 Đang mở Google OAuth để cấp quyền đọc Subscribe/Like YouTube chính xác...'
         );
-        const { data, error } = await signInWithGoogleOAuth(true, selectAccount);
+        const { data, error } = await signInWithGoogleOAuth(true, forceConsentPrompt);
         if (!error && data?.url) {
           window.location.href = data.url;
           return;
@@ -17554,6 +17633,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         closeTaskDetail,
         // Chống gian lận cấp cao & deduplication & cascading lockout
         isChannelFollowed,
+        syncDiscoveredFollowedChannel,
+        followedSyncTick,
         triggerImmediateFraudAlert,
         isUserTaskLocked,
         taskLockoutDetails,

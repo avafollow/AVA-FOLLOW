@@ -154,6 +154,8 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     openFraudAppealModal,
     openConnect,
     isChannelFollowed,
+    syncDiscoveredFollowedChannel,
+    followedSyncTick,
     triggerImmediateFraudAlert,
     autoActivatePlatformAccountForTask,
     refreshAiVerificationLedger
@@ -555,9 +557,9 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       const perfHandle = itemPlat === 'youtube' ? user?.youtubeConnected : itemPlat === 'facebook' ? user?.facebookConnected : user?.tiktokConnected;
       if (!isPinned && (userCompletedActions?.[i.id] as any)?.completedFullTask) return false;
       if (!isPinned && !isCombo && userCompletedActions?.[i.id]) return false;
-      if (!isPinned && i.type === 'follow' && isChannelFollowed(i.channelHandle)) return false;
+      if (!isPinned && (i.type === 'follow' || isCombo) && isChannelFollowed(i.channelHandle, i.targetUrl, itemPlat)) return false;
       if (!isPinned && isCombo) {
-        const doneFollow = Boolean(isChannelFollowed(i.channelHandle) || hasPermanentActionCompletion({ userEmail: user?.email, performerHandle: perfHandle, taskId: i.id, platform: itemPlat, action: 'follow', targetHandle: i.channelHandle, targetUrl: i.targetUrl, userCompletedActions }));
+        const doneFollow = Boolean(isChannelFollowed(i.channelHandle, i.targetUrl, itemPlat) || hasPermanentActionCompletion({ userEmail: user?.email, performerHandle: perfHandle, taskId: i.id, platform: itemPlat, action: 'follow', targetHandle: i.channelHandle, targetUrl: i.targetUrl, userCompletedActions }));
         const doneLike = hasPermanentActionCompletion({ userEmail: user?.email, performerHandle: perfHandle, taskId: i.id, platform: itemPlat, action: 'like', targetHandle: i.channelHandle, targetUrl: i.targetUrl, userCompletedActions });
         const doneComment = hasPermanentActionCompletion({ userEmail: user?.email, performerHandle: perfHandle, taskId: i.id, platform: itemPlat, action: 'comment', targetHandle: i.channelHandle, targetUrl: i.targetUrl, userCompletedActions });
         if (doneFollow && doneLike && doneComment) return false;
@@ -925,6 +927,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
 
   const [isTabInactive, setIsTabInactive] = useState<boolean>(false);
   const botSnapshotPromiseRef = useRef<Promise<string | undefined> | null>(null);
+  const prewarmedSnapRef = useRef<{ key: string; token: string; ts: number } | null>(null);
   const watchBotTokenRef = useRef<string | undefined>(undefined);
   const watchBotPromiseRef = useRef<Promise<string | undefined> | null>(null);
   const activeFeedWatchSecRef = useRef<number>(0);
@@ -949,6 +952,9 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       queryRemoteApi: isItemAccountConnected
     }).then((status) => {
       if (!active) return;
+      if (status.remoteFollowChecked && status.remoteFollowed === true) {
+        syncDiscoveredFollowedChannel(itemPlatform, currentItem.channelHandle, currentItem.targetUrl);
+      }
       const followUnlockedByRemote = status.remoteFollowChecked && status.remoteFollowed === false;
       const likeUnlockedByRemote = status.remoteLikeChecked && status.remoteLiked === false;
       setLiveTargetStatus({
@@ -960,10 +966,32 @@ export const TikTokFeedRunnerModal: React.FC = () => {
         watched: Boolean(status.watched || baseClaimed.watch)
       });
     });
+
+    // Chụp sẵn snapshot T0 nền ngay khi mở video để không bao giờ dính race condition khi user bấm sang YouTube/Facebook quá nhanh
+    const warmKey = `${currentItem.id}:${itemPlatform}:${itemPerformerAccount}`;
+    if (
+      isItemAccountConnected &&
+      (!prewarmedSnapRef.current || prewarmedSnapRef.current.key !== warmKey || Date.now() - prewarmedSnapRef.current.ts > 240000)
+    ) {
+      startBotTaskSession({
+        platform: itemPlatform as BotTaskPlatform,
+        action: 'combo',
+        taskId: currentItem.id,
+        userHandle: itemPerformerAccount,
+        userEmail: user?.email || '',
+        targetHandle: (currentItem.channelHandle || '').replace(/^@+/, ''),
+        targetUrl: currentItem.targetUrl || resolvePlatformActionUrl({ platform: itemPlatform, action: 'watch', targetUrl: currentItem.targetUrl, channelHandle: currentItem.channelHandle })
+      }).then((snap) => {
+        if (active && snap.ok && snap.verificationToken) {
+          prewarmedSnapRef.current = { key: warmKey, token: snap.verificationToken, ts: Date.now() };
+        }
+      }).catch(() => {});
+    }
+
     return () => {
       active = false;
     };
-  }, [isFeedRunnerOpen, currentItem?.id, itemPlatform, user?.email, userCompletedActions, isItemAccountConnected, taskClaimedMap]);
+  }, [isFeedRunnerOpen, currentItem?.id, itemPlatform, user?.email, userCompletedActions, isItemAccountConnected, taskClaimedMap, followedSyncTick]);
 
   const handleOpenNativeWatch = (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -1327,8 +1355,8 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       return;
     }
 
-    if (currentClaimed.follow) {
-      showToast(`✅ Bạn đã Follow kênh ${currentItem.channelHandle} rồi!`);
+    if (currentClaimed.follow || isChannelFollowed(currentItem.channelHandle, currentItem.targetUrl, itemPlatform)) {
+      showToast(`✅ Tài khoản này đã Follow / Đăng Ký kênh ${currentItem.channelHandle} rồi — không thể làm lại!`);
       return;
     }
 
@@ -1364,25 +1392,40 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       requiredPlatformMs
     });
 
-    // Chụp snapshot T0 từ Con Bot Kiểm Soát Thống Nhất (TikTok / YouTube / Facebook)
-    botSnapshotPromiseRef.current = startBotTaskSession({
-      platform: itemPlatform as BotTaskPlatform,
-      action: 'follow',
-      taskId: currentItem.id,
-      userHandle,
-      userEmail: user?.email || '',
-      targetHandle: cleanHandle,
-      targetUrl: realChannelUrl,
-      clientStartedAt: openedAt
-    }).then((snap) => {
-      if (snap.ok && snap.verificationToken) {
-        setPendingVerification((prev) =>
-          prev && prev.openedAt === openedAt ? { ...prev, botToken: snap.verificationToken } : prev
-        );
-        return snap.verificationToken;
-      }
-      return undefined;
-    });
+    // Chụp snapshot T0 từ Con Bot Kiểm Soát Thống Nhất (ưu tiên dùng snapshot đã pre-warm trước khi user bấm link)
+    const warmKeyFollow = `${currentItem.id}:${itemPlatform}:${userHandle}`;
+    const prewarmedFollow =
+      prewarmedSnapRef.current &&
+      prewarmedSnapRef.current.key === warmKeyFollow &&
+      Date.now() - prewarmedSnapRef.current.ts < 240000
+        ? prewarmedSnapRef.current.token
+        : '';
+    if (prewarmedFollow) {
+      prewarmedSnapRef.current = null;
+      setPendingVerification((prev) =>
+        prev && prev.openedAt === openedAt ? { ...prev, botToken: prewarmedFollow } : prev
+      );
+      botSnapshotPromiseRef.current = Promise.resolve(prewarmedFollow);
+    } else {
+      botSnapshotPromiseRef.current = startBotTaskSession({
+        platform: itemPlatform as BotTaskPlatform,
+        action: 'follow',
+        taskId: currentItem.id,
+        userHandle,
+        userEmail: user?.email || '',
+        targetHandle: cleanHandle,
+        targetUrl: realChannelUrl,
+        clientStartedAt: openedAt
+      }).then((snap) => {
+        if (snap.ok && snap.verificationToken) {
+          setPendingVerification((prev) =>
+            prev && prev.openedAt === openedAt ? { ...prev, botToken: snap.verificationToken } : prev
+          );
+          return snap.verificationToken;
+        }
+        return undefined;
+      });
+    }
 
     showToast(`🌐 Đã mở ${itemPlatformDisplayName}! Chuyển sang tab ${itemPlatformDisplayName}, bấm ${itemPlatform === 'youtube' ? 'Đăng Ký' : itemPlatform === 'facebook' ? 'Theo Dõi' : 'Follow'} rồi quay lại bấm Xác Nhận.`);
   };
@@ -1542,24 +1585,39 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       requiredPlatformMs: 3500
     });
 
-    botSnapshotPromiseRef.current = startBotTaskSession({
-      platform: itemPlatform as BotTaskPlatform,
-      action: 'combo',
-      taskId: currentItem.id,
-      userHandle,
-      userEmail: user?.email || '',
-      targetHandle: cleanHandle,
-      targetUrl,
-      clientStartedAt: openedAt
-    }).then((snap) => {
-      if (snap.ok && snap.verificationToken) {
-        setPendingVerification((prev) =>
-          prev && prev.openedAt === openedAt ? { ...prev, botToken: snap.verificationToken } : prev
-        );
-        return snap.verificationToken;
-      }
-      return undefined;
-    });
+    const warmKeyCombo = `${currentItem.id}:${itemPlatform}:${userHandle}`;
+    const prewarmedCombo =
+      prewarmedSnapRef.current &&
+      prewarmedSnapRef.current.key === warmKeyCombo &&
+      Date.now() - prewarmedSnapRef.current.ts < 240000
+        ? prewarmedSnapRef.current.token
+        : '';
+    if (prewarmedCombo) {
+      prewarmedSnapRef.current = null;
+      setPendingVerification((prev) =>
+        prev && prev.openedAt === openedAt ? { ...prev, botToken: prewarmedCombo } : prev
+      );
+      botSnapshotPromiseRef.current = Promise.resolve(prewarmedCombo);
+    } else {
+      botSnapshotPromiseRef.current = startBotTaskSession({
+        platform: itemPlatform as BotTaskPlatform,
+        action: 'combo',
+        taskId: currentItem.id,
+        userHandle,
+        userEmail: user?.email || '',
+        targetHandle: cleanHandle,
+        targetUrl,
+        clientStartedAt: openedAt
+      }).then((snap) => {
+        if (snap.ok && snap.verificationToken) {
+          setPendingVerification((prev) =>
+            prev && prev.openedAt === openedAt ? { ...prev, botToken: snap.verificationToken } : prev
+          );
+          return snap.verificationToken;
+        }
+        return undefined;
+      });
+    }
 
     showToast(`🚀 Đã mở ${itemPlatformDisplayName}! Hãy Đăng Ký, Thả Tim/Thích, Bình Luận trên kênh/video rồi quay lại bấm 1 nút Xác Nhận!`);
   };

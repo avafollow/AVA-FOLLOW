@@ -107,6 +107,7 @@ export const TasksScreen: React.FC<{
     tasksActiveTab,
     setTasksActiveTab,
     isChannelFollowed,
+    followedSyncTick,
     triggerImmediateFraudAlert,
     isUserTaskLocked,
     taskLockoutDetails,
@@ -319,7 +320,7 @@ export const TasksScreen: React.FC<{
   ) => {
     const baseId = String(taskId || '').replace(/^cross_/, '');
     const idCandidates = Array.from(new Set([taskId, baseId, baseId ? `cross_${baseId}` : ''].filter(Boolean)));
-    if (channelHandle && isChannelFollowed(channelHandle) && (type === 'follow' || type === 'cross_follow')) {
+    if (channelHandle && isChannelFollowed(channelHandle, targetUrl, platform as any) && (type === 'follow' || type === 'cross_follow' || type === 'combo' || type === 'multi_target')) {
       return true;
     }
     const checkActionName = type === 'cross_follow' ? 'follow' : (type === 'livestream_viewers' ? 'livestream' : type);
@@ -373,8 +374,8 @@ export const TasksScreen: React.FC<{
   const filteredPartnerTasks = tasks
     .filter(t => {
       if (feedPlatformFilter !== 'all' && (t.platform || 'tiktok') !== feedPlatformFilter) return false;
-      if (t.type === 'follow' && isChannelFollowed(t.channelHandle)) return false;
-      return t.campaignCategory === "partner" && t.status !== 'completed' && (t.remainingSlots === undefined || t.remainingSlots > 0) && !isTaskFinishedByUser(t.id, t.type, t.channelHandle);
+      if ((t.type === 'follow' || (t.type as any) === 'combo' || (t.type as any) === 'multi_target') && isChannelFollowed(t.channelHandle, t.targetUrl, t.platform as any)) return false;
+      return t.campaignCategory === "partner" && t.status !== 'completed' && (t.remainingSlots === undefined || t.remainingSlots > 0) && !isTaskFinishedByUser(t.id, t.type, t.channelHandle, t.targetUrl, t.platform);
     })
     .filter(t => {
       if (enterpriseFilter === "targeted" && t.audienceTargeting?.mode !== "niche_targeted") return false;
@@ -407,15 +408,34 @@ export const TasksScreen: React.FC<{
   const excludedHandlesSet = useMemo(() => {
     const s = new Set<string>();
     Object.values(userCompletedActions || {}).forEach(h => {
-      if (h?.channelHandle) s.add(h.channelHandle.toLowerCase().replace(/^@+/, '').trim());
+      if (h?.channelHandle && !(h as any).revoked) {
+        const k = normalizeTargetKey(h.channelHandle);
+        if (k) s.add(k);
+      }
     });
     getAiVerificationLedger(user.email).forEach(entry => {
-      if (entry.consensusApproved && entry.targetHandle) {
-        s.add(normalizeTargetKey(entry.targetHandle));
+      if (entry.consensusApproved && entry.action === 'follow') {
+        if (entry.targetHandle) s.add(normalizeTargetKey(entry.targetHandle));
+        if (entry.targetUrl) s.add(normalizeTargetKey(entry.targetUrl));
+      }
+    });
+    tasks.forEach(t => {
+      if (t.channelHandle && isChannelFollowed(t.channelHandle, t.targetUrl, t.platform as any)) {
+        s.add(normalizeTargetKey(t.channelHandle));
+      }
+    });
+    (campaigns || []).forEach(c => {
+      if (c.channelHandle && isChannelFollowed(c.channelHandle, c.targetUrl, c.platform as any)) {
+        s.add(normalizeTargetKey(c.channelHandle));
+      }
+    });
+    crossFollowItems.forEach(cf => {
+      if (cf.channelHandle && isChannelFollowed(cf.channelHandle, cf.targetUrl)) {
+        s.add(normalizeTargetKey(cf.channelHandle));
       }
     });
     return s;
-  }, [userCompletedActions, user.email]);
+  }, [userCompletedActions, user.email, followedSyncTick, tasks.length, campaigns?.length, crossFollowItems.length]);
 
   const sortedPartnerTasks = allocateTasksFairlyForMember(
     [...filteredPartnerTasks].sort((a, b) => {
@@ -457,22 +477,22 @@ export const TasksScreen: React.FC<{
       return true;
     });
 
-  // Video Campaigns (Lọc đúng theo nền tảng đang chọn)
+  // Video Campaigns (Lọc đúng theo nền tảng đang chọn & ẩn kênh đã Follow)
   const videoCampaignTasks = tasks
     .filter(t => {
       if (feedPlatformFilter !== 'all' && (t.platform || 'tiktok') !== feedPlatformFilter) return false;
-      if (t.type === 'follow' && isChannelFollowed(t.channelHandle)) return false;
-      return t.status !== 'completed' && (t.remainingSlots === undefined || t.remainingSlots > 0) && !isTaskFinishedByUser(t.id, t.type, t.channelHandle);
+      if ((t.type === 'follow' || (t.type as any) === 'combo' || (t.type as any) === 'multi_target') && isChannelFollowed(t.channelHandle, t.targetUrl, t.platform as any)) return false;
+      return t.status !== 'completed' && (t.remainingSlots === undefined || t.remainingSlots > 0) && !isTaskFinishedByUser(t.id, t.type, t.channelHandle, t.targetUrl, t.platform);
     })
     .filter(t => t.type === "watch" || t.videoPreviewUrl || t.campaignCategory === "partner");
 
-  // Map user created campaigns to feed cards (Tự động ẩn 100% khi đã làm xong hoặc hết suất/kết thúc)
+  // Map user created campaigns to feed cards (Tự động ẩn 100% khi đã làm xong hoặc hết suất/kết thúc hoặc đã follow)
   const createdFeedCards = (campaigns || [])
     .filter(c => {
       if (c.status === 'completed') return false;
       if ((c.completedQuantity || 0) >= (c.targetQuantity || 100)) return false;
-      if (isTaskFinishedByUser(c.id, c.type, c.channelHandle)) return false;
-      if ((c.type === 'follow' || (c.title || '').toLowerCase().includes('follow')) && isChannelFollowed(c.channelHandle)) return false;
+      if (isTaskFinishedByUser(c.id, c.type, c.channelHandle, c.targetUrl, c.platform)) return false;
+      if ((c.type === 'follow' || c.type === 'multi_target' || (c.type as any) === 'combo' || (c.title || '').toLowerCase().includes('follow') || (c.title || '').toLowerCase().includes('combo')) && isChannelFollowed(c.channelHandle, c.targetUrl, c.platform as any)) return false;
       return true;
     })
     .map(c => {
@@ -559,11 +579,11 @@ export const TasksScreen: React.FC<{
       };
     });
 
-  // Map task items to feed cards (Tự động ẩn khi hết suất hoặc đã hoàn thành)
+  // Map task items to feed cards (Tự động ẩn khi hết suất, đã hoàn thành, hoặc đã follow kênh)
   const missionFeedCards = tasks
     .filter(t => {
-      if (t.type === 'follow' && isChannelFollowed(t.channelHandle)) return false;
-      return t.status !== 'completed' && (t.remainingSlots === undefined || t.remainingSlots > 0) && !isTaskFinishedByUser(t.id, t.type, t.channelHandle);
+      if ((t.type === 'follow' || (t.type as any) === 'combo' || (t.type as any) === 'multi_target') && isChannelFollowed(t.channelHandle, t.targetUrl, t.platform as any)) return false;
+      return t.status !== 'completed' && (t.remainingSlots === undefined || t.remainingSlots > 0) && !isTaskFinishedByUser(t.id, t.type, t.channelHandle, t.targetUrl, t.platform);
     })
     .map(t => ({
       id: t.id,
@@ -682,8 +702,8 @@ export const TasksScreen: React.FC<{
   // Filtered cards according to feedCategoryFilter & feedPlatformFilter (Tự động ẩn 100% nhiệm vụ đã làm xong hoặc kênh đã follow)
   const filteredFeedCards = (feedCategoryFilter === 'cross_follow' ? allocateTasksFairlyForMember(crossFeedCards, memberAllocKey, undefined, { excludeTaskIds: userCompletedActions, excludeHandles: excludedHandlesSet }) : allUnifiedCards).filter(card => {
     if (userCompletedActions?.[card.id]) return false;
-    if (isTaskFinishedByUser(card.id, card.taskType, card.channelHandle)) return false;
-    if (card.channelHandle && isChannelFollowed(card.channelHandle) && (card.taskType === 'follow' || (card.taskType as any) === 'combo' || card.taskType === 'multi_target')) return false;
+    if (isTaskFinishedByUser(card.id, card.taskType, card.channelHandle, card.targetUrl, (card as any).platform)) return false;
+    if ((card.channelHandle || card.targetUrl) && isChannelFollowed(card.channelHandle, card.targetUrl, (card as any).platform) && (card.taskType === 'follow' || (card.taskType as any) === 'combo' || card.taskType === 'multi_target')) return false;
     if (feedPlatformFilter !== 'all' && (card as any).platform && (card as any).platform !== feedPlatformFilter) return false;
     if (feedCategoryFilter === 'all') return true;
     if (feedCategoryFilter === 'missions') return card.category === 'missions' || (card.category === 'partner' && card.taskType !== 'livestream' && card.taskType !== 'livestream_viewers');
@@ -695,7 +715,7 @@ export const TasksScreen: React.FC<{
 
   // Filtered Cross Follow Items (Tự động ẩn kênh đã follow hoặc nhiệm vụ đã hoàn thành)
   const filteredCrossFollowItems = crossFollowItems.filter(item => {
-    if (item.isCompleted || userCompletedActions?.[item.id] || isChannelFollowed(item.channelHandle)) return false;
+    if (item.isCompleted || userCompletedActions?.[item.id] || isChannelFollowed(item.channelHandle, item.targetUrl, (item as any).platform)) return false;
     if (crossFollowTypeFilter !== "all" && item.type !== crossFollowTypeFilter) return false;
     if (searchQuery) {
       const q = searchQuery.toLowerCase();

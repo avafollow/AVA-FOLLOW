@@ -123,12 +123,52 @@ export interface LiveTargetActionStatus {
 const AI_LEDGER_STORAGE_KEY = 'ava_ai_verification_immutable_ledger_2026';
 
 export function normalizeTargetKey(raw: string): string {
-  return String(raw || '')
-    .toLowerCase()
-    .trim()
-    .replace(/^https?:\/\/(www\.|m\.|vm\.)?/i, '')
+  const s = String(raw || '').toLowerCase().trim();
+  if (!s) return '';
+  if (/[?&]v=([a-z0-9_-]{11})/i.test(s)) {
+    return s.replace(/^https?:\/\/(www\.|m\.)?/i, '').replace(/&.*$/, '').trim();
+  }
+  return s
+    .replace(/^https?:\/\/(www\.|m\.|vm\.|mbasic\.)?/i, '')
+    .replace(/^(youtube\.com|youtu\.be)\/(channel\/|c\/|user\/|@)?/i, '')
+    .replace(/^(tiktok\.com)\/@?/i, '')
+    .replace(/^(facebook\.com|fb\.com)\//i, '')
+    .replace(/[?#].*$/, '')
     .replace(/\/+$/, '')
-    .replace(/^@+/, '');
+    .replace(/^@+/, '')
+    .trim();
+}
+
+function resolveButtonActionSemantics(
+  platform: BotTaskPlatform,
+  action: BotTaskAction,
+  buttonClicked?: string
+): { actionTitle: string; buttonLabel: string; targetTypeLabel: string; telemetryMatched: boolean } {
+  const actMap: Record<string, string> = {
+    follow: platform === 'youtube' ? 'Đăng Ký Kênh (Subscribe)' : platform === 'facebook' ? 'Theo Dõi / Thích Trang' : 'Follow Kênh',
+    like: platform === 'tiktok' ? 'Thả Tim Video' : 'Thích (Like)',
+    comment: 'Bình Luận Nội Dung',
+    share: 'Chia Sẻ Công Khai',
+    watch: 'Xem Video Đủ Giây',
+    livestream: 'Xem Livestream Trực Tiếp',
+    combo: 'Combo Đa Tương Tác'
+  };
+  const actionTitle = actMap[action] || String(action).toUpperCase();
+  const btn = String(buttonClicked || actionTitle).trim();
+  const btnLow = btn.toLowerCase();
+  const telemetryMatched = Boolean(
+    !buttonClicked ||
+    btnLow.includes(action) ||
+    (action === 'follow' && /(đăng ký|subscribe|theo dõi|follow|combo)/i.test(btnLow)) ||
+    (action === 'like' && /(thả tim|thích|like|tim|combo)/i.test(btnLow)) ||
+    (action === 'comment' && /(bình luận|comment|cmt|combo)/i.test(btnLow)) ||
+    (action === 'share' && /(chia sẻ|share|combo)/i.test(btnLow)) ||
+    (action === 'watch' && /(xem|watch|video)/i.test(btnLow)) ||
+    (action === 'livestream' && /(live|mắt|xem)/i.test(btnLow)) ||
+    (action === 'combo' && /combo/i.test(btnLow))
+  );
+  const targetTypeLabel = action === 'follow' ? 'Kênh/Trang đích' : action === 'livestream' ? 'Phòng Live đích' : 'Video/Bài viết đích';
+  return { actionTitle, buttonLabel: btn, targetTypeLabel, telemetryMatched };
 }
 
 export function getAiVerificationLedger(userEmail?: string): AiVerificationAuditEntry[] {
@@ -706,25 +746,43 @@ export async function runDualAiAndBotVerification(params: {
       params.tabLeftCount >= 1 ||
       Boolean(params.evidenceProofImage);
 
-    const passed = hasConnectedIdentity && hasValidTarget && hasPlatformTargetMatch && hasVisitedPlatform;
+    const semantics = resolveButtonActionSemantics(
+      params.platform,
+      params.action,
+      params.actionTelemetry?.buttonClicked || params.actionTelemetry?.clickedButton
+    );
+    const commentReady = params.action !== 'comment' || Boolean((params.commentText || '').trim().length >= 3);
+    const watchSecRecorded = Math.max(awaySec, Number(params.actionTelemetry?.watchSeconds || params.activeFocusSeconds || 0));
+    const tapsRecorded = Math.max(1, Number(params.humanTaps || params.actionTelemetry?.humanTaps || 1));
+
+    const passed =
+      hasConnectedIdentity &&
+      hasValidTarget &&
+      hasPlatformTargetMatch &&
+      hasVisitedPlatform &&
+      semantics.telemetryMatched &&
+      commentReady;
+
     return {
-      agentName: 'AI Agent #1 (Đối Soát Nền Tảng)',
+      agentName: 'AI Agent #1 (Phân Tích Hành Vi & Nút Tương Tác)',
       passed,
       confidence: passed ? 98 : 20,
       summary: passed
-        ? `Xác nhận tài khoản [${params.performerHandle}] đã chuyển sang đúng ${params.platform.toUpperCase()} (${params.targetHandle || 'kênh đích'}) thực hiện ${params.action.toUpperCase()} trong ${awaySec}s.`
+        ? `Nhận diện nút [${semantics.buttonLabel}] → ${semantics.actionTitle} trên ${params.platform.toUpperCase()} (${semantics.targetTypeLabel}: ${params.targetHandle || 'đích'}) • Tab ${params.tabLeftCount} lượt (${awaySec}s), xem ${watchSecRecorded}s, chạm thật ${tapsRecorded}x.`
         : !hasConnectedIdentity
           ? `Tài khoản ${params.platform.toUpperCase()} chưa liên kết chính chủ.`
           : !hasVisitedPlatform
-            ? `Chưa ghi nhận chuyển tab sang ${params.platform.toUpperCase()}.`
-            : `Đích chiến dịch không khớp nền tảng ${params.platform.toUpperCase()}.`,
+            ? `Chưa ghi nhận chuyển sang tab ${params.platform.toUpperCase()} sau khi bấm nút [${semantics.buttonLabel}].`
+            : !commentReady
+              ? `Thiếu nội dung bình luận hợp lệ (tối thiểu 3 ký tự) cho tác vụ ${semantics.actionTitle}.`
+              : `Ý định nút [${semantics.buttonLabel}] hoặc URL đích không khớp nền tảng ${params.platform.toUpperCase()}.`,
       checkedAt: new Date().toISOString()
     };
   })();
 
   const [botVerdict, agent1] = await Promise.all([botPromise, ai1Promise]);
 
-  // AI Agent #2: Cross-audit Bot verdict + Agent #1 + Immutable Duplicate Ledger + optional Gemini Brain
+  // AI Agent #2: Cross-audit 3 chiều: Bot Platform Proof + Agent #1 Intent + Immutable Duplicate Ledger + optional Gemini Brain
   const alreadyClaimedBefore = hasPermanentActionCompletion({
     userEmail: params.userEmail,
     performerHandle: params.performerHandle,
@@ -773,12 +831,12 @@ export async function runDualAiAndBotVerification(params: {
 
   const agent2Passed = Boolean(botVerdict.verified && agent1.passed && !alreadyClaimedBefore);
   const agent2Reason = alreadyClaimedBefore
-    ? 'Hành động này đã được nghiệm thu trong sổ cái trước đó.'
+    ? `Tài khoản [${params.performerHandle}] đã hoàn thành ${params.action === 'follow' ? 'Follow/Đăng Ký' : params.action} với mục tiêu này trước đó — khóa trùng lặp!`
     : !botVerdict.verified
       ? botVerdict.reason
       : !agent1.passed
-        ? agent1.summary
-        : `Kiểm toán chéo hợp lệ: Bot Proof [${botVerdict.botProofHash || 'VERIFIED'}] + Agent #1 đồng thuận 100%${geminiSummary ? ` • ${geminiSummary}` : ''}.`;
+        ? `Chưa đạt đối soát Agent #1: ${agent1.summary}`
+        : `Kiểm toán chéo 3 tầng hợp lệ: [Agent #1 + Bot ${botVerdict.verificationTier || 'PLATFORM_API_VERIFIED'} (${botVerdict.botProofHash || 'VERIFIED'}) + Sổ cái sàn] đồng thuận 100%${geminiSummary ? ` • ${geminiSummary}` : ''}.`;
 
   const agent2: AiAgentSubReport = {
     agentName: 'AI Agent #2 (Kiểm Toán Chéo)',
@@ -1005,12 +1063,18 @@ export async function runDualAiBatchVerification(params: {
     }
   });
 
+  const batchSemantics = resolveButtonActionSemantics(
+    params.platform,
+    'combo',
+    params.actionTelemetry?.buttonClicked || params.actionTelemetry?.clickedButton || 'Combo đa nhiệm vụ'
+  );
+  const watchSecBatch = Math.max(awaySec, Number(params.actionTelemetry?.watchSeconds || params.activeFocusSeconds || 0));
   const agent1: AiAgentSubReport = {
-    agentName: 'AI Agent #1 (Đối Soát Nền Tảng)',
+    agentName: 'AI Agent #1 (Phân Tích Hành Vi & Nút Tương Tác)',
     passed: botBatchVerdict.tabChecked !== false,
     confidence: botBatchVerdict.tabChecked !== false ? 98 : 20,
     summary: botBatchVerdict.tabChecked !== false
-      ? `Bước 1 OK: [${params.performerHandle}] đã chuyển ${params.tabLeftCount} lượt sang ${params.platform.toUpperCase()} (${awaySec}s).`
+      ? `Nhận diện nút [${batchSemantics.buttonLabel}] (${actionsList.map((a) => resolveButtonActionSemantics(params.platform, a).actionTitle).join(' + ')}) • [${params.performerHandle}] đã chuyển ${params.tabLeftCount} lượt sang ${params.platform.toUpperCase()} (${awaySec}s, xem ${watchSecBatch}s).`
       : botBatchVerdict.reason,
     checkedAt: new Date().toISOString()
   };

@@ -100,6 +100,7 @@ export const LivestreamRunnerModal: React.FC = () => {
     user,
     userCompletedActions,
     isChannelFollowed,
+    syncDiscoveredFollowedChannel,
     triggerImmediateFraudAlert,
     claimTaskAction,
     refreshAiVerificationLedger
@@ -438,6 +439,10 @@ export const LivestreamRunnerModal: React.FC = () => {
       queryRemoteApi: isAccountConnected
     }).then((st) => {
       if (!active) return;
+      if (st.remoteFollowChecked && st.remoteFollowed === true) {
+        syncDiscoveredFollowedChannel(taskPlatform as any, activeLiveTask.channelHandle, activeLiveTask.targetUrl);
+        setClaimedFollowReward(true);
+      }
       if (st.remoteFollowChecked && st.remoteFollowed === false) {
         setClaimedFollowReward(false);
       }

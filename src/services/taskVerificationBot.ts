@@ -170,6 +170,7 @@ export async function verifyBotTaskSession(params: {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         mode: 'verify',
+        action: params.action,
         verificationToken: params.verificationToken,
         commentText: params.commentText || '',
         performerAliases: params.performerAliases || [],

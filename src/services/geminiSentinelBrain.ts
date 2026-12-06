@@ -52,6 +52,12 @@ export interface AISentinelVerdict {
 
 export interface VisionVerificationResult {
   isVerified: boolean;
+  hasVisionKey?: boolean;
+  isPlatformUI?: boolean;
+  isFollowed?: boolean;
+  isLiked?: boolean;
+  isCommented?: boolean;
+  channelMatch?: boolean;
   confidence: number;
   buttonStateDetected?: string;
   channelDetected?: string;
@@ -191,15 +197,21 @@ async function callGemini15Flash(params: {
       };
     }
 
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(bodyPayload)
-    });
-
-    if (!response.ok) return null;
-    const json = await response.json();
-    return json?.candidates?.[0]?.content?.parts?.[0]?.text || null;
+    const modelsToTry = ['gemini-2.0-flash', GEMINI_MODEL_NAME];
+    for (const modelName of modelsToTry) {
+      const targetUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
+      const response = await fetch(targetUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(bodyPayload)
+      });
+      if (response.ok) {
+        const json = await response.json();
+        const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || null;
+        if (text) return text;
+      }
+    }
+    return null;
   } catch {
     return null;
   }
@@ -457,68 +469,120 @@ export class GeminiSentinelBrain {
   }
 
   /**
-   * CAN THIỆP NÂNG CAO CỦA GEMINI 1.5 FLASH: Soi ảnh chụp màn hình bằng chứng
+   * CAN THIỆP NÂNG CAO CỦA GEMINI VISION: Soi ảnh chụp màn hình bằng chứng (YouTube / Facebook / TikTok)
    */
   public async verifyScreenshotWithGeminiVision(
-    imageBase64: string, 
-    expectedAction: TaskActionType, 
-    expectedChannel: string
+    imageBase64: string,
+    expectedAction: TaskActionType | 'watch' | 'livestream' | 'combo',
+    expectedChannel: string,
+    options?: {
+      platform?: 'tiktok' | 'youtube' | 'facebook';
+      targetTitle?: string;
+      commentText?: string;
+    }
   ): Promise<VisionVerificationResult> {
+    const plat = (options?.platform || 'tiktok').toLowerCase() as 'tiktok' | 'youtube' | 'facebook';
+    const platName = plat === 'youtube' ? 'YouTube' : plat === 'facebook' ? 'Facebook' : 'TikTok';
     if (!isGeminiAiConnected()) {
       return {
-        isVerified: true,
-        confidence: 90.0,
-        reason: 'Xác thực qua thuật toán dự phòng cục bộ (Chưa cấu hình Gemini API Key).'
+        isVerified: false,
+        hasVisionKey: false,
+        confidence: 0,
+        reason: `📷 Ảnh đã nạp kiểm tra cấu trúc & chống trùng lặp (chưa cấu hình Gemini Vision API Key trên trình duyệt — Bot máy chủ & đối soát nền tảng tiếp tục kiểm chứng).`
       };
     }
 
-    const prompt = `Bạn là hệ thống AI giám định bằng chứng tương tác TikTok (AVA Sentinel Vision).
-Hãy phân tích bức ảnh chụp màn hình này và trả về JSON:
+    const cleanTarget = (expectedChannel || '').replace(/^@+/, '').trim();
+    const mimeMatch = imageBase64.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,/);
+    const detectedMime = mimeMatch?.[1] || 'image/jpeg';
+
+    const actionExpectationHint =
+      plat === 'youtube'
+        ? `- follow: Nút phải ở trạng thái ĐÃ ĐĂNG KÝ ("Đã đăng ký" / "Subscribed" kèm chuông), KHÔNG PHẢI nút "Đăng ký"/"Subscribe".\n- like: Biểu tượng ngón tay thích (Thumbs up) đã được tô đậm/active.\n- comment: Thấy bình luận đã đăng${options?.commentText ? ` chứa "${options.commentText}"` : ''}.`
+        : plat === 'facebook'
+          ? `- follow: Nút phải ở trạng thái "Đang theo dõi" / "Following" / "Đã thích" / "Liked", KHÔNG PHẢI "Theo dõi"/"Follow".\n- like: Nút Thích/Cảm xúc đã sáng màu active.\n- comment: Thấy bình luận đã gửi${options?.commentText ? ` chứa "${options.commentText}"` : ''}.`
+          : `- follow: Nút phải là "Đang Follow" / "Following" / "Bạn bè", KHÔNG PHẢI nút hồng/đỏ "Follow".\n- like: Trái tim đã đỏ rực.\n- comment: Thấy bình luận đã đăng${options?.commentText ? ` chứa "${options.commentText}"` : ''}.`;
+
+    const prompt = `Bạn là hệ thống AI Vision giám định bằng chứng nhiệm vụ ${platName} (AVA Sentinel Vision).
+Mục tiêu cần đối soát:
+- Nền tảng: ${platName}
+- Kênh/Trang đích: @${cleanTarget || 'không rõ'}${options?.targetTitle ? ` (${options.targetTitle})` : ''}
+- Hành động cần kiểm tra: ${expectedAction}
+${actionExpectationHint}
+
+Hãy phân tích thật kỹ bức ảnh chụp màn hình này và trả về DUY NHẤT JSON:
 {
-  "isTikTokUI": true/false,
-  "isFollowed": true/false (nút đã chuyển sang 'Đang Follow'/'Bạn bè' màu xám chưa),
-  "isLiked": true/false (trái tim đã đỏ rực chưa),
-  "channelMatch": true/false (có đúng kênh @${expectedChannel} không),
+  "isPlatformUI": true/false,
+  "channelMatch": true/false,
+  "channelDetected": "tên kênh hoặc handle đọc được trong ảnh",
+  "isFollowed": true/false,
+  "isLiked": true/false,
+  "isCommented": true/false,
+  "buttonStateDetected": "mô tả trạng thái nút nhìn thấy trong ảnh",
   "isPhotoshopOrFake": true/false,
-  "reason": "Giải thích ngắn gọn tiếng Việt"
+  "reason": "Giải thích ngắn gọn tiếng Việt dưới 35 từ"
 }`;
 
     const rawResponse = await callGemini15Flash({
       prompt,
-      systemInstruction: 'Phân tích ảnh chụp màn hình TikTok thật, phát hiện gian lận và trả về JSON thuần túy.',
-      imageBase64
+      systemInstruction: `Chỉ trả về JSON thuần túy. Phải trung thực: nếu nút vẫn ghi "Đăng ký"/"Subscribe"/"Follow"/"Theo dõi" tức là isFollowed=false; nếu ảnh không phải ${platName} hoặc sai kênh thì isPlatformUI/channelMatch=false.`,
+      imageBase64,
+      mimeType: detectedMime
     });
 
     if (!rawResponse) {
       return {
-        isVerified: true,
-        confidence: 85.0,
-        reason: 'Đã ghi nhận ảnh bằng chứng.'
+        isVerified: false,
+        hasVisionKey: true,
+        confidence: 0,
+        reason: '⚠️ Gemini Vision tạm không phản hồi — chuyển sang kiểm tra cấu trúc ảnh & API Bot.'
       };
     }
 
     try {
       const cleaned = rawResponse.replace(/```json/g, '').replace(/```/g, '').trim();
-      const parsed = JSON.parse(cleaned);
+      const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+      const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : cleaned);
+
+      const isFollowReq = expectedAction === 'follow';
+      const isLikeReq = expectedAction === 'like';
+      const isCommentReq = expectedAction === 'comment';
+      const actionOk =
+        expectedAction === 'combo'
+          ? Boolean(parsed.isFollowed || parsed.isLiked || parsed.isCommented)
+          : (!isFollowReq || Boolean(parsed.isFollowed)) &&
+            (!isLikeReq || Boolean(parsed.isLiked)) &&
+            (!isCommentReq || Boolean(parsed.isCommented));
+
       const isVerified = Boolean(
-        parsed.isTikTokUI && 
-        !parsed.isPhotoshopOrFake && 
-        (expectedAction === 'follow' ? parsed.isFollowed : true) &&
-        (expectedAction === 'like' ? parsed.isLiked : true)
+        parsed.isPlatformUI &&
+        parsed.channelMatch !== false &&
+        !parsed.isPhotoshopOrFake &&
+        actionOk
       );
 
       return {
         isVerified,
-        confidence: isVerified ? 99.0 : 40.0,
-        buttonStateDetected: parsed.isFollowed ? 'Following (Xám)' : 'Not Followed (Đỏ)',
+        hasVisionKey: true,
+        isPlatformUI: Boolean(parsed.isPlatformUI),
+        isFollowed: Boolean(parsed.isFollowed),
+        isLiked: Boolean(parsed.isLiked),
+        isCommented: Boolean(parsed.isCommented),
+        channelMatch: parsed.channelMatch !== false,
+        channelDetected: parsed.channelDetected || '',
+        confidence: isVerified ? 98.0 : 25.0,
+        buttonStateDetected: parsed.buttonStateDetected || (parsed.isFollowed ? 'Đã Đăng Ký/Follow' : 'Chưa Đăng Ký/Follow'),
         manipulationDetected: Boolean(parsed.isPhotoshopOrFake),
-        reason: parsed.reason || (isVerified ? 'Ảnh chụp màn hình hợp lệ 100%!' : 'Ảnh chụp màn hình chưa thể hiện hoàn thành tương tác!')
+        reason: parsed.reason || (isVerified
+          ? `🤖 AI Vision (${platName}): Xác thực ảnh chụp đã hoàn thành ${expectedAction.toUpperCase()} đúng kênh!`
+          : `⚠️ AI Vision (${platName}): Ảnh chưa thể hiện nút đã hoàn thành ${expectedAction.toUpperCase()} đúng kênh!`)
       };
     } catch {
       return {
-        isVerified: true,
-        confidence: 85.0,
-        reason: 'Đã đối soát hình ảnh bằng chứng.'
+        isVerified: false,
+        hasVisionKey: true,
+        confidence: 0,
+        reason: '⚠️ Không phân tích được kết quả JSON từ AI Vision.'
       };
     }
   }

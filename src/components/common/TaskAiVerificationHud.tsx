@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Clock,
   PauseCircle,
@@ -9,13 +9,16 @@ import {
   ExternalLink,
   RefreshCw,
   Sparkles,
-  X
+  X,
+  Image as ImageIcon,
+  Trash2
 } from 'lucide-react';
 import {
   DualAiConsensusResult,
   DualAiBatchResult,
   LiveTargetActionStatus
 } from '../../services/aiVerificationAgent';
+import { prepareEvidenceScreenshot, PreparedEvidenceScreenshot } from '../../services/evidenceScreenshotService';
 import { formatCountdown } from '../../services/antiFraudEngine';
 
 export interface StoppedTimerFrameProps {
@@ -157,8 +160,12 @@ export interface DualAiVerificationOverlayProps {
   batchReport?: DualAiBatchResult | null;
   batchActions?: DualAiBatchActionPill[];
   statusHint?: string;
+  isAccountConnected?: boolean;
+  performerAccountLabel?: string;
+  performerEmail?: string;
   evidenceProofImage?: string | null;
-  onAttachEvidence?: (dataUrl: string) => void;
+  onAttachEvidence?: (dataUrl: string, meta?: PreparedEvidenceScreenshot) => void;
+  onClearEvidence?: () => void;
   onReopenTarget: (openedByLink?: boolean) => void;
   onRunReconcile: () => void;
   onRunBatchReconcile?: () => void;
@@ -193,8 +200,12 @@ export const DualAiVerificationOverlay: React.FC<DualAiVerificationOverlayProps>
   batchReport = null,
   batchActions,
   statusHint,
+  isAccountConnected = true,
+  performerAccountLabel,
+  performerEmail,
   evidenceProofImage,
   onAttachEvidence,
+  onClearEvidence,
   onReopenTarget,
   onRunReconcile,
   onRunBatchReconcile,
@@ -203,6 +214,8 @@ export const DualAiVerificationOverlay: React.FC<DualAiVerificationOverlayProps>
   onReconnectPlatform,
   onCancel
 }) => {
+  const [evidenceError, setEvidenceError] = useState<string | null>(null);
+  const [isProcessingImage, setIsProcessingImage] = useState(false);
   const isBatchMode = Boolean((batchActions && batchActions.length > 1) || batchReport);
   const isApproved = Boolean(consensus?.consensusApproved || batchReport?.allVerified);
   const isPartialBatchApproved = Boolean(batchReport?.verifiedAny && !batchReport?.allVerified);
@@ -211,7 +224,7 @@ export const DualAiVerificationOverlay: React.FC<DualAiVerificationOverlayProps>
     (batchReport && !batchReport.verifiedAny)
   );
   const realTabSwitches = tabSwitchCount !== undefined ? tabSwitchCount : visitCount;
-  const hasSwitchedToPlatform = realTabSwitches >= 1 || Boolean(evidenceProofImage);
+  const hasSwitchedToPlatform = realTabSwitches >= 1;
   const isPlatformTimeMet = countdownMs <= 0;
   const canShowConfirmButton = hasSwitchedToPlatform && isPlatformTimeMet && !needsRedoTabSwitch;
 
@@ -251,6 +264,12 @@ export const DualAiVerificationOverlay: React.FC<DualAiVerificationOverlayProps>
               </span>
             </div>
             <div className="text-[10px] text-slate-300 font-mono truncate">{actionLabel}</div>
+            {performerAccountLabel && (
+              <div className="text-[9px] text-emerald-300 font-mono truncate flex items-center gap-1 mt-0.5">
+                <span>🔒 Đúng TK kết nối: <strong>{performerAccountLabel}</strong></span>
+                {performerEmail ? <span className="text-slate-400">({performerEmail})</span> : null}
+              </div>
+            )}
           </div>
         </div>
 
@@ -355,7 +374,7 @@ export const DualAiVerificationOverlay: React.FC<DualAiVerificationOverlayProps>
             const activeA1 = consensus?.agent1 || batchReport?.agent1;
             const activeA2 = consensus?.agent2 || batchReport?.agent2;
             const activeHash = consensus?.consensusHash || (batchReport?.verifiedActions?.length ? `AI2_BATCH_${batchReport.verifiedActions.join('_').toUpperCase()}` : '');
-            const activeReauth = Boolean(consensus?.needsOAuthReauth || consensus?.oauthRecommended || batchReport?.oauthRecommended);
+            const activeReauth = Boolean(!isAccountConnected && (consensus?.needsOAuthReauth || consensus?.oauthRecommended || batchReport?.oauthRecommended));
             const activeTelemetry = (consensus?.detectedUserActivity || batchReport?.detectedUserActivity) as any;
             const telemetryBtn = activeTelemetry?.buttonClicked || 'Nhiệm vụ';
             const telemetryAway = Number.isFinite(activeTelemetry?.awaySeconds) ? `${activeTelemetry.awaySeconds}s` : '—';
@@ -444,21 +463,71 @@ export const DualAiVerificationOverlay: React.FC<DualAiVerificationOverlayProps>
           </a>
 
           {onAttachEvidence && (
-            <label className="text-cyan-300 hover:text-cyan-200 underline cursor-pointer">
+            <label className="text-cyan-300 hover:text-cyan-200 underline cursor-pointer flex items-center gap-1">
               <input
                 type="file"
-                accept="image/*"
+                accept="image/png,image/jpeg,image/jpg,image/webp"
                 className="hidden"
-                onChange={(e) => {
+                onChange={async (e) => {
                   const f = e.target.files?.[0];
+                  e.currentTarget.value = '';
                   if (!f) return;
-                  const r = new FileReader();
-                  r.onload = () => onAttachEvidence(typeof r.result === 'string' ? r.result : 'attached');
-                  r.readAsDataURL(f);
+                  setEvidenceError(null);
+                  setIsProcessingImage(true);
+                  try {
+                    const prepared = await prepareEvidenceScreenshot(f);
+                    onAttachEvidence(prepared.dataUrl, prepared);
+                  } catch (err: any) {
+                    setEvidenceError(err?.message || 'Ảnh chụp không hợp lệ.');
+                  } finally {
+                    setIsProcessingImage(false);
+                  }
                 }}
               />
-              <span>{evidenceProofImage ? '✅ Đã đính kèm ảnh' : '📷 Đính kèm ảnh (Tuỳ chọn)'}</span>
+              <ImageIcon className="w-3 h-3 shrink-0" />
+              <span>
+                {isProcessingImage
+                  ? '⏳ Đang phân tích ảnh...'
+                  : evidenceProofImage
+                    ? '✅ Đổi ảnh bằng chứng'
+                    : '📷 Tải ảnh đã làm NV (AI soi ảnh)'}
+              </span>
             </label>
+          )}
+        </div>
+      )}
+
+      {evidenceError && !isApproved && (
+        <div className="px-2.5 py-1.5 rounded-xl bg-rose-500/15 border border-rose-400/40 text-rose-200 text-[10px] font-mono">
+          ⚠️ {evidenceError}
+        </div>
+      )}
+
+      {evidenceProofImage && !isApproved && (
+        <div className="p-2 rounded-xl bg-black/55 border border-cyan-500/35 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <img
+              src={evidenceProofImage}
+              alt="Bằng chứng chụp màn hình"
+              className="w-10 h-10 rounded-lg object-cover border border-cyan-400/50 shrink-0"
+            />
+            <div className="min-w-0 text-[10px] font-mono">
+              <div className="text-cyan-300 font-bold truncate">🔍 Đã nạp ảnh cho AI Vision &amp; Bot đối soát</div>
+              <div className="text-slate-400 truncate">Chống trùng lặp SHA-256 • Kiểm tra UI {platformDisplayName}</div>
+            </div>
+          </div>
+          {onClearEvidence && (
+            <button
+              type="button"
+              onClick={() => {
+                setEvidenceError(null);
+                onClearEvidence();
+              }}
+              className="p-1.5 rounded-lg bg-white/5 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 cursor-pointer shrink-0"
+              title="Gỡ ảnh đính kèm"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
           )}
         </div>
       )}

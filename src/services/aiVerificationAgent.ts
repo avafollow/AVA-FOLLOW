@@ -20,9 +20,14 @@ import {
   BotTaskPlatform,
   BotTaskAction,
   TaskBotVerifyResult,
-  TaskBotBatchVerifyResult
+  TaskBotBatchVerifyResult,
+  EvidenceScreenshotMeta
 } from './taskVerificationBot';
-import { geminiSentinelBrain, isGeminiAiConnected } from './geminiSentinelBrain';
+import { geminiSentinelBrain, isGeminiAiConnected, VisionVerificationResult } from './geminiSentinelBrain';
+import {
+  isEvidenceScreenshotAlreadyUsed,
+  markEvidenceScreenshotUsed
+} from './evidenceScreenshotService';
 import { getYouTubeOAuthToken } from './youtubeApiService';
 import { getFacebookOAuthToken } from './facebookApiService';
 import {
@@ -530,6 +535,7 @@ export async function runDualAiAndBotVerification(params: {
   humanTaps?: number;
   captchaPassed?: boolean;
   evidenceProofImage?: string;
+  evidenceMeta?: EvidenceScreenshotMeta;
   allowInAppWatch?: boolean;
   telemetryCollector?: TelemetryCollector | null;
   actionTelemetry?: Record<string, any>;
@@ -538,6 +544,35 @@ export async function runDualAiAndBotVerification(params: {
   const elapsedMs = Math.max(0, Date.now() - params.openedAt);
   const elapsedSec = Math.round(elapsedMs / 1000);
   const awaySec = Math.round(params.tabTimeSpentMs / 1000);
+
+  // Chặn dùng lại cùng 1 ảnh chụp màn hình cho nhiều nhiệm vụ khác nhau
+  if (params.evidenceProofImage && params.evidenceMeta?.sha256) {
+    const dupRecord = isEvidenceScreenshotAlreadyUsed(params.evidenceMeta.sha256, params.taskId);
+    if (dupRecord) {
+      const dupReason = `🛡️ AI Agent Chống Gian Lận: Ảnh chụp màn hình này đã từng được sử dụng ở nhiệm vụ khác (${dupRecord.platform.toUpperCase()})! Không chấp nhận tái sử dụng ảnh.`;
+      return {
+        consensusApproved: false,
+        fraudDetected: true,
+        reason: dupReason,
+        consensusHash: '',
+        botVerdict: { verified: false, fraudDetected: true, reason: dupReason },
+        agent1: {
+          agentName: 'AI Agent #1 (Đối Soát Nền Tảng)',
+          passed: false,
+          confidence: 5,
+          summary: dupReason,
+          checkedAt: nowIso
+        },
+        agent2: {
+          agentName: 'AI Agent #2 (Kiểm Toán Chéo)',
+          passed: false,
+          confidence: 5,
+          summary: dupReason,
+          checkedAt: nowIso
+        }
+      };
+    }
+  }
 
   const fraudAction: FraudActionType =
     params.action === 'watch'
@@ -552,10 +587,10 @@ export async function runDualAiAndBotVerification(params: {
   const allowInAppWatch = Boolean(params.allowInAppWatch);
   const reqWatchSecs = Math.max(10, params.requiredWatchSeconds || (params.action === 'livestream' ? 60 : 15));
 
-  // Kiểm tra chặt chẽ điều kiện chuyển tab & thời gian chuẩn trên nền tảng (KHÔNG tính thời gian ngồi yên trên Feed)
+  // Kiểm tra chặt chẽ điều kiện chuyển tab & thời gian chuẩn trên nền tảng (KHÔNG tính thời gian ngồi yên trên Feed và KHÔNG cho dùng ảnh bỏ qua chuyển tab)
   if (!allowInAppWatch) {
     if (isWatchType) {
-      if (params.tabLeftCount < 1 && !params.evidenceProofImage) {
+      if (params.tabLeftCount < 1) {
         const reason = `⚠️ Nhiệm vụ Xem ${params.action === 'livestream' ? 'Live' : 'Video'} chỉ được tính trên nền tảng ${params.platform.toUpperCase()}! Hãy bấm mở & chuyển tab sang ${params.platform.toUpperCase()} để xem.`;
         return {
           consensusApproved: false,
@@ -580,7 +615,7 @@ export async function runDualAiAndBotVerification(params: {
         };
       }
       const minWatchMs = Math.round(reqWatchSecs * 1000 * 0.85);
-      if (!params.evidenceProofImage && params.tabTimeSpentMs < minWatchMs) {
+      if (params.tabTimeSpentMs < minWatchMs) {
         const waitMoreMs = reqWatchSecs * 1000 - params.tabTimeSpentMs;
         const reason = `⏳ Thời gian xem trên ${params.platform.toUpperCase()} mới đạt ${awaySec}s/${reqWatchSecs}s. Vui lòng quay lại tab ${params.platform.toUpperCase()} xem thêm ${Math.ceil(waitMoreMs / 1000)}s rồi xác nhận lại!`;
         return {
@@ -621,7 +656,7 @@ export async function runDualAiAndBotVerification(params: {
         fraudFlags: [],
         isValid: false,
         fraudScore: 0,
-        hasEvidenceProof: Boolean(params.evidenceProofImage),
+        hasEvidenceProof: false,
         telemetry
       });
 
@@ -697,6 +732,44 @@ export async function runDualAiAndBotVerification(params: {
     botToken = snap.verificationToken;
   }
 
+  // Chạy AI Vision kiểm tra ảnh chụp màn hình (nếu có đính kèm và có Gemini Vision Key) trước khi chốt với Bot
+  let clientVisionVerdict: VisionVerificationResult | null = null;
+  if (params.evidenceProofImage) {
+    clientVisionVerdict = await geminiSentinelBrain.verifyScreenshotWithGeminiVision(
+      params.evidenceProofImage,
+      fraudAction,
+      params.targetHandle,
+      {
+        platform: params.platform,
+        commentText: params.commentText
+      }
+    );
+    if (clientVisionVerdict.hasVisionKey && !clientVisionVerdict.isVerified) {
+      const rejectReason = `🔍 AI Vision soi ảnh từ chối: ${clientVisionVerdict.reason}`;
+      return {
+        consensusApproved: false,
+        fraudDetected: Boolean(clientVisionVerdict.manipulationDetected),
+        reason: rejectReason,
+        consensusHash: '',
+        botVerdict: { verified: false, fraudDetected: Boolean(clientVisionVerdict.manipulationDetected), reason: rejectReason },
+        agent1: {
+          agentName: 'AI Agent #1 (Phân Tích Hành Vi & AI Vision)',
+          passed: false,
+          confidence: 15,
+          summary: rejectReason,
+          checkedAt: nowIso
+        },
+        agent2: {
+          agentName: 'AI Agent #2 (Kiểm Toán Chéo)',
+          passed: false,
+          confidence: 15,
+          summary: rejectReason,
+          checkedAt: nowIso
+        }
+      };
+    }
+  }
+
   // AI Agent #1 + Server Bot run in parallel (Tốc độ ánh sáng)
   const botPromise = verifyBotTaskSession({
     platform: params.platform,
@@ -716,6 +789,8 @@ export async function runDualAiAndBotVerification(params: {
     humanTaps: Math.max(1, params.humanTaps || 1),
     captchaPassed: params.captchaPassed,
     evidenceProofImage: params.evidenceProofImage,
+    evidenceMeta: params.evidenceMeta,
+    clientVisionVerdict: clientVisionVerdict ? { ...clientVisionVerdict } : undefined,
     allowInAppWatch,
     actionTelemetry: params.actionTelemetry || {
       clickedButton: params.action,
@@ -743,8 +818,7 @@ export async function runDualAiAndBotVerification(params: {
 
     const hasVisitedPlatform =
       allowInAppWatch ||
-      params.tabLeftCount >= 1 ||
-      Boolean(params.evidenceProofImage);
+      params.tabLeftCount >= 1;
 
     const semantics = resolveButtonActionSemantics(
       params.platform,
@@ -853,6 +927,9 @@ export async function runDualAiAndBotVerification(params: {
 
   let auditEntry: AiVerificationAuditEntry | undefined;
   if (consensusApproved) {
+    if (params.evidenceProofImage && params.evidenceMeta?.sha256) {
+      markEvidenceScreenshotUsed(params.evidenceMeta.sha256, params.taskId, params.platform);
+    }
     auditEntry = {
       id: `aiver_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       taskId: params.taskId,
@@ -877,13 +954,21 @@ export async function runDualAiAndBotVerification(params: {
     appendAiVerificationRecord(auditEntry);
   }
 
+  const connectedIdentityOk = Boolean(
+    params.performerHandle &&
+    !params.performerHandle.includes('Chưa') &&
+    !params.performerHandle.includes('chưa_kết_nối')
+  );
+  const evidenceNote = botVerdict.evidenceAnalysis?.hasImage
+    ? ` • 📷 Ảnh: ${botVerdict.evidenceAnalysis.reason || (clientVisionVerdict?.reason || 'Đã kiểm tra')}`
+    : '';
   return {
     consensusApproved,
     fraudDetected: botVerdict.fraudDetected,
-    needsOAuthReauth: Boolean(botVerdict.needsOAuthReauth),
-    oauthRecommended: Boolean(botVerdict.oauthRecommended),
+    needsOAuthReauth: !connectedIdentityOk && Boolean(botVerdict.needsOAuthReauth),
+    oauthRecommended: false,
     detectedUserActivity: botVerdict.detectedUserActivity,
-    reason: consensusApproved ? botVerdict.reason : agent2.summary,
+    reason: (consensusApproved ? botVerdict.reason : agent2.summary) + (evidenceNote && !consensusApproved && !agent2.summary.includes('Ảnh') ? evidenceNote : ''),
     consensusHash,
     agent1,
     agent2,
@@ -919,6 +1004,7 @@ export async function runDualAiBatchVerification(params: {
   humanTaps?: number;
   captchaPassed?: boolean;
   evidenceProofImage?: string;
+  evidenceMeta?: EvidenceScreenshotMeta;
   allowInAppWatch?: boolean;
   actionTelemetry?: Record<string, any>;
 }): Promise<DualAiBatchResult> {
@@ -926,6 +1012,48 @@ export async function runDualAiBatchVerification(params: {
   const elapsedSec = Math.max(0, Math.round((Date.now() - params.openedAt) / 1000));
   const awaySec = Math.round((params.tabTimeSpentMs || 0) / 1000);
   const actionsList = Array.from(new Set(params.actions));
+
+  if (params.evidenceProofImage && params.evidenceMeta?.sha256) {
+    const dupRecord = isEvidenceScreenshotAlreadyUsed(params.evidenceMeta.sha256, params.taskId);
+    if (dupRecord) {
+      const dupReason = `🛡️ AI Agent Chống Gian Lận: Ảnh chụp màn hình này đã từng được sử dụng ở nhiệm vụ khác (${dupRecord.platform.toUpperCase()})! Không chấp nhận tái sử dụng ảnh.`;
+      return {
+        tabChecked: false,
+        verifiedAny: false,
+        allVerified: false,
+        fraudDetected: true,
+        verifiedActions: [],
+        failedActions: actionsList,
+        totalCoinsUnlocked: 0,
+        reason: dupReason,
+        agent1: {
+          agentName: 'AI Agent #1 (Đối Soát Nền Tảng)',
+          passed: false,
+          confidence: 5,
+          summary: dupReason,
+          checkedAt: nowIso
+        },
+        agent2: {
+          agentName: 'AI Agent #2 (Kiểm Toán Chéo)',
+          passed: false,
+          confidence: 5,
+          summary: dupReason,
+          checkedAt: nowIso
+        },
+        botBatchVerdict: {
+          verifiedAny: false,
+          allVerified: false,
+          tabChecked: false,
+          fraudDetected: true,
+          verifiedActions: [],
+          failedActions: actionsList,
+          results: {},
+          reason: dupReason
+        },
+        actionOutcomes: {}
+      };
+    }
+  }
 
   // Bước 1: AI Agent #1 kiểm soát tài khoản chính chủ + chuyển tab sang nền tảng đích
   const hasConnectedIdentity = Boolean(
@@ -935,8 +1063,7 @@ export async function runDualAiBatchVerification(params: {
   );
   const hasVisitedPlatform =
     Boolean(params.allowInAppWatch) ||
-    params.tabLeftCount >= 1 ||
-    Boolean(params.evidenceProofImage);
+    params.tabLeftCount >= 1;
 
   if (!hasConnectedIdentity || (!hasVisitedPlatform && !params.allowInAppWatch)) {
     const reason = !hasConnectedIdentity
@@ -1036,6 +1163,58 @@ export async function runDualAiBatchVerification(params: {
     }
   }
 
+  // Chạy AI Vision cho ảnh bằng chứng nếu có đính kèm & có Gemini Key
+  let batchClientVision: VisionVerificationResult | null = null;
+  if (params.evidenceProofImage) {
+    batchClientVision = await geminiSentinelBrain.verifyScreenshotWithGeminiVision(
+      params.evidenceProofImage,
+      'combo',
+      params.targetHandle,
+      {
+        platform: params.platform,
+        commentText: params.commentText
+      }
+    );
+    if (batchClientVision.hasVisionKey && !batchClientVision.isVerified) {
+      const rejectReason = `🔍 AI Vision soi ảnh từ chối: ${batchClientVision.reason}`;
+      return {
+        tabChecked: true,
+        verifiedAny: false,
+        allVerified: false,
+        fraudDetected: Boolean(batchClientVision.manipulationDetected),
+        verifiedActions: [],
+        failedActions: actionsList,
+        totalCoinsUnlocked: 0,
+        reason: rejectReason,
+        agent1: {
+          agentName: 'AI Agent #1 (Phân Tích Hành Vi & AI Vision)',
+          passed: false,
+          confidence: 15,
+          summary: rejectReason,
+          checkedAt: nowIso
+        },
+        agent2: {
+          agentName: 'AI Agent #2 (Kiểm Toán Chéo)',
+          passed: false,
+          confidence: 15,
+          summary: rejectReason,
+          checkedAt: nowIso
+        },
+        botBatchVerdict: {
+          verifiedAny: false,
+          allVerified: false,
+          tabChecked: true,
+          fraudDetected: Boolean(batchClientVision.manipulationDetected),
+          verifiedActions: [],
+          failedActions: actionsList,
+          results: {},
+          reason: rejectReason
+        },
+        actionOutcomes: {}
+      };
+    }
+  }
+
   // Bước 2: Gọi Bot + Platform API rà soát TẤT CẢ nhiệm vụ cùng lúc
   const botBatchVerdict = await verifyBotBatchSession({
     platform: params.platform,
@@ -1054,6 +1233,8 @@ export async function runDualAiBatchVerification(params: {
     humanTaps: Math.max(1, params.humanTaps || 1),
     captchaPassed: params.captchaPassed,
     evidenceProofImage: params.evidenceProofImage,
+    evidenceMeta: params.evidenceMeta,
+    clientVisionVerdict: batchClientVision ? { ...batchClientVision } : undefined,
     allowInAppWatch: params.allowInAppWatch,
     actionTelemetry: params.actionTelemetry || {
       clickedButton: 'combo',
@@ -1143,8 +1324,8 @@ export async function runDualAiBatchVerification(params: {
       alreadyDone,
       coinsAwarded,
       consensusHash,
-      needsOAuthReauth: Boolean(subBot?.needsOAuthReauth),
-      oauthRecommended: Boolean(subBot?.oauthRecommended),
+      needsOAuthReauth: !hasConnectedIdentity && Boolean(subBot?.needsOAuthReauth),
+      oauthRecommended: false,
       reason: alreadyDone
         ? `Hành động ${act} đã được nghiệm thu trước đó.`
         : subBot?.reason || `Chưa ghi nhận ${act.toUpperCase()} trên ${params.platform.toUpperCase()}.`,
@@ -1153,6 +1334,9 @@ export async function runDualAiBatchVerification(params: {
   }
 
   const verifiedAny = verifiedActions.length > 0;
+  if (verifiedAny && params.evidenceProofImage && params.evidenceMeta?.sha256) {
+    markEvidenceScreenshotUsed(params.evidenceMeta.sha256, params.taskId, params.platform);
+  }
   const allVerified = verifiedActions.length === actionsList.length && actionsList.length > 0;
   const summaryReason = allVerified
     ? `✅ AI Agent #1 + #2 & Bot đã đối soát xong 100%: Đã xác nhận ${verifiedActions.join(', ')} (+${totalCoinsUnlocked.toLocaleString()} Xu)!`
@@ -1173,7 +1357,7 @@ export async function runDualAiBatchVerification(params: {
     verifiedAny,
     allVerified,
     fraudDetected: botBatchVerdict.fraudDetected,
-    oauthRecommended: Boolean(botBatchVerdict.oauthRecommended || Object.values(actionOutcomes).some((o) => o.oauthRecommended)),
+    oauthRecommended: false,
     detectedUserActivity: botBatchVerdict.detectedUserActivity,
     verifiedActions,
     failedActions,

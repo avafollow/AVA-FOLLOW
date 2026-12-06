@@ -27,6 +27,230 @@ function markTokenConsumed(token) {
   CONSUMED_TOKENS.set(token, Date.now() + 20 * 60 * 1000);
 }
 
+const CONSUMED_EVIDENCE_HASHES = new Map();
+function findConsumedEvidenceHash(sha256, currentTaskId) {
+  if (!sha256) return null;
+  const now = Date.now();
+  if (CONSUMED_EVIDENCE_HASHES.size > 5000) {
+    for (const [k, entry] of CONSUMED_EVIDENCE_HASHES.entries()) {
+      if (!entry || entry.exp <= now) CONSUMED_EVIDENCE_HASHES.delete(k);
+    }
+  }
+  const rec = CONSUMED_EVIDENCE_HASHES.get(sha256);
+  if (rec && rec.exp > now && rec.taskId && currentTaskId && rec.taskId !== currentTaskId) {
+    return rec;
+  }
+  return null;
+}
+function markEvidenceHashConsumed(sha256, taskId, platform) {
+  if (!sha256 || !taskId) return;
+  CONSUMED_EVIDENCE_HASHES.set(sha256, {
+    taskId,
+    platform,
+    exp: Date.now() + 24 * 60 * 60 * 1000
+  });
+}
+
+async function callServerGeminiVision({ imageDataUrl, platform, action, targetHandle, targetUrl, commentText }) {
+  const apiKey = (process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY || '').trim();
+  if (!apiKey || !imageDataUrl) return null;
+  const match = String(imageDataUrl).match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/);
+  if (!match) return null;
+  const [, mimeType, b64Data] = match;
+  const platName = platform === 'youtube' ? 'YouTube' : platform === 'facebook' ? 'Facebook' : 'TikTok';
+  const cleanTarget = String(targetHandle || targetUrl || '').replace(/^@+/, '').trim();
+  const prompt = `Bạn là hệ thống AI Vision kiểm chứng ảnh chụp màn hình nhiệm vụ ${platName}.
+Mục tiêu: kênh/trang @${cleanTarget || 'đích'}, hành động "${action}"${commentText ? `, bình luận "${commentText}"` : ''}.
+Hãy phân tích trung thực giao diện thật trong ảnh và trả về JSON duy nhất:
+{
+  "isPlatformUI": true/false,
+  "channelMatch": true/false,
+  "channelDetected": "tên kênh đọc được",
+  "isFollowed": true/false (YouTube phải là Đã đăng ký/Subscribed; TikTok phải là Đang Follow/Following; FB phải là Đang theo dõi/Following),
+  "isLiked": true/false,
+  "isCommented": true/false,
+  "buttonStateDetected": "trạng thái nút nhìn thấy",
+  "isPhotoshopOrFake": true/false,
+  "reason": "Giải thích ngắn tiếng Việt dưới 35 từ"
+}`;
+
+  const models = ['gemini-2.0-flash', 'gemini-1.5-flash'];
+  for (const modelName of models) {
+    try {
+      const resp = await fetchWithTimeout(
+        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ inlineData: { mimeType, data: b64Data } }, { text: prompt }] }],
+            generationConfig: { temperature: 0.1, maxOutputTokens: 350 }
+          })
+        },
+        3600
+      );
+      if (!resp.ok) continue;
+      const json = await resp.json();
+      const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const jsonMatch = rawText.replace(/```json|```/g, '').trim().match(/\{[\s\S]*\}/);
+      if (!jsonMatch) continue;
+      const parsed = JSON.parse(jsonMatch[0]);
+      const actionOk =
+        action === 'combo'
+          ? Boolean(parsed.isFollowed || parsed.isLiked || parsed.isCommented)
+          : (action !== 'follow' || Boolean(parsed.isFollowed)) &&
+            (action !== 'like' || Boolean(parsed.isLiked)) &&
+            (action !== 'comment' || Boolean(parsed.isCommented));
+      const approved = Boolean(
+        parsed.isPlatformUI &&
+        parsed.channelMatch !== false &&
+        !parsed.isPhotoshopOrFake &&
+        actionOk
+      );
+      return {
+        visionChecked: true,
+        visionApproved: approved,
+        visionEngine: 'server_gemini',
+        buttonStateDetected: parsed.buttonStateDetected || '',
+        channelDetected: parsed.channelDetected || '',
+        manipulationDetected: Boolean(parsed.isPhotoshopOrFake),
+        reason: parsed.reason || (approved
+          ? `🤖 AI Vision (${platName}) xác thực ảnh hoàn thành ${action.toUpperCase()}!`
+          : `🔍 AI Vision (${platName}) phát hiện ảnh CHƯA hoàn thành ${action.toUpperCase()} hoặc sai kênh!`)
+      };
+    } catch {}
+  }
+  return null;
+}
+
+async function analyzeTaskScreenshotEvidence({ body, snap, action }) {
+  const imageDataUrl = String(body.evidenceImageDataUrl || '').trim();
+  const hasFlag = Boolean(body.hasEvidenceScreenshot || imageDataUrl);
+  if (!hasFlag) {
+    return { hasImage: false, structuralValid: true, visionChecked: false, visionApproved: false };
+  }
+  if (!imageDataUrl) {
+    return {
+      hasImage: true,
+      structuralValid: false,
+      duplicateDetected: false,
+      visionChecked: false,
+      visionApproved: false,
+      visionEngine: 'structural_only',
+      reason: '⚠️ Dữ liệu ảnh chụp màn hình rỗng hoặc bị lỗi truyền tải. Vui lòng chọn lại ảnh chụp hợp lệ!'
+    };
+  }
+  const b64Match = imageDataUrl.match(/^data:image\/(jpeg|jpg|png|webp|gif);base64,([A-Za-z0-9+/=]+)$/i);
+  if (!b64Match) {
+    return {
+      hasImage: true,
+      structuralValid: false,
+      duplicateDetected: false,
+      visionChecked: false,
+      visionApproved: false,
+      visionEngine: 'structural_only',
+      reason: '⚠️ Định dạng ảnh chụp không hợp lệ (chỉ chấp nhận JPG, PNG, WebP). Không chấp nhận tệp giả mạo!'
+    };
+  }
+  const decodedBuf = Buffer.from(b64Match[2], 'base64');
+  if (decodedBuf.length < 3500) {
+    return {
+      hasImage: true,
+      structuralValid: false,
+      duplicateDetected: false,
+      visionChecked: false,
+      visionApproved: false,
+      visionEngine: 'structural_only',
+      reason: `⚠️ Ảnh chụp quá nhỏ (${decodedBuf.length} bytes < 3.5KB) — nghi vấn ảnh rỗng hoặc pixel giả mạo!`
+    };
+  }
+
+  const meta = body.evidenceMeta && typeof body.evidenceMeta === 'object' ? body.evidenceMeta : {};
+  if ((Number(meta.width) > 0 && Number(meta.width) < 200) || (Number(meta.height) > 0 && Number(meta.height) < 200)) {
+    return {
+      hasImage: true,
+      structuralValid: false,
+      duplicateDetected: false,
+      visionChecked: false,
+      visionApproved: false,
+      visionEngine: 'structural_only',
+      reason: `⚠️ Độ phân giải ảnh quá thấp (${meta.width}x${meta.height}px < 200px). Vui lòng chụp rõ toàn màn hình nền tảng!`
+    };
+  }
+  if (typeof meta.entropyScore === 'number' && meta.entropyScore < 0.12) {
+    return {
+      hasImage: true,
+      structuralValid: false,
+      duplicateDetected: false,
+      visionChecked: false,
+      visionApproved: false,
+      visionEngine: 'structural_only',
+      reason: '⚠️ Ảnh đơn sắc / trắng đen không có nội dung giao diện nền tảng thật!'
+    };
+  }
+
+  const sha256 = crypto.createHash('sha256').update(decodedBuf).digest('hex');
+  const dup = findConsumedEvidenceHash(sha256, snap.taskId || '');
+  if (dup) {
+    return {
+      hasImage: true,
+      structuralValid: false,
+      duplicateDetected: true,
+      sha256,
+      visionChecked: false,
+      visionApproved: false,
+      visionEngine: 'structural_only',
+      reason: `🛡️ Bot Chống Gian Lận: Ảnh chụp màn hình này đã từng được sử dụng ở nhiệm vụ khác (${String(dup.platform || '').toUpperCase()})! Không cho phép dùng lại 1 ảnh nhiều lần.`
+    };
+  }
+
+  const serverVision = await callServerGeminiVision({
+    imageDataUrl,
+    platform: snap.platform,
+    action,
+    targetHandle: snap.targetHandle,
+    targetUrl: snap.targetUrl,
+    commentText: body.commentText
+  });
+  if (serverVision) {
+    return {
+      hasImage: true,
+      structuralValid: true,
+      duplicateDetected: false,
+      sha256,
+      ...serverVision
+    };
+  }
+
+  const cv = body.clientVisionVerdict && typeof body.clientVisionVerdict === 'object' ? body.clientVisionVerdict : null;
+  if (cv && cv.hasVisionKey) {
+    return {
+      hasImage: true,
+      structuralValid: true,
+      duplicateDetected: false,
+      sha256,
+      visionChecked: true,
+      visionApproved: Boolean(cv.isVerified),
+      visionEngine: 'client_gemini',
+      buttonStateDetected: cv.buttonStateDetected || '',
+      channelDetected: cv.channelDetected || '',
+      manipulationDetected: Boolean(cv.manipulationDetected),
+      reason: cv.reason || (cv.isVerified ? '🤖 AI Vision xác nhận ảnh hợp lệ!' : '🔍 AI Vision phát hiện ảnh chưa hoàn thành!')
+    };
+  }
+
+  return {
+    hasImage: true,
+    structuralValid: true,
+    duplicateDetected: false,
+    sha256,
+    visionChecked: false,
+    visionApproved: false,
+    visionEngine: 'structural_only',
+    reason: '📷 Ảnh chụp hợp lệ về cấu trúc & chưa trùng lặp (chưa cấu hình GEMINI_API_KEY để AI Vision đọc nội dung chi tiết — Bot đối soát trực tiếp qua nền tảng).'
+  };
+}
+
 const DESKTOP_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 
@@ -1173,7 +1397,7 @@ export default async function handler(req, res) {
   }
 
   // Helper: verifies a SINGLE action against live platform APIs/HTML/Webhooks
-  async function verifySingleActionAgainstPlatform({ snap, actionToVerify, body, skipStrictCommentText = false }) {
+  async function verifySingleActionAgainstPlatform({ snap, actionToVerify, body, skipStrictCommentText = false, precomputedEvidence = null }) {
     const platform = String(snap.platform || 'tiktok').toLowerCase();
     const action = String(actionToVerify || snap.action || 'follow').toLowerCase();
     const commentText = String(body.commentText || '').trim();
@@ -1186,13 +1410,40 @@ export default async function handler(req, res) {
     const activeFocusSeconds = Number(body.activeFocusSeconds ?? 0);
     const humanTaps = Number(body.humanTaps ?? 0);
     const captchaPassed = Boolean(body.captchaPassed);
-    const hasEvidenceScreenshot = Boolean(body.hasEvidenceScreenshot);
     const allowInAppWatch = Boolean(body.allowInAppWatch);
     const performerAliases = Array.isArray(body.performerAliases)
       ? body.performerAliases.map((s) => String(s || '').trim().toLowerCase()).filter(Boolean)
       : [];
 
     const proofHash = `BOT_${platform.toUpperCase().slice(0, 2)}_${action.toUpperCase()}_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
+
+    const cleanPerformerSlug = String(snap.userHandle || '').replace(/^@+/, '').toLowerCase().trim();
+    const cleanTargetSlug = String(snap.targetHandle || '').replace(/^@+/, '').toLowerCase().trim();
+    if (cleanPerformerSlug && cleanTargetSlug && cleanTargetSlug.length >= 3 && cleanPerformerSlug === cleanTargetSlug) {
+      return {
+        verified: false,
+        fraudDetected: true,
+        reason: `🛡️ Bot Chống Tự Cày: Không thể dùng chính tài khoản [${snap.userHandle}] để tự làm nhiệm vụ cho kênh của mình!`
+      };
+    }
+
+    const evidenceAnalysis = precomputedEvidence || await analyzeTaskScreenshotEvidence({ body, snap, action });
+    if (evidenceAnalysis?.hasImage && !evidenceAnalysis.structuralValid) {
+      return {
+        verified: false,
+        fraudDetected: true,
+        evidenceAnalysis,
+        reason: evidenceAnalysis.reason
+      };
+    }
+    if (evidenceAnalysis?.hasImage && evidenceAnalysis.visionChecked && !evidenceAnalysis.visionApproved) {
+      return {
+        verified: false,
+        fraudDetected: Boolean(evidenceAnalysis.manipulationDetected),
+        evidenceAnalysis,
+        reason: `🔍 AI Vision soi ảnh từ chối: ${evidenceAnalysis.reason}`
+      };
+    }
 
     // Chặn bình luận spam / vô nghĩa ở cấp Server cho tất cả 3 nền tảng
     if (action === 'comment' && (!skipStrictCommentText || commentText.length > 0)) {
@@ -1201,6 +1452,7 @@ export default async function handler(req, res) {
         return {
           verified: false,
           fraudDetected: true,
+          evidenceAnalysis,
           reason: cmtCheck.reason
         };
       }
@@ -1214,10 +1466,11 @@ export default async function handler(req, res) {
         ? Math.max(platformWatchSec, activeFocusSeconds)
         : platformWatchSec;
 
-      if (!allowInAppWatch && !hasEvidenceScreenshot && tabLeftCount < 1) {
+      if (!allowInAppWatch && tabLeftCount < 1) {
         return {
           verified: false,
           fraudDetected: true,
+          evidenceAnalysis,
           reason: `⚠️ Bạn chưa chuyển tab sang ${platform.toUpperCase()}! Thời gian xem chỉ được tính trên chính nền tảng ${platform.toUpperCase()}, không tính trên Feed.`
         };
       }
@@ -1225,6 +1478,7 @@ export default async function handler(req, res) {
         return {
           verified: false,
           fraudDetected: false,
+          evidenceAnalysis,
           reason: `⏳ Thời gian xem trên ${platform.toUpperCase()} mới đạt ${effectiveWatchSec}s/${reqSecs}s. Vui lòng quay lại tab ${platform.toUpperCase()} xem thêm ${Math.ceil(reqSecs - effectiveWatchSec)}s rồi xác nhận lại!`
         };
       }
@@ -1232,6 +1486,7 @@ export default async function handler(req, res) {
         return {
           verified: false,
           fraudDetected: true,
+          evidenceAnalysis,
           reason: '🤖 Bot Kiểm Soát AFK: Không phát hiện tương tác người thật trong lúc xem — nghi vấn treo máy AFK. Không cộng Xu!'
         };
       }
@@ -1239,6 +1494,7 @@ export default async function handler(req, res) {
         return {
           verified: false,
           fraudDetected: true,
+          evidenceAnalysis,
           reason: '🤖 Bot Kiểm Soát Live: Chưa vượt qua bước xác thực Captcha người thật trong phiên Live. Không cộng Xu!'
         };
       }
@@ -1246,6 +1502,7 @@ export default async function handler(req, res) {
         verified: true,
         verificationTier: 'PLATFORM_API_VERIFIED',
         botProofHash: proofHash,
+        evidenceAnalysis,
         reason: `🤖 Bot & AI Đối Soát xác thực xem thật trên ${platform.toUpperCase()} (${effectiveWatchSec}s/${reqSecs}s). Đạt chuẩn 100%!`
       };
     }
@@ -1253,20 +1510,54 @@ export default async function handler(req, res) {
     // ─── CHỐNG GIAN LẬN CHO TƯƠNG TÁC NGOÀI TAB ───
     const minTabMsByAction = { follow: 3500, like: 2800, comment: 4500, share: 3500 };
     const minTabMs = minTabMsByAction[action] || 3000;
-    if (!hasEvidenceScreenshot && tabLeftCount < 1) {
+    if (tabLeftCount < 1) {
       return {
         verified: false,
         fraudDetected: true,
+        evidenceAnalysis,
         reason: `⚠️ Bot & AI Agent phát hiện bạn CHƯA chuyển sang tab ${platform.toUpperCase()}! Hãy bấm mở ${platform.toUpperCase()}, làm nhiệm vụ thật trên kênh/video rồi quay lại bấm xác nhận.`
       };
     }
-    if (!hasEvidenceScreenshot && tabTimeSpentMs < minTabMs) {
+    if (tabTimeSpentMs < minTabMs) {
       return {
         verified: false,
         fraudDetected: tabTimeSpentMs < 1500,
+        evidenceAnalysis,
         reason: `⏳ Thời gian thao tác trên tab ${platform.toUpperCase()} mới đạt ${Math.round(tabTimeSpentMs / 1000)}s (cần tối thiểu ${Math.ceil(minTabMs / 1000)}s trên nền tảng). Vui lòng mở lại ${platform.toUpperCase()} hoàn thành nhiệm vụ rồi xác nhận lại!`
       };
     }
+
+    const withVisionFallback = (platformResult) => {
+      if (platformResult.verified) {
+        if (evidenceAnalysis?.sha256) {
+          markEvidenceHashConsumed(evidenceAnalysis.sha256, snap.taskId || '', platform);
+        }
+        return { ...platformResult, evidenceAnalysis };
+      }
+      if (evidenceAnalysis?.hasImage && evidenceAnalysis.visionChecked && evidenceAnalysis.visionApproved) {
+        if (evidenceAnalysis.sha256) {
+          markEvidenceHashConsumed(evidenceAnalysis.sha256, snap.taskId || '', platform);
+        }
+        return {
+          verified: true,
+          fraudDetected: false,
+          needsOAuthReauth: false,
+          oauthRecommended: false,
+          verificationTier: 'AI_VISION_SCREENSHOT_VERIFIED',
+          botProofHash: proofHash,
+          evidenceAnalysis,
+          platformEvidence: `AI_VISION:${evidenceAnalysis.buttonStateDetected || 'VERIFIED'}`,
+          reason: `🤖 Bot & AI Vision xác thực THẬT qua ảnh chụp màn hình: ${evidenceAnalysis.reason}`
+        };
+      }
+      return {
+        ...platformResult,
+        oauthRecommended: false,
+        evidenceAnalysis
+      };
+    };
+
+    const rawVerifyOutcome = await (async () => {
 
     // ─── SHARED DIRECT FACEBOOK SHARE HANDLER ───
     if (action === 'share' && (shareDestination === 'facebook' || facebookHandle || platform === 'youtube')) {
@@ -1385,14 +1676,11 @@ export default async function handler(req, res) {
         };
       }
 
-      const fbAuthError = !activeFbToken || fbPostsRes.status === 401 || fbPostsRes.status === 403;
       return {
         verified: false,
         fraudDetected: false,
-        needsOAuthReauth: fbAuthError && platform !== 'tiktok',
-        reason: fbAuthError && platform !== 'tiktok'
-          ? `🔑 Meta Graph API chưa có/hết hạn quyền đọc bài Chia Sẻ của [${activeFbHandle}]. Vui lòng Kết Nối Lại Facebook OAuth rồi xác nhận lại!`
-          : `⚠️ Bot chưa ghi nhận bài Chia Sẻ công khai trên trang [${activeFbHandle}]${platform === 'tiktok' ? ' hoặc lượt share video TikTok chưa tăng' : ''}! Vui lòng bấm Đăng chia sẻ công khai rồi đợi 1-2 giây và bấm xác nhận lại.`
+        needsOAuthReauth: false,
+        reason: `⚠️ Bot chưa ghi nhận bài Chia Sẻ công khai trên trang [${activeFbHandle}]${platform === 'tiktok' ? ' hoặc lượt share video TikTok chưa tăng' : ''}! Vui lòng mở Facebook bấm Đăng chia sẻ công khai rồi đợi 1-2 giây và bấm xác nhận lại.`
       };
     }
 
@@ -1695,8 +1983,8 @@ export default async function handler(req, res) {
             verified: false,
             fraudDetected: false,
             needsOAuthReauth: false,
-            oauthRecommended: true,
-            reason: `⚠️ YouTube OAuth hiện tại đang liên kết kênh [@${oauthCustomHandle}], KHÔNG phải kênh [${cleanYtUser || snap.userHandle}] bạn đang thao tác! Vui lòng bấm nút "Cấp Quyền YouTube OAuth" bên dưới và chọn đúng Gmail/Kênh thương hiệu [${cleanYtUser}] để AI đối soát!`
+            oauthRecommended: false,
+            reason: `⚠️ Phát hiện token YouTube hiện không khớp kênh đã khóa [${cleanYtUser || snap.userHandle}]. Hệ thống khóa chặt dùng đúng tài khoản [${cleanYtUser || snap.userHandle}] — hãy đảm bảo bạn đang dùng đúng kênh này trên YouTube rồi bấm Đăng Ký và xác nhận lại!`
           };
         }
 
@@ -1705,24 +1993,22 @@ export default async function handler(req, res) {
             verified: false,
             fraudDetected: false,
             needsOAuthReauth: false,
+            oauthRecommended: false,
             reason: `⚠️ YouTube API xác nhận tài khoản [${cleanYtUser || snap.userHandle}] CHƯA Đăng Ký kênh đích! Vui lòng mở YouTube bấm Đăng Ký đúng kênh rồi quay lại bấm xác nhận lại.`
           };
         }
 
-        const needsYtOAuth = Boolean(!userOAuthToken || subCheck.status === 401 || subCheck2.status === 401 || subCheck.status === 403);
         const subAbbrev = Boolean(snap.ytSubAbbreviated || stats2?.subscriberCountIsAbbreviated || stats2?.subscriberCount === null);
         return {
           verified: false,
           fraudDetected: false,
           needsOAuthReauth: !hasConnectedYt,
-          oauthRecommended: hasConnectedYt && needsYtOAuth,
+          oauthRecommended: false,
           reason: !hasConnectedYt
             ? `🔑 Bạn chưa kết nối tài khoản YouTube! Vui lòng kết nối kênh YouTube trước khi làm nhiệm vụ.`
-            : (needsYtOAuth && subAbbrev)
-              ? `🔑 Kênh YouTube đích hiển thị số Subscribe làm tròn/ẩn nên Bot cần bạn bấm "Cấp Quyền YouTube OAuth" (1 chạm) để đọc chính xác danh sách kênh [${cleanYtUser || snap.userHandle}] đã Đăng Ký!`
-              : needsYtOAuth
-                ? `⚠️ YouTube chưa cập nhật tăng trưởng mới và tài khoản [${cleanYtUser || snap.userHandle}] chưa có token OAuth YouTube (hoặc đã hết hạn). Vui lòng bấm "Cấp Quyền YouTube OAuth" để AI đọc thẳng danh sách kênh bạn đã Đăng Ký!`
-                : `⚠️ YouTube chưa xác nhận được lượt Đăng Ký mới cho [${cleanYtUser || snap.userHandle}]. Vui lòng kiểm tra bạn đã bấm Đăng Ký đúng kênh trên YouTube rồi bấm Kiểm Tra Lại!`
+            : subAbbrev
+              ? `⚠️ YouTube chưa cập nhật lượt Đăng Ký cho [${cleanYtUser || snap.userHandle}] (hoặc bạn chưa bật công khai danh sách Kênh đã đăng ký trên YouTube). Hãy kiểm tra bạn đã bấm Đăng Ký bằng đúng kênh [${cleanYtUser || snap.userHandle}] (hoặc đính kèm ảnh chụp đã Đăng Ký) rồi bấm Kiểm Tra Lại!`
+              : `⚠️ YouTube chưa xác nhận được lượt Đăng Ký mới cho [${cleanYtUser || snap.userHandle}]. Vui lòng kiểm tra bạn đã bấm Đăng Ký đúng kênh trên YouTube rồi bấm Kiểm Tra Lại!`
         };
       }
 
@@ -1860,17 +2146,14 @@ export default async function handler(req, res) {
           };
         }
 
-        const needsLikeOAuth = Boolean(!userOAuthToken || rateCheck.status === 401 || rateCheck2.status === 401 || rateCheck.status === 403);
         return {
           verified: false,
           fraudDetected: false,
           needsOAuthReauth: !hasConnectedYt,
-          oauthRecommended: hasConnectedYt && needsLikeOAuth,
+          oauthRecommended: false,
           reason: !hasConnectedYt
             ? `🔑 Bạn chưa kết nối tài khoản YouTube! Vui lòng kết nối kênh YouTube trước.`
-            : needsLikeOAuth
-              ? `🔑 Video chưa cập nhật kịp lượt Thích công khai hoặc thiếu YouTube OAuth! Bấm "Cấp Quyền YouTube OAuth" để AI đọc thẳng video bạn vừa Thích.`
-              : `⚠️ YouTube chưa ghi nhận lượt Thích (Like) mới cho video này của [${cleanYtUser || snap.userHandle}]. Vui lòng mở YouTube bấm Thích rồi quay lại bấm Kiểm Tra Lại!`
+            : `⚠️ YouTube chưa ghi nhận lượt Thích (Like) mới cho video này của [${cleanYtUser || snap.userHandle}]. Vui lòng mở YouTube bấm Thích video bằng đúng kênh [${cleanYtUser || snap.userHandle}] rồi quay lại bấm Kiểm Tra Lại!`
         };
       }
 
@@ -2381,6 +2664,8 @@ export default async function handler(req, res) {
       fraudDetected: true,
       reason: '🤖 Bot Kiểm Soát: Nền tảng hoặc loại nhiệm vụ không hợp lệ.'
     };
+    })();
+    return withVisionFallback(rawVerifyOutcome);
   }
 
   // ════════════════════════════════════════════════════════════════════════
@@ -2478,7 +2763,6 @@ export default async function handler(req, res) {
     const platform = String(snap.platform || 'tiktok').toLowerCase();
     const tabLeftCount = Number(body.tabLeftCount ?? 0);
     const tabTimeSpentMs = Number(body.tabTimeSpentMs ?? 0);
-    const hasEvidenceScreenshot = Boolean(body.hasEvidenceScreenshot);
     const allowInAppWatch = Boolean(body.allowInAppWatch);
     const rawActions = Array.isArray(body.actions) && body.actions.length > 0
       ? body.actions
@@ -2491,8 +2775,8 @@ export default async function handler(req, res) {
       )
     );
 
-    // Bước 1: Kiểm soát người dùng CÓ mở / chuyển tab sang nền tảng hay không
-    if (!allowInAppWatch && !hasEvidenceScreenshot && tabLeftCount < 1) {
+    const precomputedEvidence = await analyzeTaskScreenshotEvidence({ body, snap, action: 'combo' });
+    if (precomputedEvidence?.hasImage && !precomputedEvidence.structuralValid) {
       return res.status(200).json({
         verifiedAny: false,
         allVerified: false,
@@ -2500,6 +2784,41 @@ export default async function handler(req, res) {
         tabLeftCount,
         tabTimeSpentMs,
         fraudDetected: true,
+        oauthRecommended: false,
+        evidenceAnalysis: precomputedEvidence,
+        verifiedActions: [],
+        failedActions: requestedActions,
+        results: {},
+        reason: precomputedEvidence.reason
+      });
+    }
+    if (precomputedEvidence?.hasImage && precomputedEvidence.visionChecked && !precomputedEvidence.visionApproved) {
+      return res.status(200).json({
+        verifiedAny: false,
+        allVerified: false,
+        tabChecked: true,
+        tabLeftCount,
+        tabTimeSpentMs,
+        fraudDetected: Boolean(precomputedEvidence.manipulationDetected),
+        oauthRecommended: false,
+        evidenceAnalysis: precomputedEvidence,
+        verifiedActions: [],
+        failedActions: requestedActions,
+        results: {},
+        reason: `🔍 AI Vision soi ảnh từ chối: ${precomputedEvidence.reason}`
+      });
+    }
+
+    // Bước 1: Kiểm soát người dùng CÓ mở / chuyển tab sang nền tảng hay không
+    if (!allowInAppWatch && tabLeftCount < 1) {
+      return res.status(200).json({
+        verifiedAny: false,
+        allVerified: false,
+        tabChecked: false,
+        tabLeftCount,
+        tabTimeSpentMs,
+        fraudDetected: true,
+        evidenceAnalysis: precomputedEvidence,
         verifiedActions: [],
         failedActions: requestedActions,
         results: {},
@@ -2507,7 +2826,7 @@ export default async function handler(req, res) {
       });
     }
 
-    if (!allowInAppWatch && !hasEvidenceScreenshot && tabTimeSpentMs < 2800) {
+    if (!allowInAppWatch && tabTimeSpentMs < 2800) {
       return res.status(200).json({
         verifiedAny: false,
         allVerified: false,
@@ -2515,6 +2834,7 @@ export default async function handler(req, res) {
         tabLeftCount,
         tabTimeSpentMs,
         fraudDetected: tabTimeSpentMs < 1500,
+        evidenceAnalysis: precomputedEvidence,
         verifiedActions: [],
         failedActions: requestedActions,
         results: {},
@@ -2529,7 +2849,8 @@ export default async function handler(req, res) {
           snap,
           actionToVerify: act,
           body,
-          skipStrictCommentText: act === 'comment' && !String(body.commentText || '').trim()
+          skipStrictCommentText: act === 'comment' && !String(body.commentText || '').trim(),
+          precomputedEvidence
         });
         return [act, resAct];
       })
@@ -2544,8 +2865,14 @@ export default async function handler(req, res) {
     let nextVerificationToken;
     if (allVerified) {
       markTokenConsumed(token);
+      if (precomputedEvidence?.sha256) {
+        markEvidenceHashConsumed(precomputedEvidence.sha256, snap.taskId || '', platform);
+      }
     } else if (verifiedAny) {
       markTokenConsumed(token);
+      if (precomputedEvidence?.sha256) {
+        markEvidenceHashConsumed(precomputedEvidence.sha256, snap.taskId || '', platform);
+      }
       nextVerificationToken = signPayload({
         ...snap,
         completedSubActions: Array.from(new Set([...(snap.completedSubActions || []), ...verifiedActions]))
@@ -2558,14 +2885,14 @@ export default async function handler(req, res) {
         ? `⚡ Đã xác nhận ${verifiedActions.length}/${requestedActions.length} nhiệm vụ (${verifiedActions.join(', ')}). Chưa thấy trên nền tảng: ${failedActions.join(', ')}.`
         : `⚠️ Đã kiểm tra bước 1 (chuyển tab ${Math.round(tabTimeSpentMs / 1000)}s), nhưng nền tảng ${platform.toUpperCase()} chưa ghi nhận: ${failedActions.join(', ')}.`;
 
-    const oauthRecommended = pairs.some(([, r]) => Boolean(r?.oauthRecommended));
     return res.status(200).json({
       verifiedAny,
       allVerified,
       tabChecked: true,
       tabLeftCount,
       tabTimeSpentMs,
-      oauthRecommended,
+      oauthRecommended: false,
+      evidenceAnalysis: precomputedEvidence,
       verifiedActions,
       failedActions,
       results,

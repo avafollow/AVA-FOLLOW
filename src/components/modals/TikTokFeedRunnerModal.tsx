@@ -97,6 +97,7 @@ import {
   LiveChannelStatusPills,
   DualAiVerificationOverlay
 } from '../common/TaskAiVerificationHud';
+import type { PreparedEvidenceScreenshot } from '../../services/evidenceScreenshotService';
 import { PlatformConnectGuardBanner } from '../common/PlatformConnectGuardBanner';
 import { getContextualComments, validateRealCommentContent } from '../../utils/smartComments';
 import { openDirectFacebookShareWindow } from '../../utils/facebookShareHelper';
@@ -205,6 +206,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     externalLaunchCount: 0
   });
   const [evidenceProofImage, setEvidenceProofImage] = useState<string | null>(null);
+  const [evidenceProofMeta, setEvidenceProofMeta] = useState<PreparedEvidenceScreenshot | null>(null);
   const [dualAiConsensus, setDualAiConsensus] = useState<DualAiConsensusResult | null>(null);
   const [dualAiBatchReport, setDualAiBatchReport] = useState<DualAiBatchResult | null>(null);
   const [isAiReconciling, setIsAiReconciling] = useState<boolean>(false);
@@ -1629,22 +1631,18 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     const actionsToAudit = (pv.batchActions && pv.batchActions.length > 0 ? pv.batchActions : ['follow', 'like', 'comment']) as BotTaskAction[];
 
     const tabStatsNow = tabTrackerRef.current.getStats();
-    if (tabStatsNow.tabLeftCount < 1 && !evidenceProofImage) {
+    if (tabStatsNow.tabLeftCount < 1) {
       showToast(`⚠️ Bước 1: Bạn chưa chuyển sang tab ${itemPlatformDisplayName}! Hãy bấm mở ${itemPlatformDisplayName} để làm nhiệm vụ.`);
       return;
     }
     const remainingMs = Math.max(0, (pv.requiredPlatformMs || 3500) - tabStatsNow.totalHiddenMs);
-    if (remainingMs > 0 && !evidenceProofImage) {
+    if (remainingMs > 0) {
       showToast(`⏳ Thời gian trên ${itemPlatformDisplayName} mới đạt ${Math.round(tabStatsNow.totalHiddenMs / 1000)}s — cần thêm ${formatCountdown(remainingMs)} trên nền tảng!`);
       return;
     }
 
     const currentPlatform = pv.platform || itemPlatform;
-    const userHandle = currentPlatform === 'youtube'
-      ? (user.youtubeConnected || '@user')
-      : currentPlatform === 'facebook'
-        ? (user.facebookConnected || '@user')
-        : (user.tiktokConnected || user.email || '@user');
+    const userHandle = itemPerformerAccount;
 
     setIsAiReconciling(true);
     setSyncingAction('combo');
@@ -1690,6 +1688,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
           tabTimeSpentMs: tabStats.totalHiddenMs,
           externalLaunchCount: tabStats.externalLaunchCount,
           evidenceProofImage: evidenceProofImage || undefined,
+          evidenceMeta: evidenceProofMeta || undefined,
           actionTelemetry: {
             buttonClicked: pv.label || 'Combo nhiệm vụ',
             watchSeconds: Math.round((tabStats.totalHiddenMs || 0) / 1000)
@@ -1834,23 +1833,19 @@ export const TikTokFeedRunnerModal: React.FC = () => {
   const runPendingDualAiReconcile = async () => {
     if (!pendingVerification || isAiReconciling) return;
     const tabStatsNow = tabTrackerRef.current.getStats();
-    if (tabStatsNow.tabLeftCount < 1 && !evidenceProofImage) {
+    if (tabStatsNow.tabLeftCount < 1) {
       showToast(`⚠️ Bạn chưa chuyển sang tab ${itemPlatformDisplayName}! Hãy bấm mở & chuyển sang tab ${itemPlatformDisplayName} để làm nhiệm vụ.`);
       return;
     }
     const remainingMs = Math.max(0, (pendingVerification.requiredPlatformMs || 3000) - tabStatsNow.totalHiddenMs);
-    if (remainingMs > 0 && !evidenceProofImage) {
+    if (remainingMs > 0) {
       showToast(`⏳ Thời gian trên ${itemPlatformDisplayName} mới đạt ${Math.round(tabStatsNow.totalHiddenMs / 1000)}s — cần thêm ${formatCountdown(remainingMs)} trên nền tảng!`);
       return;
     }
 
     const pv = pendingVerification;
     const currentPlatform = pv.platform || itemPlatform;
-    const userHandle = currentPlatform === 'youtube'
-      ? (user.youtubeConnected || '@user')
-      : currentPlatform === 'facebook'
-        ? (user.facebookConnected || '@user')
-        : (user.tiktokConnected || user.email || '@user');
+    const userHandle = itemPerformerAccount;
 
     setIsAiReconciling(true);
     setSyncingAction(pv.action);
@@ -1897,6 +1892,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
           externalLaunchCount: tabStats.externalLaunchCount,
           requiredWatchSeconds: reqWatchSecs,
           evidenceProofImage: evidenceProofImage || undefined,
+          evidenceMeta: evidenceProofMeta || undefined,
           telemetryCollector: telemetryRef.current,
           actionTelemetry: {
             buttonClicked: pv.label || pv.action,
@@ -2044,8 +2040,10 @@ export const TikTokFeedRunnerModal: React.FC = () => {
 
   const handleCancelVerification = () => {
     tabTrackerRef.current.stop();
+    setEvidenceProofImage(null);
+    setEvidenceProofMeta(null);
     setPendingVerification(null);
-    showToast('❌ Đã huỷ xác minh. Bạn cần thực hiện thao tác thật trên TikTok trước.');
+    showToast('❌ Đã huỷ xác minh. Bạn cần thực hiện thao tác thật trên nền tảng trước.');
   };
 
 
@@ -2387,8 +2385,18 @@ export const TikTokFeedRunnerModal: React.FC = () => {
                       ? `Thực hiện Follow, Thả Tim/Thích, Bình Luận trên ${itemPlatformDisplayName} cùng lúc rồi quay lại bấm Xác Nhận Tất Cả!`
                       : `Thực hiện ${pendingVerification.action === 'follow' ? (itemPlatform === 'youtube' ? 'Đăng Ký Kênh' : itemPlatform === 'facebook' ? 'Theo Dõi' : 'Follow') : pendingVerification.action === 'watch' ? 'Xem Video' : pendingVerification.action === 'livestream' ? 'Xem Live' : pendingVerification.action} trực tiếp trên ${itemPlatformDisplayName} rồi quay lại bấm Xác Nhận Đã Làm Nhiệm Vụ!`
               }
+              isAccountConnected={isItemAccountConnected}
+              performerAccountLabel={itemPerformerAccount}
+              performerEmail={user.email}
               evidenceProofImage={evidenceProofImage}
-              onAttachEvidence={(dataUrl) => setEvidenceProofImage(dataUrl)}
+              onAttachEvidence={(dataUrl, meta) => {
+                setEvidenceProofImage(dataUrl);
+                setEvidenceProofMeta(meta || null);
+              }}
+              onClearEvidence={() => {
+                setEvidenceProofImage(null);
+                setEvidenceProofMeta(null);
+              }}
               onReopenTarget={(openedByLink) => {
                 const pop = openedByLink ? null : launchPlatformExternalTab(pendingVerification.tiktokUrl);
                 tabTrackerRef.current.trackExternalPopup(pop, true);

@@ -72,6 +72,7 @@ import {
   LiveChannelStatusPills,
   DualAiVerificationOverlay
 } from '../common/TaskAiVerificationHud';
+import type { PreparedEvidenceScreenshot } from '../../services/evidenceScreenshotService';
 import { PlatformConnectGuardBanner } from '../common/PlatformConnectGuardBanner';
 import { getContextualComments, validateRealCommentContent } from '../../utils/smartComments';
 import { openDirectFacebookShareWindow } from '../../utils/facebookShareHelper';
@@ -268,6 +269,8 @@ export const TikTokTaskRunnerModal: React.FC = () => {
   const [failedAtVisitCount, setFailedAtVisitCount] = useState<number | null>(null);
   const [dualAiConsensus, setDualAiConsensus] = useState<DualAiConsensusResult | null>(null);
   const [dualAiBatchReport, setDualAiBatchReport] = useState<DualAiBatchResult | null>(null);
+  const [evidenceProofImage, setEvidenceProofImage] = useState<string | null>(null);
+  const [evidenceProofMeta, setEvidenceProofMeta] = useState<PreparedEvidenceScreenshot | null>(null);
   const [liveTargetStatus, setLiveTargetStatus] = useState<LiveTargetActionStatus>({
     followed: false,
     liked: false,
@@ -496,6 +499,8 @@ export const TikTokTaskRunnerModal: React.FC = () => {
           tabTimeSpentMs: tabStats.totalHiddenMs,
           externalLaunchCount: tabStats.externalLaunchCount,
           requiredWatchSeconds: currentAction === 'watch' ? 15 : undefined,
+          evidenceProofImage: evidenceProofImage || undefined,
+          evidenceMeta: evidenceProofMeta || undefined,
           telemetryCollector: taskTelemetryRef.current,
           actionTelemetry: {
             buttonClicked: currentAction,
@@ -584,6 +589,8 @@ export const TikTokTaskRunnerModal: React.FC = () => {
           tabLeftCount: tabStats.tabLeftCount,
           tabTimeSpentMs: tabStats.totalHiddenMs,
           externalLaunchCount: tabStats.externalLaunchCount,
+          evidenceProofImage: evidenceProofImage || undefined,
+          evidenceMeta: evidenceProofMeta || undefined,
           actionTelemetry: {
             buttonClicked: 'Combo nhiệm vụ',
             watchSeconds: Math.round((tabStats.totalHiddenMs || 0) / 1000)
@@ -1798,9 +1805,23 @@ export const TikTokTaskRunnerModal: React.FC = () => {
                 onRunBatchReconcile={pendingFraudAction === 'combo' ? () => void runTaskBatchReconcile() : undefined}
                 onClaimVerifiedReward={() => void handleConfirmPendingTaskAction()}
                 onClaimBatchRewards={pendingFraudAction === 'combo' ? handleClaimBatchVerifiedRewards : undefined}
+                isAccountConnected={isAccountConnected}
+                performerAccountLabel={performerAccount}
+                performerEmail={user?.email || ''}
+                evidenceProofImage={evidenceProofImage}
+                onAttachEvidence={(dataUrl, meta) => {
+                  setEvidenceProofImage(dataUrl);
+                  setEvidenceProofMeta(meta || null);
+                }}
+                onClearEvidence={() => {
+                  setEvidenceProofImage(null);
+                  setEvidenceProofMeta(null);
+                }}
                 onReconnectPlatform={() => openConnect(taskPlatform)}
                 onCancel={() => {
                   actionTabTrackerRef.current.stop();
+                  setEvidenceProofImage(null);
+                  setEvidenceProofMeta(null);
                   setDualAiConsensus(null);
                   setDualAiBatchReport(null);
                   setFailedAtVisitCount(null);

@@ -78,6 +78,7 @@ import {
   StoppedTimerFrame,
   DualAiVerificationOverlay
 } from '../common/TaskAiVerificationHud';
+import type { PreparedEvidenceScreenshot } from '../../services/evidenceScreenshotService';
 import { PlatformConnectGuardBanner } from '../common/PlatformConnectGuardBanner';
 import { getContextualComments, validateRealCommentContent } from '../../utils/smartComments';
 import { openDirectFacebookShareWindow } from '../../utils/facebookShareHelper';
@@ -123,6 +124,8 @@ export const LivestreamRunnerModal: React.FC = () => {
   const [showShopProduct, setShowShopProduct] = useState<boolean>(false);
   const [isMuted, setIsMuted] = useState<boolean>(true);
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
+  const [evidenceProofImage, setEvidenceProofImage] = useState<string | null>(null);
+  const [evidenceProofMeta, setEvidenceProofMeta] = useState<PreparedEvidenceScreenshot | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const mediaInfo = activeLiveTask ? parseMediaUrl(activeLiveTask.targetUrl, activeLiveTask.channelHandle) : null;
@@ -657,6 +660,8 @@ export const LivestreamRunnerModal: React.FC = () => {
           tabLeftCount: tabStats.tabLeftCount,
           tabTimeSpentMs: tabStats.totalHiddenMs,
           externalLaunchCount: tabStats.externalLaunchCount,
+          evidenceProofImage: evidenceProofImage || undefined,
+          evidenceMeta: evidenceProofMeta || undefined,
           telemetryCollector: liveTelemetryRef.current,
           actionTelemetry: {
             buttonClicked: `Live ${currentAct}`,
@@ -730,6 +735,8 @@ export const LivestreamRunnerModal: React.FC = () => {
         tabLeftCount: tabStats.tabLeftCount,
         tabTimeSpentMs: tabStats.totalHiddenMs,
         externalLaunchCount: tabStats.externalLaunchCount,
+        evidenceProofImage: evidenceProofImage || undefined,
+        evidenceMeta: evidenceProofMeta || undefined,
         actionTelemetry: {
           buttonClicked: 'Combo Live',
           watchSeconds: Math.round((tabStats.totalHiddenMs || 0) / 1000)
@@ -1376,9 +1383,23 @@ export const LivestreamRunnerModal: React.FC = () => {
               onRunBatchReconcile={() => void runLiveActionBatchReconcile()}
               onClaimVerifiedReward={handleClaimLiveVerifiedAction}
               onClaimBatchRewards={handleClaimLiveBatchRewards}
+              isAccountConnected={isAccountConnected}
+              performerAccountLabel={performerAccount}
+              performerEmail={user?.email || ''}
+              evidenceProofImage={evidenceProofImage}
+              onAttachEvidence={(dataUrl, meta) => {
+                setEvidenceProofImage(dataUrl);
+                setEvidenceProofMeta(meta || null);
+              }}
+              onClearEvidence={() => {
+                setEvidenceProofImage(null);
+                setEvidenceProofMeta(null);
+              }}
               onReconnectPlatform={() => openConnect(taskPlatform)}
               onCancel={() => {
                 actionTabTrackerRef.current.stop();
+                setEvidenceProofImage(null);
+                setEvidenceProofMeta(null);
                 setLiveDualAiConsensus(null);
                 setLiveDualAiBatchReport(null);
                 setPendingLiveBatchActions([]);

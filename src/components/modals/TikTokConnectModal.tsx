@@ -655,8 +655,8 @@ export const TikTokConnectModal: React.FC = () => {
                           ? `${(user.facebookFollowers || 0).toLocaleString()} Follower`
                           : `${(user.youtubeSubscribers || 0).toLocaleString()} Subscribe`}
                     </span>
-                    <span className="text-[10px] font-mono text-slate-400">
-                      Tài khoản đi làm nhiệm vụ chính chủ
+                    <span className="text-[10px] font-mono text-emerald-300 font-bold">
+                      🔒 Tài khoản khóa đồng bộ Gmail — Mọi nhiệm vụ dùng đúng tài khoản này (Không yêu cầu kết nối lại)
                     </span>
                   </div>
                 </div>

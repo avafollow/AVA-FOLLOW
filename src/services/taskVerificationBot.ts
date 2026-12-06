@@ -8,6 +8,28 @@ import { getFacebookOAuthToken } from './facebookApiService';
 export type BotTaskPlatform = 'tiktok' | 'youtube' | 'facebook';
 export type BotTaskAction = 'follow' | 'like' | 'comment' | 'share' | 'watch' | 'livestream' | 'combo' | 'multi_target';
 
+export interface EvidenceScreenshotMeta {
+  width?: number;
+  height?: number;
+  byteLength?: number;
+  entropyScore?: number;
+  sha256?: string;
+  mimeType?: string;
+  fileName?: string;
+}
+
+export interface ServerEvidenceAnalysis {
+  hasImage: boolean;
+  structuralValid: boolean;
+  duplicateDetected?: boolean;
+  visionChecked?: boolean;
+  visionApproved?: boolean;
+  visionEngine?: 'server_gemini' | 'client_gemini' | 'structural_only';
+  buttonStateDetected?: string;
+  channelDetected?: string;
+  reason?: string;
+}
+
 export interface TaskBotBatchVerifyResult {
   verifiedAny: boolean;
   allVerified: boolean;
@@ -21,6 +43,7 @@ export interface TaskBotBatchVerifyResult {
   results: Record<string, TaskBotVerifyResult>;
   nextVerificationToken?: string;
   detectedUserActivity?: Record<string, any>;
+  evidenceAnalysis?: ServerEvidenceAnalysis;
   reason: string;
 }
 
@@ -36,10 +59,11 @@ export interface TaskBotVerifyResult {
   fraudDetected?: boolean;
   needsOAuthReauth?: boolean;
   oauthRecommended?: boolean;
-  verificationTier?: 'PLATFORM_API_VERIFIED' | 'META_WEBHOOK_VERIFIED' | 'BEHAVIORAL_TELEMETRY_VERIFIED';
+  verificationTier?: 'PLATFORM_API_VERIFIED' | 'META_WEBHOOK_VERIFIED' | 'BEHAVIORAL_TELEMETRY_VERIFIED' | 'AI_VISION_SCREENSHOT_VERIFIED';
   reason: string;
   botProofHash?: string;
   detectedUserActivity?: Record<string, any>;
+  evidenceAnalysis?: ServerEvidenceAnalysis;
   delta?: Record<string, any>;
 }
 
@@ -144,6 +168,8 @@ export async function verifyBotTaskSession(params: {
   humanTaps?: number;
   captchaPassed?: boolean;
   evidenceProofImage?: string;
+  evidenceMeta?: EvidenceScreenshotMeta;
+  clientVisionVerdict?: Record<string, any>;
   allowInAppWatch?: boolean;
   actionTelemetry?: Record<string, any>;
 }): Promise<TaskBotVerifyResult> {
@@ -185,6 +211,9 @@ export async function verifyBotTaskSession(params: {
         humanTaps: params.humanTaps ?? 0,
         captchaPassed: Boolean(params.captchaPassed),
         hasEvidenceScreenshot: Boolean(params.evidenceProofImage),
+        evidenceImageDataUrl: params.evidenceProofImage || '',
+        evidenceMeta: params.evidenceMeta || undefined,
+        clientVisionVerdict: params.clientVisionVerdict || undefined,
         allowInAppWatch: Boolean(params.allowInAppWatch),
         actionTelemetry: params.actionTelemetry || undefined,
         deviceType: typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? 'mobile' : 'desktop'
@@ -236,6 +265,8 @@ export async function verifyBotBatchSession(params: {
   humanTaps?: number;
   captchaPassed?: boolean;
   evidenceProofImage?: string;
+  evidenceMeta?: EvidenceScreenshotMeta;
+  clientVisionVerdict?: Record<string, any>;
   allowInAppWatch?: boolean;
   actionTelemetry?: Record<string, any>;
 }): Promise<TaskBotBatchVerifyResult> {
@@ -273,6 +304,9 @@ export async function verifyBotBatchSession(params: {
         humanTaps: params.humanTaps ?? 0,
         captchaPassed: Boolean(params.captchaPassed),
         hasEvidenceScreenshot: Boolean(params.evidenceProofImage),
+        evidenceImageDataUrl: params.evidenceProofImage || '',
+        evidenceMeta: params.evidenceMeta || undefined,
+        clientVisionVerdict: params.clientVisionVerdict || undefined,
         allowInAppWatch: Boolean(params.allowInAppWatch),
         actionTelemetry: params.actionTelemetry || undefined,
         deviceType: typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? 'mobile' : 'desktop'

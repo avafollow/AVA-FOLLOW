@@ -7760,15 +7760,30 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                     };
                   });
 
-                const primaryCh = mappedChannels[0];
-                if (primaryCh) {
+                const boundPairForGmail = getPermanentYouTubeGmailPairs().find(
+                  p => p.email.toLowerCase().trim() === bindEmail.toLowerCase().trim()
+                )?.youtubeHandle;
+                const lockedYtTarget = existingConn?.youtubeConnected || boundPairForGmail || '';
+                const lockedYtNorm = lockedYtTarget ? normalizeTargetKey(lockedYtTarget) : '';
+                const primaryCh = lockedYtNorm
+                  ? mappedChannels.find(
+                      (ch) => normalizeTargetKey(ch.handle) === lockedYtNorm || normalizeTargetKey(ch.profileUrl) === lockedYtNorm
+                    )
+                  : mappedChannels[0];
+                if (lockedYtNorm && !primaryCh && mappedChannels.length > 0 && bindEmail !== 'quocthiencr90@gmail.com') {
+                  showToast(`🔒 Gmail ${bindEmail} đã khóa cố định với kênh YouTube ${lockedYtTarget}. Không tự đổi sang kênh khác (${mappedChannels[0].handle})!`);
+                  return;
+                }
+                const resolvedPrimary = primaryCh || mappedChannels[0];
+                if (resolvedPrimary) {
+                  lockYouTubeGmailBinding(bindEmail, resolvedPrimary.handle, clientIp);
                   applyVerifiedYouTubeChannelsForGmail(
                     mappedChannels,
-                    primaryCh.displayName,
-                    primaryCh.handle,
-                    primaryCh.profileUrl,
-                    primaryCh.avatar,
-                    primaryCh.followers,
+                    resolvedPrimary.displayName,
+                    resolvedPrimary.handle,
+                    resolvedPrimary.profileUrl,
+                    resolvedPrimary.avatar,
+                    resolvedPrimary.followers,
                     parseInt(items[0]?.statistics?.videoCount || '0', 10) || 0
                   );
                   return;
@@ -8392,11 +8407,18 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const ytUrl = ytMeta.channelUrl || probeYtUrl;
       const targetEmail = (isAuthenticated && user.email) ? user.email : `${cleanYt}@gmail.com`;
 
+      const ytPairCheck = verifyYouTubeGmailPair(targetEmail, targetYt);
+      if (!ytPairCheck.valid && !user.isAdmin && targetEmail.toLowerCase().trim() !== 'quocthiencr90@gmail.com') {
+        showToast(ytPairCheck.reason || '🚫 Kênh YouTube này đã liên kết cố định với Gmail khác!');
+        return;
+      }
+
       const ytCapCheck = checkAndRegisterDevicePlatformAccount('youtube', targetYt, clientIp, 2);
       if (!ytCapCheck.allowed && targetEmail !== 'quocthiencr90@gmail.com') {
         showToast(ytCapCheck.reason || '🚫 Mỗi IP/thiết bị chỉ được kết nối tối đa 2 kênh YouTube!');
         return;
       }
+      lockYouTubeGmailBinding(targetEmail, targetYt, clientIp);
 
       try { localStorage.removeItem(`ava_require_reconnect_${targetEmail.toLowerCase().trim()}`); } catch {}
 
@@ -10263,8 +10285,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const channelKeyCheck = getAccountWalletKey(taskPlatform, getActiveHandleForPlatform(user, taskPlatform));
     const channelCompletedSoFar = user.platformAccountWallets?.[channelKeyCheck]?.completedTasksCount ?? user.dailyTasksCompleted ?? 0;
     if (!user.isAdmin && !user.hasAllPermissions && channelAuth.tier === 'unverified_clone_risk' && (user.dailyTasksCompleted || 0) >= channelAuth.dailyTaskCap) {
-      showToast(`🛡️ Kênh ${taskPlatform.toUpperCase()} đang ở mức "${channelAuth.label}" (${channelAuth.score}đ) — Tạm giới hạn ${channelAuth.dailyTaskCap} nhiệm vụ/ngày để chống nick trắng. Hãy xác minh OAuth/Bio kênh chính chủ để mở hạn mức!`);
-      openConnect(taskPlatform);
+      showToast(`🛡️ Kênh ${taskPlatform.toUpperCase()} đang ở mức "${channelAuth.label}" (${channelAuth.score}đ) — Tạm giới hạn ${channelAuth.dailyTaskCap} nhiệm vụ/ngày để chống nick trắng.`);
       return { coinsEarned: 0, vndEarned: 0 };
     }
 

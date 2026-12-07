@@ -64,7 +64,8 @@ import {
   TelemetryCollector,
   MIN_CONFIRM_SECONDS,
   MIN_TAB_TIME_MS,
-  createFollowCommitment
+  createFollowCommitment,
+  reportUnfollowViolation
 } from '../../services/antiFraudEngine';
 import {
   hasPermanentActionCompletion,
@@ -105,7 +106,9 @@ export const LivestreamRunnerModal: React.FC = () => {
     syncDiscoveredFollowedChannel,
     triggerImmediateFraudAlert,
     claimTaskAction,
-    refreshAiVerificationLedger
+    refreshAiVerificationLedger,
+    autoActivatePlatformAccountForTask,
+    revokeCanceledTaskAction
   } = useTikTokApp();
 
   const quota = getUserLiveQuota();
@@ -176,9 +179,8 @@ export const LivestreamRunnerModal: React.FC = () => {
 
     const platCheck = verifyPlatformAccountForTask(taskPlatform, user);
     if (!platCheck.canExecute) {
-      showToast(platCheck.reason || `⚠️ BẮT BUỘC KẾT NỐI ${platformDisplayName.toUpperCase()}: Vui lòng kết nối tài khoản thật trước khi nhận thưởng!`);
-      openConnect(taskPlatform);
-      return;
+      const act = autoActivatePlatformAccountForTask(taskPlatform);
+      if (!act.ready) return;
     }
 
     if (claimedFollowReward) {
@@ -224,9 +226,8 @@ export const LivestreamRunnerModal: React.FC = () => {
 
     const platCheck = verifyPlatformAccountForTask(taskPlatform, user);
     if (!platCheck.canExecute) {
-      showToast(platCheck.reason || `⚠️ BẮT BUỘC KẾT NỐI ${platformDisplayName.toUpperCase()}: Vui lòng kết nối tài khoản thật!`);
-      openConnect(taskPlatform);
-      return;
+      const act = autoActivatePlatformAccountForTask(taskPlatform);
+      if (!act.ready) return;
     }
     if (claimedHeartReward) {
       showToast(`✅ Bạn đã hoàn thành ${isYouTube || isFacebook ? 'Thích' : 'Thả Tim'} phiên Live này rồi!`);
@@ -270,9 +271,8 @@ export const LivestreamRunnerModal: React.FC = () => {
 
     const platCheck = verifyPlatformAccountForTask(taskPlatform, user);
     if (!platCheck.canExecute) {
-      showToast(platCheck.reason || `⚠️ BẮT BUỘC KẾT NỐI ${platformDisplayName.toUpperCase()}: Vui lòng kết nối tài khoản thật!`);
-      openConnect(taskPlatform);
-      return;
+      const act = autoActivatePlatformAccountForTask(taskPlatform);
+      if (!act.ready) return;
     }
 
     const candidates: ('follow' | 'like' | 'comment' | 'share')[] = [];
@@ -321,9 +321,8 @@ export const LivestreamRunnerModal: React.FC = () => {
     setIdleSeconds(0);
     setTapsCount((prev) => prev + 1);
     if (!isAccountConnected) {
-      showToast(`⚠️ Vui lòng đăng nhập & kết nối tài khoản ${platformDisplayName} trước khi xem Live!`);
-      openConnect(taskPlatform);
-      return;
+      const act = autoActivatePlatformAccountForTask(taskPlatform);
+      if (!act.ready) return;
     }
     setIsOpenedOnTikTok(true);
     setIsNativeWatching(true);
@@ -444,8 +443,16 @@ export const LivestreamRunnerModal: React.FC = () => {
         syncDiscoveredFollowedChannel(taskPlatform as any, activeLiveTask.channelHandle, activeLiveTask.targetUrl);
         setClaimedFollowReward(true);
       }
-      if (st.remoteFollowChecked && st.remoteFollowed === false) {
-        setClaimedFollowReward(false);
+      if (st.followRevokedBreach && activeLiveTask.channelHandle) {
+        revokeCanceledTaskAction(
+          activeLiveTask.id || activeLiveTask.channelHandle,
+          'follow',
+          `🚨 Phát hiện [${performerAccount}] đã tự ý HỦY Follow/Đăng Ký kênh ${activeLiveTask.channelHandle}! Thu hồi Xu và khóa vĩnh viễn kênh này.`
+        );
+        reportUnfollowViolation(performerAccount, activeLiveTask.channelHandle, 'follow', user?.email);
+        setClaimedFollowReward(true);
+      } else if (st.permanentFollowLocked) {
+        setClaimedFollowReward(true);
       }
     }).catch(() => {});
     return () => { active = false; };
@@ -1008,9 +1015,8 @@ export const LivestreamRunnerModal: React.FC = () => {
 
     const platCheck = verifyPlatformAccountForTask(taskPlatform, user);
     if (!platCheck.canExecute) {
-      showToast(platCheck.reason || `⚠️ BẮT BUỘC KẾT NỐI ${platformDisplayName.toUpperCase()}: Vui lòng kết nối tài khoản thật trước khi bình luận!`);
-      openConnect();
-      return;
+      const act = autoActivatePlatformAccountForTask(taskPlatform);
+      if (!act.ready) return;
     }
     
     // ĐÓNG BĂNG 60 LỚP: BẮT BUỘC COPY VÀ MỞ ỨNG DỤNG ĐỂ DÁN
@@ -1068,9 +1074,8 @@ export const LivestreamRunnerModal: React.FC = () => {
 
     const platCheck = verifyPlatformAccountForTask(taskPlatform, user);
     if (!platCheck.canExecute) {
-      showToast(platCheck.reason || `⚠️ BẮT BUỘC KẾT NỐI ${platformDisplayName.toUpperCase()}: Vui lòng kết nối tài khoản thật trước khi chia sẻ!`);
-      openConnect();
-      return;
+      const act = autoActivatePlatformAccountForTask(taskPlatform);
+      if (!act.ready) return;
     }
 
     if (claimedShareReward) {
@@ -1153,9 +1158,8 @@ export const LivestreamRunnerModal: React.FC = () => {
   const handleFinishMission = async () => {
     const platCheck = verifyPlatformAccountForTask(taskPlatform, user);
     if (!platCheck.canExecute) {
-      showToast(platCheck.reason || `⚠️ BẮT BUỘC KẾT NỐI ${platformDisplayName.toUpperCase()}: Vui lòng kết nối tài khoản thật trước khi hoàn thành phiên live!`);
-      openConnect();
-      return;
+      const act = autoActivatePlatformAccountForTask(taskPlatform);
+      if (!act.ready) return;
     }
 
     if (totalMinutesWatched < 1 || !passedCaptcha) {

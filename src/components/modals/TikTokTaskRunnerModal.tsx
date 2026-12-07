@@ -56,7 +56,8 @@ import {
   applyFraudPenalty,
   triggerCascadingTaskLockout,
   getFollowedChannelsByUser,
-  createFollowCommitment
+  createFollowCommitment,
+  reportUnfollowViolation
 } from '../../services/antiFraudEngine';
 import {
   hasPermanentActionCompletion,
@@ -95,7 +96,9 @@ export const TikTokTaskRunnerModal: React.FC = () => {
     isChannelFollowed,
     syncDiscoveredFollowedChannel,
     triggerImmediateFraudAlert,
-    refreshAiVerificationLedger
+    refreshAiVerificationLedger,
+    autoActivatePlatformAccountForTask,
+    revokeCanceledTaskAction
   } = useTikTokApp();
 
   const previousCompletion = runnerTask ? userCompletedActions[runnerTask.id] : undefined;
@@ -372,18 +375,25 @@ export const TikTokTaskRunnerModal: React.FC = () => {
       if (st.remoteFollowChecked && st.remoteFollowed === true) {
         syncDiscoveredFollowedChannel(taskPlatform as any, runnerTask.channelHandle, runnerTask.targetUrl);
       }
-      const unlockFollow = st.remoteFollowChecked && st.remoteFollowed === false;
+      if (st.followRevokedBreach && runnerTask.channelHandle) {
+        revokeCanceledTaskAction(
+          runnerTask.id || runnerTask.channelHandle,
+          'follow',
+          `🚨 Phát hiện tài khoản [${performerAccount}] đã tự ý HỦY Follow/Đăng Ký kênh ${runnerTask.channelHandle}! Thu hồi Xu và khóa vĩnh viễn kênh này trên tài khoản.`
+        );
+        reportUnfollowViolation(performerAccount, runnerTask.channelHandle, 'follow', user?.email);
+      }
+      const keepFollowLocked = Boolean(st.followed || st.permanentFollowLocked || st.followRevokedBreach || claimedActions.follow || isChannelFollowed(runnerTask.channelHandle, runnerTask.targetUrl, taskPlatform as any));
       const unlockLike = st.remoteLikeChecked && st.remoteLiked === false;
-      if (unlockFollow || unlockLike) {
+      if (unlockLike) {
         setClaimedActions(prev => ({
           ...prev,
-          follow: unlockFollow ? false : prev.follow,
-          like: unlockLike ? false : prev.like
+          like: false
         }));
       }
       setLiveTargetStatus({
         ...st,
-        followed: unlockFollow ? false : Boolean(st.followed || claimedActions.follow),
+        followed: keepFollowLocked,
         liked: unlockLike ? false : Boolean(st.liked || claimedActions.like),
         commented: Boolean(st.commented || claimedActions.comment),
         shared: Boolean(st.shared || claimedActions.share),
@@ -795,9 +805,8 @@ export const TikTokTaskRunnerModal: React.FC = () => {
     e?.stopPropagation();
     const platCheck = verifyPlatformAccountForTask(taskPlatform, user);
     if (!platCheck.canExecute) {
-      showToast(platCheck.reason || `⚠️ BẮT BUỘC ĐĂNG NHẬP ${platformDisplayName.toUpperCase()}: Vui lòng kết nối tài khoản chính chủ của bạn!`);
-      openConnect(taskPlatform);
-      return;
+      const act = autoActivatePlatformAccountForTask(taskPlatform);
+      if (!act.ready) return;
     }
     const candidates: ('follow' | 'like' | 'comment' | 'share')[] = [];
     if (!claimedActions.follow) candidates.push('follow');
@@ -830,9 +839,8 @@ export const TikTokTaskRunnerModal: React.FC = () => {
 
     const platCheck = verifyPlatformAccountForTask(taskPlatform, user);
     if (!platCheck.canExecute) {
-      showToast(platCheck.reason || `⚠️ BẮT BUỘC ĐĂNG NHẬP ${platformDisplayName.toUpperCase()}: Vui lòng kết nối tài khoản chính chủ của bạn để làm nhiệm vụ & nhận Xu!`);
-      openConnect(taskPlatform);
-      return;
+      const act = autoActivatePlatformAccountForTask(taskPlatform);
+      if (!act.ready) return;
     }
 
     if (!claimedActions.watch) {
@@ -856,9 +864,8 @@ export const TikTokTaskRunnerModal: React.FC = () => {
 
     const platCheck = verifyPlatformAccountForTask(taskPlatform, user);
     if (!platCheck.canExecute) {
-      showToast(platCheck.reason || `⚠️ BẮT BUỘC ĐĂNG NHẬP ${platformDisplayName.toUpperCase()}: Vui lòng kết nối tài khoản chính chủ của bạn để làm nhiệm vụ & nhận Xu!`);
-      openConnect(taskPlatform);
-      return;
+      const act = autoActivatePlatformAccountForTask(taskPlatform);
+      if (!act.ready) return;
     }
 
     const isFollowedAlready = isChannelFollowed(runnerTask.channelHandle, runnerTask.targetUrl, taskPlatform as any);
@@ -882,9 +889,8 @@ export const TikTokTaskRunnerModal: React.FC = () => {
 
     const platCheck = verifyPlatformAccountForTask(taskPlatform, user);
     if (!platCheck.canExecute) {
-      showToast(platCheck.reason || `⚠️ BẮT BUỘC ĐĂNG NHẬP ${platformDisplayName.toUpperCase()}: Vui lòng kết nối tài khoản chính chủ của bạn để làm nhiệm vụ & nhận Xu!`);
-      openConnect(taskPlatform);
-      return;
+      const act = autoActivatePlatformAccountForTask(taskPlatform);
+      if (!act.ready) return;
     }
 
     if (!claimedActions.like) {
@@ -918,9 +924,8 @@ export const TikTokTaskRunnerModal: React.FC = () => {
 
     const platCheck = verifyPlatformAccountForTask(taskPlatform, user);
     if (!platCheck.canExecute) {
-      showToast(platCheck.reason || `⚠️ BẮT BUỘC ĐĂNG NHẬP ${platformDisplayName.toUpperCase()}: Vui lòng kết nối tài khoản chính chủ của bạn để làm nhiệm vụ & nhận Xu!`);
-      openConnect(taskPlatform);
-      return;
+      const act = autoActivatePlatformAccountForTask(taskPlatform);
+      if (!act.ready) return;
     }
     
     // Mở nền tảng NGAY TRONG CLICK EVENT rồi copy clipboard (tránh popup blocker)
@@ -958,9 +963,8 @@ export const TikTokTaskRunnerModal: React.FC = () => {
 
     const platCheck = verifyPlatformAccountForTask(taskPlatform, user);
     if (!platCheck.canExecute) {
-      showToast(platCheck.reason || `⚠️ BẮT BUỘC ĐĂNG NHẬP ${platformDisplayName.toUpperCase()}: Vui lòng kết nối tài khoản chính chủ của bạn để làm nhiệm vụ & nhận Xu!`);
-      openConnect(taskPlatform);
-      return;
+      const act = autoActivatePlatformAccountForTask(taskPlatform);
+      if (!act.ready) return;
     }
 
     const destUrl = getDestinationUrl();

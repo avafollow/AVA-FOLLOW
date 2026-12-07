@@ -110,5 +110,9 @@ export function launchPlatformExternalTab(rawUrl: string): Window | null {
     } catch {}
   }
 
+  try {
+    (window as any).__avaLastLaunchedPopup = { window: pop, url: targetUrl, ts: Date.now() };
+  } catch {}
+
   return pop;
 }

@@ -57,6 +57,7 @@ import { SmartMediaThumbnail } from "../common/SmartMediaThumbnail";
 import { validateRealAccountName, verifyPlatformAccountForTask } from "../../services/platformProfileSyncService";
 import { allocateTasksFairlyForMember } from "../../data/weeklyMissions";
 import { resolveLivestreamTaskBreakdown } from "../../utils/livestreamPricing";
+import { launchPlatformExternalTab, resolvePlatformActionUrl } from "../../utils/platformNavigation";
 
 export const TasksScreen: React.FC<{ 
   darkMode: boolean; 
@@ -186,20 +187,31 @@ export const TasksScreen: React.FC<{
 
   const handleOpenFeedRunner = (initialTaskId?: string, allowForDailyMissions = activeTab === 'missions') => {
     let targetPlatform: 'tiktok' | 'facebook' | 'youtube' = 'tiktok';
-    if (initialTaskId) {
+    let targetUrl = '';
+    let channelHandle = '';
+    let taskActionType = 'watch';
+    let alreadyDone = false;
+
+    if (initialTaskId && !['all', 'cross_follow', 'community', 'partner', 'live'].includes(initialTaskId)) {
       const foundCamp = (campaigns || []).find(c => c.id === initialTaskId);
       const foundTask = (tasks || []).find(t => t.id === initialTaskId);
       const foundLive = (livestreamTasks || []).find(l => l.id === initialTaskId);
       const foundCross = (crossFollowItems || []).find(cf => cf.id === initialTaskId);
-      const targetUrl = foundCamp?.targetUrl || foundTask?.targetUrl || foundLive?.targetUrl || foundCross?.targetUrl || '';
+      targetUrl = foundCamp?.targetUrl || foundTask?.targetUrl || foundLive?.targetUrl || foundCross?.targetUrl || '';
+      channelHandle = foundCamp?.channelHandle || foundTask?.channelHandle || foundLive?.channelHandle || foundCross?.channelHandle || '';
+      taskActionType = foundCamp?.type || foundTask?.type || (foundLive ? 'livestream' : '') || foundCross?.type || 'watch';
       const explicitPlat = foundCamp?.platform || foundTask?.platform || (foundLive as any)?.platform || (foundCross as any)?.platform;
       if (explicitPlat === 'youtube' || explicitPlat === 'facebook' || explicitPlat === 'tiktok') {
         targetPlatform = explicitPlat;
       } else if (targetUrl.toLowerCase().includes('youtube.com') || targetUrl.toLowerCase().includes('youtu.be')) {
         targetPlatform = 'youtube';
-      } else if (targetUrl.toLowerCase().includes('facebook.com')) {
+      } else if (targetUrl.toLowerCase().includes('facebook.com') || targetUrl.toLowerCase().includes('fb.com') || targetUrl.toLowerCase().includes('fb.watch')) {
         targetPlatform = 'facebook';
       }
+      alreadyDone = Boolean(
+        isTaskFinishedByUser(initialTaskId, taskActionType, channelHandle, targetUrl, targetPlatform) ||
+        (taskActionType === 'follow' && isChannelFollowed(channelHandle, targetUrl, targetPlatform))
+      );
     } else if (feedPlatformFilter !== 'all') {
       targetPlatform = feedPlatformFilter;
     }
@@ -213,6 +225,35 @@ export const TasksScreen: React.FC<{
       setActiveTab("missions");
       return;
     }
+
+    const isSpecificTask = Boolean(initialTaskId && !['all', 'cross_follow', 'community', 'partner', 'live'].includes(initialTaskId));
+    if (isSpecificTask && !alreadyDone && (targetUrl || channelHandle)) {
+      const normalizedAct =
+        taskActionType === 'follow'
+          ? 'follow'
+          : taskActionType === 'livestream' || taskActionType === 'livestream_viewers'
+            ? 'livestream'
+            : taskActionType === 'like'
+              ? 'like'
+              : taskActionType === 'comment'
+                ? 'comment'
+                : 'watch';
+      const directUrl = resolvePlatformActionUrl({
+        platform: targetPlatform,
+        action: normalizedAct,
+        targetUrl,
+        channelHandle
+      });
+      if (directUrl) {
+        launchPlatformExternalTab(directUrl);
+        openFeedRunner(initialTaskId, feedPlatformFilter !== 'all' ? feedPlatformFilter : targetPlatform, {
+          directLaunchUrl: directUrl,
+          directLaunchAction: normalizedAct
+        });
+        return;
+      }
+    }
+
     openFeedRunner(initialTaskId, feedPlatformFilter !== 'all' ? feedPlatformFilter : targetPlatform);
   };
 
@@ -269,8 +310,8 @@ export const TasksScreen: React.FC<{
       setActiveTab("missions");
       return;
     }
-    if (item.type === 'follow' && isChannelFollowed(item.channelHandle)) {
-      showToast(`ℹ️ Bạn đã từng theo dõi kênh ${item.channelHandle} trên hệ thống rồi.`);
+    if (item.type === 'follow' && isChannelFollowed(item.channelHandle, item.targetUrl, cfPlatform)) {
+      showToast(`🔒 Kênh ${item.channelHandle} đã được tài khoản này thực hiện/khóa trước đó (chính sách 1 kênh = 1 lần duy nhất trọn đời).`);
       return;
     }
     if (isTaskFinishedByUser(item.id, item.type, item.channelHandle, item.targetUrl, cfPlatform)) {
@@ -2115,17 +2156,14 @@ export const TasksScreen: React.FC<{
                           </h5>
 
                           {(() => {
-                            const performerAcc = cardPlat === 'youtube'
-                              ? (user.youtubeConnected || 'Chưa nối kênh YouTube')
-                              : cardPlat === 'facebook'
-                                ? (user.facebookConnected || 'Chưa nối nick Facebook')
-                                : (user.tiktokConnected || 'Chưa nối kênh TikTok');
-                            const isConnected = performerAcc && !performerAcc.includes('Chưa');
+                            const lockedCardId = resolveLockedPerformerIdentity(user, cardPlat as 'tiktok' | 'facebook' | 'youtube');
+                            const performerAcc = lockedCardId.handle;
+                            const isConnected = lockedCardId.connected;
                             return (
                               <div className="flex items-center gap-1 text-[10px] font-mono">
                                 <span className="text-slate-400">Tài khoản làm:</span>
                                 <span className={isConnected ? "text-cyan-300 font-bold truncate max-w-[130px]" : "text-amber-400 font-bold"}>
-                                  {performerAcc}
+                                  {isConnected ? performerAcc : `Chưa nối ${cardPlat === 'youtube' ? 'kênh YouTube' : cardPlat === 'facebook' ? 'nick Facebook' : 'kênh TikTok'}`}
                                 </span>
                               </div>
                             );
@@ -2264,12 +2302,11 @@ export const TasksScreen: React.FC<{
                   const livePricing = resolveLivestreamTaskBreakdown(live);
                   const totalEstReward = Math.round(livePricing.workerTotalRewardPerEye * quota.multiplier);
                   const livePlat = live.platform || 'tiktok';
-                  const performerAcc = livePlat === 'youtube'
-                    ? (user.youtubeConnected || 'Chưa nối kênh YouTube')
-                    : livePlat === 'facebook'
-                      ? (user.facebookConnected || 'Chưa nối nick Facebook')
-                      : (user.tiktokConnected || 'Chưa nối kênh TikTok');
-                  const isConnected = performerAcc && !performerAcc.includes('Chưa');
+                  const lockedLiveId = resolveLockedPerformerIdentity(user, livePlat as 'tiktok' | 'facebook' | 'youtube');
+                  const isConnected = lockedLiveId.connected;
+                  const performerAcc = isConnected
+                    ? lockedLiveId.handle
+                    : (livePlat === 'youtube' ? 'Chưa nối kênh YouTube' : livePlat === 'facebook' ? 'Chưa nối nick Facebook' : 'Chưa nối kênh TikTok');
 
                   return (
                     <div

@@ -72,6 +72,7 @@ import {
   getTrustScoreBadge,
   getTrustProfile,
   getFollowedChannelsByUser,
+  reportUnfollowViolation,
   MIN_CONFIRM_SECONDS,
   MIN_TAB_TIME_MS,
   type FraudActionType
@@ -160,7 +161,10 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     followedSyncTick,
     triggerImmediateFraudAlert,
     autoActivatePlatformAccountForTask,
-    refreshAiVerificationLedger
+    refreshAiVerificationLedger,
+    feedAutoLaunchIntent,
+    clearFeedAutoLaunchIntent,
+    revokeCanceledTaskAction
   } = useTikTokApp();
 
   const [filterMode, setFilterMode] = useState<'all' | 'missions' | 'cross_follow' | 'community' | 'partner' | 'live'>('all');
@@ -654,11 +658,10 @@ export const TikTokFeedRunnerModal: React.FC = () => {
   const itemPlatform: 'youtube' | 'facebook' | 'tiktok' = isYouTubeItem ? 'youtube' : isFacebookItem ? 'facebook' : 'tiktok';
   const itemPlatformDisplayName = isYouTubeItem ? 'YouTube' : isFacebookItem ? 'Facebook' : 'TikTok';
 
-  const currentPerformerForClaim = itemPlatform === 'youtube'
-    ? (user.youtubeConnected || '')
-    : itemPlatform === 'facebook'
-      ? (user.facebookConnected || '')
-      : (user.tiktokConnected || '');
+  const currentPerformerForClaim = resolveLockedPerformerIdentity(
+    user,
+    itemPlatform as 'tiktok' | 'facebook' | 'youtube'
+  ).handle;
 
   const currentItemBaseId = currentItem ? currentItem.id.replace(/^cross_/, '') : '';
   const persistedItemHistory = currentItem
@@ -678,12 +681,10 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     watch?: boolean;
   } = currentItem && currentItem.id !== 'empty_campaign_placeholder'
     ? {
-        follow: (liveTargetStatus.remoteFollowChecked && liveTargetStatus.remoteFollowed === false && !taskClaimedMap[currentItem.id]?.follow)
-          ? false
-          : Boolean(
+        follow: Boolean(
               taskClaimedMap[currentItem.id]?.follow ||
-              (hasRealPaidHistory && persistedItemHistory?.followed) ||
-              isChannelFollowed(currentItem.channelHandle) ||
+              (hasRealPaidHistory && (persistedItemHistory?.followed || Boolean((persistedItemHistory as any)?.revoked))) ||
+              isChannelFollowed(currentItem.channelHandle, currentItem.targetUrl, itemPlatform) ||
               hasPermanentActionCompletion({
                 userEmail: user?.email,
                 performerHandle: currentPerformerForClaim,
@@ -955,11 +956,25 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       if (status.remoteFollowChecked && status.remoteFollowed === true) {
         syncDiscoveredFollowedChannel(itemPlatform, currentItem.channelHandle, currentItem.targetUrl);
       }
-      const followUnlockedByRemote = status.remoteFollowChecked && status.remoteFollowed === false;
+      if (status.followRevokedBreach && currentItem.channelHandle) {
+        revokeCanceledTaskAction(
+          currentItem.id || currentItem.channelHandle,
+          'follow',
+          `🚨 Phát hiện tài khoản [${itemPerformerAccount}] đã tự ý HỦY Follow/Đăng Ký kênh ${currentItem.channelHandle}! Thu hồi Xu và khóa vĩnh viễn kênh này (1 kênh = 1 lần duy nhất trọn đời).`
+        );
+        reportUnfollowViolation(itemPerformerAccount, currentItem.channelHandle, 'follow', user?.email);
+      }
+      const permanentFollowLock = Boolean(
+        status.followed ||
+        status.permanentFollowLocked ||
+        status.followRevokedBreach ||
+        baseClaimed.follow ||
+        isChannelFollowed(currentItem.channelHandle, currentItem.targetUrl, itemPlatform)
+      );
       const likeUnlockedByRemote = status.remoteLikeChecked && status.remoteLiked === false;
       setLiveTargetStatus({
         ...status,
-        followed: followUnlockedByRemote ? Boolean(baseClaimed.follow) : Boolean(status.followed || baseClaimed.follow),
+        followed: permanentFollowLock,
         liked: likeUnlockedByRemote ? Boolean(baseClaimed.like) : Boolean(status.liked || baseClaimed.like),
         commented: Boolean(status.commented || baseClaimed.comment),
         shared: Boolean(status.shared || baseClaimed.share),
@@ -992,6 +1007,90 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       active = false;
     };
   }, [isFeedRunnerOpen, currentItem?.id, itemPlatform, itemPerformerAccount, user?.email, userCompletedActions, isItemAccountConnected, taskClaimedMap, followedSyncTick]);
+
+  // Nếu user vừa bấm thẳng từ thẻ Video ngoài Danh sách khi ĐÃ KẾT NỐI -> tự động nối phiên Bot T0 + TabTracker cho video vừa mở
+  useEffect(() => {
+    if (!isFeedRunnerOpen || feedRunnerIsPreview || !currentItem || currentItem.id === 'empty_campaign_placeholder') return;
+    if (!feedAutoLaunchIntent || feedAutoLaunchIntent.taskId !== currentItem.id) return;
+    if (Date.now() - feedAutoLaunchIntent.ts > 10000 || !isItemAccountConnected) return;
+
+    const launchSnapshot = { ...feedAutoLaunchIntent };
+    clearFeedAutoLaunchIntent();
+
+    const rawAct = launchSnapshot.action || currentItem.type || 'watch';
+    const act: 'follow' | 'like' | 'comment' | 'share' | 'watch' | 'livestream' =
+      rawAct === 'follow' || rawAct === 'like' || rawAct === 'comment' || rawAct === 'share' || rawAct === 'livestream'
+        ? rawAct
+        : currentItem.kind === 'livestream'
+          ? 'livestream'
+          : 'watch';
+
+    if (act === 'follow' && currentClaimed.follow) return;
+    if (act === 'watch' && currentClaimed.watch) return;
+
+    tabTrackerRef.current.reset();
+    tabTrackerRef.current.start();
+    try {
+      const lastPop = (window as any).__avaLastLaunchedPopup;
+      const popWin = lastPop && Date.now() - lastPop.ts < 8000 ? lastPop.window : null;
+      tabTrackerRef.current.trackExternalPopup(popWin, true);
+    } catch {
+      tabTrackerRef.current.trackExternalPopup(null, true);
+    }
+
+    const reqSecs = act === 'watch' || act === 'livestream' ? Math.max(15, resolveRequiredWatchSeconds(currentItem)) : 0;
+    const requiredPlatformMs =
+      act === 'watch' || act === 'livestream'
+        ? reqSecs * 1000
+        : (MIN_TAB_TIME_MS[act] || 3000);
+    const cleanHandle = (currentItem.channelHandle || '').replace(/^@+/, '');
+    const openedAt = launchSnapshot.ts || Date.now();
+    const expectedCoins =
+      act === 'follow'
+        ? TASK_ACTION_REWARDS.FOLLOW
+        : act === 'like'
+          ? TASK_ACTION_REWARDS.LIKE
+          : act === 'comment'
+            ? TASK_ACTION_REWARDS.COMMENT
+            : act === 'share'
+              ? TASK_ACTION_REWARDS.SHARE
+              : act === 'livestream'
+                ? (currentItem.rewardCoins || TASK_ACTION_REWARDS.LIVE_EYE_SESSION)
+                : (currentItem.rewardCoins || TASK_ACTION_REWARDS.WATCH_40S);
+
+    setFailedAtVisitCount(null);
+    setPendingVerification({
+      action: act,
+      itemId: currentItem.id,
+      tiktokUrl: launchSnapshot.url,
+      platform: itemPlatform,
+      coinsToEarn: expectedCoins,
+      label: `${act === 'follow' ? (itemPlatform === 'youtube' ? 'Đăng Ký Kênh' : 'Follow Kênh') : act === 'livestream' ? 'Xem Live' : 'Xem Video'} trên ${itemPlatformDisplayName} (@${cleanHandle})`,
+      openedAt,
+      minConfirmAt: openedAt + requiredPlatformMs,
+      requiredPlatformMs
+    });
+
+    botSnapshotPromiseRef.current = startBotTaskSession({
+      platform: itemPlatform as BotTaskPlatform,
+      action: act,
+      taskId: currentItem.id,
+      userHandle: itemPerformerAccount,
+      userEmail: user?.email || '',
+      targetHandle: cleanHandle,
+      targetUrl: launchSnapshot.url,
+      requiredSeconds: reqSecs,
+      clientStartedAt: openedAt
+    }).then((snap) => {
+      if (snap.ok && snap.verificationToken) {
+        setPendingVerification((prev) =>
+          prev && prev.openedAt === openedAt ? { ...prev, botToken: snap.verificationToken } : prev
+        );
+        return snap.verificationToken;
+      }
+      return undefined;
+    });
+  }, [isFeedRunnerOpen, feedRunnerIsPreview, currentItem?.id, feedAutoLaunchIntent, isItemAccountConnected]);
 
   const handleOpenNativeWatch = (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -2561,7 +2660,19 @@ export const TikTokFeedRunnerModal: React.FC = () => {
         <div 
           className="relative flex-1 bg-black flex items-center justify-center select-none overflow-hidden cursor-pointer"
           onDoubleClick={handleDoubleTap}
-          onClick={togglePlay}
+          onClick={(e) => {
+            if (
+              isItemAccountConnected &&
+              !feedRunnerIsPreview &&
+              !pendingVerification &&
+              currentItem?.id !== 'empty_campaign_placeholder' &&
+              (currentItem?.type === 'watch' || isLiveItem)
+            ) {
+              handleOpenNativeWatch(e);
+              return;
+            }
+            togglePlay(e);
+          }}
         >
           {/* TÁCH BIỆT CÁC TAB CODE PLAYER THEO YÊU CẦU: LIVE THẬT 100% & VIDEO THƯỜNG */}
           {(() => {
@@ -2736,9 +2847,9 @@ export const TikTokFeedRunnerModal: React.FC = () => {
               platform={itemPlatform}
               onConnect={(plat) => openConnect(plat)}
               otherConnectedLabels={[
-                user.tiktokConnected && user.tiktokConnected !== 'Chưa kết nối' && user.tiktokConnected !== '@chưa_kết_nối' && itemPlatform !== 'tiktok' ? 'TikTok' : '',
-                user.facebookConnected && user.facebookConnected !== 'Chưa kết nối' && itemPlatform !== 'facebook' ? 'Facebook' : '',
-                user.youtubeConnected && user.youtubeConnected !== 'Chưa kết nối' && itemPlatform !== 'youtube' ? 'YouTube' : ''
+                itemPlatform !== 'tiktok' && resolveLockedPerformerIdentity(user, 'tiktok').connected ? 'TikTok' : '',
+                itemPlatform !== 'facebook' && resolveLockedPerformerIdentity(user, 'facebook').connected ? 'Facebook' : '',
+                itemPlatform !== 'youtube' && resolveLockedPerformerIdentity(user, 'youtube').connected ? 'YouTube' : ''
               ].filter(Boolean)}
             />
           )}

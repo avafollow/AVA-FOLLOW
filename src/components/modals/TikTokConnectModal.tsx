@@ -20,7 +20,7 @@ import {
 import { useTikTokApp } from '../../context/TikTokAppContext';
 import { LinkedSocialAccount } from '../../types';
 import { getTikTokAvatar, resolveRealMediaChannelMeta } from '../../data/videoSources';
-import { sanitizeLinkedAccountList, normalizePlatformHandle } from '../../utils/accountWallets';
+import { sanitizeLinkedAccountList, normalizePlatformHandle, resolveLockedPerformerIdentity } from '../../utils/accountWallets';
 import { isGenuineTikTokConnection } from '../../utils/scaleEngine';
 
 type PlatformTab = 'tiktok' | 'facebook' | 'youtube';
@@ -54,11 +54,13 @@ export const TikTokConnectModal: React.FC = () => {
   const [isLoadingQr, setIsLoadingQr] = useState<boolean>(false);
   const [successBanner, setSuccessBanner] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<{ message: string; actionUrl?: string; actionLabel?: string } | null>(null);
+  const [directLinkInput, setDirectLinkInput] = useState<string>('');
 
   useEffect(() => {
     if (!isConnectOpen) return;
     setIsAddingAnother(false);
     setErrorBanner(null);
+    setDirectLinkInput('');
     try {
       const reopenTab = localStorage.getItem('ava_oauth_reopen_tab');
       const reopenMsg = localStorage.getItem('ava_oauth_reopen_msg');
@@ -67,9 +69,13 @@ export const TikTokConnectModal: React.FC = () => {
         localStorage.removeItem('ava_oauth_reopen_tab');
       }
       if (reopenMsg) {
-        setSuccessBanner(reopenMsg);
+        if (reopenMsg.startsWith('🚫') || reopenMsg.startsWith('❌') || reopenMsg.startsWith('⚠️')) {
+          setErrorBanner({ message: reopenMsg });
+        } else {
+          setSuccessBanner(reopenMsg);
+          setTimeout(() => setSuccessBanner(null), 5000);
+        }
         localStorage.removeItem('ava_oauth_reopen_msg');
-        setTimeout(() => setSuccessBanner(null), 5000);
       }
     } catch {}
   }, [isConnectOpen]);
@@ -78,11 +84,12 @@ export const TikTokConnectModal: React.FC = () => {
     setIsAddingAnother(false);
     setErrorBanner(null);
     setShowTikTokQr(false);
+    setDirectLinkInput('');
   }, [activeTab]);
 
-  const isTtConnected = isGenuineTikTokConnection(user);
-  const isFbConnected = Boolean(user.facebookConnected && user.facebookConnected.trim() && user.facebookConnected !== 'Chưa kết nối');
-  const isYtConnected = Boolean(user.youtubeConnected && user.youtubeConnected.trim() && user.youtubeConnected !== 'Chưa kết nối');
+  const isTtConnected = isGenuineTikTokConnection(user) || resolveLockedPerformerIdentity(user, 'tiktok').connected;
+  const isFbConnected = resolveLockedPerformerIdentity(user, 'facebook').connected;
+  const isYtConnected = resolveLockedPerformerIdentity(user, 'youtube').connected;
   const isCurrentConnected =
     activeTab === 'tiktok' ? isTtConnected : activeTab === 'facebook' ? isFbConnected : isYtConnected;
 
@@ -333,6 +340,34 @@ export const TikTokConnectModal: React.FC = () => {
       console.warn('OAuth connect error:', err);
     } finally {
       setTimeout(() => setIsBusy(false), 600);
+    }
+  };
+
+  const handleDirectLinkConnect = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = directLinkInput.trim();
+    if (!raw) {
+      setErrorBanner({
+        message: `Vui lòng dán link ${activeTab === 'youtube' ? 'kênh YouTube' : activeTab === 'facebook' ? 'trang Facebook' : 'kênh TikTok'} thật của bạn để kết nối!`
+      });
+      return;
+    }
+    setIsBusy(true);
+    setErrorBanner(null);
+    try {
+      if (activeTab === 'youtube') {
+        await loginWithYoutubeOAuth(raw, false, false);
+      } else if (activeTab === 'facebook') {
+        await loginWithFacebookOAuth(raw, false, false, false);
+      } else {
+        await loginWithTikTokOAuth(raw, false, false);
+      }
+      setIsAddingAnother(false);
+      setDirectLinkInput('');
+    } catch (err: any) {
+      setErrorBanner({ message: err?.message || 'Không xác minh được liên kết tài khoản này. Vui lòng kiểm tra lại link thật!' });
+    } finally {
+      setTimeout(() => setIsBusy(false), 500);
     }
   };
 
@@ -933,6 +968,44 @@ export const TikTokConnectModal: React.FC = () => {
                     </span>
                   </button>
                 </div>
+
+                {/* Xác Thực Trực Tiếp Bằng Link Kênh / Trang Thật (Dùng ngay khi OAuth Google/Facebook hạn chế hoặc trên WebView) */}
+                <form onSubmit={handleDirectLinkConnect} className="pt-2.5 border-t border-white/10 space-y-2">
+                  <div className="text-[11px] font-bold text-slate-300 flex items-center justify-between gap-2">
+                    <span>
+                      {activeTab === 'youtube'
+                        ? '🔗 Hoặc dán Link / @Handle Kênh YouTube thật để kết nối tức thì:'
+                        : activeTab === 'facebook'
+                          ? '🔗 Hoặc dán Link Trang Cá Nhân / Fanpage Facebook thật để kết nối:'
+                          : '🔗 Hoặc dán Link / @ID Kênh TikTok thật để kết nối:'}
+                    </span>
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={directLinkInput}
+                      onChange={(e) => setDirectLinkInput(e.target.value)}
+                      placeholder={
+                        activeTab === 'youtube'
+                          ? 'VD: https://youtube.com/@tenkenh hoặc @tenkenh'
+                          : activeTab === 'facebook'
+                            ? 'VD: https://facebook.com/ten.ban hoặc fb.com/id'
+                            : 'VD: https://tiktok.com/@id_tiktok hoặc @id_tiktok'
+                      }
+                      className="flex-1 px-3 py-2.5 rounded-xl bg-black/70 border border-white/15 focus:border-cyan-400 text-xs text-white placeholder-slate-500 outline-none font-mono"
+                    />
+                    <button
+                      type="submit"
+                      disabled={isBusy || !directLinkInput.trim()}
+                      className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-black text-xs cursor-pointer shrink-0 transition-colors"
+                    >
+                      Xác Minh &amp; Nối Ngay
+                    </button>
+                  </div>
+                  <p className="text-[10px] text-slate-400 leading-snug">
+                    🤖 Hệ thống AI &amp; Bot kiểm tra kênh thật tự động (từ chối 100% tài khoản ảo/demo) và đồng bộ trực tiếp khi bạn làm nhiệm vụ {activeTab === 'youtube' ? 'YouTube' : activeTab === 'facebook' ? 'Facebook' : 'TikTok'}.
+                  </p>
+                </form>
 
                 {/* TikTok: Luôn hiển thị Mã QR quét trực tiếp đăng nhập & kết nối tự động vào phần mềm */}
                 {activeTab === 'tiktok' && (

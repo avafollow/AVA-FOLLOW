@@ -11,6 +11,7 @@
 
 import { getTikTokAvatar, resolveRealMediaChannelMeta } from '../data/videoSources';
 import { UserProfileWallet } from '../types';
+import { resolveLockedPerformerIdentity } from '../utils/accountWallets';
 import { fetchYouTubeChannelProfile } from './youtubeApiService';
 
 export interface SyncedTikTokProfile {
@@ -429,6 +430,20 @@ export function verifyPlatformAccountForTask(
   platform: 'tiktok' | 'facebook' | 'youtube',
   user: UserProfileWallet
 ): { canExecute: boolean; requiredAccountName: string; reason?: string } {
+  const locked = resolveLockedPerformerIdentity(user, platform);
+  if (locked.connected && locked.handle && locked.handle !== 'Chưa kết nối') {
+    const val = validateRealAccountName(locked.handle);
+    if (val.isValid) {
+      return {
+        canExecute: true,
+        requiredAccountName:
+          platform === 'tiktok' && locked.displayName && locked.displayName !== locked.handle
+            ? `${locked.displayName} (${locked.handle})`
+            : locked.displayName || locked.handle
+      };
+    }
+  }
+
   if (platform === 'facebook') {
     const fb = (user.facebookConnected || '').trim();
     if (!fb || fb === 'Chưa kết nối' || fb.includes('chưa_kết_nối')) {

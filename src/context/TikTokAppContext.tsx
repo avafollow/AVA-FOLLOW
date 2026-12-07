@@ -261,7 +261,11 @@ import {
   registerSponsorDeviceIdentity,
   getPersistentDeviceId,
   getFollowCommitments,
-  reportUnfollowViolation
+  reportUnfollowViolation,
+  markLifetimeChannelRevoked,
+  findLifetimeChannelLock,
+  hydrateLifetimeChannelLocksFromCloud,
+  recordLifetimeChannelLock
 } from '../services/antiFraudEngine';
 
 interface TaskActionDetails {
@@ -385,12 +389,18 @@ interface TikTokAppContextType {
   feedRunnerFilter: 'all' | 'cross_follow' | 'community' | 'partner' | 'live';
   feedRunnerPlatform: 'all' | 'tiktok' | 'facebook' | 'youtube';
   feedRunnerTargetId: string | null;
+  feedAutoLaunchIntent: { taskId: string; url: string; action: string; ts: number } | null;
+  clearFeedAutoLaunchIntent: () => void;
   tasksActiveTab: "missions" | "watch_feed" | "livestreams" | "enterprise" | "cross_follow";
   setTasksActiveTab: (tab: "missions" | "watch_feed" | "livestreams" | "enterprise" | "cross_follow") => void;
   setFeedRunnerTargetId: (id: string | null) => void;
   setFeedRunnerFilter: (filter: 'all' | 'cross_follow' | 'community' | 'partner' | 'live') => void;
   setFeedRunnerPlatform: (platform: 'all' | 'tiktok' | 'facebook' | 'youtube') => void;
-  openFeedRunner: (filterOrId?: 'all' | 'cross_follow' | 'community' | 'partner' | 'live' | string | any, platform?: 'all' | 'tiktok' | 'facebook' | 'youtube', options?: { isPreview?: boolean }) => void;
+  openFeedRunner: (
+    filterOrId?: 'all' | 'cross_follow' | 'community' | 'partner' | 'live' | string | any,
+    platform?: 'all' | 'tiktok' | 'facebook' | 'youtube',
+    options?: { isPreview?: boolean; directLaunchUrl?: string; directLaunchAction?: string }
+  ) => void;
   closeFeedRunner: () => void;
 
   activeLiveTask: LivestreamTaskItem | null;
@@ -4978,7 +4988,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         if (k === taskIdOrHandle || (fallbackKey && k === fallbackKey) || (cleanNeedle && (normH === cleanNeedle || normU === cleanNeedle || normU.includes(cleanNeedle)))) {
           next[k] = {
             ...item,
-            followed: canceledAction === 'follow' ? false : item.followed,
+            followed: canceledAction === 'follow' ? item.followed : item.followed,
             liked: canceledAction === 'like' ? false : item.liked,
             revoked: true,
             revokedAt: exactTime,
@@ -4988,6 +4998,26 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       });
       return next;
     });
+
+    if (canceledAction === 'follow') {
+      const lockActorPool = [
+        user.email || '',
+        user.tiktokConnected || '',
+        user.youtubeConnected || '',
+        user.facebookConnected || ''
+      ].filter((x) => Boolean(x && !x.includes('Chưa')));
+      for (const actor of lockActorPool) {
+        markLifetimeChannelRevoked(
+          actor,
+          (firstMatch as any)?.platform || (fallbackAction as any)?.platform,
+          channelLabel,
+          firstMatch?.targetUrl || (fallbackAction as any)?.targetUrl,
+          reasonText,
+          user.email
+        );
+      }
+      setFollowedSyncTick((v) => v + 1);
+    }
 
     const notifItem: UserNotificationItem = {
       id: `notif_clawback_${Date.now()}`,
@@ -6190,6 +6220,14 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           }
         }).catch(() => {});
       }
+      void hydrateLifetimeChannelLocksFromCloud([
+        cleanEmail,
+        user?.tiktokConnected || '',
+        user?.youtubeConnected || '',
+        user?.facebookConnected || ''
+      ]).then(() => {
+        if (mounted) setFollowedSyncTick((v) => v + 1);
+      });
       void fetchUserCompletedActionsFromSupabase(cleanEmail).then((cloudRes) => {
         if (!mounted || !cloudRes.success || !cloudRes.data) return;
         setUserCompletedActions((prev) => {
@@ -6215,6 +6253,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               liked: Boolean(p.liked || cVal.liked),
               commented: Boolean(p.commented || cVal.commented),
               shared: Boolean(p.shared || cVal.shared),
+              revoked: Boolean((p as any).revoked || (cVal as any).revoked),
               totalCoinsEarned: Math.max(Number(p.totalCoinsEarned) || 0, Number(cVal.totalCoinsEarned) || 0)
             } as any;
           });
@@ -6402,8 +6441,16 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (!actor) return;
     const hKey = normalizeTargetKey(targetHandle || '');
     const uKey = normalizeTargetKey(targetUrl || '');
-    if (hKey) recordChannelFollow(actor, hKey);
-    if (uKey && uKey !== hKey) recordChannelFollow(actor, uKey);
+    if (hKey) recordChannelFollow(actor, hKey, platform, targetUrl);
+    if (uKey && uKey !== hKey) recordChannelFollow(actor, uKey, platform, targetUrl);
+    recordLifetimeChannelLock({
+      actors: [actor, user.email || '', user.id || ''],
+      platform,
+      channelHandle: targetHandle || targetUrl || '',
+      targetUrl,
+      status: 'followed',
+      actorEmail: user.email
+    });
     setFollowedSyncTick((v) => v + 1);
   };
 
@@ -6427,28 +6474,30 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return Boolean(k && candidates.includes(k));
     };
 
-    // 1. Chỉ khóa nếu trong userCompletedActions có lịch sử ĐÃ ĐƯỢC TRẢ XU thật (tránh bản ghi rỗng 0 Xu từ trước)
+    // 1. Khóa VĨNH VIỄN (1 kênh = 1 lần duy nhất trọn đời): kể cả nếu từng follow rồi tự ý hủy/revoked!
     if (
       Object.values(userCompletedActions || {}).some(
         (act: any) =>
-          act.followed &&
-          !(act as any).revoked &&
-          (act.totalCoinsEarned > 0 || Boolean(act.verifiedProofHash)) &&
+          (act.followed || (act.revoked && (act.totalCoinsEarned > 0 || Boolean(act.verifiedProofHash) || act.channelHandle))) &&
+          (act.totalCoinsEarned > 0 || Boolean(act.verifiedProofHash) || Boolean(act.revoked)) &&
           (matchesNeedle(act.channelHandle) || matchesNeedle((act as any).targetUrl))
       )
     ) {
       return true;
     }
 
-    // 2. Kiểm tra danh sách kênh đã follow của đúng tài khoản nền tảng & cam kết đang hiệu lực
+    // 2. Kiểm tra danh sách kênh đã follow + sổ khóa trọn đời + cam kết (kể cả đã vi phạm/hủy)
     const actorPool = Array.from(
       new Set(
         (platform
-          ? [getActiveHandleForPlatform(user, platform), user.email]
-          : [user.tiktokConnected, user.youtubeConnected, user.facebookConnected, user.email]
+          ? [getActiveHandleForPlatform(user, platform), user.email, user.id]
+          : [user.tiktokConnected, user.youtubeConnected, user.facebookConnected, user.email, user.id]
         ).filter((x): x is string => Boolean(x && !x.includes('Chưa') && !x.includes('chưa_kết_nối')))
       )
     );
+    if (findLifetimeChannelLock(actorPool, channelHandle, targetUrl, platform)) {
+      return true;
+    }
     for (const actor of actorPool) {
       if (getFollowedChannelsByUser(actor).some((h) => matchesNeedle(h))) {
         return true;
@@ -6456,7 +6505,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (
         getFollowCommitments(actor).some(
           (c) =>
-            c.status === 'active' &&
+            (c.status === 'active' || c.status === 'violated') &&
             (!c.action || c.action === 'follow') &&
             (matchesNeedle(c.targetHandle) || matchesNeedle(c.targetUrl))
         )
@@ -6729,6 +6778,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [feedRunnerFilter, setFeedRunnerFilter] = useState<'all' | 'cross_follow' | 'community' | 'partner' | 'live'>('all');
   const [feedRunnerPlatform, setFeedRunnerPlatform] = useState<'all' | 'tiktok' | 'facebook' | 'youtube'>('all');
   const [feedRunnerTargetId, setFeedRunnerTargetId] = useState<string | null>(null);
+  const [feedAutoLaunchIntent, setFeedAutoLaunchIntent] = useState<{ taskId: string; url: string; action: string; ts: number } | null>(null);
+  const clearFeedAutoLaunchIntent = () => setFeedAutoLaunchIntent(null);
   const [tasksActiveTab, setTasksActiveTab] = useState<"missions" | "watch_feed" | "livestreams" | "enterprise" | "cross_follow">("missions");
   const [activeLiveTask, setActiveLiveTask] = useState<LivestreamTaskItem | null>(null);
   const [isLiveRunnerOpen, setIsLiveRunnerOpen] = useState(false);
@@ -7817,22 +7868,37 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   `🚫 Tài khoản Gmail (${bindEmail}) CHƯA mở kênh YouTube thật! Chỉ Gmail đã có kênh YouTube mới được kết nối YouTube.`
                 );
               } else if (!hasVerifiedYtAlready && isExplicitYtConnect) {
-                rejectGmailWithoutYoutubeChannel(
-                  `🚫 Không đọc được kênh YouTube thật từ Gmail (${bindEmail}). Vui lòng cấp quyền YouTube khi đăng nhập Google hoặc chọn Gmail đã tạo kênh YouTube!`
-                );
+                try {
+                  localStorage.setItem('ava_oauth_reopen_tab', 'youtube');
+                  localStorage.setItem(
+                    'ava_oauth_reopen_msg',
+                    `🔑 Gmail (${bindEmail}) chưa cấp quyền đọc YouTube API tự động. Bạn có thể dán link kênh YouTube thật vào ô bên dưới để xác thực & kết nối ngay lập tức!`
+                  );
+                } catch {}
+                setIsConnectOpen(true);
               }
             })
             .catch(() => {
               if (!hasVerifiedYtAlready && isExplicitYtConnect) {
-                rejectGmailWithoutYoutubeChannel(
-                  `🚫 Không thể xác minh kênh YouTube thật cho Gmail (${bindEmail})! Vui lòng mở kênh YouTube thật rồi thử lại.`
-                );
+                try {
+                  localStorage.setItem('ava_oauth_reopen_tab', 'youtube');
+                  localStorage.setItem(
+                    'ava_oauth_reopen_msg',
+                    `⚡ Google API tạm gián đoạn — hãy dán link kênh YouTube thật của Gmail (${bindEmail}) vào ô bên dưới để kết nối tức thì!`
+                  );
+                } catch {}
+                setIsConnectOpen(true);
               }
             });
         } else if (!hasVerifiedYtAlready && isExplicitYtConnect) {
-          rejectGmailWithoutYoutubeChannel(
-            `🚫 Gmail (${bindEmail}) chưa cấp quyền đọc kênh YouTube thật! Bấm "Kết Nối YouTube Đang Dùng" để xác thực trực tiếp kênh YouTube của Gmail này.`
-          );
+          try {
+            localStorage.setItem('ava_oauth_reopen_tab', 'youtube');
+            localStorage.setItem(
+              'ava_oauth_reopen_msg',
+              `🔑 Bạn vừa đăng nhập Gmail (${bindEmail}). Hãy bấm "Kết Nối YouTube Đang Dùng" hoặc dán trực tiếp link kênh YouTube của bạn bên dưới để kết nối ngay!`
+            );
+          } catch {}
+          setIsConnectOpen(true);
         } else if (hasVerifiedYtAlready) {
           setUser(prev => prev.youtubeConnected ? ({ ...prev, isYoutubeVerified: true }) : prev);
         }
@@ -10139,7 +10205,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const openFeedRunner = (
     filterOrId?: 'all' | 'cross_follow' | 'community' | 'partner' | 'live' | string | any,
     platform?: 'all' | 'tiktok' | 'facebook' | 'youtube',
-    options?: { isPreview?: boolean }
+    options?: { isPreview?: boolean; directLaunchUrl?: string; directLaunchAction?: string }
   ) => {
     const isPreview = Boolean(options?.isPreview);
     // Chỉ khóa Tương Tác Chéo (Follow Chéo) cho đến khi người dùng hoàn thành Nhiệm Vụ Ngày ưu tiên;
@@ -10160,13 +10226,25 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (['all', 'cross_follow', 'community', 'partner', 'live'].includes(filterOrId)) {
         setFeedRunnerFilter(filterOrId as any);
         setFeedRunnerTargetId(null);
+        setFeedAutoLaunchIntent(null);
       } else {
         setFeedRunnerFilter('all');
         setFeedRunnerTargetId(filterOrId);
+        if (!isPreview && options?.directLaunchUrl) {
+          setFeedAutoLaunchIntent({
+            taskId: filterOrId,
+            url: options.directLaunchUrl,
+            action: options.directLaunchAction || 'watch',
+            ts: Date.now()
+          });
+        } else {
+          setFeedAutoLaunchIntent(null);
+        }
       }
     } else {
       setFeedRunnerFilter('all');
       setFeedRunnerTargetId(null);
+      setFeedAutoLaunchIntent(null);
     }
     setIsFeedRunnerOpen(true);
     if (!isPreview) void runPostClaimRetentionAudit(false);
@@ -10174,6 +10252,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const closeFeedRunner = () => {
     setIsFeedRunnerOpen(false);
     setFeedRunnerIsPreview(false);
+    setFeedAutoLaunchIntent(null);
   };
 
   const openLiveRunner = (task?: LivestreamTaskItem, options?: { isPreview?: boolean }) => {
@@ -10421,7 +10500,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     compActors.forEach((actor) => {
       if (actions.followed && task.channelHandle) {
-        recordChannelFollow(actor, task.channelHandle);
+        recordChannelFollow(actor, task.channelHandle, taskPlatform, task.targetUrl);
       }
       compActionsList.forEach((act) => {
         recordTaskActionClaimed(actor, taskId, act);
@@ -11484,7 +11563,7 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     // Lưu vào Sổ Cái Bất Biến Chống Trùng Lặp Toàn Sàn cho mọi định danh tài khoản + canonical target
     persistentActors.forEach((actor) => {
       if (actionType === 'follow' && targetChannelHandle) {
-        recordChannelFollow(actor, targetChannelHandle);
+        recordChannelFollow(actor, targetChannelHandle, taskPlatform, targetActionUrl);
       }
       recordTaskActionClaimed(actor, taskId, actionType);
       if (baseTaskId && baseTaskId !== taskId) {
@@ -17693,6 +17772,8 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         feedRunnerFilter,
         feedRunnerPlatform,
         feedRunnerTargetId,
+        feedAutoLaunchIntent,
+        clearFeedAutoLaunchIntent,
         tasksActiveTab,
         setTasksActiveTab,
         setFeedRunnerTargetId,

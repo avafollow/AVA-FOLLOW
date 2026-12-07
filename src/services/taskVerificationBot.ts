@@ -4,6 +4,7 @@
 
 import { getYouTubeOAuthToken } from './youtubeApiService';
 import { getFacebookOAuthToken } from './facebookApiService';
+import { getDeviceTelemetryDescriptor } from './antiFraudEngine';
 
 export type BotTaskPlatform = 'tiktok' | 'youtube' | 'facebook';
 export type BotTaskAction = 'follow' | 'like' | 'comment' | 'share' | 'watch' | 'livestream' | 'combo' | 'multi_target';
@@ -118,6 +119,7 @@ export async function startBotTaskSession(params: {
   requiredSeconds?: number;
   clientStartedAt?: number;
 }): Promise<TaskBotSnapshotResult> {
+  const dev = getDeviceTelemetryDescriptor();
   try {
     const res = await fetch('/api/task-verify-bot', {
       method: 'POST',
@@ -132,6 +134,9 @@ export async function startBotTaskSession(params: {
         targetUrl: params.targetUrl,
         requiredSeconds: params.requiredSeconds || 0,
         clientStartedAt: params.clientStartedAt || Date.now(),
+        deviceId: dev.deviceId,
+        deviceType: dev.deviceType,
+        deviceLabel: dev.label,
         userOAuthToken: resolveUserOAuthToken(params.platform, params.userEmail)
       })
     });
@@ -190,6 +195,7 @@ export async function verifyBotTaskSession(params: {
     return { verified: false, fraudDetected: true, reason };
   }
 
+  const dev = getDeviceTelemetryDescriptor();
   try {
     const res = await fetch('/api/task-verify-bot', {
       method: 'POST',
@@ -215,8 +221,14 @@ export async function verifyBotTaskSession(params: {
         evidenceMeta: params.evidenceMeta || undefined,
         clientVisionVerdict: params.clientVisionVerdict || undefined,
         allowInAppWatch: Boolean(params.allowInAppWatch),
-        actionTelemetry: params.actionTelemetry || undefined,
-        deviceType: typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? 'mobile' : 'desktop'
+        actionTelemetry: {
+          ...(params.actionTelemetry || {}),
+          deviceId: dev.deviceId,
+          deviceLabel: dev.label
+        },
+        deviceId: dev.deviceId,
+        deviceLabel: dev.label,
+        deviceType: dev.deviceType
       })
     });
 
@@ -283,6 +295,7 @@ export async function verifyBotBatchSession(params: {
     };
   }
 
+  const dev = getDeviceTelemetryDescriptor();
   try {
     const res = await fetch('/api/task-verify-bot', {
       method: 'POST',
@@ -308,8 +321,14 @@ export async function verifyBotBatchSession(params: {
         evidenceMeta: params.evidenceMeta || undefined,
         clientVisionVerdict: params.clientVisionVerdict || undefined,
         allowInAppWatch: Boolean(params.allowInAppWatch),
-        actionTelemetry: params.actionTelemetry || undefined,
-        deviceType: typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? 'mobile' : 'desktop'
+        actionTelemetry: {
+          ...(params.actionTelemetry || {}),
+          deviceId: dev.deviceId,
+          deviceLabel: dev.label
+        },
+        deviceId: dev.deviceId,
+        deviceLabel: dev.label,
+        deviceType: dev.deviceType
       })
     });
 

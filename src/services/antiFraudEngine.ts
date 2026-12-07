@@ -6,6 +6,10 @@
  */
 
 import { AntiFraudStrategyDef, FraudIncidentLog, FraudAnomalyType, FraudRiskSeverity, AntiFraudTelemetry, HoneypotTrapItem } from '../types';
+import {
+  fetchLifetimeChannelLocksFromSupabase,
+  syncLifetimeChannelLocksToSupabase
+} from './supabaseClient';
 
 export type FraudActionType = 'follow' | 'like' | 'comment' | 'share' | 'watch_video' | 'watch_live';
 
@@ -1760,7 +1764,8 @@ export function getFollowCommitments(userHandle: string): FollowCommitment[] {
 export function reportUnfollowViolation(
   userHandle: string,
   targetHandleOrUrl: string,
-  actionType: 'follow' | 'like' | 'share' = 'follow'
+  actionType: 'follow' | 'like' | 'share' = 'follow',
+  actorEmail?: string
 ): { violated: boolean; coinsDeducted: number; taskId?: string; message: string } {
   const clean = userHandle.replace(/^@+/, '');
   const cleanTarget = targetHandleOrUrl.replace(/^@+/, '').toLowerCase().trim();
@@ -1773,6 +1778,16 @@ export function reportUnfollowViolation(
     const tid = (c.taskId || '').toLowerCase().trim();
     return Boolean((h && h === cleanTarget) || (u && (u === cleanTarget || u.includes(cleanTarget))) || (tid && tid === cleanTarget));
   });
+  const reasonMsg =
+    actionType === 'like'
+      ? `Vi phạm Hủy Thả Tim / Like (${targetHandleOrUrl})`
+      : `Vi phạm Hủy Follow / Đăng ký (${targetHandleOrUrl}) — khóa kênh vĩnh viễn trên tài khoản này`;
+  if (actionType === 'follow') {
+    markLifetimeChannelRevoked(clean, undefined, targetHandleOrUrl, targetHandleOrUrl, reasonMsg, actorEmail);
+    if (actorEmail) {
+      markLifetimeChannelRevoked(actorEmail, undefined, targetHandleOrUrl, targetHandleOrUrl, reasonMsg, actorEmail);
+    }
+  }
   if (idx === -1) return { violated: false, coinsDeducted: 0, message: 'Không tìm thấy cam kết.' };
   const commitment = commitments[idx];
   commitments[idx] = { ...commitment, status: 'violated', violatedAt: new Date().toISOString() };
@@ -1786,7 +1801,7 @@ export function reportUnfollowViolation(
     violated: true,
     coinsDeducted: commitment.coinsEarned,
     taskId: commitment.taskId,
-    message: `⚠️ Vi phạm ${label} (${commitment.targetHandle || commitment.targetUrl}). Thu hồi ${commitment.coinsEarned} Xu và giảm điểm uy tín.`
+    message: `⚠️ Vi phạm ${label} (${commitment.targetHandle || commitment.targetUrl}). Thu hồi ${commitment.coinsEarned} Xu và khóa vĩnh viễn kênh này.`
   };
 }
 
@@ -2143,31 +2158,239 @@ export function recordPermanentBinding(
 // 16. SINGLE-EXECUTION CHANNELS & TASKS DEDUPLICATION LEDGER
 // ─────────────────────────────────────────────────────────────
 
+export interface LifetimeChannelLockRecord {
+  platform?: string;
+  canonicalHandle: string;
+  targetUrl?: string;
+  status: 'followed' | 'revoked_unfollowed';
+  firstFollowedAt: string;
+  revokedAt?: string;
+  deviceId: string;
+  actorEmail?: string;
+  actorHandle?: string;
+  reason?: string;
+}
+
+const LIFETIME_CHANNEL_LOCKS_KEY = (actor: string) =>
+  `ava_lifetime_channel_locks_${String(actor || '').replace(/^@+/, '').toLowerCase().trim()}`;
+
+export function getDeviceTelemetryDescriptor(): { deviceId: string; deviceType: 'mobile' | 'desktop'; label: string } {
+  const deviceId = getDeviceFingerprint();
+  const isMobile = typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+  const uaShort =
+    typeof navigator !== 'undefined'
+      ? navigator.userAgent.includes('Chrome')
+        ? 'Chrome'
+        : navigator.userAgent.includes('Safari')
+          ? 'Safari'
+          : navigator.userAgent.includes('Firefox')
+            ? 'Firefox'
+            : 'Browser'
+      : 'Server';
+  return {
+    deviceId,
+    deviceType: isMobile ? 'mobile' : 'desktop',
+    label: `${isMobile ? 'Mobile' : 'Desktop'} • ${uaShort} (${deviceId.slice(-6)})`
+  };
+}
+
+function normalizeLockKey(raw?: string): string {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s) return '';
+  return s
+    .replace(/^https?:\/\/(www\.|m\.|mbasic\.)?(tiktok\.com|youtube\.com|youtu\.be|facebook\.com|fb\.com)\//i, '')
+    .replace(/^(channel\/|c\/|user\/)/i, '')
+    .replace(/^@+/, '')
+    .split(/[/?#]/)[0]
+    .trim();
+}
+
+export function getLifetimeChannelLocks(actor: string): LifetimeChannelLockRecord[] {
+  if (typeof window === 'undefined' || !actor) return [];
+  try {
+    const raw = localStorage.getItem(LIFETIME_CHANNEL_LOCKS_KEY(actor));
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLifetimeChannelLocksLocal(actor: string, locks: LifetimeChannelLockRecord[]): void {
+  if (typeof window === 'undefined' || !actor) return;
+  try {
+    localStorage.setItem(LIFETIME_CHANNEL_LOCKS_KEY(actor), JSON.stringify(locks));
+  } catch {}
+}
+
+export function recordLifetimeChannelLock(params: {
+  actors: string[];
+  platform?: string;
+  channelHandle: string;
+  targetUrl?: string;
+  status?: 'followed' | 'revoked_unfollowed';
+  reason?: string;
+  actorEmail?: string;
+}): void {
+  if (typeof window === 'undefined') return;
+  const canonical = normalizeLockKey(params.channelHandle) || normalizeLockKey(params.targetUrl);
+  if (!canonical || canonical.length < 2) return;
+  const nowIso = new Date().toISOString();
+  const deviceId = getDeviceFingerprint();
+  const targetStatus = params.status || 'followed';
+  const cleanActors = Array.from(new Set(params.actors.map((a) => String(a || '').trim()).filter((a) => a && !a.includes('Chưa'))));
+
+  for (const actor of cleanActors) {
+    const existing = getLifetimeChannelLocks(actor);
+    const idx = existing.findIndex(
+      (r) =>
+        normalizeLockKey(r.canonicalHandle) === canonical &&
+        (!params.platform || !r.platform || r.platform.toLowerCase() === params.platform.toLowerCase())
+    );
+    if (idx >= 0) {
+      const prev = existing[idx];
+      existing[idx] = {
+        ...prev,
+        targetUrl: params.targetUrl || prev.targetUrl,
+        status: prev.status === 'revoked_unfollowed' || targetStatus === 'revoked_unfollowed' ? 'revoked_unfollowed' : 'followed',
+        revokedAt: targetStatus === 'revoked_unfollowed' ? (prev.revokedAt || nowIso) : prev.revokedAt,
+        reason: params.reason || prev.reason,
+        deviceId: prev.deviceId || deviceId,
+        actorEmail: params.actorEmail || prev.actorEmail
+      };
+    } else {
+      existing.push({
+        platform: params.platform,
+        canonicalHandle: canonical,
+        targetUrl: params.targetUrl,
+        status: targetStatus,
+        firstFollowedAt: nowIso,
+        revokedAt: targetStatus === 'revoked_unfollowed' ? nowIso : undefined,
+        deviceId,
+        actorEmail: params.actorEmail,
+        actorHandle: actor,
+        reason: params.reason
+      });
+    }
+    saveLifetimeChannelLocksLocal(actor, existing);
+    void syncLifetimeChannelLocksToSupabase(actor, existing);
+  }
+}
+
+export function markLifetimeChannelRevoked(
+  actor: string,
+  platform: string | undefined,
+  channelHandle: string,
+  targetUrl?: string,
+  reason?: string,
+  actorEmail?: string
+): void {
+  const actors = [actor, actorEmail || ''].filter(Boolean);
+  recordLifetimeChannelLock({
+    actors,
+    platform,
+    channelHandle,
+    targetUrl,
+    status: 'revoked_unfollowed',
+    reason: reason || 'Tự ý hủy Follow / Đăng ký sau khi nhận nhiệm vụ — khóa vĩnh viễn kênh này.',
+    actorEmail
+  });
+}
+
+export function findLifetimeChannelLock(
+  actors: string[],
+  channelHandle: string,
+  targetUrl?: string,
+  platform?: string
+): LifetimeChannelLockRecord | null {
+  const needles = Array.from(new Set([normalizeLockKey(channelHandle), normalizeLockKey(targetUrl)].filter((k) => k && k.length >= 2)));
+  if (needles.length === 0) return null;
+  for (const actor of actors) {
+    if (!actor || actor.includes('Chưa')) continue;
+    const locks = getLifetimeChannelLocks(actor);
+    const hit = locks.find((r) => {
+      if (platform && r.platform && r.platform.toLowerCase() !== platform.toLowerCase()) return false;
+      const rk = normalizeLockKey(r.canonicalHandle);
+      const ru = normalizeLockKey(r.targetUrl);
+      return Boolean((rk && needles.includes(rk)) || (ru && needles.includes(ru)));
+    });
+    if (hit) return hit;
+  }
+  return null;
+}
+
+export async function hydrateLifetimeChannelLocksFromCloud(actors: string[]): Promise<void> {
+  if (typeof window === 'undefined') return;
+  const cleanActors = Array.from(new Set(actors.map((a) => String(a || '').trim()).filter((a) => a && !a.includes('Chưa'))));
+  for (const actor of cleanActors) {
+    try {
+      const res = await fetchLifetimeChannelLocksFromSupabase(actor);
+      if (!res.success || !Array.isArray(res.locks) || res.locks.length === 0) continue;
+      const local = getLifetimeChannelLocks(actor);
+      const merged = new Map<string, LifetimeChannelLockRecord>();
+      for (const r of local) {
+        const k = `${(r.platform || 'any').toLowerCase()}:${normalizeLockKey(r.canonicalHandle)}`;
+        merged.set(k, r);
+      }
+      for (const r of res.locks) {
+        if (!r?.canonicalHandle) continue;
+        const k = `${(r.platform || 'any').toLowerCase()}:${normalizeLockKey(r.canonicalHandle)}`;
+        const prev = merged.get(k);
+        merged.set(k, {
+          ...prev,
+          ...r,
+          status: prev?.status === 'revoked_unfollowed' || r.status === 'revoked_unfollowed' ? 'revoked_unfollowed' : 'followed'
+        });
+      }
+      const nextList = Array.from(merged.values());
+      saveLifetimeChannelLocksLocal(actor, nextList);
+      for (const item of nextList) {
+        recordChannelFollow(actor, item.canonicalHandle, item.platform, item.targetUrl);
+      }
+    } catch {}
+  }
+}
+
 export function getFollowedChannelsByUser(userHandle: string): string[] {
   if (typeof window === 'undefined' || !userHandle) return [];
   try {
     const raw = localStorage.getItem(FOLLOWED_CHANNELS_LEDGER_KEY(userHandle));
-    return raw ? JSON.parse(raw) : [];
+    const basic: string[] = raw ? JSON.parse(raw) : [];
+    const locks = getLifetimeChannelLocks(userHandle).map((l) => `@${normalizeLockKey(l.canonicalHandle)}`);
+    return Array.from(new Set([...basic, ...locks].filter(Boolean)));
   } catch { return []; }
 }
 
-export function isChannelAlreadyFollowedByUser(userHandle: string, channelHandle: string): boolean {
+export function isChannelAlreadyFollowedByUser(userHandle: string, channelHandle: string, platform?: string): boolean {
   if (!userHandle || !channelHandle) return false;
-  const cleanTarget = channelHandle.toLowerCase().replace(/^@+/, '').trim();
+  const cleanTarget = normalizeLockKey(channelHandle);
+  if (!cleanTarget) return false;
+  if (findLifetimeChannelLock([userHandle], channelHandle, channelHandle, platform)) return true;
   const list = getFollowedChannelsByUser(userHandle);
-  return list.map(h => h.toLowerCase().replace(/^@+/, '').trim()).includes(cleanTarget);
+  return list.map(h => normalizeLockKey(h)).includes(cleanTarget);
 }
 
-export function recordChannelFollow(userHandle: string, channelHandle: string): void {
+export function recordChannelFollow(userHandle: string, channelHandle: string, platform?: string, targetUrl?: string): void {
   if (typeof window === 'undefined' || !userHandle || !channelHandle) return;
-  const cleanTarget = channelHandle.toLowerCase().replace(/^@+/, '').trim();
-  const current = getFollowedChannelsByUser(userHandle);
-  if (!current.map(h => h.toLowerCase().replace(/^@+/, '').trim()).includes(cleanTarget)) {
+  const cleanTarget = normalizeLockKey(channelHandle);
+  if (!cleanTarget) return;
+  let current: string[] = [];
+  try {
+    const raw = localStorage.getItem(FOLLOWED_CHANNELS_LEDGER_KEY(userHandle));
+    current = raw ? JSON.parse(raw) : [];
+  } catch {}
+  if (!current.map(h => normalizeLockKey(h)).includes(cleanTarget)) {
     const updated = [...current, `@${cleanTarget}`];
     try {
       localStorage.setItem(FOLLOWED_CHANNELS_LEDGER_KEY(userHandle), JSON.stringify(updated));
     } catch {}
   }
+  recordLifetimeChannelLock({
+    actors: [userHandle],
+    platform,
+    channelHandle: cleanTarget,
+    targetUrl,
+    status: 'followed'
+  });
 }
 
 export function isTaskActionAlreadyClaimed(userHandle: string, taskId: string, actionType: string): boolean {

@@ -288,8 +288,13 @@ function cleanFacebookHandle(raw) {
   let s = String(raw).trim();
   const idMatch = s.match(/[?&]id=(\d+)/i);
   if (idMatch && idMatch[1]) return idMatch[1];
+  const isUrl = /^https?:\/\/|facebook\.com|fb\.com/i.test(s);
   s = s.replace(/^https?:\/\/(?:www\.|m\.|mbasic\.)?(?:facebook\.com|fb\.com)\//i, '');
-  return s.replace(/^@+/, '').split(/[/?#\s]/)[0].trim();
+  s = s.replace(/^@+/, '').split(/[?#]/)[0].trim();
+  if (isUrl) {
+    return s.split('/')[0].trim();
+  }
+  return s;
 }
 
 function signPayload(obj) {
@@ -2717,11 +2722,18 @@ export default async function handler(req, res) {
       detectedUserActivity: {
         platform: snap.platform,
         actionInitiated: snap.action,
+        deviceId: body.deviceId || body.actionTelemetry?.deviceId || '',
+        deviceLabel: body.deviceLabel || body.actionTelemetry?.deviceLabel || '',
+        deviceType: body.deviceType || body.actionTelemetry?.deviceType || '',
+        openedChannelVideo: Boolean(body.actionTelemetry?.openedChannelVideo ?? Number(body.tabLeftCount ?? 0) >= 1),
         buttonClicked: body.actionTelemetry?.buttonClicked || body.actionTelemetry?.clickedButton || snap.action,
         tabSwitched: Number(body.tabLeftCount ?? 0) >= 1,
         tabLeftCount: Number(body.tabLeftCount ?? 0),
         awaySeconds: Math.round(Number(body.tabTimeSpentMs ?? 0) / 1000),
         watchSeconds: Number(body.actionTelemetry?.watchSeconds ?? body.actionTelemetry?.watchActiveSec ?? body.activeFocusSeconds ?? 0),
+        requiredWatchSec: Number(body.actionTelemetry?.requiredWatchSec ?? snap.requiredSeconds ?? 0),
+        watchCompletionPercent: Number(body.actionTelemetry?.watchCompletionPercent ?? 0),
+        completedFullVideo: Boolean(body.actionTelemetry?.completedFullVideo),
         platformEvidence: out.platformEvidence || (out.verified ? 'PLATFORM_CONFIRMED' : 'NOT_YET_CONFIRMED')
       }
     });
@@ -2902,10 +2914,17 @@ export default async function handler(req, res) {
         requestedActions,
         verifiedActions,
         failedActions,
+        deviceId: body.deviceId || body.actionTelemetry?.deviceId || '',
+        deviceLabel: body.deviceLabel || body.actionTelemetry?.deviceLabel || '',
+        deviceType: body.deviceType || body.actionTelemetry?.deviceType || '',
+        openedChannelVideo: Boolean(body.actionTelemetry?.openedChannelVideo ?? tabLeftCount >= 1),
         tabSwitched: tabLeftCount >= 1,
         tabLeftCount,
         awaySeconds: Math.round(tabTimeSpentMs / 1000),
         watchSeconds: Number(body.actionTelemetry?.watchSeconds ?? body.actionTelemetry?.watchActiveSec ?? body.activeFocusSeconds ?? 0),
+        requiredWatchSec: Number(body.actionTelemetry?.requiredWatchSec ?? snap.requiredSeconds ?? 0),
+        watchCompletionPercent: Number(body.actionTelemetry?.watchCompletionPercent ?? 0),
+        completedFullVideo: Boolean(body.actionTelemetry?.completedFullVideo),
         buttonClicked: body.actionTelemetry?.buttonClicked || body.actionTelemetry?.clickedButton || 'combo'
       },
       reason

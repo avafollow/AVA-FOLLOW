@@ -379,12 +379,16 @@ export const DualAiVerificationOverlay: React.FC<DualAiVerificationOverlayProps>
             const telemetryBtn = activeTelemetry?.buttonClicked || 'Nhiệm vụ';
             const telemetryAway = Number.isFinite(activeTelemetry?.awaySeconds) ? `${activeTelemetry.awaySeconds}s` : '—';
             const telemetryWatch = Number.isFinite(activeTelemetry?.watchSeconds) && activeTelemetry.watchSeconds > 0 ? ` • Xem ${activeTelemetry.watchSeconds}s` : '';
+            const telemetryDevice = activeTelemetry?.deviceLabel ? ` • ${activeTelemetry.deviceLabel}` : '';
+            const telemetryFullVideo = activeTelemetry?.requiredWatchSec > 0
+              ? (activeTelemetry?.completedFullVideo ? ' • Đã xem đủ video ✓' : ` • Mới ${activeTelemetry?.watchCompletionPercent ?? 0}% video`)
+              : '';
             const telemetryTabState = hasSwitchedToPlatform || activeTelemetry?.tabSwitched ? `Đã sang ${platformDisplayName}` : `Chưa sang ${platformDisplayName}`;
             return (
               <>
                 <div className="mb-1 px-2 py-1 rounded-lg bg-slate-900/80 border border-cyan-500/30 text-[10px] text-cyan-200 flex items-center justify-between gap-2 flex-wrap">
                   <span>
-                    📡 <strong>Giám sát thao tác thực:</strong> Nút &quot;{telemetryBtn}&quot; • {telemetryTabState} ({telemetryAway}{telemetryWatch})
+                    📡 <strong>Giám sát thiết bị thực:</strong> Nút &quot;{telemetryBtn}&quot; • {telemetryTabState} ({telemetryAway}{telemetryWatch}{telemetryFullVideo}){telemetryDevice}
                   </span>
                 </div>
                 {activeA1 && (

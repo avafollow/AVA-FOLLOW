@@ -39,7 +39,7 @@ const JUNK_SOCIAL_HANDLES = new Set([
 
 export function isValidRealLinkedAccount(
   platform: SocialPlatformType,
-  acc: Partial<LinkedSocialAccount> | null | undefined
+  acc: (Partial<LinkedSocialAccount> & { verified?: boolean }) | null | undefined
 ): boolean {
   if (!acc) return false;
   const rawHandle = String(acc.handle || '').trim();
@@ -72,21 +72,27 @@ export function isValidRealLinkedAccount(
     const hasNumericFbId =
       /facebook\.com\/(?:\d{6,}|profile\.php\?id=\d{6,})/i.test(profileUrl) ||
       /^\d{6,}$/.test(cleanHandle);
-    const hasCustomSlugUrl =
-      /^https?:\/\/(www\.|m\.)?(facebook\.com|fb\.com)\/[a-zA-Z0-9._-]{3,}/i.test(profileUrl) &&
-      !profileUrl.includes('%20');
-    const isSyntheticGoogleNameLeak =
-      !hasNumericFbId &&
+    const hasAnyFbUrl =
+      /^https?:\/\/(www\.|m\.|mbasic\.)?(facebook\.com|fb\.com)\/.+/i.test(profileUrl);
+    const hasRealVerification = Boolean(
+      acc.verified ||
+      acc.numericId ||
+      hasNumericFbId ||
+      hasAnyFbUrl ||
+      followers > 0 ||
+      (avatar && !avatar.includes('googleusercontent.com') && !avatar.includes('ui-avatars.com'))
+    );
+    const isUnverifiedGoogleNameLeak =
+      !hasRealVerification &&
       /\s/.test(rawHandle) &&
-      (!avatar || avatar.includes('ui-avatars.com') || avatar.includes('googleusercontent.com')) &&
+      (!avatar || avatar.includes('googleusercontent.com') || avatar.includes('ui-avatars.com')) &&
       followers === 0;
-    if (isSyntheticGoogleNameLeak) return false;
-    if (profileUrl && !hasNumericFbId && !hasCustomSlugUrl) return false;
-    return hasNumericFbId || (!/\s/.test(cleanHandle) && cleanHandle.length >= 3);
+    if (isUnverifiedGoogleNameLeak) return false;
+    if (profileUrl && !hasNumericFbId && !hasAnyFbUrl) return false;
+    return cleanHandle.length >= 2;
   }
 
   if (platform === 'youtube') {
-    if (/\s/.test(cleanHandle)) return false;
     // Chặn kênh nước ngoài bị đoán mò từ @AiPro trước đây ("Artificial Intelligence Fundas")
     if (
       cleanHandle === 'aipro' &&
@@ -94,6 +100,8 @@ export function isValidRealLinkedAccount(
     ) {
       return false;
     }
+    const hasYtUrl = /^https?:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\/.+/i.test(profileUrl);
+    if (/\s/.test(cleanHandle) && !acc.verified && !acc.numericId && !hasYtUrl) return false;
     return cleanHandle.length >= 2;
   }
 
@@ -194,31 +202,35 @@ export function resolveLockedPerformerIdentity(
     } catch {}
   }
 
-  const pickValidHandle = (candidate?: string, fallback?: string): string => {
-    const a = String(candidate || '').trim();
+  const pickValidHandle = (...candidates: Array<string | undefined>): string => {
     const isJunk = (v: string) =>
       !v ||
       v === 'Chưa kết nối' ||
       v === '@chưa_kết_nối' ||
       v.includes('chưa_kết_nối') ||
       v === '@creator';
-    if (!isJunk(a)) return a;
-    const b = String(fallback || '').trim();
-    return !isJunk(b) ? b : '';
+    for (const c of candidates) {
+      const a = String(c || '').trim();
+      if (!isJunk(a)) return a;
+    }
+    return '';
   };
 
   if (platform === 'youtube') {
-    const handle = pickValidHandle(user?.youtubeConnected, scopedConn?.youtubeConnected);
+    const firstAcc = user?.youtubeAccounts?.[0] || scopedConn?.youtubeAccounts?.[0];
+    const handle = pickValidHandle(user?.youtubeConnected, scopedConn?.youtubeConnected, firstAcc?.handle);
     const connected = Boolean(handle && isValidRealLinkedAccount('youtube', {
       handle,
-      displayName: user?.youtubeChannelTitle || scopedConn?.youtubeChannelTitle || handle,
-      profileUrl: user?.youtubeProfileUrl || scopedConn?.youtubeProfileUrl,
-      avatar: user?.youtubeAvatar || scopedConn?.youtubeAvatar,
-      followers: user?.youtubeSubscribers ?? scopedConn?.youtubeSubscribers
+      displayName: user?.youtubeChannelTitle || scopedConn?.youtubeChannelTitle || firstAcc?.displayName || handle,
+      profileUrl: user?.youtubeProfileUrl || scopedConn?.youtubeProfileUrl || firstAcc?.profileUrl,
+      avatar: user?.youtubeAvatar || scopedConn?.youtubeAvatar || firstAcc?.avatar,
+      followers: user?.youtubeSubscribers ?? scopedConn?.youtubeSubscribers ?? firstAcc?.followers,
+      numericId: firstAcc?.numericId,
+      verified: Boolean(user?.isYoutubeVerified ?? scopedConn?.isYoutubeVerified ?? (handle && handle !== 'Chưa kết nối'))
     }));
-    const displayName = connected ? (user?.youtubeChannelTitle || scopedConn?.youtubeChannelTitle || handle) : 'Chưa kết nối';
-    const profileUrl = connected ? (user?.youtubeProfileUrl || scopedConn?.youtubeProfileUrl || `https://www.youtube.com/${handle.startsWith('@') ? handle : `@${handle}`}`) : '';
-    const avatar = connected ? (user?.youtubeAvatar || scopedConn?.youtubeAvatar || '') : '';
+    const displayName = connected ? (user?.youtubeChannelTitle || scopedConn?.youtubeChannelTitle || firstAcc?.displayName || handle) : 'Chưa kết nối';
+    const profileUrl = connected ? (user?.youtubeProfileUrl || scopedConn?.youtubeProfileUrl || firstAcc?.profileUrl || `https://www.youtube.com/${handle.startsWith('@') ? handle : `@${handle}`}`) : '';
+    const avatar = connected ? (user?.youtubeAvatar || scopedConn?.youtubeAvatar || firstAcc?.avatar || '') : '';
     return {
       connected,
       handle: connected ? handle : 'Chưa kết nối',
@@ -233,17 +245,20 @@ export function resolveLockedPerformerIdentity(
   }
 
   if (platform === 'facebook') {
-    const handle = pickValidHandle(user?.facebookConnected, scopedConn?.facebookConnected);
+    const firstAcc = user?.facebookAccounts?.[0] || scopedConn?.facebookAccounts?.[0];
+    const handle = pickValidHandle(user?.facebookConnected, scopedConn?.facebookConnected, firstAcc?.handle);
     const connected = Boolean(handle && isValidRealLinkedAccount('facebook', {
       handle,
-      displayName: user?.facebookName || scopedConn?.facebookName || handle,
-      profileUrl: user?.facebookProfileUrl || scopedConn?.facebookProfileUrl,
-      avatar: user?.facebookAvatar || scopedConn?.facebookAvatar,
-      followers: user?.facebookFollowers ?? scopedConn?.facebookFollowers
+      displayName: user?.facebookName || scopedConn?.facebookName || firstAcc?.displayName || handle,
+      profileUrl: user?.facebookProfileUrl || scopedConn?.facebookProfileUrl || firstAcc?.profileUrl,
+      avatar: user?.facebookAvatar || scopedConn?.facebookAvatar || firstAcc?.avatar,
+      followers: user?.facebookFollowers ?? scopedConn?.facebookFollowers ?? firstAcc?.followers,
+      numericId: firstAcc?.numericId,
+      verified: Boolean(user?.isFacebookVerified ?? scopedConn?.isFacebookVerified ?? (user?.facebookProfileUrl || scopedConn?.facebookProfileUrl || firstAcc?.profileUrl || firstAcc?.handle))
     }));
-    const displayName = connected ? (user?.facebookName || scopedConn?.facebookName || handle) : 'Chưa kết nối';
-    const profileUrl = connected ? (user?.facebookProfileUrl || scopedConn?.facebookProfileUrl || (handle.startsWith('http') ? handle : `https://www.facebook.com/${handle}`)) : '';
-    const avatar = connected ? (user?.facebookAvatar || scopedConn?.facebookAvatar || '') : '';
+    const displayName = connected ? (user?.facebookName || scopedConn?.facebookName || firstAcc?.displayName || handle) : 'Chưa kết nối';
+    const profileUrl = connected ? (user?.facebookProfileUrl || scopedConn?.facebookProfileUrl || firstAcc?.profileUrl || (handle.startsWith('http') ? handle : `https://www.facebook.com/${handle.replace(/\s+/g, '')}`)) : '';
+    const avatar = connected ? (user?.facebookAvatar || scopedConn?.facebookAvatar || firstAcc?.avatar || '') : '';
     return {
       connected,
       handle: connected ? handle : 'Chưa kết nối',
@@ -257,17 +272,19 @@ export function resolveLockedPerformerIdentity(
     };
   }
 
-  const handle = pickValidHandle(user?.tiktokConnected, scopedConn?.tiktokConnected);
+  const firstTtAcc = user?.tiktokAccounts?.[0] || scopedConn?.tiktokAccounts?.[0];
+  const handle = pickValidHandle(user?.tiktokConnected, scopedConn?.tiktokConnected, firstTtAcc?.handle);
   const connected = Boolean(handle && isValidRealLinkedAccount('tiktok', {
     handle,
-    displayName: user?.tiktokNickname || scopedConn?.tiktokNickname || handle,
-    profileUrl: user?.tiktokProfileUrl || scopedConn?.tiktokProfileUrl,
-    avatar: user?.tiktokAvatar || scopedConn?.tiktokAvatar,
-    followers: user?.tiktokFollowers ?? scopedConn?.tiktokFollowers
+    displayName: user?.tiktokNickname || scopedConn?.tiktokNickname || firstTtAcc?.displayName || handle,
+    profileUrl: user?.tiktokProfileUrl || scopedConn?.tiktokProfileUrl || firstTtAcc?.profileUrl,
+    avatar: user?.tiktokAvatar || scopedConn?.tiktokAvatar || firstTtAcc?.avatar,
+    followers: user?.tiktokFollowers ?? scopedConn?.tiktokFollowers ?? firstTtAcc?.followers,
+    verified: Boolean(user?.isTikTokVerified ?? scopedConn?.isTikTokVerified ?? firstTtAcc?.handle)
   }));
-  const displayName = connected ? (user?.tiktokNickname || scopedConn?.tiktokNickname || handle) : 'Chưa kết nối';
-  const profileUrl = connected ? (user?.tiktokProfileUrl || scopedConn?.tiktokProfileUrl || `https://www.tiktok.com/@${handle.replace(/^@+/, '')}`) : '';
-  const avatar = connected ? (user?.tiktokAvatar || scopedConn?.tiktokAvatar || '') : '';
+  const displayName = connected ? (user?.tiktokNickname || scopedConn?.tiktokNickname || firstTtAcc?.displayName || handle) : 'Chưa kết nối';
+  const profileUrl = connected ? (user?.tiktokProfileUrl || scopedConn?.tiktokProfileUrl || firstTtAcc?.profileUrl || `https://www.tiktok.com/@${handle.replace(/^@+/, '')}`) : '';
+  const avatar = connected ? (user?.tiktokAvatar || scopedConn?.tiktokAvatar || firstTtAcc?.avatar || '') : '';
   return {
     connected,
     handle: connected ? handle : 'Chưa kết nối',

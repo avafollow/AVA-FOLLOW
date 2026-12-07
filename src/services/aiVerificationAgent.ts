@@ -11,7 +11,9 @@ import {
   FraudActionType,
   MIN_CONFIRM_SECONDS,
   TelemetryCollector,
-  isTaskActionAlreadyClaimed
+  isTaskActionAlreadyClaimed,
+  findLifetimeChannelLock,
+  getDeviceTelemetryDescriptor
 } from './antiFraudEngine';
 import {
   startBotTaskSession,
@@ -121,6 +123,8 @@ export interface LiveTargetActionStatus {
   remoteFollowed?: boolean;
   remoteLikeChecked?: boolean;
   remoteLiked?: boolean;
+  followRevokedBreach?: boolean;
+  permanentFollowLocked?: boolean;
   sourceLabel: string;
   checkedAt: string;
 }
@@ -277,8 +281,12 @@ export function hasPermanentActionCompletion(params: {
 
   const checkRecHasAction = (rec: any, act: string): boolean => {
     if (!rec || typeof rec !== 'object') return false;
+    // Khóa vĩnh viễn Follow nếu từng follow HOẶC từng tự ý hủy/revoked (1 kênh = 1 lần duy nhất trọn đời)
+    if (act === 'follow' || act === 'cross_follow') {
+      if (rec.revoked && rec.followed) return true;
+    }
     // Bỏ qua bản ghi 0 Xu chưa từng nghiệm thu thật (tránh khóa nhầm nút khi chưa cộng Xu)
-    if (typeof rec.totalCoinsEarned === 'number' && rec.totalCoinsEarned <= 0 && !rec.verifiedProofHash) {
+    if (typeof rec.totalCoinsEarned === 'number' && rec.totalCoinsEarned <= 0 && !rec.verifiedProofHash && !rec.revoked) {
       return false;
     }
     if (!act) return Boolean(rec.completedFullTask);
@@ -319,11 +327,14 @@ export function hasPermanentActionCompletion(params: {
     }
   }
 
-  // 2. Anti-fraud permanent claimed registry across email + performerHandle (chỉ khóa nếu không đang loại trừ phiên vừa đối soát)
+  // 2. Anti-fraud permanent claimed registry & lifetime channel follow lock across email + performerHandle
+  const identities = Array.from(
+    new Set([params.userEmail, params.performerHandle].map((x) => String(x || '').trim()).filter(Boolean))
+  );
+  if (isFollowAction && identities.length > 0 && findLifetimeChannelLock(identities, params.targetHandle || '', params.targetUrl, params.platform)) {
+    return true;
+  }
   if (!params.excludeConsensusHash) {
-    const identities = Array.from(
-      new Set([params.userEmail, params.performerHandle].map((x) => String(x || '').trim()).filter(Boolean))
-    );
     if (normAction && normAction !== 'combo' && normAction !== 'multi_target') {
       for (const actor of identities) {
         for (const id of idVariants) {
@@ -454,6 +465,12 @@ export async function inspectLiveTargetStatus(params: {
   let remoteFollowed: boolean | undefined;
   let remoteLikeChecked = false;
   let remoteLiked: boolean | undefined;
+  const lifetimeLock = params.userEmail
+    ? findLifetimeChannelLock([params.userEmail], params.targetHandle, params.targetUrl, params.platform)
+    : null;
+  const hadPermanentFollowLock = Boolean(followed || lifetimeLock);
+  if (lifetimeLock) followed = true;
+  let followRevokedBreach = Boolean(lifetimeLock?.status === 'revoked_unfollowed');
 
   if (params.queryRemoteApi && (params.platform === 'youtube' || params.platform === 'facebook')) {
     try {
@@ -476,8 +493,15 @@ export async function inspectLiveTargetStatus(params: {
         if (j.remoteFollowChecked) {
           remoteFollowChecked = true;
           remoteFollowed = Boolean(j.followed);
-          // Nếu API trực tiếp của YouTube/Facebook xác nhận tài khoản CHƯA đăng ký kênh -> mở khóa nút Đăng Ký ngay!
-          followed = Boolean(j.followed);
+          if (j.followed) {
+            followed = true;
+          } else if (hadPermanentFollowLock) {
+            // Đã từng Follow/Đăng Ký trước đó mà nay API báo Hủy -> GIỮ KHÓA VĨNH VIỄN + gắn cờ truy vết vi phạm!
+            followed = true;
+            followRevokedBreach = true;
+          } else {
+            followed = false;
+          }
         } else if (j.followed) {
           followed = true;
         }
@@ -505,6 +529,8 @@ export async function inspectLiveTargetStatus(params: {
     remoteFollowed,
     remoteLikeChecked,
     remoteLiked,
+    followRevokedBreach,
+    permanentFollowLocked: Boolean(hadPermanentFollowLock || followRevokedBreach),
     sourceLabel,
     checkedAt: new Date().toISOString()
   };
@@ -771,6 +797,25 @@ export async function runDualAiAndBotVerification(params: {
   }
 
   // AI Agent #1 + Server Bot run in parallel (Tốc độ ánh sáng)
+  const devDesc = getDeviceTelemetryDescriptor();
+  const watchReqSec = isWatchType ? reqWatchSecs : Number(params.actionTelemetry?.requiredSeconds || 0);
+  const watchActSec = Math.max(awaySec, Number(params.actionTelemetry?.watchSeconds ?? params.activeFocusSeconds ?? 0));
+  const watchPct = watchReqSec > 0 ? Math.min(100, Math.round((watchActSec / watchReqSec) * 100)) : 100;
+  const enrichedTelemetry = {
+    ...(params.actionTelemetry || {}),
+    clickedButton: params.actionTelemetry?.clickedButton || params.actionTelemetry?.buttonClicked || params.action,
+    deviceId: devDesc.deviceId,
+    deviceType: devDesc.deviceType,
+    deviceLabel: devDesc.label,
+    openedChannelVideo: Boolean(params.tabLeftCount >= 1 || allowInAppWatch || (params.externalLaunchCount || 0) >= 1),
+    openedTargetUrl: params.targetUrl,
+    watchActiveSec: watchActSec,
+    requiredWatchSec: watchReqSec,
+    watchCompletionPercent: watchPct,
+    completedFullVideo: !isWatchType || watchActSec >= Math.round(reqWatchSecs * 0.85),
+    humanTaps: Math.max(1, params.humanTaps || 1)
+  };
+
   const botPromise = verifyBotTaskSession({
     platform: params.platform,
     action: params.action,
@@ -792,11 +837,7 @@ export async function runDualAiAndBotVerification(params: {
     evidenceMeta: params.evidenceMeta,
     clientVisionVerdict: clientVisionVerdict ? { ...clientVisionVerdict } : undefined,
     allowInAppWatch,
-    actionTelemetry: params.actionTelemetry || {
-      clickedButton: params.action,
-      watchActiveSec: params.activeFocusSeconds || 0,
-      humanTaps: Math.max(1, params.humanTaps || 1)
-    }
+    actionTelemetry: enrichedTelemetry
   });
 
   const ai1Promise: Promise<AiAgentSubReport> = (async () => {
@@ -826,7 +867,7 @@ export async function runDualAiAndBotVerification(params: {
       params.actionTelemetry?.buttonClicked || params.actionTelemetry?.clickedButton
     );
     const commentReady = params.action !== 'comment' || Boolean((params.commentText || '').trim().length >= 3);
-    const watchSecRecorded = Math.max(awaySec, Number(params.actionTelemetry?.watchSeconds || params.activeFocusSeconds || 0));
+    const watchSecRecorded = watchActSec;
     const tapsRecorded = Math.max(1, Number(params.humanTaps || params.actionTelemetry?.humanTaps || 1));
 
     const passed =
@@ -842,7 +883,7 @@ export async function runDualAiAndBotVerification(params: {
       passed,
       confidence: passed ? 98 : 20,
       summary: passed
-        ? `Nhận diện nút [${semantics.buttonLabel}] → ${semantics.actionTitle} trên ${params.platform.toUpperCase()} (${semantics.targetTypeLabel}: ${params.targetHandle || 'đích'}) • Tab ${params.tabLeftCount} lượt (${awaySec}s), xem ${watchSecRecorded}s, chạm thật ${tapsRecorded}x.`
+        ? `Thiết bị [${devDesc.label}] • Nút [${semantics.buttonLabel}] → ${semantics.actionTitle} trên ${params.platform.toUpperCase()} (${semantics.targetTypeLabel}: ${params.targetHandle || 'đích'}) • Mở đích: ${enrichedTelemetry.openedChannelVideo ? 'Có' : 'Chưa'} • Tab ${params.tabLeftCount} lượt (${awaySec}s), xem ${watchSecRecorded}s${watchReqSec > 0 ? `/${watchReqSec}s (${watchPct}%${enrichedTelemetry.completedFullVideo ? ' ✓ Đủ' : ' ⏳ Chưa hết'})` : ''}, chạm thật ${tapsRecorded}x.`
         : !hasConnectedIdentity
           ? `Tài khoản ${params.platform.toUpperCase()} chưa liên kết chính chủ.`
           : !hasVisitedPlatform
@@ -967,7 +1008,14 @@ export async function runDualAiAndBotVerification(params: {
     fraudDetected: botVerdict.fraudDetected,
     needsOAuthReauth: !connectedIdentityOk && Boolean(botVerdict.needsOAuthReauth),
     oauthRecommended: false,
-    detectedUserActivity: botVerdict.detectedUserActivity,
+    detectedUserActivity: {
+      ...(botVerdict.detectedUserActivity || {}),
+      deviceId: enrichedTelemetry.deviceId,
+      deviceLabel: enrichedTelemetry.deviceLabel,
+      openedChannelVideo: enrichedTelemetry.openedChannelVideo,
+      watchCompletionPercent: enrichedTelemetry.watchCompletionPercent,
+      completedFullVideo: enrichedTelemetry.completedFullVideo
+    },
     reason: (consensusApproved ? botVerdict.reason : agent2.summary) + (evidenceNote && !consensusApproved && !agent2.summary.includes('Ảnh') ? evidenceNote : ''),
     consensusHash,
     agent1,
@@ -1216,6 +1264,10 @@ export async function runDualAiBatchVerification(params: {
   }
 
   // Bước 2: Gọi Bot + Platform API rà soát TẤT CẢ nhiệm vụ cùng lúc
+  const batchDevDesc = getDeviceTelemetryDescriptor();
+  const batchWatchSec = Math.max(awaySec, Number(params.actionTelemetry?.watchSeconds || params.activeFocusSeconds || 0));
+  const batchReqSec = Number(params.requiredWatchSeconds || params.actionTelemetry?.requiredSeconds || 0);
+  const batchWatchPct = batchReqSec > 0 ? Math.min(100, Math.round((batchWatchSec / batchReqSec) * 100)) : 100;
   const botBatchVerdict = await verifyBotBatchSession({
     platform: params.platform,
     actions: actionsList,
@@ -1236,10 +1288,17 @@ export async function runDualAiBatchVerification(params: {
     evidenceMeta: params.evidenceMeta,
     clientVisionVerdict: batchClientVision ? { ...batchClientVision } : undefined,
     allowInAppWatch: params.allowInAppWatch,
-    actionTelemetry: params.actionTelemetry || {
-      clickedButton: 'combo',
+    actionTelemetry: {
+      ...(params.actionTelemetry || {}),
+      clickedButton: params.actionTelemetry?.clickedButton || 'combo',
       requestedActions: actionsList,
-      watchActiveSec: params.activeFocusSeconds || 0,
+      deviceId: batchDevDesc.deviceId,
+      deviceLabel: batchDevDesc.label,
+      openedChannelVideo: Boolean(params.tabLeftCount >= 1 || params.allowInAppWatch || (params.externalLaunchCount || 0) >= 1),
+      watchActiveSec: batchWatchSec,
+      requiredWatchSec: batchReqSec,
+      watchCompletionPercent: batchWatchPct,
+      completedFullVideo: batchReqSec <= 0 || batchWatchSec >= Math.round(batchReqSec * 0.85),
       humanTaps: Math.max(1, params.humanTaps || 1)
     }
   });
@@ -1249,13 +1308,13 @@ export async function runDualAiBatchVerification(params: {
     'combo',
     params.actionTelemetry?.buttonClicked || params.actionTelemetry?.clickedButton || 'Combo đa nhiệm vụ'
   );
-  const watchSecBatch = Math.max(awaySec, Number(params.actionTelemetry?.watchSeconds || params.activeFocusSeconds || 0));
+  const watchSecBatch = batchWatchSec;
   const agent1: AiAgentSubReport = {
     agentName: 'AI Agent #1 (Phân Tích Hành Vi & Nút Tương Tác)',
     passed: botBatchVerdict.tabChecked !== false,
     confidence: botBatchVerdict.tabChecked !== false ? 98 : 20,
     summary: botBatchVerdict.tabChecked !== false
-      ? `Nhận diện nút [${batchSemantics.buttonLabel}] (${actionsList.map((a) => resolveButtonActionSemantics(params.platform, a).actionTitle).join(' + ')}) • [${params.performerHandle}] đã chuyển ${params.tabLeftCount} lượt sang ${params.platform.toUpperCase()} (${awaySec}s, xem ${watchSecBatch}s).`
+      ? `Thiết bị [${batchDevDesc.label}] • Nút [${batchSemantics.buttonLabel}] (${actionsList.map((a) => resolveButtonActionSemantics(params.platform, a).actionTitle).join(' + ')}) • [${params.performerHandle}] đã mở ${params.platform.toUpperCase()} (${params.tabLeftCount} lượt, ${awaySec}s, xem ${watchSecBatch}s).`
       : botBatchVerdict.reason,
     checkedAt: new Date().toISOString()
   };

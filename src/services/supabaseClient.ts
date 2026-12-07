@@ -1992,3 +1992,75 @@ export async function fetchUserCompletedActionsFromSupabase(email: string): Prom
   );
 }
 
+const LIFETIME_CHANNEL_LOCKS_DIR = 'lifetime_channel_locks';
+
+export async function syncLifetimeChannelLocksToSupabase(
+  actorKey: string,
+  locks: Array<{
+    platform?: string;
+    canonicalHandle: string;
+    targetUrl?: string;
+    status: 'followed' | 'revoked_unfollowed';
+    firstFollowedAt: string;
+    revokedAt?: string;
+    deviceId?: string;
+    actorEmail?: string;
+    actorHandle?: string;
+    reason?: string;
+  }>
+): Promise<{ success: boolean }> {
+  try {
+    const seg = sanitizeEmailPathSegment(actorKey);
+    if (!seg || !Array.isArray(locks)) return { success: false };
+    const path = `${LIFETIME_CHANNEL_LOCKS_DIR}/${seg}.json`;
+    const existing = await downloadJsonFromSyncBucket<{ locks?: any[] }>(path);
+    const mergedMap = new Map<string, any>();
+    for (const oldRec of existing?.locks || []) {
+      if (!oldRec?.canonicalHandle) continue;
+      const k = `${String(oldRec.platform || 'any').toLowerCase()}:${String(oldRec.canonicalHandle).toLowerCase()}`;
+      mergedMap.set(k, oldRec);
+    }
+    for (const rec of locks) {
+      if (!rec?.canonicalHandle) continue;
+      const k = `${String(rec.platform || 'any').toLowerCase()}:${String(rec.canonicalHandle).toLowerCase()}`;
+      const prev = mergedMap.get(k);
+      mergedMap.set(k, {
+        ...prev,
+        ...rec,
+        status: prev?.status === 'revoked_unfollowed' || rec.status === 'revoked_unfollowed' ? 'revoked_unfollowed' : 'followed',
+        firstFollowedAt: prev?.firstFollowedAt || rec.firstFollowedAt,
+        revokedAt: rec.revokedAt || prev?.revokedAt
+      });
+    }
+    await supabaseAdmin.storage
+      .from('ava_data_sync')
+      .upload(path, JSON.stringify({ locks: Array.from(mergedMap.values()), updatedAt: new Date().toISOString() }), {
+        contentType: 'application/json',
+        upsert: true
+      });
+    return { success: true };
+  } catch {
+    return { success: false };
+  }
+}
+
+export async function fetchLifetimeChannelLocksFromSupabase(actorKey: string): Promise<{ success: boolean; locks: any[] }> {
+  return withFetchTimeout(
+    (async () => {
+      try {
+        const seg = sanitizeEmailPathSegment(actorKey);
+        if (!seg) return { success: false, locks: [] };
+        const parsed = await downloadJsonFromSyncBucket<{ locks?: any[] }>(`${LIFETIME_CHANNEL_LOCKS_DIR}/${seg}.json`);
+        if (parsed && Array.isArray(parsed.locks)) {
+          return { success: true, locks: parsed.locks };
+        }
+        return { success: false, locks: [] };
+      } catch {
+        return { success: false, locks: [] };
+      }
+    })(),
+    4000,
+    { success: false, locks: [] }
+  );
+}
+

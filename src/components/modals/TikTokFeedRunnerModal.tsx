@@ -942,12 +942,15 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     if (!isFeedRunnerOpen || !currentItem || currentItem.id === 'empty_campaign_placeholder') return;
     let active = true;
     const baseClaimed = taskClaimedMap[currentItem.id] || {};
+    const liveIdentity = resolveLockedPerformerIdentity(user, itemPlatform);
     inspectLiveTargetStatus({
       taskId: currentItem.id,
       platform: itemPlatform,
       targetHandle: currentItem.channelHandle,
       targetUrl: currentItem.targetUrl || '',
       userEmail: user?.email,
+      performerHandle: liveIdentity.handle || itemPerformerAccount,
+      performerAliases: liveIdentity.aliases,
       userCompletedActions,
       followedChannels: getFollowedChannelsByUser(itemPerformerAccount),
       queryRemoteApi: isItemAccountConnected
@@ -1018,6 +1021,78 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     clearFeedAutoLaunchIntent();
 
     const rawAct = launchSnapshot.action || currentItem.type || 'watch';
+    const cleanHandle = (currentItem.channelHandle || '').replace(/^@+/, '');
+    const openedAt = launchSnapshot.ts || Date.now();
+
+    if (rawAct === 'combo' || rawAct === 'multi_target') {
+      const candidateActs: ('follow' | 'like' | 'comment' | 'share')[] = [];
+      if (!currentClaimed.follow) candidateActs.push('follow');
+      if (!currentClaimed.like) candidateActs.push('like');
+      if (!currentClaimed.comment) candidateActs.push('comment');
+      if (!currentClaimed.share && itemPlatform !== 'youtube') candidateActs.push('share');
+      if (candidateActs.length === 0) return;
+
+      tabTrackerRef.current.reset();
+      tabTrackerRef.current.start();
+      try {
+        const lastPop = (window as any).__avaLastLaunchedPopup;
+        const popWin = lastPop && Date.now() - lastPop.ts < 8000 ? lastPop.window : null;
+        tabTrackerRef.current.trackExternalPopup(popWin, true);
+      } catch {
+        tabTrackerRef.current.trackExternalPopup(null, true);
+      }
+
+      const expectedTotalCoins = candidateActs.reduce(
+        (sum, cAct) =>
+          sum +
+          (cAct === 'follow'
+            ? TASK_ACTION_REWARDS.FOLLOW
+            : cAct === 'like'
+              ? TASK_ACTION_REWARDS.LIKE
+              : cAct === 'comment'
+                ? TASK_ACTION_REWARDS.COMMENT
+                : TASK_ACTION_REWARDS.SHARE),
+        0
+      );
+
+      setFailedAtVisitCount(null);
+      setDualAiConsensus(null);
+      setDualAiBatchReport(null);
+      setPendingVerification({
+        action: 'combo',
+        batchActions: candidateActs,
+        itemId: currentItem.id,
+        tiktokUrl: launchSnapshot.url,
+        commentText: customComment.trim(),
+        platform: itemPlatform,
+        coinsToEarn: expectedTotalCoins,
+        label: `Combo ${candidateActs.length} nhiệm vụ trên ${itemPlatformDisplayName} (@${cleanHandle})`,
+        openedAt,
+        minConfirmAt: openedAt + 3500,
+        requiredPlatformMs: 3500
+      });
+
+      botSnapshotPromiseRef.current = startBotTaskSession({
+        platform: itemPlatform as BotTaskPlatform,
+        action: 'combo',
+        taskId: currentItem.id,
+        userHandle: itemPerformerAccount,
+        userEmail: user?.email || '',
+        targetHandle: cleanHandle,
+        targetUrl: launchSnapshot.url,
+        clientStartedAt: openedAt
+      }).then((snap) => {
+        if (snap.ok && snap.verificationToken) {
+          setPendingVerification((prev) =>
+            prev && prev.openedAt === openedAt ? { ...prev, botToken: snap.verificationToken } : prev
+          );
+          return snap.verificationToken;
+        }
+        return undefined;
+      });
+      return;
+    }
+
     const act: 'follow' | 'like' | 'comment' | 'share' | 'watch' | 'livestream' =
       rawAct === 'follow' || rawAct === 'like' || rawAct === 'comment' || rawAct === 'share' || rawAct === 'livestream'
         ? rawAct
@@ -1043,8 +1118,6 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       act === 'watch' || act === 'livestream'
         ? reqSecs * 1000
         : (MIN_TAB_TIME_MS[act] || 3000);
-    const cleanHandle = (currentItem.channelHandle || '').replace(/^@+/, '');
-    const openedAt = launchSnapshot.ts || Date.now();
     const expectedCoins =
       act === 'follow'
         ? TASK_ACTION_REWARDS.FOLLOW

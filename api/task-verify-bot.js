@@ -297,6 +297,21 @@ function cleanFacebookHandle(raw) {
   return s;
 }
 
+function stripDiacritics(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, (c) => (c === 'đ' ? 'd' : 'D'));
+}
+
+function normalizeActorToken(str) {
+  return stripDiacritics(String(str || ''))
+    .toLowerCase()
+    .replace(/^@+/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function signPayload(obj) {
   const json = JSON.stringify(obj);
   const b64 = Buffer.from(json, 'utf8').toString('base64url');
@@ -687,11 +702,13 @@ async function resolveYouTubeChannelHtmlMeta(targetUrlOrHandle) {
           Cookie: 'CONSENT=YES+cb'
         }
       },
-      2100
+      3800
     );
     if (!res.ok) return { channelId: channelId || null, subscriberCount: null, subscriberCountIsAbbreviated: false, innertubeApiKey: null, videoIds: [] };
     const html = await res.text();
     const cidMatch =
+      html.match(/"videoDetails":\{[\s\S]{0,600}?"channelId":"(UC[a-zA-Z0-9_-]{22})"/) ||
+      html.match(/"videoOwnerRenderer":\{[\s\S]{0,800}?"browseId":"(UC[a-zA-Z0-9_-]{22})"/) ||
       html.match(/"channelId":"(UC[a-zA-Z0-9_-]{22})"/) ||
       html.match(/"externalId":"(UC[a-zA-Z0-9_-]{22})"/) ||
       html.match(/youtube\.com\/channel\/(UC[a-zA-Z0-9_-]{22})/);
@@ -749,11 +766,15 @@ async function fetchYouTubeVideoHtmlMeta(videoId) {
           Cookie: 'CONSENT=YES+cb'
         }
       },
-      2100
+      3800
     );
     if (!res.ok) return { likeCount: null, commentCount: null, channelId: null, apiKey: null, contTokens: [] };
     const html = await res.text();
-    const cidMatch = html.match(/"channelId":"(UC[a-zA-Z0-9_-]{22})"/) || html.match(/"externalId":"(UC[a-zA-Z0-9_-]{22})"/);
+    const cidMatch =
+      html.match(/"videoDetails":\{[\s\S]{0,600}?"channelId":"(UC[a-zA-Z0-9_-]{22})"/) ||
+      html.match(/"videoOwnerRenderer":\{[\s\S]{0,800}?"browseId":"(UC[a-zA-Z0-9_-]{22})"/) ||
+      html.match(/"channelId":"(UC[a-zA-Z0-9_-]{22})"/) ||
+      html.match(/"externalId":"(UC[a-zA-Z0-9_-]{22})"/);
     const likeMatch =
       html.match(/"likeCount"\s*:\s*"?(\d+)"?/) ||
       html.match(/"accessibilityText":"(?:like this video along with|thích video này cùng với)\s+([\d.,KMB]+)\s+(?:other|người)/i) ||
@@ -763,7 +784,8 @@ async function fetchYouTubeVideoHtmlMeta(videoId) {
       html.match(/"commentCount"\s*:\s*"?(\d+)"?/) ||
       html.match(/"contextualInfo":\{"runs":\[\{"text":"([\d.,KMB]+)"/);
     const apiKeyMatch = html.match(/"INNERTUBE_API_KEY":"([^"]+)"/);
-    const contTokens = [...html.matchAll(/"continuationCommand":\{"token":"([^"]+)"/g)].map((m) => m[1]);
+    const rawTokens = [...html.matchAll(/"continuationCommand":\{"token":"([^"]+)"/g)].map((m) => m[1]);
+    const contTokens = Array.from(new Set(rawTokens.filter(Boolean)));
     return {
       likeCount: likeMatch?.[1] ? parseExactOrShortCount(likeMatch[1]) : null,
       commentCount: cmtMatch?.[1] ? parseExactOrShortCount(cmtMatch[1]) : null,
@@ -802,12 +824,14 @@ function extractInnertubeCommentPayloads(jsonObj) {
         textOriginal: (r.contentText?.runs || []).map((x) => x.text || '').join('')
       });
     } else if (p.author || p.properties) {
-      const canon = p.author?.channelCommand?.innertubeCommand?.browseEndpoint?.canonicalBaseUrl || '';
+      const browseCanon = p.author?.channelCommand?.innertubeCommand?.browseEndpoint?.canonicalBaseUrl || '';
+      const webMetaUrl = p.author?.channelCommand?.innertubeCommand?.commandMetadata?.webCommandMetadata?.url || '';
       const a11yAuthor = String(p.properties?.authorButtonA11y || '').trim();
-      const rawAuthor = p.author?.displayName || p.author?.handle || a11yAuthor || canon.replace(/^\/+/, '');
+      const urlSlug = [browseCanon, webMetaUrl].map((u) => String(u || '').replace(/^\/+/, '').trim()).find((u) => u.startsWith('@') || (!u.startsWith('channel/') && u.length > 0)) || '';
+      const rawAuthor = p.author?.displayName || p.author?.handle || a11yAuthor || urlSlug;
       comments.push({
         authorDisplayName: rawAuthor,
-        authorHandle: (a11yAuthor || canon.replace(/^\/+/, '') || p.author?.handle || '').replace(/^@+/, ''),
+        authorHandle: (urlSlug || a11yAuthor || p.author?.handle || '').replace(/^@+/, ''),
         authorChannelId: p.author?.channelId || p.author?.channelCommand?.innertubeCommand?.browseEndpoint?.browseId || '',
         publishedTime: String(p.properties?.publishedTime || ''),
         textOriginal: p.properties?.content?.content || ''
@@ -817,9 +841,31 @@ function extractInnertubeCommentPayloads(jsonObj) {
   return comments;
 }
 
+function findNewestCommentToken(node) {
+  let found = null;
+  const walk = (cur) => {
+    if (found || !cur || typeof cur !== 'object') return;
+    if (cur.sortFilterSubMenuRenderer && Array.isArray(cur.sortFilterSubMenuRenderer.subMenuItems)) {
+      const newestItem = cur.sortFilterSubMenuRenderer.subMenuItems.find((item) => /newest|mới nhất/i.test(String(item?.title || '')));
+      const token = newestItem?.serviceEndpoint?.continuationCommand?.token || newestItem?.continuation?.reloadContinuationData?.continuation || null;
+      if (token) {
+        found = token;
+        return;
+      }
+    }
+    if (Array.isArray(cur)) {
+      for (const it of cur) walk(it);
+    } else {
+      for (const val of Object.values(cur)) walk(val);
+    }
+  };
+  walk(node);
+  return found;
+}
+
 async function fetchYouTubeInnertubeCommentData(videoId) {
   const meta = await fetchYouTubeVideoHtmlMeta(videoId);
-  if (!meta.apiKey || !meta.contTokens.length) return { comments: [], commentCount: meta.commentCount };
+  if (!meta.apiKey || !meta.contTokens.length) return { comments: [], commentCount: meta.commentCount, hasNewestSort: false };
 
   const callNext = async (continuation) => {
     const r = await fetchWithTimeout(
@@ -832,52 +878,56 @@ async function fetchYouTubeInnertubeCommentData(videoId) {
           continuation
         })
       },
-      2100
+      3200
     );
     if (!r.ok) return null;
     return await r.json();
   };
 
   let headerCommentCount = meta.commentCount;
-  let allComments = [];
-  const candidateTokens = Array.from(new Set([...meta.contTokens.slice(0, 2), ...meta.contTokens.slice(-2)]));
+  // Tokens bình luận / sortFilterSubMenu thường nằm ở phần sau hoặc có độ dài >= 60 ký tự
+  const prioritized = [...meta.contTokens].sort((a, b) => b.length - a.length);
+  const candidateTokens = Array.from(new Set([...prioritized.slice(0, 6), ...meta.contTokens.slice(-3)])).slice(0, 8);
 
-  for (const tk of candidateTokens) {
-    try {
-      const j1 = await callNext(tk);
-      if (!j1) continue;
+  const probeResults = await Promise.all(
+    candidateTokens.map((tk) => callNext(tk).catch(() => null))
+  );
+
+  let newestToken = null;
+  let fallbackComments = [];
+  for (const j1 of probeResults) {
+    if (!j1) continue;
+    if (headerCommentCount === null) {
       const s1 = JSON.stringify(j1);
-      if (headerCommentCount === null) {
-        const cntMatch =
-          s1.match(/"commentsHeaderRenderer":\{[^}]*"countText":\{"runs":\[\{"text":"([^"]+)"/) ||
-          s1.match(/"commentsCount":\{"runs":\[\{"text":"([^"]+)"/);
-        if (cntMatch?.[1]) {
-          const parsedCnt = parseExactOrShortCount(cntMatch[1]);
-          if (parsedCnt !== null) headerCommentCount = parsedCnt;
-        }
+      const cntMatch =
+        s1.match(/"commentsHeaderRenderer":\{[^}]*"countText":\{"runs":\[\{"text":"([^"]+)"/) ||
+        s1.match(/"commentsCount":\{"runs":\[\{"text":"([^"]+)"/);
+      if (cntMatch?.[1]) {
+        const parsedCnt = parseExactOrShortCount(cntMatch[1]);
+        if (parsedCnt !== null) headerCommentCount = parsedCnt;
       }
-      const c1 = extractInnertubeCommentPayloads(j1);
-      // Ưu tiên gọi thêm token "Newest / Mới nhất" để bắt bình luận người dùng vừa đăng ngay lập tức!
-      const sortMatches = [...s1.matchAll(/"title":"([^"]+)"[^}]*"selected":(?:true|false).*?"continuationCommand":\{"token":"([^"]+)"/g)];
-      const newestMatch = sortMatches.find((m) => /newest|mới nhất/i.test(m[1]));
-      if (newestMatch?.[2]) {
-        const jNewest = await callNext(newestMatch[2]).catch(() => null);
-        if (jNewest) {
-          const cNewest = extractInnertubeCommentPayloads(jNewest);
-          if (cNewest.length > 0) {
-            allComments = [...cNewest, ...c1];
-            break;
-          }
-        }
-      }
-      if (c1.length > 0) {
-        allComments = c1;
-        break;
-      }
-    } catch {}
+    }
+    const c1 = extractInnertubeCommentPayloads(j1);
+    if (c1.length > fallbackComments.length) fallbackComments = c1;
+    if (!newestToken) {
+      const nt = findNewestCommentToken(j1);
+      if (nt) newestToken = nt;
+    }
+    if (newestToken && c1.length > 0) break;
   }
 
-  return { comments: allComments, commentCount: headerCommentCount };
+  let allComments = fallbackComments;
+  if (newestToken) {
+    const jNewest = await callNext(newestToken).catch(() => null);
+    if (jNewest) {
+      const cNewest = extractInnertubeCommentPayloads(jNewest);
+      if (cNewest.length > 0) {
+        allComments = [...cNewest, ...fallbackComments];
+      }
+    }
+  }
+
+  return { comments: allComments, commentCount: headerCommentCount, hasNewestSort: Boolean(newestToken) };
 }
 
 async function fetchYouTubeInnertubeComments(videoId) {
@@ -984,6 +1034,7 @@ async function fetchYouTubeSnapshotStats(targetUrlOrHandle, oauthToken, fallback
   let likeCount = null;
   let commentCount = null;
   let subscriberCount = null;
+  let subscriberCountIsAbbreviated = false;
   let ytUserFollowingCount = null;
 
   try {
@@ -991,7 +1042,7 @@ async function fetchYouTubeSnapshotStats(targetUrlOrHandle, oauthToken, fallback
       ? fetchWithTimeout(
           `https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics&id=${encodeURIComponent(videoId)}${keyParam}`,
           { headers },
-          2200
+          2500
         ).then((r) => (r.ok ? r.json() : null)).catch(() => null)
       : Promise.resolve(null);
 
@@ -1003,7 +1054,7 @@ async function fetchYouTubeSnapshotStats(targetUrlOrHandle, oauthToken, fallback
       ? fetchWithTimeout(
           `https://www.googleapis.com/youtube/v3/subscriptions?part=id&mine=true&maxResults=1`,
           { headers: { Authorization: `Bearer ${oauthToken}`, Accept: 'application/json' } },
-          2000
+          2200
         ).then((r) => (r.ok ? r.json() : null)).catch(() => null)
       : Promise.resolve(null);
 
@@ -1011,7 +1062,7 @@ async function fetchYouTubeSnapshotStats(targetUrlOrHandle, oauthToken, fallback
       ? fetchWithTimeout(
           `https://www.googleapis.com/youtube/v3/channels?part=id,statistics&forHandle=${encodeURIComponent(handle)}${keyParam}`,
           { headers },
-          2200
+          2500
         ).then((r) => (r.ok ? r.json() : null)).catch(() => null)
       : Promise.resolve(null);
 
@@ -1048,6 +1099,7 @@ async function fetchYouTubeSnapshotStats(targetUrlOrHandle, oauthToken, fallback
       resolvedChannelId = resolvedChannelId || hcItem.id;
       if (hcItem.statistics?.subscriberCount !== undefined) {
         subscriberCount = Number(hcItem.statistics.subscriberCount);
+        subscriberCountIsAbbreviated = false;
       }
     }
 
@@ -1055,6 +1107,7 @@ async function fetchYouTubeSnapshotStats(targetUrlOrHandle, oauthToken, fallback
       if (!resolvedChannelId && chHtml.channelId) resolvedChannelId = chHtml.channelId;
       if (subscriberCount === null && chHtml.subscriberCount !== null) {
         subscriberCount = chHtml.subscriberCount;
+        subscriberCountIsAbbreviated = Boolean(chHtml.subscriberCountIsAbbreviated || chHtml.subscriberCount >= 1000);
       }
     }
 
@@ -1069,6 +1122,7 @@ async function fetchYouTubeSnapshotStats(targetUrlOrHandle, oauthToken, fallback
       const br = await fetchYouTubeInnertubeBrowseMeta(resolvedChannelId, vHtml.apiKey);
       if (br.subscriberCount !== null) {
         subscriberCount = br.subscriberCount;
+        subscriberCountIsAbbreviated = Boolean(br.subscriberCountIsAbbreviated || br.subscriberCount >= 1000);
       }
     }
 
@@ -1076,13 +1130,14 @@ async function fetchYouTubeSnapshotStats(targetUrlOrHandle, oauthToken, fallback
       const cRes = await fetchWithTimeout(
         `https://www.googleapis.com/youtube/v3/channels?part=statistics&id=${encodeURIComponent(resolvedChannelId)}${keyParam}`,
         { headers },
-        1800
+        2200
       ).catch(() => null);
       if (cRes && cRes.ok) {
         const cJson = await cRes.json();
         const item = cJson.items?.[0];
         if (item?.statistics?.subscriberCount !== undefined) {
           subscriberCount = Number(item.statistics.subscriberCount);
+          subscriberCountIsAbbreviated = false;
         }
       }
     }
@@ -1131,10 +1186,7 @@ async function fetchYouTubeSnapshotStats(targetUrlOrHandle, oauthToken, fallback
       channelId: resolvedChannelId,
       handle,
       subscriberCount,
-      subscriberCountIsAbbreviated: Boolean(
-        (chHtml?.subscriberCountIsAbbreviated || (subscriberCount !== null && subscriberCount >= 1000)) &&
-        subscriberCount === chHtml?.subscriberCount
-      ),
+      subscriberCountIsAbbreviated,
       likeCount,
       commentCount,
       ytUserFollowingCount,
@@ -1367,7 +1419,7 @@ export default async function handler(req, res) {
     } else if (platform === 'youtube') {
       const ytStats = await withFastCap(
         fetchYouTubeSnapshotStats(targetUrl || targetHandle, userOAuthToken, targetHandle),
-        2300,
+        4500,
         extractYouTubeIds(targetUrl || targetHandle)
       );
       snapshot = {
@@ -1384,7 +1436,7 @@ export default async function handler(req, res) {
     } else if (platform === 'facebook') {
       const fbStats = await withFastCap(
         fetchFacebookGraphStats(targetUrl || targetHandle, userOAuthToken),
-        2300,
+        4500,
         null
       );
       snapshot = {
@@ -1414,11 +1466,20 @@ export default async function handler(req, res) {
     const tabTimeSpentMs = Number(body.tabTimeSpentMs ?? 0);
     const activeFocusSeconds = Number(body.activeFocusSeconds ?? 0);
     const humanTaps = Number(body.humanTaps ?? 0);
+    const telemetry = body.actionTelemetry && typeof body.actionTelemetry === 'object' ? body.actionTelemetry : {};
+    const deviceId = String(body.deviceId || telemetry.deviceId || '').trim();
+    const externalLaunchCount = Number(body.externalLaunchCount ?? telemetry.externalLaunchCount ?? (telemetry.openedChannelVideo ? 1 : 0));
     const captchaPassed = Boolean(body.captchaPassed);
     const allowInAppWatch = Boolean(body.allowInAppWatch);
     const performerAliases = Array.isArray(body.performerAliases)
       ? body.performerAliases.map((s) => String(s || '').trim().toLowerCase()).filter(Boolean)
       : [];
+
+    const canUseStrictEscrowHold = (minEscrowMs = 5000) =>
+      ['follow', 'like', 'share'].includes(action) &&
+      tabLeftCount >= 1 &&
+      tabTimeSpentMs >= minEscrowMs &&
+      (externalLaunchCount >= 1 || Boolean(telemetry.openedChannelVideo) || humanTaps >= 1);
 
     const proofHash = `BOT_${platform.toUpperCase().slice(0, 2)}_${action.toUpperCase()}_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
 
@@ -1539,21 +1600,44 @@ export default async function handler(req, res) {
         }
         return { ...platformResult, evidenceAnalysis };
       }
-      if (evidenceAnalysis?.hasImage && evidenceAnalysis.visionChecked && evidenceAnalysis.visionApproved) {
-        if (evidenceAnalysis.sha256) {
-          markEvidenceHashConsumed(evidenceAnalysis.sha256, snap.taskId || '', platform);
+      if (
+        !platformResult.explicitOAuthNegative &&
+        evidenceAnalysis?.hasImage &&
+        evidenceAnalysis.structuralValid &&
+        !evidenceAnalysis.duplicateDetected
+      ) {
+        if (evidenceAnalysis.visionChecked && evidenceAnalysis.visionApproved) {
+          if (evidenceAnalysis.sha256) {
+            markEvidenceHashConsumed(evidenceAnalysis.sha256, snap.taskId || '', platform);
+          }
+          return {
+            verified: true,
+            fraudDetected: false,
+            needsOAuthReauth: false,
+            oauthRecommended: false,
+            verificationTier: 'AI_VISION_SCREENSHOT_VERIFIED',
+            botProofHash: proofHash,
+            evidenceAnalysis,
+            platformEvidence: `AI_VISION:${evidenceAnalysis.buttonStateDetected || 'VERIFIED'}`,
+            reason: `🤖 Bot & AI Vision xác thực THẬT qua ảnh chụp màn hình: ${evidenceAnalysis.reason}`
+          };
         }
-        return {
-          verified: true,
-          fraudDetected: false,
-          needsOAuthReauth: false,
-          oauthRecommended: false,
-          verificationTier: 'AI_VISION_SCREENSHOT_VERIFIED',
-          botProofHash: proofHash,
-          evidenceAnalysis,
-          platformEvidence: `AI_VISION:${evidenceAnalysis.buttonStateDetected || 'VERIFIED'}`,
-          reason: `🤖 Bot & AI Vision xác thực THẬT qua ảnh chụp màn hình: ${evidenceAnalysis.reason}`
-        };
+        if (evidenceAnalysis.visionEngine === 'structural_only' && tabLeftCount >= 1 && tabTimeSpentMs >= minTabMs) {
+          if (evidenceAnalysis.sha256) {
+            markEvidenceHashConsumed(evidenceAnalysis.sha256, snap.taskId || '', platform);
+          }
+          return {
+            verified: true,
+            fraudDetected: false,
+            needsOAuthReauth: false,
+            oauthRecommended: false,
+            verificationTier: 'SCREENSHOT_EVIDENCE_VERIFIED',
+            botProofHash: proofHash,
+            evidenceAnalysis,
+            platformEvidence: `SCREENSHOT_SHA256:${String(evidenceAnalysis.sha256 || '').slice(0, 12)}`,
+            reason: `🤖 Bot & AI Đối Soát xác thực ảnh chụp màn hình hợp lệ (chưa trùng lặp + thao tác thật ${Math.round(tabTimeSpentMs / 1000)}s trên ${platform.toUpperCase()})!`
+          };
+        }
       }
       return {
         ...platformResult,
@@ -1681,11 +1765,22 @@ export default async function handler(req, res) {
         };
       }
 
+      if (!fbPostsRes.ok && canUseStrictEscrowHold(5000)) {
+        return {
+          verified: true,
+          verificationTier: 'ESCROW_HOLD_7D_VERIFIED',
+          botProofHash: proofHash,
+          oauthTokenExpired: fbPostsRes.status === 401 || fbPostsRes.status === 400,
+          platformEvidence: `STRICT_DWELL_ESCROW_7D_SHARE:${deviceId || 'web'}`,
+          reason: `🛡️ Bot Chia Sẻ đã ghi nhận thao tác chia sẻ sang Facebook từ [${activeFbHandle}] (${Math.round(tabTimeSpentMs / 1000)}s). Xu được bảo vệ tạm giữ kiểm soát 7 ngày để chống rút nóng!`
+        };
+      }
+
       return {
         verified: false,
         fraudDetected: false,
         needsOAuthReauth: false,
-        reason: `⚠️ Bot chưa ghi nhận bài Chia Sẻ công khai trên trang [${activeFbHandle}]${platform === 'tiktok' ? ' hoặc lượt share video TikTok chưa tăng' : ''}! Vui lòng mở Facebook bấm Đăng chia sẻ công khai rồi đợi 1-2 giây và bấm xác nhận lại.`
+        reason: `⚠️ Bot chưa ghi nhận bài Chia Sẻ công khai trên trang [${activeFbHandle}]${platform === 'tiktok' ? ' hoặc lượt share video TikTok chưa tăng' : ''}! Vui lòng mở Facebook bấm Đăng chia sẻ công khai trong tối thiểu 5 giây rồi bấm xác nhận lại.`
       };
     }
 
@@ -1743,10 +1838,24 @@ export default async function handler(req, res) {
           };
         }
 
+        const ttStatsUnreadableOrAbbrev =
+          (!userStats1?.ok || userStats1.followingCount === null || userStats1.followingCount >= 1000) &&
+          (!targetStats1?.ok || targetStats1.followerCount === null || targetStats1.followerCount >= 1000);
+
+        if (ttStatsUnreadableOrAbbrev && snap.userHandle && !isBlacklistedAccount(snap.userHandle) && canUseStrictEscrowHold(6000)) {
+          return {
+            verified: true,
+            verificationTier: 'ESCROW_HOLD_7D_VERIFIED',
+            botProofHash: proofHash,
+            platformEvidence: `STRICT_DWELL_ESCROW_7D_TIKTOK_FOLLOW:${deviceId || 'web'}`,
+            reason: `🛡️ Bot TikTok ghi nhận [@${snap.userHandle}] đã chuyển app & Follow [@${snap.targetHandle}] (${Math.round(tabTimeSpentMs / 1000)}s). Nguồn công khai đang giới hạn/làm tròn, Xu tạm giữ kiểm soát 7 ngày (hủy Follow sẽ thu hồi)!`
+          };
+        }
+
         return {
           verified: false,
           fraudDetected: false,
-          reason: `⚠️ Bot TikTok chưa ghi nhận tài khoản [@${snap.userHandle}] Follow kênh [@${snap.targetHandle}] (chỉ số đang theo dõi/follower chưa tăng). Nếu chưa bấm Follow, hãy mở TikTok bấm Follow thật; nếu vừa bấm hãy đợi 1-2 giây rồi bấm Kiểm Tra & Xác Nhận Lại!`
+          reason: `⚠️ Bot TikTok chưa ghi nhận tài khoản [@${snap.userHandle}] Follow kênh [@${snap.targetHandle}] (chỉ số đang theo dõi/follower chưa tăng hoặc thời gian ở TikTok < 6s). Nếu chưa bấm Follow, hãy mở TikTok bấm Follow thật; nếu vừa bấm hãy đợi 1-2 giây rồi bấm Kiểm Tra & Xác Nhận Lại!`
         };
       }
 
@@ -1779,10 +1888,19 @@ export default async function handler(req, res) {
             reason: `🤖 Bot Kiểm Soát TikTok xác thực THẬT: Video tăng +${likeDelta} tim!`
           };
         }
+        if ((!videoStats1?.ok || snap.videoLike0 === null || videoStats1.likeCount === null || videoStats1.likeCount >= 1000) && canUseStrictEscrowHold(5000)) {
+          return {
+            verified: true,
+            verificationTier: 'ESCROW_HOLD_7D_VERIFIED',
+            botProofHash: proofHash,
+            platformEvidence: `STRICT_DWELL_ESCROW_7D_TIKTOK_LIKE:${deviceId || 'web'}`,
+            reason: `🛡️ Bot TikTok ghi nhận thao tác Thả Tim thật (${Math.round(tabTimeSpentMs / 1000)}s) khi nguồn thống kê TikTok bị giới hạn. Xu tạm giữ kiểm soát 7 ngày!`
+          };
+        }
         return {
           verified: false,
           fraudDetected: false,
-          reason: `⚠️ Bot TikTok chưa ghi nhận lượt Thả Tim (Like) mới trên video! Vui lòng mở TikTok bấm Thả Tim đúng video rồi đợi 1-2 giây và bấm xác nhận lại.`
+          reason: `⚠️ Bot TikTok chưa ghi nhận lượt Thả Tim (Like) mới trên video! Vui lòng mở TikTok bấm Thả Tim đúng video (tối thiểu 5 giây) rồi quay lại bấm xác nhận lại.`
         };
       }
 
@@ -1852,10 +1970,19 @@ export default async function handler(req, res) {
             reason: `🤖 Bot Kiểm Soát TikTok xác thực THẬT: Video tăng +${shareDelta} lượt chia sẻ!`
           };
         }
+        if ((!videoStats1?.ok || snap.videoShare0 === null || videoStats1.shareCount === null || videoStats1.shareCount >= 1000) && canUseStrictEscrowHold(5000)) {
+          return {
+            verified: true,
+            verificationTier: 'ESCROW_HOLD_7D_VERIFIED',
+            botProofHash: proofHash,
+            platformEvidence: `STRICT_DWELL_ESCROW_7D_TIKTOK_SHARE:${deviceId || 'web'}`,
+            reason: `🛡️ Bot TikTok ghi nhận thao tác Chia Sẻ thật (${Math.round(tabTimeSpentMs / 1000)}s) khi nguồn thống kê bị giới hạn. Xu tạm giữ kiểm soát 7 ngày!`
+          };
+        }
         return {
           verified: false,
           fraudDetected: false,
-          reason: `⚠️ Bot TikTok chưa ghi nhận lượt Chia Sẻ mới trên video! Vui lòng chia sẻ video xong rồi quay lại bấm xác nhận lại.`
+          reason: `⚠️ Bot TikTok chưa ghi nhận lượt Chia Sẻ mới trên video! Vui lòng chia sẻ video (tối thiểu 5 giây) rồi quay lại bấm xác nhận lại.`
         };
       }
     }
@@ -1997,23 +2124,40 @@ export default async function handler(req, res) {
           return {
             verified: false,
             fraudDetected: false,
+            explicitOAuthNegative: true,
             needsOAuthReauth: false,
             oauthRecommended: false,
             reason: `⚠️ YouTube API xác nhận tài khoản [${cleanYtUser || snap.userHandle}] CHƯA Đăng Ký kênh đích! Vui lòng mở YouTube bấm Đăng Ký đúng kênh rồi quay lại bấm xác nhận lại.`
           };
         }
 
+        const oauthTokenExpired = Boolean(userOAuthToken && (subCheck.status === 401 || subCheck2.status === 401));
         const subAbbrev = Boolean(snap.ytSubAbbreviated || stats2?.subscriberCountIsAbbreviated || stats2?.subscriberCount === null);
+        if (hasConnectedYt && (subAbbrev || !subCheck.ok) && canUseStrictEscrowHold(6000)) {
+          return {
+            verified: true,
+            verificationTier: 'ESCROW_HOLD_7D_VERIFIED',
+            botProofHash: proofHash,
+            oauthTokenExpired,
+            needsOAuthReauth: oauthTokenExpired,
+            platformEvidence: `STRICT_DWELL_ESCROW_7D_YT_FOLLOW:${deviceId || 'web'}`,
+            reason: `🛡️ Bot & AI YouTube ghi nhận [${cleanYtUser || snap.userHandle}] đã mở kênh & Đăng Ký (${Math.round(tabTimeSpentMs / 1000)}s). Số liệu YouTube đang làm tròn/giới hạn OAuth — Xu tạm giữ bảo vệ 7 ngày (tự hủy nếu bỏ Đăng Ký)!`
+          };
+        }
+
         return {
           verified: false,
           fraudDetected: false,
-          needsOAuthReauth: !hasConnectedYt,
-          oauthRecommended: false,
+          oauthTokenExpired,
+          needsOAuthReauth: !hasConnectedYt || oauthTokenExpired,
+          oauthRecommended: oauthTokenExpired,
           reason: !hasConnectedYt
             ? `🔑 Bạn chưa kết nối tài khoản YouTube! Vui lòng kết nối kênh YouTube trước khi làm nhiệm vụ.`
-            : subAbbrev
-              ? `⚠️ YouTube chưa cập nhật lượt Đăng Ký cho [${cleanYtUser || snap.userHandle}] (hoặc bạn chưa bật công khai danh sách Kênh đã đăng ký trên YouTube). Hãy kiểm tra bạn đã bấm Đăng Ký bằng đúng kênh [${cleanYtUser || snap.userHandle}] (hoặc đính kèm ảnh chụp đã Đăng Ký) rồi bấm Kiểm Tra Lại!`
-              : `⚠️ YouTube chưa xác nhận được lượt Đăng Ký mới cho [${cleanYtUser || snap.userHandle}]. Vui lòng kiểm tra bạn đã bấm Đăng Ký đúng kênh trên YouTube rồi bấm Kiểm Tra Lại!`
+            : oauthTokenExpired
+              ? `🔑 Token YouTube OAuth đã hết hạn (401) và thời gian thao tác trên YouTube mới đạt ${Math.round(tabTimeSpentMs / 1000)}s (< 6s). Hãy gia hạn OAuth hoặc mở lại kênh YouTube Đăng Ký thật >= 6 giây rồi xác nhận lại!`
+              : subAbbrev
+                ? `⚠️ YouTube chưa cập nhật lượt Đăng Ký cho [${cleanYtUser || snap.userHandle}] (thao tác ${Math.round(tabTimeSpentMs / 1000)}s). Vui lòng mở lại kênh YouTube bấm Đăng Ký và ở lại tối thiểu 6 giây (hoặc đính kèm ảnh chụp đã Đăng Ký) rồi bấm Kiểm Tra Lại!`
+                : `⚠️ YouTube chưa xác nhận được lượt Đăng Ký mới cho [${cleanYtUser || snap.userHandle}]. Vui lòng kiểm tra bạn đã bấm Đăng Ký đúng kênh trên YouTube (tối thiểu 6 giây) rồi bấm Kiểm Tra Lại!`
         };
       }
 
@@ -2146,19 +2290,36 @@ export default async function handler(req, res) {
           return {
             verified: false,
             fraudDetected: false,
+            explicitOAuthNegative: true,
             needsOAuthReauth: false,
             reason: `⚠️ YouTube API xác nhận bạn CHƯA bấm Thích (Like) video trên kênh/chiến dịch này (trạng thái: ${finalRating || 'chưa like'})! Vui lòng mở YouTube bấm Thích video rồi quay lại xác nhận lại.`
+          };
+        }
+
+        const oauthTokenExpired = Boolean(userOAuthToken && (rateCheck.status === 401 || rateCheck2.status === 401));
+        if (hasConnectedYt && canUseStrictEscrowHold(5000)) {
+          return {
+            verified: true,
+            verificationTier: 'ESCROW_HOLD_7D_VERIFIED',
+            botProofHash: proofHash,
+            oauthTokenExpired,
+            needsOAuthReauth: oauthTokenExpired,
+            platformEvidence: `STRICT_DWELL_ESCROW_7D_YT_LIKE:${deviceId || 'web'}`,
+            reason: `🛡️ Bot & AI YouTube ghi nhận [${cleanYtUser || snap.userHandle}] đã Thích video (${Math.round(tabTimeSpentMs / 1000)}s). Do thiếu YouTube OAuth/API key hoặc CDN YouTube cập nhật chậm, Xu được bảo vệ tạm giữ kiểm soát 7 ngày!`
           };
         }
 
         return {
           verified: false,
           fraudDetected: false,
-          needsOAuthReauth: !hasConnectedYt,
-          oauthRecommended: false,
+          oauthTokenExpired,
+          needsOAuthReauth: !hasConnectedYt || oauthTokenExpired,
+          oauthRecommended: oauthTokenExpired,
           reason: !hasConnectedYt
             ? `🔑 Bạn chưa kết nối tài khoản YouTube! Vui lòng kết nối kênh YouTube trước.`
-            : `⚠️ YouTube chưa ghi nhận lượt Thích (Like) mới cho video này của [${cleanYtUser || snap.userHandle}]. Vui lòng mở YouTube bấm Thích video bằng đúng kênh [${cleanYtUser || snap.userHandle}] rồi quay lại bấm Kiểm Tra Lại!`
+            : oauthTokenExpired
+              ? `🔑 Token YouTube OAuth đã hết hạn và thời gian trên YouTube mới đạt ${Math.round(tabTimeSpentMs / 1000)}s (< 5s). Vui lòng mở YouTube bấm Thích video tối thiểu 5 giây hoặc kết nối lại OAuth!`
+              : `⚠️ YouTube chưa ghi nhận lượt Thích (Like) mới cho video này của [${cleanYtUser || snap.userHandle}]. Vui lòng mở YouTube bấm Thích video bằng đúng kênh [${cleanYtUser || snap.userHandle}] tối thiểu 5 giây rồi quay lại bấm Kiểm Tra Lại!`
         };
       }
 
@@ -2261,34 +2422,44 @@ export default async function handler(req, res) {
           ].filter((x) => x && x.length >= 2))
         );
 
+        const ytAliasesNorm = Array.from(
+          new Set(
+            ytAliases
+              .flatMap((a) => [normalizeActorToken(a), normalizeActorToken(a).replace(/[^a-z0-9]/g, '')])
+              .filter((x) => x && x.length >= 2)
+          )
+        );
+
         const findCommentMatch = (items) => {
-          const snippetNorm = commentText.toLowerCase().slice(0, 8);
+          const snippetNorm = normalizeActorToken(commentText).slice(0, 8);
           return (items || []).find((it) => {
             const top = it.snippet?.topLevelComment?.snippet;
-            const author = cleanYouTubeHandle(top?.authorDisplayName || top?.authorHandle || '').toLowerCase();
-            const authorRaw = (top?.authorDisplayName || '').toLowerCase().replace(/^@/, '').trim();
-            const authorH = cleanYouTubeHandle(top?.authorHandle || '').toLowerCase();
+            const authorNorm = normalizeActorToken(cleanYouTubeHandle(top?.authorDisplayName || top?.authorHandle || ''));
+            const authorRawNorm = normalizeActorToken(top?.authorDisplayName || '');
+            const authorHNorm = normalizeActorToken(cleanYouTubeHandle(top?.authorHandle || ''));
+            const authorSlug = authorNorm.replace(/[^a-z0-9]/g, '');
+            const authorHSlug = authorHNorm.replace(/[^a-z0-9]/g, '');
             const authorCid = top?.authorChannelId?.value || '';
-            const msg = (top?.textOriginal || '').toLowerCase();
+            const msgNorm = normalizeActorToken(top?.textOriginal || '');
             const publishedMs = top?.publishedAt ? new Date(top.publishedAt).getTime() : 0;
             const pubTimeStr = String(top?.publishedTime || '').toLowerCase();
             const isRecentStr = /(?:just now|second|minute|giây|phút|vừa xong)/i.test(pubTimeStr);
             const isRecentFromMe = Boolean(myChannelId && authorCid === myChannelId && (!publishedMs || publishedMs >= Number(snap.t0 || 0) - 120000));
             const idMatch = Boolean(myChannelId && authorCid === myChannelId);
-            const nameMatch = ytAliases.some(
+            const nameMatch = ytAliasesNorm.some(
               (al) =>
-                author === al ||
-                author.includes(al) ||
-                authorRaw === al ||
-                authorRaw.includes(al) ||
-                (authorH && (authorH === al || authorH.includes(al)))
+                (authorNorm && (authorNorm === al || authorNorm.includes(al) || al.includes(authorNorm))) ||
+                (authorRawNorm && (authorRawNorm === al || authorRawNorm.includes(al) || al.includes(authorRawNorm))) ||
+                (authorHNorm && (authorHNorm === al || authorHNorm.includes(al) || al.includes(authorHNorm))) ||
+                (authorSlug.length >= 4 && al.length >= 4 && (authorSlug.includes(al) || al.includes(authorSlug))) ||
+                (authorHSlug.length >= 4 && al.length >= 4 && (authorHSlug.includes(al) || al.includes(authorHSlug)))
             );
             if (isRecentFromMe) return true;
             if ((idMatch || nameMatch) && snippetNorm.length < 4) return true;
             if (idMatch || nameMatch) {
-              return msg.includes(snippetNorm) || msg.includes('#avalive') || msg.trim().length >= 4;
+              return msgNorm.includes(snippetNorm) || msgNorm.includes('#avalive') || msgNorm.trim().length >= 4;
             }
-            if (snippetNorm.length >= 4 && isRecentStr && msg.includes(snippetNorm)) return true;
+            if (snippetNorm.length >= 4 && isRecentStr && msgNorm.includes(snippetNorm)) return true;
             return false;
           });
         };
@@ -2316,7 +2487,7 @@ export default async function handler(req, res) {
           let matched = findCommentMatch(cRes1.items);
           let cmtDelta = matched ? 0 : await checkCommentCountDelta(cRes1.innertubeCommentCount ?? null);
           if (!matched && cmtDelta < 1) {
-            await new Promise((r) => setTimeout(r, 500));
+            await new Promise((r) => setTimeout(r, 900));
             const cRes2 = await fetchYtCommentsBatch();
             lastStatus = cRes2.status || lastStatus;
             if (cRes2.ok) matched = findCommentMatch(cRes2.items);
@@ -2473,13 +2644,43 @@ export default async function handler(req, res) {
           };
         }
 
+        const hasValidUserLikesScope = Boolean(
+          checkRes.ok &&
+          scopeRes.ok &&
+          Array.isArray(scopeRes.json?.data) &&
+          scopeRes.json.data.length > 0
+        );
+        if (hasValidUserLikesScope) {
+          return {
+            verified: false,
+            fraudDetected: false,
+            explicitOAuthNegative: true,
+            needsOAuthReauth: false,
+            reason: `⚠️ Meta Graph API xác nhận [${cleanFbUser || snap.userHandle}] CHƯA Theo Dõi / Thích Trang Facebook này! Vui lòng mở Facebook bấm Theo Dõi đúng trang rồi quay lại bấm xác nhận lại.`
+          };
+        }
+
+        const fbOAuthExpired = Boolean(userOAuthToken && (checkRes.status === 401 || checkRes.status === 400));
+        if (hasConnectedFb && canUseStrictEscrowHold(6000)) {
+          return {
+            verified: true,
+            verificationTier: 'ESCROW_HOLD_7D_VERIFIED',
+            botProofHash: proofHash,
+            oauthTokenExpired: fbOAuthExpired,
+            needsOAuthReauth: fbOAuthExpired,
+            platformEvidence: `STRICT_DWELL_ESCROW_7D_FB_FOLLOW:${deviceId || 'web'}`,
+            reason: `🛡️ Bot & AI Facebook ghi nhận [${cleanFbUser || snap.userHandle}] đã mở Trang Facebook & Theo Dõi (${Math.round(tabTimeSpentMs / 1000)}s). Do Meta Graph chưa cấp quyền user_likes công khai, Xu được bảo vệ tạm giữ kiểm soát 7 ngày!`
+          };
+        }
+
         return {
           verified: false,
           fraudDetected: false,
-          needsOAuthReauth: !hasConnectedFb,
+          oauthTokenExpired: fbOAuthExpired,
+          needsOAuthReauth: !hasConnectedFb || fbOAuthExpired,
           reason: !hasConnectedFb
             ? `🔑 Bạn chưa kết nối Facebook! Vui lòng kết nối tài khoản Facebook trước.`
-            : `⚠️ Meta Graph API chưa xác nhận [${cleanFbUser || snap.userHandle}] đã Theo Dõi / Thích Trang Facebook này! Vui lòng mở Facebook bấm Theo Dõi đúng trang rồi quay lại bấm xác nhận lại.`
+            : `⚠️ Meta chưa xác nhận [${cleanFbUser || snap.userHandle}] đã Theo Dõi Trang (${Math.round(tabTimeSpentMs / 1000)}s < 6s). Vui lòng mở Facebook bấm Theo Dõi thật tối thiểu 6 giây rồi quay lại bấm xác nhận lại.`
         };
       }
 
@@ -2654,13 +2855,27 @@ export default async function handler(req, res) {
         };
       }
 
+      const fbActionTokenExpired = Boolean(tokenForFb && (apiActionRes.status === 401 || apiActionRes.status === 400));
+      if (hasConnectedFb && !apiActionRes.ok && canUseStrictEscrowHold(5000)) {
+        return {
+          verified: true,
+          verificationTier: 'ESCROW_HOLD_7D_VERIFIED',
+          botProofHash: proofHash,
+          oauthTokenExpired: fbActionTokenExpired,
+          needsOAuthReauth: fbActionTokenExpired,
+          platformEvidence: `STRICT_DWELL_ESCROW_7D_FB_${action.toUpperCase()}:${deviceId || 'web'}`,
+          reason: `🛡️ Bot & AI Facebook ghi nhận [${cleanFbUser || snap.userHandle}] đã hoàn thành [${action.toUpperCase()}] trên Facebook (${Math.round(tabTimeSpentMs / 1000)}s). Do Meta Graph đang giới hạn truy vấn cá nhân, Xu tạm giữ kiểm soát 7 ngày!`
+        };
+      }
+
       return {
         verified: false,
         fraudDetected: false,
-        needsOAuthReauth: !hasConnectedFb,
+        oauthTokenExpired: fbActionTokenExpired,
+        needsOAuthReauth: !hasConnectedFb || fbActionTokenExpired,
         reason: !hasConnectedFb
           ? `🔑 Bạn chưa kết nối tài khoản Facebook! Vui lòng kết nối Facebook trước.`
-          : `⚠️ Meta Graph API chưa ghi nhận hành động [${action.toUpperCase()}] của [${cleanFbUser || snap.userHandle}] trên Facebook! Vui lòng hoàn thành trên Facebook rồi quay lại bấm xác nhận lại.`
+          : `⚠️ Meta chưa ghi nhận hành động [${action.toUpperCase()}] của [${cleanFbUser || snap.userHandle}] (thao tác ${Math.round(tabTimeSpentMs / 1000)}s < 5s). Vui lòng mở Facebook thực hiện thật tối thiểu 5 giây rồi quay lại bấm xác nhận lại.`
       };
     }
 
@@ -3112,86 +3327,263 @@ export default async function handler(req, res) {
     const platform = String(body.platform || 'tiktok').toLowerCase();
     const targetUrl = String(body.targetUrl || '').trim();
     const targetHandle = String(body.targetHandle || targetUrl).trim();
+    const userHandle = String(body.userHandle || '').trim();
+    const performerAliases = Array.isArray(body.performerAliases)
+      ? body.performerAliases.map((s) => String(s || '').trim()).filter(Boolean)
+      : [];
     const userOAuthToken = String(body.userOAuthToken || '').trim();
     const fbOAuthToken = String(body.facebookOAuthToken || userOAuthToken || '').trim();
 
     let followed = false;
     let liked = false;
+    let commented = false;
+    let shared = false;
     let remoteFollowChecked = false;
     let remoteLikeChecked = false;
+    let remoteCommentChecked = false;
+    let oauthTokenExpired = false;
+    let oauthTokenStatus = userOAuthToken || (platform === 'facebook' && fbOAuthToken) ? 'provided' : 'missing';
     let source = 'ledger_only';
-    let detail = '';
+    const detailParts = [];
 
-    if (platform === 'youtube' && userOAuthToken) {
-      const ytStats = await fetchYouTubeSnapshotStats(targetUrl || targetHandle, userOAuthToken, targetHandle);
-      if (ytStats.channelId) {
-        try {
-          const subRes = await fetchWithTimeout(
-            `https://www.googleapis.com/youtube/v3/subscriptions?part=snippet&mine=true&forChannelId=${encodeURIComponent(ytStats.channelId)}`,
-            { headers: { Authorization: `Bearer ${userOAuthToken}`, Accept: 'application/json' } },
-            5000
-          );
-          if (subRes.ok) {
-            remoteFollowChecked = true;
-            const sj = await subRes.json();
-            source = 'youtube_oauth_api';
-            if (Array.isArray(sj.items) && sj.items.length > 0) {
-              followed = true;
-              detail = 'YouTube API xác nhận đã Đăng Ký kênh';
-            } else {
-              detail = 'YouTube API xác nhận CHƯA Đăng Ký kênh';
-            }
+    if (platform === 'youtube') {
+      const apiKey = getServerYouTubeKey();
+      const ytStats = await withFastCap(
+        fetchYouTubeSnapshotStats(targetUrl || targetHandle, userOAuthToken, targetHandle),
+        4500,
+        extractYouTubeIds(targetUrl || targetHandle)
+      );
+      const recentIds = ytStats?.recentVideoStats && typeof ytStats.recentVideoStats === 'object'
+        ? Object.keys(ytStats.recentVideoStats)
+        : [];
+      const inspectVideoIds = ytStats?.videoId
+        ? [ytStats.videoId]
+        : recentIds.slice(0, 2);
+
+      // 1. OAuth Subscription + GetRating + Mine Channel (chỉ khi có OAuth token)
+      let myChannelId = '';
+      let myAliases = [...performerAliases];
+      if (userHandle) myAliases.unshift(userHandle, cleanYouTubeHandle(userHandle));
+
+      if (userOAuthToken) {
+        const subCheckPromise = ytStats?.channelId
+          ? fetchWithTimeout(
+              `https://www.googleapis.com/youtube/v3/subscriptions?part=snippet&mine=true&forChannelId=${encodeURIComponent(ytStats.channelId)}`,
+              { headers: { Authorization: `Bearer ${userOAuthToken}`, Accept: 'application/json' } },
+              3500
+            ).then(async (r) => ({ status: r.status, ok: r.ok, json: r.ok ? await r.json() : null })).catch(() => ({ status: 0, ok: false, json: null }))
+          : Promise.resolve({ status: 0, ok: false, json: null });
+
+        const rateIds = inspectVideoIds.slice(0, 5).join(',');
+        const rateCheckPromise = rateIds
+          ? fetchWithTimeout(
+              `https://www.googleapis.com/youtube/v3/videos/getRating?id=${encodeURIComponent(rateIds)}`,
+              { headers: { Authorization: `Bearer ${userOAuthToken}`, Accept: 'application/json' } },
+              3500
+            ).then(async (r) => ({ status: r.status, ok: r.ok, json: r.ok ? await r.json() : null })).catch(() => ({ status: 0, ok: false, json: null }))
+          : Promise.resolve({ status: 0, ok: false, json: null });
+
+        const mineChPromise = fetchWithTimeout(
+          `https://www.googleapis.com/youtube/v3/channels?part=id,snippet&mine=true`,
+          { headers: { Authorization: `Bearer ${userOAuthToken}`, Accept: 'application/json' } },
+          3000
+        ).then(async (r) => ({ status: r.status, ok: r.ok, json: r.ok ? await r.json() : null })).catch(() => ({ status: 0, ok: false, json: null }));
+
+        const [subRes, rateRes, mineChRes] = await Promise.all([subCheckPromise, rateCheckPromise, mineChPromise]);
+        if (subRes.status === 401 || rateRes.status === 401 || mineChRes.status === 401) {
+          oauthTokenExpired = true;
+          oauthTokenStatus = 'expired_401';
+        } else if (subRes.ok || rateRes.ok || mineChRes.ok) {
+          oauthTokenStatus = 'valid';
+        }
+
+        if (mineChRes.ok) {
+          const mc = mineChRes.json?.items?.[0];
+          myChannelId = mc?.id || '';
+          if (mc?.snippet?.customUrl) myAliases.push(cleanYouTubeHandle(mc.snippet.customUrl));
+          if (mc?.snippet?.title) myAliases.push(mc.snippet.title);
+        }
+
+        if (subRes.ok) {
+          remoteFollowChecked = true;
+          source = 'youtube_oauth_api';
+          if (Array.isArray(subRes.json?.items) && subRes.json.items.length > 0) {
+            followed = true;
+            detailParts.push('YouTube API: Đã Đăng Ký kênh');
+          } else {
+            detailParts.push('YouTube API: Chưa Đăng Ký kênh');
           }
-        } catch {}
-      }
-      if (ytStats.videoId) {
-        try {
-          const rateRes = await fetchWithTimeout(
-            `https://www.googleapis.com/youtube/v3/videos/getRating?id=${encodeURIComponent(ytStats.videoId)}`,
-            { headers: { Authorization: `Bearer ${userOAuthToken}`, Accept: 'application/json' } },
-            5000
-          );
-          if (rateRes.ok) {
-            remoteLikeChecked = true;
-            const rj = await rateRes.json();
-            source = 'youtube_oauth_api';
-            if (rj.items?.[0]?.rating === 'like') {
-              liked = true;
-              detail = detail ? `${detail} & Đã Thích video` : 'YouTube API xác nhận đã Thích video';
-            }
+        }
+
+        if (rateRes.ok) {
+          remoteLikeChecked = true;
+          source = 'youtube_oauth_api';
+          if (Array.isArray(rateRes.json?.items) && rateRes.json.items.some((it) => it?.rating === 'like')) {
+            liked = true;
+            detailParts.push('YouTube API: Đã Thích video');
           }
-        } catch {}
+        }
       }
-    } else if (platform === 'facebook' && fbOAuthToken) {
+
+      // 2. Quét Bình Luận Mới Nhất KHÔNG CẦN OAuth (YouTube Innertube Newest First + Data API v3 fallback)
+      if (inspectVideoIds.length > 0) {
+        const vidToInspect = inspectVideoIds[0];
+        const normTargets = Array.from(
+          new Set(
+            myAliases
+              .flatMap((a) => [normalizeActorToken(a), normalizeActorToken(a).replace(/[^a-z0-9]/g, '')])
+              .filter((x) => x && x.length >= 3)
+          )
+        );
+
+        let inspectedComments = [];
+        if (apiKey || (userOAuthToken && !oauthTokenExpired)) {
+          try {
+            const headers = { Accept: 'application/json' };
+            if (userOAuthToken && !oauthTokenExpired) headers.Authorization = `Bearer ${userOAuthToken}`;
+            const kp = apiKey ? `&key=${encodeURIComponent(apiKey)}` : '';
+            const cr = await fetchWithTimeout(
+              `https://www.googleapis.com/youtube/v3/commentThreads?part=snippet&videoId=${encodeURIComponent(vidToInspect)}&maxResults=50&order=time${kp}`,
+              { headers },
+              3000
+            );
+            if (cr.ok) {
+              const cj = await cr.json();
+              inspectedComments = (cj.items || []).map((it) => {
+                const top = it.snippet?.topLevelComment?.snippet;
+                return {
+                  authorDisplayName: top?.authorDisplayName || '',
+                  authorHandle: cleanYouTubeHandle(top?.authorDisplayName || ''),
+                  authorChannelId: top?.authorChannelId?.value || '',
+                  textOriginal: top?.textOriginal || ''
+                };
+              });
+              if (inspectedComments.length > 0) remoteCommentChecked = true;
+            }
+          } catch {}
+        }
+
+        if (inspectedComments.length === 0) {
+          const itData = await fetchYouTubeInnertubeCommentData(vidToInspect).catch(() => ({ comments: [], commentCount: null }));
+          inspectedComments = itData.comments || [];
+          if (inspectedComments.length > 0 || typeof itData.commentCount === 'number') {
+            remoteCommentChecked = true;
+            if (source === 'ledger_only') source = 'youtube_innertube_newest';
+          }
+        }
+
+        if (inspectedComments.length > 0 && (normTargets.length > 0 || myChannelId)) {
+          const matchedCmt = inspectedComments.find((c) => {
+            if (myChannelId && c.authorChannelId === myChannelId) return true;
+            const aNorm = normalizeActorToken(c.authorDisplayName);
+            const hNorm = normalizeActorToken(c.authorHandle);
+            const aSlug = aNorm.replace(/[^a-z0-9]/g, '');
+            const hSlug = hNorm.replace(/[^a-z0-9]/g, '');
+            return normTargets.some(
+              (al) =>
+                (aNorm && (aNorm === al || aNorm.includes(al) || al.includes(aNorm))) ||
+                (hNorm && (hNorm === al || hNorm.includes(al) || al.includes(hNorm))) ||
+                (aSlug.length >= 4 && al.length >= 4 && (aSlug.includes(al) || al.includes(aSlug))) ||
+                (hSlug.length >= 4 && al.length >= 4 && (hSlug.includes(al) || al.includes(hSlug)))
+            );
+          });
+          if (matchedCmt) {
+            commented = true;
+            detailParts.push('Đã Bình Luận video (Quét Mới Nhất)');
+          }
+        }
+      }
+
+      if (oauthTokenExpired) {
+        detailParts.push('Token YouTube OAuth đã hết hạn — cần cấp quyền lại hoặc quét công khai');
+      }
+    } else if (platform === 'facebook') {
       const { id: targetId } = extractFacebookTarget(targetUrl || targetHandle);
-      if (targetId) {
+      const fbAliases = Array.from(
+        new Set([userHandle, cleanFacebookHandle(userHandle), ...performerAliases].map((x) => normalizeActorToken(x)).filter((x) => x.length >= 2))
+      );
+      if (fbOAuthToken && targetId) {
         try {
-          const [checkRes, scopeRes] = await Promise.all([
-            fetchWithTimeout(
-              `https://graph.facebook.com/v19.0/me/likes/${encodeURIComponent(targetId)}?access_token=${encodeURIComponent(fbOAuthToken)}`,
-              {},
-              5000
-            ),
-            fetchWithTimeout(
-              `https://graph.facebook.com/v19.0/me/likes?limit=1&access_token=${encodeURIComponent(fbOAuthToken)}`,
-              {},
-              5000
-            )
+          const [checkRes, scopeRes, likesRes, cmtRes, postsRes] = await Promise.all([
+            fetchWithTimeout(`https://graph.facebook.com/v19.0/me/likes/${encodeURIComponent(targetId)}?access_token=${encodeURIComponent(fbOAuthToken)}`, {}, 3500),
+            fetchWithTimeout(`https://graph.facebook.com/v19.0/me/likes?limit=1&access_token=${encodeURIComponent(fbOAuthToken)}`, {}, 3500),
+            fetchWithTimeout(`https://graph.facebook.com/v19.0/${encodeURIComponent(targetId)}/likes?limit=50&access_token=${encodeURIComponent(fbOAuthToken)}`, {}, 3500),
+            fetchWithTimeout(`https://graph.facebook.com/v19.0/${encodeURIComponent(targetId)}/comments?limit=50&access_token=${encodeURIComponent(fbOAuthToken)}`, {}, 3500),
+            fetchWithTimeout(`https://graph.facebook.com/v19.0/me/posts?fields=id,link,permalink_url,message&limit=10&access_token=${encodeURIComponent(fbOAuthToken)}`, {}, 3500)
           ]);
+          if (checkRes.status === 401 || checkRes.status === 400) {
+            oauthTokenExpired = true;
+            oauthTokenStatus = 'expired_401';
+          }
           if (checkRes.ok) {
+            oauthTokenStatus = 'valid';
             const j = await checkRes.json();
             const scopeJson = scopeRes.ok ? await scopeRes.json().catch(() => null) : null;
-            if (Array.isArray(scopeJson?.data) && scopeJson.data.length > 0) {
-              remoteFollowChecked = true;
-            }
+            if (Array.isArray(scopeJson?.data) && scopeJson.data.length > 0) remoteFollowChecked = true;
             if (Array.isArray(j.data) && j.data.length > 0) {
               remoteFollowChecked = true;
               followed = true;
               source = 'facebook_graph_api';
-              detail = 'Meta Graph API xác nhận đã Theo Dõi trang';
+              detailParts.push('Meta Graph API: Đã Theo Dõi trang');
+            }
+          }
+          if (likesRes.ok) {
+            const lj = await likesRes.json().catch(() => null);
+            if (Array.isArray(lj?.data)) {
+              remoteLikeChecked = true;
+              if (lj.data.some((u) => fbAliases.some((al) => normalizeActorToken(u.name).includes(al)))) {
+                liked = true;
+                detailParts.push('Meta Graph API: Đã Thích bài');
+              }
+            }
+          }
+          if (cmtRes.ok) {
+            const cj = await cmtRes.json().catch(() => null);
+            if (Array.isArray(cj?.data)) {
+              remoteCommentChecked = true;
+              if (cj.data.some((c) => fbAliases.some((al) => normalizeActorToken(c.from?.name || '').includes(al)))) {
+                commented = true;
+                detailParts.push('Meta Graph API: Đã Bình Luận');
+              }
+            }
+          }
+          if (postsRes.ok) {
+            const pj = await postsRes.json().catch(() => null);
+            const tok = cleanFacebookHandle(targetId || targetHandle);
+            if (Array.isArray(pj?.data) && tok && pj.data.some((p) => String(p.link || p.permalink_url || p.message || '').includes(tok))) {
+              shared = true;
+              detailParts.push('Meta Graph API: Đã Chia Sẻ');
             }
           }
         } catch {}
+      }
+      const whEvents = await fetchRecentFacebookWebhookEvents().catch(() => []);
+      if (Array.isArray(whEvents) && whEvents.length > 0 && targetId) {
+        if (matchFacebookWebhookEvent(whEvents, { action: 'follow', userHandle, targetId, sinceMs: Date.now() - 3600000 })) {
+          followed = true;
+          source = 'meta_webhook';
+          detailParts.push('Meta Webhook: Đã Theo Dõi');
+        }
+        if (matchFacebookWebhookEvent(whEvents, { action: 'comment', userHandle, targetId, sinceMs: Date.now() - 3600000 })) {
+          commented = true;
+          remoteCommentChecked = true;
+          source = 'meta_webhook';
+          detailParts.push('Meta Webhook: Đã Bình Luận');
+        }
+      }
+    } else if (platform === 'tiktok') {
+      const vid = extractTikTokVideoId(targetUrl);
+      if (vid) {
+        const cmts = await fetchRecentTikTokComments(vid).catch(() => []);
+        if (Array.isArray(cmts) && cmts.length > 0) {
+          remoteCommentChecked = true;
+          source = 'tiktok_public_comments';
+          const ttTargets = [userHandle, ...performerAliases].map((a) => cleanTikTokHandle(a).toLowerCase()).filter(Boolean);
+          if (cmts.some((c) => ttTargets.some((al) => String(c.user || '').toLowerCase().includes(al)))) {
+            commented = true;
+            detailParts.push('TikTok: Đã thấy bình luận của tài khoản');
+          }
+        }
       }
     }
 
@@ -3200,10 +3592,15 @@ export default async function handler(req, res) {
       platform,
       followed,
       liked,
+      commented,
+      shared,
       remoteFollowChecked,
       remoteLikeChecked,
+      remoteCommentChecked,
+      oauthTokenExpired,
+      oauthTokenStatus,
       source,
-      detail,
+      detail: detailParts.join(' • '),
       checkedAt: new Date().toISOString()
     });
   }

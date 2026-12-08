@@ -123,6 +123,10 @@ export interface LiveTargetActionStatus {
   remoteFollowed?: boolean;
   remoteLikeChecked?: boolean;
   remoteLiked?: boolean;
+  remoteCommentChecked?: boolean;
+  remoteCommented?: boolean;
+  oauthTokenExpired?: boolean;
+  oauthTokenStatus?: string;
   followRevokedBreach?: boolean;
   permanentFollowLocked?: boolean;
   sourceLabel: string;
@@ -414,6 +418,8 @@ export async function inspectLiveTargetStatus(params: {
   targetHandle: string;
   targetUrl: string;
   userEmail?: string;
+  performerHandle?: string;
+  performerAliases?: string[];
   userCompletedActions: Record<string, UserTaskActionHistory>;
   followedChannels?: string[];
   queryRemoteApi?: boolean;
@@ -465,6 +471,10 @@ export async function inspectLiveTargetStatus(params: {
   let remoteFollowed: boolean | undefined;
   let remoteLikeChecked = false;
   let remoteLiked: boolean | undefined;
+  let remoteCommentChecked = false;
+  let remoteCommented: boolean | undefined;
+  let oauthTokenExpired = false;
+  let oauthTokenStatus = '';
   const lifetimeLock = params.userEmail
     ? findLifetimeChannelLock([params.userEmail], params.targetHandle, params.targetUrl, params.platform)
     : null;
@@ -472,7 +482,7 @@ export async function inspectLiveTargetStatus(params: {
   if (lifetimeLock) followed = true;
   let followRevokedBreach = Boolean(lifetimeLock?.status === 'revoked_unfollowed');
 
-  if (params.queryRemoteApi && (params.platform === 'youtube' || params.platform === 'facebook')) {
+  if (params.queryRemoteApi && (params.platform === 'youtube' || params.platform === 'facebook' || params.platform === 'tiktok')) {
     try {
       const ytToken = params.platform === 'youtube' ? getYouTubeOAuthToken(params.userEmail) : '';
       const fbToken = getFacebookOAuthToken();
@@ -484,12 +494,17 @@ export async function inspectLiveTargetStatus(params: {
           platform: params.platform,
           targetHandle: params.targetHandle,
           targetUrl: params.targetUrl,
+          userHandle: params.performerHandle || '',
+          performerAliases: params.performerAliases || [],
+          userEmail: params.userEmail || '',
           userOAuthToken: params.platform === 'youtube' ? ytToken : fbToken,
           facebookOAuthToken: fbToken
         })
       });
       if (res.ok) {
         const j = await res.json();
+        oauthTokenExpired = Boolean(j.oauthTokenExpired);
+        oauthTokenStatus = String(j.oauthTokenStatus || '');
         if (j.remoteFollowChecked) {
           remoteFollowChecked = true;
           remoteFollowed = Boolean(j.followed);
@@ -512,8 +527,18 @@ export async function inspectLiveTargetStatus(params: {
         } else if (j.liked) {
           liked = true;
         }
-        if (j.remoteFollowChecked || j.remoteLikeChecked || j.followed || j.liked) {
-          sourceLabel = j.detail || `API ${params.platform.toUpperCase()} Trực Tiếp`;
+        if (j.remoteCommentChecked) {
+          remoteCommentChecked = true;
+          remoteCommented = Boolean(j.commented);
+          if (j.commented) commented = true;
+        } else if (j.commented) {
+          commented = true;
+        }
+        if (j.shared) shared = true;
+        if (j.remoteFollowChecked || j.remoteLikeChecked || j.remoteCommentChecked || j.followed || j.liked || j.commented || j.shared) {
+          sourceLabel = j.detail || `AI Agent Quét ${params.platform.toUpperCase()} Trực Tiếp`;
+        } else if (j.oauthTokenExpired) {
+          sourceLabel = j.detail || `Token OAuth ${params.platform.toUpperCase()} hết hạn — Đã chuyển quét công khai`;
         }
       }
     } catch {}
@@ -529,6 +554,10 @@ export async function inspectLiveTargetStatus(params: {
     remoteFollowed,
     remoteLikeChecked,
     remoteLiked,
+    remoteCommentChecked,
+    remoteCommented,
+    oauthTokenExpired,
+    oauthTokenStatus,
     followRevokedBreach,
     permanentFollowLocked: Boolean(hadPermanentFollowLock || followRevokedBreach),
     sourceLabel,
@@ -1006,8 +1035,8 @@ export async function runDualAiAndBotVerification(params: {
   return {
     consensusApproved,
     fraudDetected: botVerdict.fraudDetected,
-    needsOAuthReauth: !connectedIdentityOk && Boolean(botVerdict.needsOAuthReauth),
-    oauthRecommended: false,
+    needsOAuthReauth: Boolean(botVerdict.oauthTokenExpired || (!connectedIdentityOk && botVerdict.needsOAuthReauth)),
+    oauthRecommended: Boolean(botVerdict.oauthTokenExpired),
     detectedUserActivity: {
       ...(botVerdict.detectedUserActivity || {}),
       deviceId: enrichedTelemetry.deviceId,
@@ -1383,8 +1412,8 @@ export async function runDualAiBatchVerification(params: {
       alreadyDone,
       coinsAwarded,
       consensusHash,
-      needsOAuthReauth: !hasConnectedIdentity && Boolean(subBot?.needsOAuthReauth),
-      oauthRecommended: false,
+      needsOAuthReauth: Boolean(subBot?.oauthTokenExpired || (!hasConnectedIdentity && subBot?.needsOAuthReauth)),
+      oauthRecommended: Boolean(subBot?.oauthTokenExpired),
       reason: alreadyDone
         ? `Hành động ${act} đã được nghiệm thu trước đó.`
         : subBot?.reason || `Chưa ghi nhận ${act.toUpperCase()} trên ${params.platform.toUpperCase()}.`,

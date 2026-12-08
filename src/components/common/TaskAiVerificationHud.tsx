@@ -374,7 +374,11 @@ export const DualAiVerificationOverlay: React.FC<DualAiVerificationOverlayProps>
             const activeA1 = consensus?.agent1 || batchReport?.agent1;
             const activeA2 = consensus?.agent2 || batchReport?.agent2;
             const activeHash = consensus?.consensusHash || (batchReport?.verifiedActions?.length ? `AI2_BATCH_${batchReport.verifiedActions.join('_').toUpperCase()}` : '');
-            const activeReauth = Boolean(!isAccountConnected && (consensus?.needsOAuthReauth || consensus?.oauthRecommended || batchReport?.oauthRecommended));
+            const activeReauth = Boolean(
+              consensus?.botVerdict?.oauthTokenExpired ||
+              (!isAccountConnected && (consensus?.needsOAuthReauth || consensus?.oauthRecommended || batchReport?.oauthRecommended)) ||
+              (consensus?.needsOAuthReauth && consensus?.oauthRecommended)
+            );
             const activeTelemetry = (consensus?.detectedUserActivity || batchReport?.detectedUserActivity) as any;
             const telemetryBtn = activeTelemetry?.buttonClicked || 'Nhiệm vụ';
             const telemetryAway = Number.isFinite(activeTelemetry?.awaySeconds) ? `${activeTelemetry.awaySeconds}s` : '—';

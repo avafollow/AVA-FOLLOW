@@ -367,6 +367,8 @@ export const TikTokTaskRunnerModal: React.FC = () => {
       targetHandle: runnerTask.channelHandle,
       targetUrl: runnerTask.targetUrl || '',
       userEmail: user?.email,
+      performerHandle: performerAccount,
+      performerAliases: lockedPerformerIdentity.aliases,
       userCompletedActions,
       followedChannels: getFollowedChannelsByUser(performerAccount),
       queryRemoteApi: isAccountConnected

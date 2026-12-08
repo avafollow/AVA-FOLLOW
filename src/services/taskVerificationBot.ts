@@ -60,7 +60,14 @@ export interface TaskBotVerifyResult {
   fraudDetected?: boolean;
   needsOAuthReauth?: boolean;
   oauthRecommended?: boolean;
-  verificationTier?: 'PLATFORM_API_VERIFIED' | 'META_WEBHOOK_VERIFIED' | 'BEHAVIORAL_TELEMETRY_VERIFIED' | 'AI_VISION_SCREENSHOT_VERIFIED';
+  oauthTokenExpired?: boolean;
+  verificationTier?:
+    | 'PLATFORM_API_VERIFIED'
+    | 'META_WEBHOOK_VERIFIED'
+    | 'BEHAVIORAL_TELEMETRY_VERIFIED'
+    | 'AI_VISION_SCREENSHOT_VERIFIED'
+    | 'SCREENSHOT_EVIDENCE_VERIFIED'
+    | 'ESCROW_HOLD_7D_VERIFIED';
   reason: string;
   botProofHash?: string;
   detectedUserActivity?: Record<string, any>;

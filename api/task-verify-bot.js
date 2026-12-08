@@ -1099,7 +1099,8 @@ async function fetchYouTubeSnapshotStats(targetUrlOrHandle, oauthToken, fallback
       resolvedChannelId = resolvedChannelId || hcItem.id;
       if (hcItem.statistics?.subscriberCount !== undefined) {
         subscriberCount = Number(hcItem.statistics.subscriberCount);
-        subscriberCountIsAbbreviated = false;
+        // YouTube Data API v3 cũng làm tròn subscriberCount từ 1,000 sub trở lên (chỉ giữ 3 chữ số có nghĩa từ 2019)
+        subscriberCountIsAbbreviated = Boolean(subscriberCount >= 1000 || hcItem.statistics?.hiddenSubscriberCount);
       }
     }
 
@@ -1137,7 +1138,7 @@ async function fetchYouTubeSnapshotStats(targetUrlOrHandle, oauthToken, fallback
         const item = cJson.items?.[0];
         if (item?.statistics?.subscriberCount !== undefined) {
           subscriberCount = Number(item.statistics.subscriberCount);
-          subscriberCountIsAbbreviated = false;
+          subscriberCountIsAbbreviated = Boolean(subscriberCount >= 1000 || item.statistics?.hiddenSubscriberCount);
         }
       }
     }
@@ -3458,7 +3459,10 @@ export default async function handler(req, res) {
                   textOriginal: top?.textOriginal || ''
                 };
               });
-              if (inspectedComments.length > 0) remoteCommentChecked = true;
+              if (inspectedComments.length > 0) {
+                remoteCommentChecked = true;
+                if (source === 'ledger_only') source = 'youtube_data_api_v3';
+              }
             }
           } catch {}
         }

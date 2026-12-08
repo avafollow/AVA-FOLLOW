@@ -472,7 +472,12 @@ export const LivestreamRunnerModal: React.FC = () => {
     showToast(`🔴 Đã chuyển sang phòng live: ${task.channelName}`);
   };
 
-  const activeLiveRooms = (livestreamTasks || []).filter(t => t.status === 'live' && (t.remainingSlots === undefined || t.remainingSlots > 0));
+  const activeLiveRooms = (livestreamTasks || []).filter(t => {
+    if (t.status !== 'live' || (t.remainingSlots !== undefined && t.remainingSlots <= 0)) return false;
+    const uLow = String(t.targetUrl || '').toLowerCase();
+    const roomPlat = t.platform || (uLow.includes('youtube.com') || uLow.includes('youtu.be') ? 'youtube' : uLow.includes('facebook.com') || uLow.includes('fb.watch') ? 'facebook' : 'tiktok');
+    return roomPlat === taskPlatform;
+  });
 
   const handleNextLiveRoom = () => {
     if (!activeLiveTask || activeLiveRooms.length === 0) return;
@@ -1518,7 +1523,7 @@ export const LivestreamRunnerModal: React.FC = () => {
                 onClick={handleOpenTikTokApp}
                 className="w-full py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:opacity-95 text-black font-black text-[11px] font-mono flex items-center justify-center gap-1.5 cursor-pointer shadow-md"
               >
-                <span>Vào Mua Giỏ Hàng Trên TikTok Live</span>
+                <span>Vào Mua Giỏ Hàng Trên {platformDisplayName} Live</span>
                 <ArrowUpRight className="h-3.5 w-3.5" />
               </button>
             </div>

@@ -65,7 +65,8 @@ import {
   normalizePlatformHandle,
   createZeroWalletLedger,
   isValidRealLinkedAccount,
-  sanitizeLinkedAccountList
+  sanitizeLinkedAccountList,
+  resolveLockedPerformerIdentity
 } from '../utils/accountWallets';
 import {
   evaluateChannelAuthenticity,
@@ -630,7 +631,10 @@ interface TikTokAppContextType {
   adminUpdateGrantedOrder: (userId: string, orderId: string, data: Partial<ServiceOrder>) => void;
   adminDeleteGrantedOrder: (userId: string, orderId: string) => void;
   refreshAllData: () => void;
-  autoActivatePlatformAccountForTask: (platform: 'tiktok' | 'facebook' | 'youtube') => {
+  autoActivatePlatformAccountForTask: (
+    platform: 'tiktok' | 'facebook' | 'youtube',
+    options?: { silent?: boolean }
+  ) => {
     ready: boolean;
     activeHandle: string;
     message: string;
@@ -4562,16 +4566,65 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   // Tự động kích hoạt đúng tài khoản nền tảng khi người dùng bấm vào nhiệm vụ (TikTok / Facebook / YouTube)
-  // Nếu chưa kết nối tài khoản nền tảng tương ứng -> mở đúng tab kết nối & cảnh báo đăng nhập đúng tài khoản để cộng Xu chính xác
+  // Tự động kích hoạt & ĐỒNG BỘ tài khoản nền tảng làm nhiệm vụ với tài khoản phần mềm (Header/Ví/Sổ Cái)
   const autoActivatePlatformAccountForTask = (
-    platform: 'tiktok' | 'facebook' | 'youtube'
+    platform: 'tiktok' | 'facebook' | 'youtube',
+    options?: { silent?: boolean }
   ): { ready: boolean; activeHandle: string; message: string } => {
     const platLabel = platform === 'facebook' ? 'Facebook' : platform === 'youtube' ? 'YouTube' : 'TikTok';
     const userEmailKey = (user?.email || '').toLowerCase().trim();
+    const isSilent = Boolean(options?.silent);
     const isInvalidHandle = (val?: string) => {
       const v = (val || '').trim();
       return !v || v === '@chưa_kết_nối' || v === '@creator' || v === 'Chưa kết nối' || v.includes('chưa_kết_nối');
     };
+
+    const syncPlatformContextIfNeeded = (handle: string) => {
+      const cleanH = handle.trim();
+      if (!cleanH) return;
+      const curField =
+        platform === 'facebook'
+          ? user.facebookConnected
+          : platform === 'youtube'
+            ? user.youtubeConnected
+            : user.tiktokConnected;
+      const needsHandleSync = !curField || curField.trim() !== cleanH;
+      const needsPlatSwitch = user.activeWalletPlatform !== platform;
+      if (!needsHandleSync && !needsPlatSwitch) return;
+
+      lastLocalAccountSwitchAtRef.current = Date.now();
+      setUser((prev) => {
+        const snapMap = snapshotActiveWalletIntoMap(prev);
+        const patched: UserProfileWallet =
+          platform === 'youtube'
+            ? { ...prev, youtubeConnected: cleanH, isYoutubeVerified: true }
+            : platform === 'facebook'
+              ? { ...prev, facebookConnected: cleanH, isFacebookVerified: true }
+              : { ...prev, tiktokConnected: cleanH, tiktokHandle: cleanH, isTikTokVerified: true };
+        const next = loadPlatformAccountIntoUser(patched, platform, cleanH, snapMap, true);
+        if (userEmailKey) {
+          saveConnectionsForUser(userEmailKey, {
+            ...(platform === 'youtube' ? { youtubeConnected: cleanH, isYoutubeVerified: true } : {}),
+            ...(platform === 'facebook' ? { facebookConnected: cleanH, isFacebookVerified: true } : {}),
+            ...(platform === 'tiktok' ? { tiktokConnected: cleanH, tiktokHandle: cleanH, isTikTokVerified: true } : {}),
+            activeWalletPlatform: platform,
+            platformAccountWallets: next.platformAccountWallets
+          });
+        }
+        try { localStorage.setItem('ava_user_profile', JSON.stringify(next)); } catch {}
+        return next;
+      });
+    };
+
+    const lockedIdentity = resolveLockedPerformerIdentity(user, platform);
+    if (lockedIdentity.connected && !isInvalidHandle(lockedIdentity.handle)) {
+      syncPlatformContextIfNeeded(lockedIdentity.handle);
+      return {
+        ready: true,
+        activeHandle: lockedIdentity.handle,
+        message: `${platLabel}: ${lockedIdentity.displayName || lockedIdentity.handle}`
+      };
+    }
 
     if (platform === 'facebook') {
       const currentFb = !isInvalidHandle(user.facebookConnected) ? user.facebookConnected!.trim() : '';
@@ -4579,11 +4632,12 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (!currentFb && listFb.length > 0) {
         const chosen = listFb[0];
         switchActiveFacebookAccount(chosen.handle);
-        const msg = `✅ Tự động kích hoạt Facebook "${chosen.displayName || chosen.handle}" cho nhiệm vụ này (Xu sẽ cộng vào ${userEmailKey || 'tài khoản của bạn'})`;
-        showToast(msg);
+        const msg = `✅ Tự động chọn Facebook "${chosen.displayName || chosen.handle}" khớp với tài khoản đang làm nhiệm vụ`;
+        if (!isSilent) showToast(msg);
         return { ready: true, activeHandle: chosen.handle, message: msg };
       }
       if (currentFb) {
+        syncPlatformContextIfNeeded(currentFb);
         return { ready: true, activeHandle: currentFb, message: `Facebook: ${user.facebookName || currentFb}` };
       }
     } else if (platform === 'youtube') {
@@ -4592,11 +4646,12 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (!currentYt && listYt.length > 0) {
         const chosen = listYt[0];
         switchActiveYouTubeAccount(chosen.handle);
-        const msg = `✅ Tự động kích hoạt YouTube "${chosen.displayName || chosen.handle}" cho nhiệm vụ này (Xu sẽ cộng vào ${userEmailKey || 'tài khoản của bạn'})`;
-        showToast(msg);
+        const msg = `✅ Tự động chọn YouTube "${chosen.displayName || chosen.handle}" khớp với tài khoản đang làm nhiệm vụ`;
+        if (!isSilent) showToast(msg);
         return { ready: true, activeHandle: chosen.handle, message: msg };
       }
       if (currentYt) {
+        syncPlatformContextIfNeeded(currentYt);
         return { ready: true, activeHandle: currentYt, message: `YouTube: ${user.youtubeChannelTitle || currentYt}` };
       }
     } else {
@@ -4605,13 +4660,18 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (!currentTt && listTt.length > 0) {
         const chosen = listTt[0];
         switchActiveTikTokAccount(chosen.handle);
-        const msg = `✅ Tự động kích hoạt TikTok "${chosen.handle}" cho nhiệm vụ này (Xu sẽ cộng vào ${userEmailKey || 'tài khoản của bạn'})`;
-        showToast(msg);
+        const msg = `✅ Tự động chọn TikTok "${chosen.handle}" khớp với tài khoản đang làm nhiệm vụ`;
+        if (!isSilent) showToast(msg);
         return { ready: true, activeHandle: chosen.handle, message: msg };
       }
       if (currentTt) {
+        syncPlatformContextIfNeeded(currentTt);
         return { ready: true, activeHandle: currentTt, message: `TikTok: ${currentTt}` };
       }
+    }
+
+    if (isSilent) {
+      return { ready: false, activeHandle: '', message: '' };
     }
 
     try {
@@ -10217,11 +10277,24 @@ export const TikTokAppProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
     setFeedRunnerIsPreview(isPreview);
     setTasksActiveTab(filterOrId === 'cross_follow' ? 'cross_follow' : 'watch_feed');
-    if (platform) {
-      setFeedRunnerPlatform(platform);
-    } else {
-      setFeedRunnerPlatform('all');
+    let resolvedFeedPlat: 'all' | 'tiktok' | 'facebook' | 'youtube' = platform || 'all';
+    if (!platform && typeof filterOrId === 'string' && !['all', 'cross_follow', 'community', 'partner', 'live'].includes(filterOrId)) {
+      const matchCamp = (campaigns || []).find(c => c.id === filterOrId);
+      const matchTask = (tasks || []).find(t => t.id === filterOrId);
+      const matchLive = (livestreamTasks || []).find(l => l.id === filterOrId);
+      const refUrl = (matchCamp?.targetUrl || matchTask?.targetUrl || matchLive?.targetUrl || filterOrId || '').toLowerCase();
+      const explicitP = matchCamp?.platform || matchTask?.platform || (matchLive as any)?.platform;
+      if (explicitP === 'youtube' || explicitP === 'facebook' || explicitP === 'tiktok') {
+        resolvedFeedPlat = explicitP;
+      } else if (refUrl.includes('youtube.com') || refUrl.includes('youtu.be')) {
+        resolvedFeedPlat = 'youtube';
+      } else if (refUrl.includes('facebook.com') || refUrl.includes('fb.com') || refUrl.includes('fb.watch')) {
+        resolvedFeedPlat = 'facebook';
+      } else if (refUrl.includes('tiktok.com')) {
+        resolvedFeedPlat = 'tiktok';
+      }
     }
+    setFeedRunnerPlatform(resolvedFeedPlat);
     if (typeof filterOrId === 'string') {
       if (['all', 'cross_follow', 'community', 'partner', 'live'].includes(filterOrId)) {
         setFeedRunnerFilter(filterOrId as any);

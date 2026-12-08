@@ -152,6 +152,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     interactWithLiveBroadcast,
     feedRunnerFilter,
     feedRunnerPlatform,
+    setFeedRunnerPlatform,
     feedRunnerTargetId,
     userMissions,
     openFraudAppealModal,
@@ -492,7 +493,13 @@ export const TikTokFeedRunnerModal: React.FC = () => {
         channelName: cachedLiveMeta?.channelName || l.channelName || l.channelHandle,
         channelHandle: cachedLiveMeta?.channelHandle || l.channelHandle,
         channelAvatar: cachedLiveMeta?.channelAvatar || validLiveAvatar || getPlatformAvatar(livePlat, l.channelHandle),
-        targetUrl: l.targetUrl || `https://www.tiktok.com/@${(l.channelHandle || '').replace(/^@+/, '')}/live`,
+        targetUrl:
+          l.targetUrl ||
+          (livePlat === 'youtube'
+            ? `https://www.youtube.com/@${(l.channelHandle || '').replace(/^@+/, '')}/live`
+            : livePlat === 'facebook'
+              ? `https://www.facebook.com/${(l.channelHandle || '').replace(/^@+/, '')}/live`
+              : `https://www.tiktok.com/@${(l.channelHandle || '').replace(/^@+/, '')}/live`),
         rewardCoins: l.totalRewardCoins || 500,
         videoUrl: l.targetUrl,
         sampleComments: [
@@ -522,12 +529,16 @@ export const TikTokFeedRunnerModal: React.FC = () => {
     ...liveTasksFeedItems
   ];
 
-  // Nếu không có / quá ít chiến dịch mua gói -> Tự động lấy danh sách Follow Chéo bù vào để thành viên luôn có nhiệm vụ đa nền tảng
-  const crossFallbackFeedItems: UnifiedFeedItem[] = paidBaseFeedItems.length >= 3
+  // Nếu không có / quá ít chiến dịch mua gói -> Chỉ lấy Follow Chéo ĐÚNG NỀN TẢNG đang lọc (tuyệt đối không trộn chéo TikTok/FB vào YouTube!)
+  const crossFallbackFeedItems: UnifiedFeedItem[] = paidBaseFeedItems.filter(p => !feedRunnerPlatform || feedRunnerPlatform === 'all' || (p.platform || 'tiktok') === feedRunnerPlatform).length >= 3
     ? []
-    : INITIAL_CROSS_FOLLOW_ITEMS.map(cf => {
-        const cfPlat = ((cf as any).platform || (cf.targetUrl?.toLowerCase().includes('youtube') ? 'youtube' : cf.targetUrl?.toLowerCase().includes('facebook') ? 'facebook' : 'tiktok')) as 'tiktok' | 'youtube' | 'facebook';
-        return {
+    : INITIAL_CROSS_FOLLOW_ITEMS
+        .map(cf => {
+          const cfPlat = ((cf as any).platform || (cf.targetUrl?.toLowerCase().includes('youtube') ? 'youtube' : cf.targetUrl?.toLowerCase().includes('facebook') ? 'facebook' : 'tiktok')) as 'tiktok' | 'youtube' | 'facebook';
+          return { cf, cfPlat };
+        })
+        .filter(({ cfPlat }) => !feedRunnerPlatform || feedRunnerPlatform === 'all' || cfPlat === feedRunnerPlatform)
+        .map(({ cf, cfPlat }) => ({
           id: cf.id,
           kind: 'video' as const,
           title: cf.title,
@@ -544,17 +555,16 @@ export const TikTokFeedRunnerModal: React.FC = () => {
             'Tương tác chéo uy tín 100%!',
             'Đã tương tác đầy đủ cho kênh!'
           ],
-          guide: 'Nhiệm vụ Follow chéo cộng đồng — Hoàn thành ngay để nhận Xu thưởng.',
+          guide: `Nhiệm vụ Follow chéo ${cfPlat === 'youtube' ? 'YouTube' : cfPlat === 'facebook' ? 'Facebook' : 'TikTok'} — Hoàn thành ngay để nhận Xu thưởng.`,
           campaignCategory: 'community' as const,
-          partnerName: 'Follow Chéo Cộng Đồng',
+          partnerName: `Follow Chéo ${cfPlat === 'youtube' ? 'YouTube' : cfPlat === 'facebook' ? 'Facebook' : 'TikTok'}`,
           partnerBadge: '🤝 Follow Chéo',
           totalSlots: cf.followersCount || 1000,
           remainingSlots: Math.max(10, (cf.followersCount || 1000) - (cf.completedByUsersCount || 0)),
           isUrgent: false,
           isBoosted: false,
           platform: cfPlat
-        };
-      });
+        }));
 
   const allRawFeedItems: UnifiedFeedItem[] = allocateTasksFairlyForMember(
     [...paidBaseFeedItems, ...crossFallbackFeedItems].filter(i => {
@@ -585,8 +595,8 @@ export const TikTokFeedRunnerModal: React.FC = () => {
       ) {
         return false;
       }
-      // Lọc nghiêm ngặt đúng chủ đề nền tảng (TikTok chỉ hiện TikTok, Facebook chỉ hiện Facebook, YouTube chỉ hiện YouTube)
-      if (feedRunnerPlatform && feedRunnerPlatform !== 'all' && !i.id.startsWith('test_top1_')) {
+      // Lọc nghiêm ngặt 100% đúng chủ đề nền tảng (YouTube chỉ hiện YouTube, Facebook chỉ hiện Facebook, TikTok chỉ hiện TikTok)
+      if (feedRunnerPlatform && feedRunnerPlatform !== 'all') {
         if (itemPlat !== feedRunnerPlatform) return false;
       }
       return true;
@@ -625,23 +635,26 @@ export const TikTokFeedRunnerModal: React.FC = () => {
   const countPartner = partnerFeedDeduplicated.length;
   const countCross = crossFeedDeduplicated.length;
 
+  const emptyPlat = (feedRunnerPlatform && feedRunnerPlatform !== 'all' ? feedRunnerPlatform : 'tiktok') as 'tiktok' | 'youtube' | 'facebook';
+  const emptyPlatLabel = emptyPlat === 'youtube' ? 'YouTube' : emptyPlat === 'facebook' ? 'Facebook' : 'TikTok';
   const emptyPlaceholderItem: UnifiedFeedItem = {
     id: 'empty_campaign_placeholder',
     kind: 'video',
-    title: 'Hệ thống đã dọn sạch các phiên live & video demo',
+    platform: emptyPlat,
+    title: `Chưa có chiến dịch ${emptyPlatLabel} nào đang chạy`,
     type: 'follow',
     requiresWatch: false,
-    channelName: 'Hệ Thống AVA FOLLOW',
-    channelHandle: '@avalive_official',
-    channelAvatar: getTikTokAvatar('@avalive_official'),
-    targetUrl: 'https://tiktok.com/@avalive_official',
+    channelName: `Hệ Thống ${emptyPlatLabel} AVA FOLLOW`,
+    channelHandle: `@avalive_${emptyPlat}`,
+    channelAvatar: getPlatformAvatar(emptyPlat, `@avalive_${emptyPlat}`),
+    targetUrl: emptyPlat === 'youtube' ? 'https://www.youtube.com' : emptyPlat === 'facebook' ? 'https://www.facebook.com' : 'https://www.tiktok.com',
     rewardCoins: 0,
     videoUrl: '',
     sampleComments: [],
-    guide: 'Tạo chiến dịch mới để xuất hiện trên Feed người dùng.',
+    guide: `Tạo chiến dịch ${emptyPlatLabel} mới để xuất hiện trên Feed ${emptyPlatLabel}.`,
     campaignCategory: 'partner',
-    partnerName: 'AVA FOLLOW System',
-    partnerBadge: 'Hệ Thống Thật 100%',
+    partnerName: `AVA FOLLOW ${emptyPlatLabel}`,
+    partnerBadge: `${emptyPlatLabel} • 100% Thật`,
     totalSlots: 0,
     remainingSlots: 0
   };
@@ -795,6 +808,13 @@ export const TikTokFeedRunnerModal: React.FC = () => {
   const lockedPerformerIdentity = resolveLockedPerformerIdentity(user, itemPlatform as 'tiktok' | 'facebook' | 'youtube');
   const itemPerformerAccount = lockedPerformerIdentity.handle;
   const isItemAccountConnected = lockedPerformerIdentity.connected;
+
+  useEffect(() => {
+    if (!isFeedRunnerOpen || !currentItem || currentItem.id === 'empty_campaign_placeholder') return;
+    if (isItemAccountConnected && user?.activeWalletPlatform !== itemPlatform) {
+      autoActivatePlatformAccountForTask(itemPlatform, { silent: true });
+    }
+  }, [isFeedRunnerOpen, currentItem?.id, itemPlatform, isItemAccountConnected, user?.activeWalletPlatform]);
 
   // Kiểm tra xem chiến dịch hiện tại có bắt buộc xem video / live không (Chỉ phiên live hoặc gói thuần xem view)
   const isWatchRequired = currentItem 
@@ -1857,6 +1877,10 @@ export const TikTokFeedRunnerModal: React.FC = () => {
           evidenceMeta: evidenceProofMeta || undefined,
           actionTelemetry: {
             buttonClicked: pv.label || 'Combo nhiệm vụ',
+            requestedActions: actionsToAudit,
+            openedChannelVideo: tabStats.externalLaunchCount >= 1 || tabStats.tabLeftCount >= 1,
+            targetPlatform: currentPlatform,
+            performerAccount: userHandle,
             watchSeconds: Math.round((tabStats.totalHiddenMs || 0) / 1000)
           }
         }),
@@ -2054,6 +2078,10 @@ export const TikTokFeedRunnerModal: React.FC = () => {
           telemetryCollector: telemetryRef.current,
           actionTelemetry: {
             buttonClicked: pv.label || pv.action,
+            actionIntent: pv.action,
+            openedChannelVideo: tabStats.externalLaunchCount >= 1 || tabStats.tabLeftCount >= 1,
+            targetPlatform: currentPlatform,
+            performerAccount: userHandle,
             watchSeconds: Math.round((tabStats.totalHiddenMs || 0) / 1000)
           }
         }),
@@ -2459,7 +2487,7 @@ export const TikTokFeedRunnerModal: React.FC = () => {
         {syncingAction && (
           <div className="absolute top-[max(env(safe-area-inset-top,0px),4rem)] left-1/2 -translate-x-1/2 z-50 px-3.5 py-1.5 rounded-full bg-black/90 border border-cyan-400 text-cyan-300 text-[11px] font-mono font-bold flex items-center gap-2 shadow-2xl backdrop-blur-md animate-in fade-in zoom-in duration-150">
             <RefreshCw className="w-3.5 h-3.5 animate-spin text-cyan-400 shrink-0" />
-            <span>Đang đồng bộ {syncingAction === 'follow' ? 'Follow kênh' : syncingAction === 'like' ? 'Thả tim' : syncingAction === 'comment' ? 'Bình luận' : 'Chia sẻ'} TikTok...</span>
+            <span>Đang đồng bộ {syncingAction === 'follow' ? (itemPlatform === 'youtube' ? 'Đăng Ký kênh' : itemPlatform === 'facebook' ? 'Theo Dõi trang' : 'Follow kênh') : syncingAction === 'like' ? (itemPlatform === 'tiktok' ? 'Thả tim' : 'Thích') : syncingAction === 'comment' ? 'Bình luận' : 'Chia sẻ'} {itemPlatformDisplayName}...</span>
           </div>
         )}
 
@@ -2659,8 +2687,23 @@ export const TikTokFeedRunnerModal: React.FC = () => {
             </div>
           )}
 
-          {/* Row 2: Bộ lọc gọn 3 tab (Tất Cả / Nhiệm Vụ / Live) */}
+          {/* Row 2: Khóa nền tảng hiện tại + Bộ lọc gọn (Tất Cả / Nhiệm Vụ / Live) */}
           <div className="flex items-center gap-1.5 text-[10px] font-mono overflow-x-auto no-scrollbar">
+            {feedRunnerPlatform && feedRunnerPlatform !== 'all' ? (
+              <span className={`px-2 py-1 rounded-full font-black whitespace-nowrap shrink-0 border ${
+                feedRunnerPlatform === 'youtube'
+                  ? 'bg-red-600/90 text-white border-red-400/60'
+                  : feedRunnerPlatform === 'facebook'
+                    ? 'bg-blue-600/90 text-white border-blue-400/60'
+                    : 'bg-rose-600/90 text-white border-rose-400/60'
+              }`}>
+                🔒 100% {feedRunnerPlatform === 'youtube' ? 'YOUTUBE' : feedRunnerPlatform === 'facebook' ? 'FACEBOOK' : 'TIKTOK'}
+              </span>
+            ) : (
+              <span className="px-2 py-1 rounded-full font-bold whitespace-nowrap shrink-0 bg-white/10 text-slate-200 border border-white/15">
+                🌐 {itemPlatformDisplayName}
+              </span>
+            )}
             <button
               onClick={() => { setFilterMode('all'); setCurrentIndex(0); }}
               className={`px-2.5 py-1 rounded-full font-bold whitespace-nowrap transition-all cursor-pointer shrink-0 ${

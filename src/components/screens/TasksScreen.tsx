@@ -153,7 +153,27 @@ export const TasksScreen: React.FC<{
   const [crossFollowTypeFilter, setCrossFollowTypeFilter] = useState<"all" | "follow" | "watch" | "like" | "comment" | "share">("all");
   const [enterpriseFilter, setEnterpriseFilter] = useState<"all" | "follow" | "watch" | "like" | "comment" | "targeted">("all");
   const [feedCategoryFilter, setFeedCategoryFilter] = useState<'all' | 'missions' | 'live' | 'partner' | 'cross_follow'>('all');
-  const [feedPlatformFilter, setFeedPlatformFilter] = useState<'all' | 'tiktok' | 'facebook' | 'youtube'>('all');
+  const [feedPlatformFilter, setFeedPlatformFilter] = useState<'all' | 'tiktok' | 'facebook' | 'youtube'>(() => {
+    const ytOk = resolveLockedPerformerIdentity(user, 'youtube').connected;
+    const fbOk = resolveLockedPerformerIdentity(user, 'facebook').connected;
+    const ttOk = resolveLockedPerformerIdentity(user, 'tiktok').connected;
+    const connectedCount = [ytOk, fbOk, ttOk].filter(Boolean).length;
+    if (connectedCount === 1) {
+      return ytOk ? 'youtube' : fbOk ? 'facebook' : 'tiktok';
+    }
+    if (user.activeWalletPlatform === 'youtube' || user.activeWalletPlatform === 'facebook' || user.activeWalletPlatform === 'tiktok') {
+      const activeOk = resolveLockedPerformerIdentity(user, user.activeWalletPlatform).connected;
+      if (activeOk) return user.activeWalletPlatform;
+    }
+    return 'all';
+  });
+
+  const handleSelectPlatformFilter = (plat: 'all' | 'tiktok' | 'facebook' | 'youtube') => {
+    setFeedPlatformFilter(plat);
+    if (plat !== 'all') {
+      autoActivatePlatformAccountForTask(plat, { silent: true });
+    }
+  };
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [showHistorySection, setShowHistorySection] = useState<boolean>(false);
 
@@ -660,14 +680,14 @@ export const TasksScreen: React.FC<{
       isRealCampaign: false,
       isBoosted: false,
       targetUrl: l.targetUrl,
-      platform: ((l as any).platform || 'tiktok') as 'tiktok' | 'facebook' | 'youtube'
+      platform: ((l as any).platform || (l.targetUrl?.toLowerCase().includes('youtube') ? 'youtube' : l.targetUrl?.toLowerCase().includes('facebook') ? 'facebook' : 'tiktok')) as 'tiktok' | 'facebook' | 'youtube'
     }));
 
   // Map cross follow items to feed cards (Tự động ẩn kênh chéo đã follow / hoàn thành)
   const crossFeedCards = crossFollowItems
     .filter(cf => {
       const cfPlat = ((cf as any).platform || (cf.targetUrl?.toLowerCase().includes('youtube') ? 'youtube' : cf.targetUrl?.toLowerCase().includes('facebook') ? 'facebook' : 'tiktok')) as 'tiktok' | 'facebook' | 'youtube';
-      return !cf.isCompleted && !isTaskFinishedByUser(cf.id, cf.type, cf.channelHandle, cf.targetUrl, cfPlat) && !isChannelFollowed(cf.channelHandle);
+      return !cf.isCompleted && !isTaskFinishedByUser(cf.id, cf.type, cf.channelHandle, cf.targetUrl, cfPlat) && !isChannelFollowed(cf.channelHandle, cf.targetUrl, cfPlat);
     })
     .map(cf => {
       const cfPlat = ((cf as any).platform || (cf.targetUrl?.toLowerCase().includes('youtube') ? 'youtube' : cf.targetUrl?.toLowerCase().includes('facebook') ? 'facebook' : 'tiktok')) as 'tiktok' | 'facebook' | 'youtube';
@@ -721,7 +741,7 @@ export const TasksScreen: React.FC<{
     ? paidCardsCombined
     : deduplicateAndSortCards([...paidCardsCombined, ...crossFeedCards]);
 
-  const allUnifiedCards = allocateTasksFairlyForMember(
+  const allUnifiedCardsRaw = allocateTasksFairlyForMember(
     combinedSourceCards,
     memberAllocKey,
     undefined,
@@ -730,20 +750,26 @@ export const TasksScreen: React.FC<{
       excludeHandles: excludedHandlesSet
     }
   );
+  const allUnifiedCards = feedPlatformFilter === 'all'
+    ? allUnifiedCardsRaw
+    : allUnifiedCardsRaw.filter(card => ((card as any).platform || 'tiktok') === feedPlatformFilter);
+  const platformScopedCrossCards = feedPlatformFilter === 'all'
+    ? crossFeedCards
+    : crossFeedCards.filter(card => ((card as any).platform || 'tiktok') === feedPlatformFilter);
 
   // Counts for watch_feed categories
   const feedCountAll = allUnifiedCards.length;
   const feedCountMissions = allUnifiedCards.filter(c => c.category === 'missions' || (c.category === 'partner' && c.taskType !== 'livestream' && c.taskType !== 'livestream_viewers')).length;
   const feedCountLive = allUnifiedCards.filter(c => c.category === 'live' || c.taskType === 'livestream' || c.taskType === 'livestream_viewers').length;
   const feedCountPartner = allUnifiedCards.filter(c => c.category === 'partner').length;
-  const feedCountCross = crossFeedCards.length;
+  const feedCountCross = platformScopedCrossCards.length;
 
   // Filtered cards according to feedCategoryFilter & feedPlatformFilter (Tự động ẩn 100% nhiệm vụ đã làm xong hoặc kênh đã follow)
-  const filteredFeedCards = (feedCategoryFilter === 'cross_follow' ? allocateTasksFairlyForMember(crossFeedCards, memberAllocKey, undefined, { excludeTaskIds: userCompletedActions, excludeHandles: excludedHandlesSet }) : allUnifiedCards).filter(card => {
+  const filteredFeedCards = (feedCategoryFilter === 'cross_follow' ? allocateTasksFairlyForMember(platformScopedCrossCards, memberAllocKey, undefined, { excludeTaskIds: userCompletedActions, excludeHandles: excludedHandlesSet }) : allUnifiedCards).filter(card => {
     if (userCompletedActions?.[card.id]) return false;
     if (isTaskFinishedByUser(card.id, card.taskType, card.channelHandle, card.targetUrl, (card as any).platform)) return false;
     if ((card.channelHandle || card.targetUrl) && isChannelFollowed(card.channelHandle, card.targetUrl, (card as any).platform) && (card.taskType === 'follow' || (card.taskType as any) === 'combo' || card.taskType === 'multi_target')) return false;
-    if (feedPlatformFilter !== 'all' && (card as any).platform && (card as any).platform !== feedPlatformFilter) return false;
+    if (feedPlatformFilter !== 'all' && ((card as any).platform || 'tiktok') !== feedPlatformFilter) return false;
     if (feedCategoryFilter === 'all') return true;
     if (feedCategoryFilter === 'missions') return card.category === 'missions' || (card.category === 'partner' && card.taskType !== 'livestream' && card.taskType !== 'livestream_viewers');
     if (feedCategoryFilter === 'live') return card.category === 'live' || card.taskType === 'livestream' || card.taskType === 'livestream_viewers';
@@ -752,9 +778,11 @@ export const TasksScreen: React.FC<{
     return true;
   });
 
-  // Filtered Cross Follow Items (Tự động ẩn kênh đã follow hoặc nhiệm vụ đã hoàn thành)
+  // Filtered Cross Follow Items (Lọc nghiêm ngặt theo nền tảng đang chọn & ẩn kênh đã follow hoặc nhiệm vụ đã hoàn thành)
   const filteredCrossFollowItems = crossFollowItems.filter(item => {
-    if (item.isCompleted || userCompletedActions?.[item.id] || isChannelFollowed(item.channelHandle, item.targetUrl, (item as any).platform)) return false;
+    const cfPlat = ((item as any).platform || (item.targetUrl?.toLowerCase().includes('youtube') ? 'youtube' : item.targetUrl?.toLowerCase().includes('facebook') ? 'facebook' : 'tiktok')) as 'tiktok' | 'facebook' | 'youtube';
+    if (feedPlatformFilter !== 'all' && cfPlat !== feedPlatformFilter) return false;
+    if (item.isCompleted || userCompletedActions?.[item.id] || isChannelFollowed(item.channelHandle, item.targetUrl, cfPlat)) return false;
     if (crossFollowTypeFilter !== "all" && item.type !== crossFollowTypeFilter) return false;
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
@@ -1350,7 +1378,7 @@ export const TasksScreen: React.FC<{
                   <button
                     key={p.id}
                     type="button"
-                    onClick={() => setFeedPlatformFilter(p.id)}
+                    onClick={() => handleSelectPlatformFilter(p.id)}
                     className={`px-3 py-1.5 rounded-xl text-[11px] font-bold font-mono transition-all cursor-pointer border ${
                       feedPlatformFilter === p.id
                         ? p.id === 'tiktok'
@@ -1445,7 +1473,7 @@ export const TasksScreen: React.FC<{
           </div>
           <button
             type="button"
-            onClick={() => openFeedRunner()}
+            onClick={() => openFeedRunner('all', feedPlatformFilter)}
             className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:brightness-110 text-slate-950 font-black text-xs font-mono shrink-0 cursor-pointer active:scale-95 shadow-lg"
           >
             💵 Làm Kèo Tiền Mặt Ngay
@@ -1598,7 +1626,7 @@ export const TasksScreen: React.FC<{
                 <span>Xem Livestream</span>
               </div>
               <p className="text-[10px] text-slate-400 truncate">
-                Mắt Thật • TikTok Shop
+                Mắt Thật • {feedPlatformFilter === 'youtube' ? 'YouTube Live' : feedPlatformFilter === 'facebook' ? 'Facebook Live' : feedPlatformFilter === 'tiktok' ? 'TikTok Live' : 'Đa Nền Tảng'}
               </p>
             </div>
             <div className="text-[10px] font-mono font-bold flex items-center gap-1 text-pink-300">
@@ -1695,7 +1723,7 @@ export const TasksScreen: React.FC<{
               className="px-4 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-pink-600 text-white font-bold text-xs font-mono flex items-center justify-center gap-1.5 shadow-md cursor-pointer hover:opacity-95 shrink-0"
             >
               <Zap className="w-3.5 h-3.5 fill-current text-yellow-300" />
-              <span>Mở Trình Lướt Làm Tự Động</span>
+              <span>{feedPlatformFilter !== 'all' ? `Mở Trình Lướt ${feedPlatformFilter === 'youtube' ? 'YouTube' : feedPlatformFilter === 'facebook' ? 'Facebook' : 'TikTok'}` : 'Mở Trình Lướt Làm Tự Động'}</span>
             </button>
           </div>
 
@@ -1726,13 +1754,12 @@ export const TasksScreen: React.FC<{
               {displayVideoTasks.map((task) => {
                 const completed = userCompletedActions[task.id];
                 const isHorizontal = task.targetUrl?.includes('youtube.com/watch') || (task.targetUrl?.includes('youtu.be') && !task.targetUrl?.includes('/shorts/'));
-                const taskPlat = task.platform || 'tiktok';
-                const performerAcc = taskPlat === 'youtube'
-                  ? (user.youtubeConnected || 'Chưa nối kênh YouTube')
-                  : taskPlat === 'facebook'
-                    ? (user.facebookConnected || 'Chưa nối nick Facebook')
-                    : (user.tiktokConnected || 'Chưa nối kênh TikTok');
-                const isConnected = performerAcc && !performerAcc.includes('Chưa');
+                const taskPlat = (task.platform || (task.targetUrl?.toLowerCase().includes('youtube') ? 'youtube' : task.targetUrl?.toLowerCase().includes('facebook') ? 'facebook' : 'tiktok')) as 'tiktok' | 'facebook' | 'youtube';
+                const lockedTaskIdentity = resolveLockedPerformerIdentity(user, taskPlat);
+                const isConnected = lockedTaskIdentity.connected;
+                const performerAcc = isConnected
+                  ? lockedTaskIdentity.handle
+                  : (taskPlat === 'youtube' ? 'Chưa nối kênh YouTube' : taskPlat === 'facebook' ? 'Chưa nối nick Facebook' : 'Chưa nối kênh TikTok');
 
                 return (
                   <div
@@ -1938,7 +1965,7 @@ export const TasksScreen: React.FC<{
             ].map((p) => (
               <button
                 key={p.id}
-                onClick={() => setFeedPlatformFilter(p.id)}
+                onClick={() => handleSelectPlatformFilter(p.id)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 border cursor-pointer ${
                   feedPlatformFilter === p.id
                     ? `${p.color} ring-2 ring-cyan-400 shadow-md font-black`
@@ -2223,7 +2250,11 @@ export const TasksScreen: React.FC<{
               <div>
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-black text-white font-mono uppercase">
-                    MẮT XEM LIVE TIKTOK SHOP (100% NGƯỜI THẬT)
+                    {feedPlatformFilter === 'youtube'
+                      ? 'MẮT XEM LIVESTREAM YOUTUBE (100% NGƯỜI THẬT)'
+                      : feedPlatformFilter === 'facebook'
+                        ? 'MẮT XEM LIVESTREAM FACEBOOK (100% NGƯỜI THẬT)'
+                        : 'MẮT XEM LIVE ĐA NỀN TẢNG (100% NGƯỜI THẬT)'}
                   </span>
                   <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-mono font-bold border border-emerald-500/30">
                     Chống Bot Tuyệt Đối
@@ -2691,7 +2722,7 @@ export const TasksScreen: React.FC<{
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-1">
                         <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 text-[9px] font-mono font-bold truncate">
-                          {item.category || "TikTok Creator"}
+                          {item.category || (((item as any).platform === 'youtube' || item.targetUrl?.toLowerCase().includes('youtube')) ? 'YouTube Creator' : ((item as any).platform === 'facebook' || item.targetUrl?.toLowerCase().includes('facebook')) ? 'Facebook Page' : 'TikTok Creator')}
                         </span>
                         <span className="text-[9px] font-mono text-emerald-400 font-bold">
                           +{item.rewardXu} Xu

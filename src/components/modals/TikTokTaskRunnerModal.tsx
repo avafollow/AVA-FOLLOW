@@ -300,9 +300,13 @@ export const TikTokTaskRunnerModal: React.FC = () => {
   const performerAccount = lockedPerformerIdentity.handle;
   const isAccountConnected = lockedPerformerIdentity.connected;
 
-  // Khởi tạo Bot kiểm soát phiên Xem 15s khi mở task & đã kết nối tài khoản nền tảng
+  // Khởi tạo Bot kiểm soát phiên Xem 15s khi mở task & tự đồng bộ tài khoản phần mềm với đúng nền tảng nhiệm vụ
   useEffect(() => {
-    if (!isRunnerOpen || !runnerTask || !isAccountConnected) return;
+    if (!isRunnerOpen || !runnerTask) return;
+    if (isAccountConnected && user?.activeWalletPlatform !== taskPlatform) {
+      autoActivatePlatformAccountForTask(taskPlatform as 'tiktok' | 'facebook' | 'youtube', { silent: true });
+    }
+    if (!isAccountConnected) return;
     activeWatchSecondsRef.current = 0;
     watchTapsCountRef.current = 0;
     idleWatchSecondsRef.current = 0;
@@ -504,12 +508,17 @@ export const TikTokTaskRunnerModal: React.FC = () => {
           tabLeftCount: tabStats.tabLeftCount,
           tabTimeSpentMs: tabStats.totalHiddenMs,
           externalLaunchCount: tabStats.externalLaunchCount,
+          humanTaps: Math.max(1, watchTapsCountRef.current || 1),
           requiredWatchSeconds: currentAction === 'watch' ? 15 : undefined,
           evidenceProofImage: evidenceProofImage || undefined,
           evidenceMeta: evidenceProofMeta || undefined,
           telemetryCollector: taskTelemetryRef.current,
           actionTelemetry: {
             buttonClicked: currentAction,
+            actionIntent: currentAction,
+            openedChannelVideo: tabStats.externalLaunchCount >= 1 || tabStats.tabLeftCount >= 1,
+            targetPlatform: taskPlatform,
+            performerAccount,
             watchSeconds: Math.round((tabStats.totalHiddenMs || 0) / 1000)
           }
         }),
@@ -591,10 +600,15 @@ export const TikTokTaskRunnerModal: React.FC = () => {
           tabLeftCount: tabStats.tabLeftCount,
           tabTimeSpentMs: tabStats.totalHiddenMs,
           externalLaunchCount: tabStats.externalLaunchCount,
+          humanTaps: Math.max(1, watchTapsCountRef.current || 1),
           evidenceProofImage: evidenceProofImage || undefined,
           evidenceMeta: evidenceProofMeta || undefined,
           actionTelemetry: {
             buttonClicked: 'Combo nhiệm vụ',
+            requestedActions: actionsToRun,
+            openedChannelVideo: tabStats.externalLaunchCount >= 1 || tabStats.tabLeftCount >= 1,
+            targetPlatform: taskPlatform,
+            performerAccount,
             watchSeconds: Math.round((tabStats.totalHiddenMs || 0) / 1000)
           }
         }),
@@ -1074,30 +1088,30 @@ export const TikTokTaskRunnerModal: React.FC = () => {
           </div>
         </div>
 
-        {/* TIKTOK HEADER BAR (TABS: ĐANG FOLLOW | DÀNH CHO BẠN) */}
+        {/* HEADER BAR THEO ĐÚNG NỀN TẢNG NHIỆM VỤ */}
         <div className="absolute top-[max(env(safe-area-inset-top,0px),1.75rem)] inset-x-0 z-30 px-4 py-2 flex items-center justify-between select-none bg-gradient-to-b from-black/80 via-black/40 to-transparent">
           {/* Left: Lướt Feed */}
           <div className="flex items-center gap-1.5">
             <button
               onClick={() => {
                 closeRunner();
-                openFeedRunner();
+                openFeedRunner('all', taskPlatform as 'tiktok' | 'facebook' | 'youtube');
               }}
               className="px-2 py-0.5 rounded-full bg-black/60 border border-rose-500/40 text-[10px] font-mono text-rose-300 font-bold hover:bg-rose-600 hover:text-white transition-colors flex items-center gap-1 cursor-pointer"
-              title="Chuyển sang chế độ lướt feed"
+              title={`Chuyển sang chế độ lướt feed 100% ${platformDisplayName}`}
             >
               <Zap className="w-3 h-3 text-yellow-300 fill-current" />
-              <span>Lướt Feed</span>
+              <span>Feed {platformDisplayName}</span>
             </button>
           </div>
 
-          {/* Center Tabs: Bạn Bè | Dành Cho Bạn */}
+          {/* Center Tabs */}
           <div className="flex items-center gap-4 text-xs font-bold font-display">
             <span className="text-white/60 hover:text-white cursor-pointer transition-colors">
-              Bạn bè
+              {isYouTube ? 'Kênh Đích' : isFacebook ? 'Fanpage Đích' : 'Bạn bè'}
             </span>
             <span className="text-white relative pb-0.5 cursor-pointer font-black">
-              Dành cho bạn
+              {isYouTube ? 'Video YouTube' : isFacebook ? 'Bài Facebook' : 'Dành cho bạn'}
               <span className="absolute bottom-0 inset-x-0 h-0.5 bg-white rounded-full" />
             </span>
           </div>

@@ -889,6 +889,12 @@ export async function runDualAiAndBotVerification(params: {
     const hasVisitedPlatform =
       allowInAppWatch ||
       params.tabLeftCount >= 1;
+    const hasOpenedVideo = allowInAppWatch || Boolean(enrichedTelemetry.openedChannelVideo);
+    const telemetryPlat = String(params.actionTelemetry?.targetPlatform || '').toLowerCase().trim();
+    const isSamePlatformTelemetry = !telemetryPlat || telemetryPlat === params.platform;
+    const telemetryPerf = String(params.actionTelemetry?.performerAccount || '').trim().replace(/^@+/, '').toLowerCase();
+    const cleanPerf = String(params.performerHandle || '').trim().replace(/^@+/, '').toLowerCase();
+    const isSamePerformerAccount = !telemetryPerf || !cleanPerf || telemetryPerf === cleanPerf;
 
     const semantics = resolveButtonActionSemantics(
       params.platform,
@@ -901,9 +907,12 @@ export async function runDualAiAndBotVerification(params: {
 
     const passed =
       hasConnectedIdentity &&
+      isSamePlatformTelemetry &&
+      isSamePerformerAccount &&
       hasValidTarget &&
       hasPlatformTargetMatch &&
       hasVisitedPlatform &&
+      hasOpenedVideo &&
       semantics.telemetryMatched &&
       commentReady;
 
@@ -912,14 +921,16 @@ export async function runDualAiAndBotVerification(params: {
       passed,
       confidence: passed ? 98 : 20,
       summary: passed
-        ? `Thiết bị [${devDesc.label}] • Nút [${semantics.buttonLabel}] → ${semantics.actionTitle} trên ${params.platform.toUpperCase()} (${semantics.targetTypeLabel}: ${params.targetHandle || 'đích'}) • Mở đích: ${enrichedTelemetry.openedChannelVideo ? 'Có' : 'Chưa'} • Tab ${params.tabLeftCount} lượt (${awaySec}s), xem ${watchSecRecorded}s${watchReqSec > 0 ? `/${watchReqSec}s (${watchPct}%${enrichedTelemetry.completedFullVideo ? ' ✓ Đủ' : ' ⏳ Chưa hết'})` : ''}, chạm thật ${tapsRecorded}x.`
+        ? `TK [${params.performerHandle}] • Thiết bị [${devDesc.label}] • Nút [${semantics.buttonLabel}] → ${semantics.actionTitle} trên ${params.platform.toUpperCase()} (${semantics.targetTypeLabel}: ${params.targetHandle || 'đích'}) • Mở video/kênh: ${enrichedTelemetry.openedChannelVideo ? 'Có' : 'Chưa'} • Tab ${params.tabLeftCount} lượt (${awaySec}s), xem ${watchSecRecorded}s${watchReqSec > 0 ? `/${watchReqSec}s (${watchPct}%${enrichedTelemetry.completedFullVideo ? ' ✓ Đủ' : ' ⏳ Chưa hết'})` : ''}, chạm thật ${tapsRecorded}x.`
         : !hasConnectedIdentity
           ? `Tài khoản ${params.platform.toUpperCase()} chưa liên kết chính chủ.`
-          : !hasVisitedPlatform
-            ? `Chưa ghi nhận chuyển sang tab ${params.platform.toUpperCase()} sau khi bấm nút [${semantics.buttonLabel}].`
-            : !commentReady
-              ? `Thiếu nội dung bình luận hợp lệ (tối thiểu 3 ký tự) cho tác vụ ${semantics.actionTitle}.`
-              : `Ý định nút [${semantics.buttonLabel}] hoặc URL đích không khớp nền tảng ${params.platform.toUpperCase()}.`,
+          : !isSamePlatformTelemetry || !isSamePerformerAccount
+            ? `Phát hiện lệch tài khoản/nền tảng thực thi [${telemetryPerf || params.performerHandle}] vs [${params.platform.toUpperCase()}].`
+            : !hasVisitedPlatform || !hasOpenedVideo
+              ? `Chưa ghi nhận mở video/kênh và chuyển sang tab ${params.platform.toUpperCase()} sau khi bấm [${semantics.buttonLabel}].`
+              : !commentReady
+                ? `Thiếu nội dung bình luận hợp lệ (tối thiểu 3 ký tự) cho tác vụ ${semantics.actionTitle}.`
+                : `Ý định nút [${semantics.buttonLabel}] hoặc URL đích không khớp nền tảng ${params.platform.toUpperCase()}.`,
       checkedAt: new Date().toISOString()
     };
   })();
@@ -1039,9 +1050,14 @@ export async function runDualAiAndBotVerification(params: {
     oauthRecommended: Boolean(botVerdict.oauthTokenExpired),
     detectedUserActivity: {
       ...(botVerdict.detectedUserActivity || {}),
+      performerAccount: params.performerHandle,
+      platform: params.platform,
+      buttonClicked: enrichedTelemetry.clickedButton,
       deviceId: enrichedTelemetry.deviceId,
       deviceLabel: enrichedTelemetry.deviceLabel,
       openedChannelVideo: enrichedTelemetry.openedChannelVideo,
+      externalLaunchCount: params.externalLaunchCount || 0,
+      humanTaps: enrichedTelemetry.humanTaps,
       watchCompletionPercent: enrichedTelemetry.watchCompletionPercent,
       completedFullVideo: enrichedTelemetry.completedFullVideo
     },
@@ -1338,13 +1354,32 @@ export async function runDualAiBatchVerification(params: {
     params.actionTelemetry?.buttonClicked || params.actionTelemetry?.clickedButton || 'Combo đa nhiệm vụ'
   );
   const watchSecBatch = batchWatchSec;
+  const batchConnectedOk = Boolean(
+    params.performerHandle &&
+    !params.performerHandle.includes('Chưa') &&
+    !params.performerHandle.includes('chưa_kết_nối')
+  );
+  const batchTelemetryPlat = String(params.actionTelemetry?.targetPlatform || '').toLowerCase().trim();
+  const batchSamePlatform = !batchTelemetryPlat || batchTelemetryPlat === params.platform;
+  const batchOpenedTarget = Boolean(params.tabLeftCount >= 1 || params.allowInAppWatch || (params.externalLaunchCount || 0) >= 1);
+  const agent1PassedBatch = Boolean(
+    batchConnectedOk &&
+    batchSamePlatform &&
+    batchOpenedTarget &&
+    batchSemantics.telemetryMatched &&
+    botBatchVerdict.tabChecked !== false
+  );
   const agent1: AiAgentSubReport = {
     agentName: 'AI Agent #1 (Phân Tích Hành Vi & Nút Tương Tác)',
-    passed: botBatchVerdict.tabChecked !== false,
-    confidence: botBatchVerdict.tabChecked !== false ? 98 : 20,
-    summary: botBatchVerdict.tabChecked !== false
-      ? `Thiết bị [${batchDevDesc.label}] • Nút [${batchSemantics.buttonLabel}] (${actionsList.map((a) => resolveButtonActionSemantics(params.platform, a).actionTitle).join(' + ')}) • [${params.performerHandle}] đã mở ${params.platform.toUpperCase()} (${params.tabLeftCount} lượt, ${awaySec}s, xem ${watchSecBatch}s).`
-      : botBatchVerdict.reason,
+    passed: agent1PassedBatch,
+    confidence: agent1PassedBatch ? 98 : 20,
+    summary: agent1PassedBatch
+      ? `TK [${params.performerHandle}] • Thiết bị [${batchDevDesc.label}] • Nút [${batchSemantics.buttonLabel}] (${actionsList.map((a) => resolveButtonActionSemantics(params.platform, a).actionTitle).join(' + ')}) • Mở đích: Có (${params.tabLeftCount} lượt, ${awaySec}s, xem ${watchSecBatch}s).`
+      : (!batchConnectedOk
+          ? `Tài khoản ${params.platform.toUpperCase()} chưa kết nối chính chủ.`
+          : !batchSamePlatform
+            ? `Phát hiện lệch nền tảng mục tiêu (${batchTelemetryPlat} vs ${params.platform}).`
+            : botBatchVerdict.reason || 'Chưa ghi nhận chuyển tab và mở trang/video đích hợp lệ.'),
     checkedAt: new Date().toISOString()
   };
 
@@ -1446,7 +1481,19 @@ export async function runDualAiBatchVerification(params: {
     allVerified,
     fraudDetected: botBatchVerdict.fraudDetected,
     oauthRecommended: false,
-    detectedUserActivity: botBatchVerdict.detectedUserActivity,
+    detectedUserActivity: {
+      ...(botBatchVerdict.detectedUserActivity || {}),
+      performerAccount: params.performerHandle,
+      platform: params.platform,
+      buttonClicked: batchSemantics.buttonLabel,
+      deviceId: batchDevDesc.deviceId,
+      deviceLabel: batchDevDesc.label,
+      openedChannelVideo: batchOpenedTarget,
+      externalLaunchCount: params.externalLaunchCount || 0,
+      humanTaps: Math.max(1, params.humanTaps || 1),
+      watchCompletionPercent: batchWatchPct,
+      completedFullVideo: batchReqSec <= 0 || batchWatchSec >= Math.round(batchReqSec * 0.85)
+    },
     verifiedActions,
     failedActions,
     totalCoinsUnlocked,
